@@ -1,34 +1,56 @@
 # Flash controller
 
-`0xC0010000` (*read*, *run*). It gives the read-only window at `0xB0000000`, and sends commands.
+`0xC0010000` (*read*, *run*). It gives the read-only window at `0xB0000000`, and sends commands. The
+names are the members of the *SDK*'s `SPIFC_SFR`; its bits agree with our firmware's code. The bits
+of `CTRL` from 2 to 8 and those of `PARA` are *read* with the *SDK*'s meaning.
 
-| Offset | Meaning |
-|---|---|
-| 0 | Control: 0 ready, 10 data goes out, 13 write done, 14 nothing to read yet, 15 done (write 1 to clear) |
-| 4 | 7:0 command, 9 command alone. **Writing it starts the transaction** |
-| 8 | 14:12 what follows the command: 0 address and data on 4 wires, 2 address, 4 address and data, 5 data |
-| C, 10 | Address, low and high 16 bits |
-| 14 | Data to write, one byte |
-| 18 | Data read, 4 bytes at a time |
-| 1C, 20 | Number of bytes to write, to read |
-| 24 | Set to `700` at start; role unknown |
-| 2C | Bit 0: on; bits 15:8 set for an address above 16 MiB |
-| 30 | Address in memory of the bytes to write |
+The enhance byte is the one that some flash commands take after the address, to skip the command
+next time. `CMD` bit 13 (`SPIFC_CMD_ONCE`): the firmware sets it with an enhance byte other than
+`0xAA`.
 
-**One command**: wait until it is ready; clear the done flag; write +C, +10, +30, +2C, +1C, +20, +8,
-then +0, then +4. While bytes are due, wait until bit 14 of +0 is 0 and read +18. At the end, the
-firmware puts the registers back as they were, for the window.
+| Offset | Name | Meaning |
+|---|---|---|
+| 0x0 | `CTRL` | 0 ready; 3:2, 5:4, 7:6 number of wires for data, address, command; 8 commands from the program, 0 for the window; 10 data goes out; 13 write done; 14 nothing to read yet; 15 done (write 1 to clear) |
+| 0x4 | `CMD` | 7:0 command, 9 command alone, 13 see below. **Writing it starts the transaction** |
+| 0x8 | `PARA` | 7:0 enhance value, 11:8 dummy clocks, 12 no address, 13 address alone, 14 no enhance byte |
+| 0xC, 0x10 | `ADDRL`, `ADDRH` | Address, low and high 16 bits |
+| 0x14 | `TX_WD` | Data to write, one byte at a time: [how](../../bootrom.md#writing-the-flash). *Seen* to work |
+| 0x18 | `RX_RD` | Data read, 4 bytes at a time |
+| 0x1C, 0x20 | `TX_BC`, `RX_BC` | Number of bytes to write, to read |
+| 0x24 | `TIMING` | Set to `0x700` at start |
+| 0x2C | `EXT_CTRL` | Bit 0: on; bits 15:8 set for an address above 16 MiB |
+| 0x30 | | Address in memory of the bytes to write. **Not in the on-chip RAM**: zeros were written (*seen*). Not in the *SDK*, whose driver writes `TX_WD` byte by byte |
+
+**One command**: wait until it is ready; clear the done flag; write +0xC, +0x10, +0x30, +0x2C,
++0x1C, +0x20, +0x8, then +0x0, then +0x4. While bytes are due, wait until bit 14 of +0x0 is 0 and
+read +0x18. At the end, the firmware puts the registers back as they were, for the window.
+
+**To write the bytes one by one**, after +0x4: write a byte to `TX_WD`, wait until bits 0 and 15 of
+`CTRL` are 1, set bit 15 to clear it, then the next byte. The firmware has this code but we found no
+use of it (*read*); our own did it on the camera (*seen*):
+[Writing the flash](../../bootrom.md#writing-the-flash).
 
 Reads of the unique number and of the security registers in this way were *seen* to work on the
 camera, through the firmware's own routines.
 
 ## SPI0
 
-`0xC0090000`: an ordinary SPI, on the same pins. Only the BootROM uses it, by [DMA](dma.md): +8 data
-out, +10 data in. The chip select is then `IOD0`, and `0xC0000000+108` bits 15:14 choose the pins.
+`0xC0090000`: an ordinary SPI, on the same pins. Only the BootROM uses it, by [DMA](dma.md). The
+chip select is then `IOD0`, and `R_FUNPOS0` bits 15:14 choose the pins. The BootROM numbers this one
+0 and the one at `0xC00A0000` 1 (*read*). The *SDK* has the same block at `0xC0080000` and
+`0xC0090000`.
 
-**In the emulator**: both are modelled; transactions take no time. That +30 works with the on-chip
-RAM, and that +14 takes the bytes one by one, are *guesses*.
+| Offset | Name | Meaning |
+|---|---|---|
+| 0x0 | `R_SPI0_CTRL` | Control; the BootROM sets bits 15 and 11, and the speed in 2:0 (*read*; speed *inferred*) |
+| 0x4 | `R_SPI0_TX_STATUS` | Not used by our code |
+| 0x8 | `R_SPI0_TX_DATA` | Data out |
+| 0xC | `R_SPI0_RX_STATUS` | Not used by our code |
+| 0x10 | `R_SPI0_RX_DATA` | Data in |
+| 0x14 | `R_SPI0_MISC` | The BootROM sets bit 8 |
+
+**In the emulator**: both are modelled; transactions take no time. With +0x30 in the on-chip RAM it
+writes zeros, as the camera does.
 
 **Sources.** Firmware: `0x152F8`, `0x15DAC`, `0x8AA34`, `0x8AAB0`. BootROM: `0x20C4`, `0x28E4`,
 `0x29AA`.

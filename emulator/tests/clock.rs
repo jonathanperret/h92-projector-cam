@@ -6,7 +6,7 @@ use h92emu::periph::{Peripherals, CYCLES_PER_INSTRUCTION};
 use h92emu::{debug, image};
 
 const RTC: u32 = 0xc004_0000;
-const PMU: u32 = 0xc005_0000;
+const EXT_RTC: u32 = 0xc005_0000;
 const INTC: u32 = 0xd010_0000;
 /// The firmware's own clock: days (16 bits), hours, minutes, seconds (read, 0x646CC)
 const FIRMWARE_CLOCK: u32 = 0xccb50;
@@ -38,14 +38,14 @@ impl Clocks {
     }
     /// The serial registers, as the firmware's routines at 0x13BF4 and 0x13E34 use them
     fn get(&mut self, n: u32) -> u8 {
-        self.write(PMU + 4, n);
-        self.write(PMU + 0xc, 2);
-        self.read(PMU + 0x14) as u8
+        self.write(EXT_RTC + 4, n);
+        self.write(EXT_RTC + 0xc, 2);
+        self.read(EXT_RTC + 0x14) as u8
     }
     fn put(&mut self, n: u32, v: u8) {
-        self.write(PMU + 4, n);
-        self.write(PMU + 8, v as u32);
-        self.write(PMU + 0xc, 3);
+        self.write(EXT_RTC + 4, n);
+        self.write(EXT_RTC + 8, v as u32);
+        self.write(EXT_RTC + 0xc, 3);
     }
     fn wait(&mut self, thousandths: u64) {
         self.step += self.per.sys.cpu_hz() * thousandths / 1000 / CYCLES_PER_INSTRUCTION;

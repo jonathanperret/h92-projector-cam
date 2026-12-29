@@ -1,7 +1,7 @@
 //! The emulator for a web page. The page (web/worker.js) copies files into buffers from `h92_alloc`, calls
 //! `h92_power_on`, then `h92_run` again and again, and collects the picture, the log and the sound.
 use h92emu::machine::{Machine, Stop};
-use h92emu::periph::{adc::BUTTONS, rtc, sdc::Card, CYCLES_PER_INSTRUCTION};
+use h92emu::periph::{adc::BUTTONS, pins, rtc, sdc::Card, CYCLES_PER_INSTRUCTION};
 use h92emu::scene::{Picture, Scene};
 use h92emu::{cardimage, debug};
 use std::cell::RefCell;
@@ -252,6 +252,17 @@ pub extern "C" fn h92_button(code: u32, down: u32) {
 #[no_mangle]
 pub extern "C" fn h92_pictures() -> u32 {
     with(|w| w.machine.as_ref().map_or(0, |m| m.bus.screen.count as u32))
+}
+
+/// What is lit: bit 0 the screen, bit 1 the projector, which shows the same picture
+#[no_mangle]
+pub extern "C" fn h92_lights() -> u32 {
+    with(|w| {
+        w.machine.as_ref().map_or(0, |m| {
+            let lit = |pin| m.bus.per.drives(pin) as u32;
+            lit(pins::BACKLIGHT) | lit(pins::PROJECTOR) << 1
+        })
+    })
 }
 
 /// Prepares one result and gives its address; `h92_len` gives its length in bytes. It is good until the next call.

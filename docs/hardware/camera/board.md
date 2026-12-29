@@ -50,26 +50,30 @@ The package's pin numbers are the data sheet's. How to drive a pin: [gpio](../so
 | `IOB2` | 14 | Screen: chip select, low | *read*; role *inferred* |
 | `IOB3` | 15 | Screen: write strobe, low | *read*; role *inferred* |
 | `IOC4` | 51 | Image sensor: the firmware's device `cmos-sensor`; set to 1 at start | *read* |
-| `IOC5` | 52 | Device `lcd`: 1 = on, probably the backlight | *read*; role *inferred* |
-| `IOC6` | 53 | Device `power`: the firmware writes 0 when it shuts down | *read* |
-| `IOC7` | 54 | Device `led`: a light, or the projector's lamp | *read*; which one is not known |
+| `IOC5` | 52 | Device `lcd`: 1 = on, probably the [screen](screen.md)'s backlight | *read*, *run*; role *inferred* |
+| `IOC6` | 53 | Device `power`: 1 = [projector](screen.md#the-projector) on | *read*, *run*; role *inferred* |
+| `IOC7` | 54 | Device `led`: 1 from start, 0 while a photo is taken, blinks during an update; so an indicator light, not the lamp | *read*; role *inferred* |
 | `IOD0` | 55 | Chip select of the flash, when SPI0 drives it | *read* |
 | `ADIN0` | 46 | [Buttons and battery](keys.md) | *read* |
 | `PWR_ON0`–`2` | 63, 64, 1 | Power button | *data sheet*; which one is not known |
 
 `IOD10` and `IOD13` are also driven at start; for what is not known (*run*).
 
-**What drives the fan is not known.** Do not turn the lamp on from our own code before that is
-settled: the lamp has a heat sink and a fan, so it is meant to be cooled.
+**What drives the fan is not known**; perhaps the supply that `IOC6` switches. Do not turn the lamp
+on from our own code before that is settled: the lamp has a heat sink and a fan, so it is meant to
+be cooled.
 
 ## Image sensor
 
 Probably a sensor called H63P, by the version string `U80-H92-H63P-3030A-260730`: its last but one
-part, `3030A`, is the panel's NV3030A (*inferred*). It has the [I2C](../soc/i2c.md) address `80`
+part, `3030A`, is the panel's NV3030A (*inferred*). It has the [I2C](../soc/i2c.md) address `0x80`
 (*run*; the role is *inferred*). We found no data sheet for it.
+Its settings look like those of the SOI (Silicon Optronics) JX-H series, 1280 x 720 (*inferred*).
+The firmware knows only this one: an event "csi flip" (`0xA00000`) only prints a message, and the
+routine that would mirror the picture, `0x2EE40`, has no caller (*read*).
 
-**In the emulator**: buttons, battery, card, flash and screen. The sensor, the lamp, the fan and the
-projector's screen are not modelled.
+**In the emulator**: buttons, battery, card, flash, screen, projector and [sensor](../soc/camera-input.md).
+The fan is not modelled.
 
 **Sources.** Firmware: device table `0xB12D4` to `0xB1400`, its routines `0x20130` to `0x20778`,
 shutdown `0x239A4`, screen pins `0x76FFC` to `0x77270`.

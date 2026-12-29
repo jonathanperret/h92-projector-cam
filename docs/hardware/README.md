@@ -12,7 +12,7 @@ For related chips from the same maker, a software kit (SDK) is public, and one o
 names the registers. Many are the same here, but not all: see
 [the SDK of related chips](#the-sdk-of-related-chips).
 
-**This is a start.** Much is still unknown, and little of the rest was checked on the camera.
+**This is a start.** Much is still unknown, and much of the rest is not yet checked on the camera.
 
 ## Two rules for this reference
 
@@ -25,6 +25,9 @@ names the registers. Many are the same here, but not all: see
    believed, so a run there checks nothing about the hardware. Each unknown goes in
    [open-questions.md](open-questions.md) with the test that would settle it; once tested, the
    answer moves to its page, marked *seen*, and to the emulator.
+
+**An [example](examples.md) counts as checked only once it ran in the emulator and on the camera**,
+from the same file, with both results recorded there.
 
 Tests on the camera follow [AGENTS.md](../../AGENTS.md): take a turn in the queue first, and write
 nothing to the flash without the owner's go-ahead.
@@ -44,6 +47,8 @@ nothing to the flash without the owner's go-ahead.
 | [timers](soc/timers.md), [dma](soc/dma.md), [adc](soc/adc.md), [uart](soc/uart.md), [i2c](soc/i2c.md) | The small peripherals |
 | [spi-flash](soc/spi-flash.md), [sd](soc/sd.md), [usb](soc/usb.md) | Flash, memory card, USB |
 | [display](soc/display.md), [audio](soc/audio.md) | Picture and sound output |
+| [camera-input](soc/camera-input.md) | MIPI input, image processor, how photos and videos are made |
+| [jpeg](soc/jpeg.md), [scaler](soc/scaler.md) | JPEG codecs, picture scalers and their pixel formats |
 
 **The camera**: what is true of the H92. Another device with this chip has other parts and pins.
 
@@ -54,16 +59,25 @@ nothing to the flash without the owner's go-ahead.
 | [keys](camera/keys.md) | Buttons and battery voltage |
 | [flash](camera/flash.md) | The flash chip |
 
+[examples](examples.md): small programs that ran on the camera, with their results.
+
 [open-questions](open-questions.md): what is not known, and the test that would settle it.
 
 ## How things are written
 
-- `0xD0500000+2C0` is the register at `0xD05002C0`: the peripheral's base, then the offset in
-  hexadecimal. Tables of one peripheral give the offset alone. Registers are 32 bits wide, in
-  memory, and little endian.
+- **Every hexadecimal number has the prefix `0x`**, offsets in tables too; a number without it is
+  decimal. The only exceptions are USB IDs, in their usual form (`1b3f:8006`), and names or
+  markings of parts (GPCV2247F, `4056E`).
+- `0xD0500000+0x2C0` is the register at `0xD05002C0`: the peripheral's base, then the offset. Tables
+  of one peripheral give the offset alone. Registers are 32 bits wide, in memory, and little endian.
 - Bits are numbered from 0, the lowest; `14:10` is the field from bit 14 down to bit 10.
-- The names of the peripherals are ours, but for those of the data sheet, and are the ones that the
-  emulator's log prints ([names.rs](../../emulator/src/periph/names.rs)).
+- **Names come from existing documentation whenever there is one**, spelt as there: the data sheet,
+  the messages of the BootROM, then the [SDK of related chips](#the-sdk-of-related-chips). A name is
+  taken only if the use in our firmware fits it. Otherwise the peripheral has a name of ours, and
+  the register none. The emulator's log prints the same names of peripherals
+  ([names.rs](../../emulator/src/periph/names.rs)).
+- The *SDK*'s prefixes: `R_` a register, `P_` its address. Names without a prefix are members of its
+  structures. For a repeated part, the name given is that of the first: `R_IOA_DIR`, `R_IOB_DIR`…
 - *BootROM*: the 32 KiB program in the chip. *Stock firmware*: what the camera was sold with.
   Code addresses in "Sources" are in the stock firmware in RAM, or `ROM` and an offset.
 
@@ -95,9 +109,14 @@ Trees of the maker's software kit are public on GitHub, put there by users. Each
 | [lionyhw/JHDH-8412_1247](https://github.com/lionyhw/JHDH-8412_1247) | GPCV1247 (2018) |
 | [freexyz/gpl32](https://github.com/freexyz/gpl32) | GPL326xx, GPL327xx (2016) |
 
-**Our chip is in none of them, and differs.** Compared with the registers that our firmware uses,
-the pins, timers, time bases, interrupts, watchdog, PLL, DMA, first SPI and display agree in address
-and in use, as far as we compared them. But `0xC0050000`, `0xC00D0000` and `0xC00E0000` are other
-peripherals there; the card controller is at `0xC00A0000`, not `0xC0260000`; `0xC0240000` and
-`0xD0F00000` are absent. So take a name from there only when the use in our firmware fits, and check
-it on the camera. The trees state no licence: link to them, and do not copy their files here.
+**Our chip is in none of them, and differs.** Compared with what our firmware and BootROM do:
+
+| | |
+|---|---|
+| Same address, same use | Pins, flash controller, timers, time bases, real-time clock, serial port 1, I2C, system (clock, watchdog, power keys), interrupts, DMA, display, cache, JPEG codec (one there, `0xD0700000`) |
+| Same registers at another address | ADC (`0xC00C0000` there), sound output (`0xC00D0000`), SPI (`0xC0080000`, `0xC0090000`), memory card (`0xC00A0000`), external real-time clock (`0xC0090000`) |
+| Different | Set-up of the SDRAM, DMA request numbers, some registers of the display, the scalers from +0x28 on |
+| Absent there | Image converter (`0xC0240000`), USB at `0xD1100000`, `0xD0F00000` |
+
+So take a name or a bit from there only when the use in our firmware fits, and check it on the
+camera. The trees state no licence: link to them, and do not copy their files here.

@@ -23,8 +23,9 @@ impl SysCtl {
     }
     pub fn read(&self, o: u32, _old: u32) -> R {
         match o {
-            // The code waits for "not 0" around clock changes (BootROM 0x3B70, firmware 0x15DF4). The value is a GUESS.
-            0x3c => Some((1, Model::Guess)),
+            // The code waits for "not 0" around clock changes (BootROM 0x3B70, firmware 0x15DF4). 2 on the camera, with
+            // the firmware running (seen). There, +0x5C also has bit 15 set, which nothing here explains.
+            0x3c => Some((2, Model::Modelled)),
             0x5c => Some((self.pll, Model::Modelled)),
             0x68 => Some((self.power, Model::Guess)),
             _ => None,

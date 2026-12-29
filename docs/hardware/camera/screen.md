@@ -12,31 +12,61 @@ themselves ([board](board.md#pins)), then hands it to the
 | | | Known |
 |---|---|---|
 | Size | 240 x 320 pixels of 16 bits, 153600 bytes | *seen* |
-| Pixel | RGB565, little endian: `F800` red, `07E0` green, `001F` blue | *seen* |
+| Pixel | RGB565, little endian: `0xF800` red, `0x07E0` green, `0x001F` blue | *seen* |
 | Place of the pixel (x, y) of the screen as held | x * 240 + 239 − y | *seen* |
-| Address | In `0xD0500000+1E0` | *seen* |
+| Address | In `0xD0500000+0x1E0` | *seen* |
 
 ## To draw
 
 With the stock firmware having set up the panel, from code run in RAM (*seen*):
 
-1. Wait until bit 0 of `0xD0500000+2C0` is 0.
-2. Read the frame buffer's address in +1E0, and write the pixels there.
-3. Set bit 0 of +2C0.
+1. Read the frame buffer's address in `R_TV_FBI_ADDR`, `0xD0500000+0x1E0`, and write the pixels
+   there.
+2. With interrupts off, write 1 to bit 19 of `R_PPU_IRQ_STATUS`, +0x18C, to clear it.
+3. Set bit 0 of `R_TFT2_CTRL`, +0x2C0.
+4. Wait until bit 19 of +0x18C is 1: 16.04 ms. Bit 0 of +0x2C0 falls at once and tells nothing.
 
-[screen.s](../../../tools/ram/screen.s) does this, through the firmware's own routine for step 3, at
-91 frames per second. The picture stays until the next one. The set-up of the panel without the
-stock firmware is not written up yet.
+**Example:** [square](../examples.md#square-draw-on-the-screen).
+
+[screen.s](../../../tools/ram/screen.s) draws a whole picture. It waits for bit 0 of +0x2C0, so it
+does not know when a picture is sent: it started 91 a second, more than the 62 that can be. The
+picture stays until the next one. The set-up of the panel without the stock firmware is not written
+up yet.
 
 ## The projector
 
 The board has a connector for a second panel, for a lamp and for a fan (*seen*). Light goes from the
 lamp, on a heat sink, through a panel and a lens
 ([photo](../../../photos/teardown-05-tray-off-optics.jpg)): so the projector shows a panel of its
-own (*inferred*). Not known: its controller, its resolution, how the firmware chooses between the
-two panels, and what turns on the lamp and the fan.
+own (*inferred*).
 
-**In the emulator**: the main screen only, and not from the frame buffer
-([display](../soc/display.md)).
+**On and off.** The firmware switches the projector with pin `IOC6`, 1 = on, which it calls `power`
+(*read*, *run*; that this is the projector is *inferred* from what follows):
 
-**Sources.** Firmware: `0xB219C` (name of the panel), `0x63EF8`, `0x15F4C`, `0x76FFC`.
+- Button code 2, held for 0.9 s, turns the pin over. A short press does not. A third party's manual
+  for the "Usteetic H92" describes the same: hold the projector key for a few seconds (from a search
+  engine's summary; the page did not open).
+- The firmware refuses in its first 5 s, and in Camera and Video; entering these switches the
+  projector off. So does the shutdown.
+- With a charger (*read* only): connecting it while the projector is on, or holding the button
+  later, leads to the charging mode, which starts by writing 0 to the pin.
+- After 120 s without a button, the screen's light (`IOC5`) goes out and the projector stays on; a
+  button lights the screen again.
+
+**The picture.** The firmware knows one panel: one table of set-up commands, sent once at start
+with one chip select, and one stream of pictures. Switching the projector writes to no other
+register, but for lighting the screen (*read*, *run*). So the projector's panel is on the same bus
+as the screen, takes the same commands and shows the same picture, 320 x 240 (*inferred*). Its own
+controller is not known; it must accept the NV3030A's commands. Whether its picture is mirrored for
+the lens is not known either.
+
+**The lamp and the fan.** No other pin changes with the projector, so `IOC6` must switch the lamp's
+supply. The fan is either on the same supply or not controlled by the processor (*inferred*).
+
+**In the emulator**: the projector shows the screen's picture while `IOC6` is 1. The picture is not
+taken from the frame buffer ([display](../soc/display.md)).
+
+**Sources.** Firmware: `0xB219C` (name of the panel), `0x63EF8`, `0x15F4C`, `0x76FFC`;
+set-up of the panel `0x35608`; projector `0x2106C`, `0x20F50` (Camera and Video), `0x20FE8` (first
+5 s), `0x20E68` (120 s), `0x2140C` and `0x2AA74` (charger), `0x239A4` (shutdown); long press
+`0x71660`; pin `0x20670`, `0x206A0`.

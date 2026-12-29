@@ -1,0 +1,196 @@
+# Examples
+
+Small programs for the camera's chip, in ARM assembly. Each was run in the
+[emulator](../../emulator/README.md) **and on the camera**, from the same file. They run in RAM beside
+the stock firmware, put back what they change, and end by themselves. None touches the flash.
+
+The code below is the part that matters; the whole is in
+[tools/ram/examples](../../tools/ram/examples), with what all of them share in
+[example.inc](../../tools/ram/examples/example.inc). Register names are the *SDK*'s
+([about them](README.md#the-sdk-of-related-chips)).
+
+## Results
+
+Camera: night of 2026-12-29 to 30, stock firmware with the USB patch, disk mode, a card in.
+
+| Example | In the emulator | On the camera |
+|---|---|---|
+| [clock](#clock-how-fast-is-the-cpu) | 144 MHz | 144 MHz, against three slow clocks: 32757, 8191 and 4096 Hz found |
+| [timer](#timer-preload-and-count) | The same, corrected after the camera | A start loads the preload; writing the count has no effect; the preload keeps 32 bits |
+| [loop](#loop-with-the-cache-and-without) | 4010 cycles both ways: it has no cache | **4014 cycles with the cache, 68948 without** |
+| [adc](#adc-buttons-and-battery) | 512, a guess | 508 to 518 in twenty readings, no button held |
+| [dma](#dma-a-copy-and-the-cache) | Copy right; nothing stale: it has no cache | Copy right; **all 64 words read wrong through the cache**. Channel 4 does not run |
+| [rtc](#rtc-the-time-of-day) | Beside the firmware, switched on at 01:11:41: 01:11:43, then 01:11:48 after 5.0 s | 01:11:41, then 01:11:46 after 5.0 s |
+| [square](#square-draw-on-the-screen) | The same, corrected after the camera | Square drawn and put back; a picture takes 16.0 ms to send. Nobody was watching the screen: the pixels were read back |
+
+## To run them
+
+In the emulator: `cargo test --release --test examples -- --nocapture`, in
+[emulator](../../emulator) ([the test](../../emulator/tests/examples.rs)).
+
+On the camera, in disk mode with the USB patch and the broker running
+([firmware.md](../firmware.md#running-our-own-code-from-ram)), once it is
+[your turn](../../tools/camqueue/README.md):
+
+```sh
+python3 tools/examples.py --look       # only reads
+python3 tools/examples.py              # all of them; or name some: clock adc
+python3 tools/ram/build.py             # after a change in a .s file
+```
+
+An example is a routine that gets its argument in `r6` and the address of its results, seven words,
+in `r5`. [examples.py](../../tools/examples.py) loads it, calls it over USB, prints the results, and
+puts the memory back.
+
+## clock: how fast is the CPU?
+
+Timer F counts the CPU clock / 256 while timer G counts a clock of known rate; the ratio gives the
+speed. [clock.s](../../tools/ram/examples/clock.s), [timers](soc/timers.md)
+
+```asm
+        ldr     r0, =0x2061             @ run, source B 6 (always on), source A 1 (clock / 256)
+        str     r0, [r4, #CTRL]
+        bic     r0, r0, #15
+        orr     r0, r0, r6
+        str     r0, [r4, #G + CTRL]
+```
+
+Then it waits for a tick of G, notes F, waits for 1/128 s of G, and notes F again. Interrupts are
+off meanwhile, 8 ms. On the camera:
+
+| Source A of G | Ticks of G | CPU cycles | Rate, if the CPU is at 144 MHz |
+|---|---|---|---|
+| 2 | 256 | 1125376 | 32757 Hz |
+| 3 | 64 | 1125120 | 8191 Hz |
+| 4 | 32 | 1125120 | 4096 Hz |
+
+`R_SYSTEM_PLLEN` was `0x971D`: 144 MHz by [the formula](soc/clocks-power.md#cpu-clock).
+
+## timer: preload and count
+
+[timer.s](../../tools/ram/examples/timer.s), [timers](soc/timers.md)
+
+```asm
+        mov     r0, #0x8000
+        str     r0, [r4, #PRELOAD]
+        ldr     r0, =0x1234
+        str     r0, [r4, #UPCOUNT]
+        ldr     r0, =0x2064             @ run, source B 6 (always on), source A 4 (4096 Hz)
+        str     r0, [r4, #CTRL]
+        ldr     r0, [r4, #UPCOUNT]
+```
+
+The count is then `0x8000`, not `0x1234`: **a start loads the preload**. With the timer stopped
+again, `0x12345678` written to the count changes nothing, and `0x87654321` written to the preload
+reads back whole.
+
+## loop: with the cache and without
+
+The same loop of two instructions, at its address and through `0xA0000000`.
+[loop.s](../../tools/ram/examples/loop.s), [cache](soc/clocks-power.md#cache)
+
+```asm
+count:  subs    r0, r0, #1
+        bne     count
+        bx      lr
+```
+
+1000 turns take 4014 cycles with the cache, 4 a turn, and 68948 without, 69 a turn: **17 times
+slower**.
+
+## adc: buttons and battery
+
+One reading of input 0, between two of the firmware's own. [adc.s](../../tools/ram/examples/adc.s),
+[adc](soc/adc.md), [keys](camera/keys.md)
+
+```asm
+        str     r0, [r4, #MADC_CTRL]    @ clear the flags
+        orr     r0, r8, #STRCNV
+        str     r0, [r4, #MADC_CTRL]    @ start
+        mov     r2, #0x4000
+poll:   ldr     r1, [r4, #MADC_CTRL]
+        tst     r1, #ADCRIF
+        bne     over
+        subs    r2, r2, #1
+        bne     poll
+over:   str     r1, [r5, #12]
+        ldr     r0, [r4, #MADC_DATA]
+        lsl     r0, r0, #16
+        lsr     r0, r0, #20             @ bits 15:4
+```
+
+With no button held the value is the battery's, 510 on average, above the firmware's highest step,
+495. It was then plugged into USB. To learn the code of each button, hold one and run it again.
+
+## dma: a copy, and the cache
+
+256 bytes on channel 3, which the firmware was not using. [dma.s](../../tools/ram/examples/dma.s),
+[dma](soc/dma.md)
+
+```asm
+        orr     r0, r7, #0x20000000     @ DMA wants the SDRAM's own address
+        str     r0, [r4, #SRC_ADDR]
+        orr     r0, r8, #0x20000000
+        str     r0, [r4, #TAR_ADDR]
+        mov     r0, #WORDS
+        str     r0, [r4, #TX_COUNT]
+        ldr     r0, =0x22109            @ words, bursts of 8, interrupt, start: as the BootROM does
+        str     r0, [r4]
+```
+
+What the cache does (`R_CACHE_CTRL` = 3, as the firmware sets it):
+
+- **Source**: written through the cache just before, and DMA copied the new values, with no command
+  to the cache. The program makes other memory accesses before the copy starts, so this does not
+  show that a write is in the RAM at once: it may wait a little in the write buffer.
+- **Destination**: read before the copy, so it was in the cache, and **a normal read after the copy
+  gave the old contents**, all 64 words. Read what DMA wrote through `0xA0000000`, or invalidate its
+  cache lines first.
+
+On channel 4 the same program sees no end and nothing copied, as the data sheet's four channels say.
+
+## rtc: the time of day
+
+[rtc.s](../../tools/ram/examples/rtc.s), [real-time clock](soc/clocks-power.md#real-time-clock)
+
+```asm
+again:  ldr     r3, [r4]
+        ldr     r2, [r4, #MIN]
+        ldr     r1, [r4, #HOUR]
+        ldr     r0, [r4]
+        cmp     r0, r3
+        beq     same
+```
+
+The seconds are read twice, so that a change between two reads is noticed.
+
+The clock runs because the firmware started it: `R_RTC_CTRL` is then `0x8200` in the emulator, and
+`R_RTC_BUSY` is 0. In the emulator without the firmware the example reads 0:00:00 every time.
+
+## square: draw on the screen
+
+Inverts 64 x 64 pixels in the middle and sends the picture; a second call puts them back.
+[square.s](../../tools/ram/examples/square.s), [screen](camera/screen.md), [display](soc/display.md)
+
+```asm
+        add     r1, r1, r0
+        mov     r2, #64
+column: mov     r3, #64
+pixel:  ldrh    r0, [r1]
+        mvn     r0, r0
+        strh    r0, [r1], #2
+        subs    r3, r3, #1
+        bne     pixel
+        add     r1, r1, #(240 - 64) * 2
+        subs    r2, r2, #1
+        bne     column
+```
+
+```asm
+        ldr     r0, [r4]
+        orr     r0, r0, #1
+        str     r0, [r4]                @ send
+```
+
+The picture is sent when bit 19 of `R_PPU_IRQ_STATUS` rises: 2309120 cycles after the start, 16.04
+ms, twice the same. **Bit 0 of `R_TFT2_CTRL` does not tell**: it was 0 again at the first look.

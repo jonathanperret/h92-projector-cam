@@ -1,41 +1,51 @@
 # Timers
 
-Eight timers, `0x20` apart from `0xC0020000` (*read*, *run*).
+Eight timers, `0x20` apart from `0xC0020000` (*read*, *run*). Timers 0 to 7 are `A` to `H` in the
+*SDK*'s names.
 
-| Offset | Meaning |
-|---|---|
-| 0 | Control: 3:0 source A, 7:4 source B, 13 run, 14 interrupt, 15 overflow flag (write 1 to clear) |
-| 8 | Preload |
-| 10 | Count, up; goes back to the preload when it overflows |
+| Offset | Name, for timer 0 | Meaning |
+|---|---|---|
+| 0x0 | `R_TIMERA_CTRL` | 3:0 source A, 7:4 source B, 9:8 and 12:10 edges of the external inputs (*SDK*), 13 run, 14 interrupt, 15 overflow flag (write 1 to clear) |
+| 0x4 | `R_TIMERA_CCP_CTRL` | Capture, compare and PWM (*SDK*) |
+| 0x8 | `R_TIMERA_PRELOAD` | Preload; keeps 32 bits (*seen*) |
+| 0xC | `R_TIMERA_CCP_REG` | Value for these (*SDK*) |
+| 0x10 | `R_TIMERA_UPCOUNT` | Count, up; goes back to the preload when it overflows. Writing it has no effect on a stopped timer (*seen*) |
 
 | Source A | Rate | Known |
 |---|---|---|
 | 0 | CPU clock / 2 | *read* |
-| 1 | CPU clock / 256 | *read* |
-| 2 | 32768 Hz | *SDK* |
-| 3 | 8192 Hz | *SDK* |
-| 4 | 4096 Hz | *read*, *SDK* |
+| 1 | CPU clock / 256 | *read*; *seen* to agree with the three below at 144 MHz |
+| 2 | 32768 Hz | *SDK*, *seen*: 32757 Hz |
+| 3 | 8192 Hz | *SDK*, *seen*: 8191 Hz |
+| 4 | 4096 Hz | *read*, *SDK*, *seen*: 4096 Hz |
 | 6 | Overflow of another timer | *SDK* |
+
+The *seen* rates were measured against a CPU clock taken as 144 MHz. **Starting a timer loads its
+preload into the count** (*seen*).
 
 Source B gates source A (*inferred*): the code always gives it 6, which the *SDK* calls "1", always
 on. Other values are slow clocks: 0 is 2048 Hz, 1 is 1024 Hz, 2 is 256 Hz (*SDK*). The preload for a
 frequency f is 65536 − rate / f. The data sheet says that the timers have 32 bits; the firmware uses
-16.
+16. Whether the count goes beyond 16 is not known.
+
+**Example:** [clock](../examples.md#clock-how-fast-is-the-cpu),
+[timer](../examples.md#timer-preload-and-count).
 
 Interrupt lines, timers 0 to 7: `0x39`, `0x31`, `0x2A`, `0x29`, `0x32`, `0x1C`, `0x18`, `0x17`.
 
-In the stock firmware, timer 0 gives a tick of 100 Hz (source 1, preload `EA07`), timer 3 counts
+In the stock firmware, timer 0 gives a tick of 100 Hz (source 1, preload `0xEA07`), timer 3 counts
 time for short waits, and timer 4 sets the pace of the [sound](audio.md): 32000 Hz for the start-up
-sound (source 0, preload `F736`) (*run*).
+sound (source 0, preload `0xF736`) (*run*).
 
 ## Time bases
 
-`0xC0030000`: three periodic interrupts, control words at +0, +4 and +8 with the same bits 13, 14
-and 15 as a timer; +20 takes `5555` to reset them (*read*; roles from the *SDK*:
-`R_TIMEBASEA_CTRL`, `R_TIMEBASE_RESET`). The stock firmware does not start them in what we have run.
+`0xC0030000`: three periodic interrupts, control words at +0x0, +0x4 and +0x8 with the same bits 13,
+14 and 15 as a timer (`R_TIMEBASEA_CTRL`, `R_TIMEBASEB_CTRL`, `R_TIMEBASEC_CTRL`); +0x20 takes
+`0x5555` to reset them (`R_TIMEBASE_RESET`) (*read*, *SDK*). The stock firmware does not start them
+in what we have run.
 
-**In the emulator**: the timers are modelled, without source B or source A 6. That starting one
-loads its preload is a *guess*. The time bases are not modelled.
+**In the emulator**: the timers are modelled, without source B or source A 6, and with a count
+of 16 bits. The time bases are not modelled.
 
 **Sources.** Firmware: `0x16304`, `0x1634C`, `0x16D98`; time bases `0x17428`, `0x17698`, `0x176B8`,
 `0x17C14`. BootROM: `0x24E8`, `0x2502`.

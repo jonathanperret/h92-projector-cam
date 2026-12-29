@@ -1,13 +1,11 @@
 # BootROM
 
 `GP15F$iROM_V0.0.1`, 32 KiB at `0xF0000000`, dumped to `dumps/bootrom.bin`. The dump is identical to
-the K27 print camera's, so what follows from the code holds for both cameras. This page takes over
-the BootROM notes of [k27-print-cam](https://github.com/jonathanperret/k27-print-cam) and adds what
-writing the flash needed.
+that of the K27, another print camera, so what was *read* in the code there holds here.
 
 How each fact is known: *read* in the code of the dump (addresses are offsets in it, the code is
-Thumb), *seen* on this camera, *seen on the K27*, *run* in [our emulator](../emulator/README.md), or
-*inferred*.
+Thumb), *seen* on this camera, *seen on the K27* (and not on this camera), *run* in
+[our emulator](../emulator/README.md), or *inferred*.
 
 ## How it chooses its mode
 
@@ -35,7 +33,8 @@ Where the straps are is a lead only: [next-steps.md](next-steps.md), step 5.
 
 To force it, hold pin 2 (DO) of the flash to ground while the processor starts, and lift the needle
 once `1b3f:8006` appears (*seen*, [dumps/README.md](../dumps/README.md)). On the K27 the mode then
-stayed for as long as USB was plugged in, 16 minutes at least (*seen on the K27*).
+stayed for as long as USB was plugged in, 16 minutes at least (*seen on the K27*; not timed on this
+camera).
 
 ## Memory in this mode
 
@@ -53,9 +52,14 @@ The internal RAM (*read* in the reset code, `0x118` to `0x1AC`, unless said):
 |---|---|
 | `0xF8000000` to `0xF8000A03` | Variables. `0xF8000170`: state of the USB disk code; `0xF80001BC`: pointer to the command dispatcher |
 | `0xF8000200`, `0xF8000400` | Two buffers of 512 bytes for `FF28` and `FF2A` |
-| `0xF8000600` | Command and answer buffer; commands are 31 bytes long |
+| `0xF8000600` | Command and answer buffer; commands are 31 bytes long. The pointer to it is at `0xF8000178` |
 | `0xF8000640` to `0xF80009FF` | Not used in USB mode (*run*: a pattern there survives the commands we use). Our code goes here |
 | up to `0xF8000F84` | Stacks. In use down to `0xF8000E9C` at most with our code (*run*) |
+
+**Each `INQUIRY` moves the command buffer 36 bytes on**: its handler (`0xBB2`) adds the length sent
+to the pointer at `0xF8000178`, and nothing takes it back (*read*). macOS sends four when the camera
+is plugged in, which puts the buffer at `0xF8000690`, inside the memory we use (*seen*): commands
+then overwrite our code. The tool first sets the pointer back to `0xF8000600`.
 
 ## Commands
 
@@ -66,9 +70,9 @@ numbers most significant byte first. The dispatcher is at `0x1730`.
 |---|---|---|
 | `F0F0` + 7 bytes | Handshake: answers their sum XOR `0x4750`. Opens the commands below | *seen* |
 | `FF28` + address (4), type (1), count of 512 bytes (2) | Read memory. The type is ignored (*read*) | *seen* |
-| `FF2A` + the same | Write memory | *run* |
-| `FD28` + address | Read a 32-bit word | *run* |
-| `FD2A` + address | Write a 32-bit word | *run* |
+| `FF2A` + the same | Write memory | *seen* |
+| `FD28` + address | Read a 32-bit word | *seen* |
+| `FD2A` + address | Write a 32-bit word | *seen* |
 | `FFFF` + address | Call an address. The code called must repair the USB state itself, or the next command calls it again | *read*; not used |
 | `F001`, `F010`, `F0FF` | Answers 1 byte; answers 2 bytes; opens the commands as the handshake does | *read* |
 | `FF61` | Wait, in ms | *read* |
@@ -78,14 +82,15 @@ numbers most significant byte first. The dispatcher is at `0x1730`.
 None of them writes the flash (*read*). The firmware has its own copy of `F0F0` to `FF2A`, where the
 function that moves the blocks of `FF28` and `FF2A` is never called
 ([firmware.md](firmware.md)); in the BootROM the USB loop calls it (`0xE10`). On a related chip,
-the C100, `FD2A` with a function's address to `0xD0667806` calls it, and `F010` stops USB (from the
-K27's notes).
+that of the Godox C100 camera, `FD2A` with a function's address to `0xD0667806` calls it, and `F010`
+stops USB (from the K27's notes, after other people's work on the C100; not tried on this camera).
 
 ## Writing the flash
 
-**State on 2026-12-29:** in disk mode, with the working firmware, one blank sector was erased,
-programmed, read back and erased again (*seen*). From the BootROM it works in the emulator, with the
-BootROM's own code (*run*); not yet tried there on a camera.
+**It works** (owner's conclusion, 2026-12-30). Tried from the camera's BootROM: one blank sector
+(`0x7F0000`) was erased, programmed, read back and erased again; the rest of the flash was unchanged
+(*seen*). Rewriting many sectors, the header's included, was done in the emulator (*run*).
+
 [write_flash.py](../tools/write_flash.py) makes the flash equal to an image, so a camera that no
 longer starts can be repaired without opening it if its header is blank, or with the needle.
 
@@ -106,7 +111,7 @@ BootROM finds no header and comes back to USB, and the tool can be run again (*r
 The broker refuses the operations that change the flash unless it is started with
 `--allow-flash-write`: start it so only with the owner's go-ahead.
 
-What the trials in disk mode showed (*seen*, sector `0x7F0000`):
+What the trials showed, in disk mode first (*seen*):
 
 - The chip's ID is `85 60 17`, as in its data sheet, and its status is 0: nothing is protected.
 - **The flash controller cannot fetch its data from the internal RAM**: it programmed 512 zeros,
@@ -115,10 +120,8 @@ What the trials in disk mode showed (*seen*, sector `0x7F0000`):
 - Given one by one through the controller's `+0x14`, the bytes are programmed correctly. The
   firmware contains code for this (`0x154F0`), but no use of it was found (*read*). The tool always
   works this way.
-
-Still to find out: whether commands reach the flash in the BootROM's USB mode. Reading through
-`0xB0000000` works there, so they should (*inferred*). The tool checks the chip's ID first and stops
-if it is wrong. `write_flash.py --try 0x7F0000` makes the same trial there.
+- In the BootROM's USB mode, commands reach the flash with no other preparation, and `FF2A` works.
+  USB ran at full speed there (64-byte packets); the 8 MiB were read in less than 20 s.
 
 `python3 tools/test_write_flash.py` runs the tool and the broker's rules against the emulated
 BootROM: lost header, blank flash, an interruption, refusals. The stock firmware then starts.

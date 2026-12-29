@@ -35,13 +35,19 @@ def stops(text,*a):
 def idle():
     while u.dev: time.sleep(.01)     # the broker has seen that the client is gone
 def pointer(): return u.ask('peek f80001bc 4')
+names=[write_flash.save(bytes([i])) for i in range(5)]     # most within one second
+assert len(set(names))==5 and [open(n,'rb').read() for n in names]==[bytes([i]) for i in range(5)],'a copy was overwritten'
 full=T.name+'/flash.bin'; open(full,'wb').write(IMG)
 # 1. A header lost: found, not repaired without --write, refused by the broker without its option
 bad=bytearray(IMG); bad[:0x200]=b'\xff'*0x200; bad=bytes(bad); u.start(bad)
-code=gpbroker.ROM_CODE; u.ask(f'poke {code.start:x} '+'a5'*len(code)); used=u.ask('peek f8000000 1000')
+code=gpbroker.ROM_CODE; cam=__import__('gpmem').Cam()     # as macOS does when the camera is plugged in; each one moves the BootROM's buffer
+for _ in range(4): assert len(cam.xfer(b'\x12\0\0\0\x24\0',36))==36
+cam.c.close(); idle(); assert u.ask('peek f8000178 4')=='900600f8'
+u.ask('poke f8000178 000600f8'); u.ask(f'poke {code.start:x} '+'a5'*len(code))
 c=write_flash.Flash(__import__('gpmem').Cam()); assert c.read(0,0x10000)==bad[:0x10000]; c.c.word(0xb0000000); c.c.sense(); c.c.c.close(); idle()
 assert u.ask(f'peek {code.start:x} {len(code):x}')=='a5'*len(code),'the BootROM uses the memory of our code'
-run(full); idle(); stops('--allow-flash-write',full,'--write'); idle(); assert u.contents()==bad and u.stats()[0]==0 and pointer()=='311700f0'
+u.ask('poke f8000178 900600f8')
+run(full); idle(); assert u.ask('peek f8000178 4')=='000600f8'; stops('--allow-flash-write',full,'--write'); idle(); assert u.contents()==bad and u.stats()[0]==0 and pointer()=='311700f0'
 # 2. Repaired; the stock firmware starts
 u.flash=True; run(full,'--write'); idle(); assert u.contents()==IMG and pointer()=='311700f0'
 n=u.stats(); print('  erases, page programs, commands too early, lowest stack pointer:',*n[:3],hex(n[3])); assert n[0]==1 and n[2]==0

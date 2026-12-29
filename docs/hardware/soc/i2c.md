@@ -1,20 +1,31 @@
 # I2C
 
-`0xC00B0000` (*read*, *run*; the roles are *inferred* from the order of the writes. The *SDK* has an
-I2C controller there, with `R_I2C_ICCR` at 0 and `R_I2C_ICSR` at 4).
+`0xC00B0000` (*read*, *run*). The names are the *SDK*'s, whose driver works byte by byte. The
+stock firmware has the same routines, and also a queue which the *SDK* does not know.
 
-| Offset | Meaning |
-|---|---|
-| 0 | Control; 3:0 low part of the clock setting, 5 interrupt, 7 acknowledge |
-| 4 | Status: `F0` while sending, `D0` to stop |
-| 14 | Clock setting, `CF` |
-| 18 | Bit 7: queue on; read back as state |
-| 20 | Address of the device, 8 bits |
-| 24 | Queue: bytes to send |
+| Offset | Name | Meaning |
+|---|---|---|
+| 0x0 | `R_I2C_ICCR` | 3:0 high part of the clock setting; 4 byte done, its interrupt flag; 5 interrupt enable; 7 acknowledge |
+| 0x4 | `R_I2C_ICSR` | 7:6 = 3 master sends, 2 master receives; 5 start, or stop when written 0; read: bus busy; 4 on; 0 no acknowledge received |
+| 0x8 | `R_I2C_IAR` | Not used by our code |
+| 0xC | `R_I2C_IDSR` | The byte sent or received; the first one is the device's address, bit 0 set to read |
+| 0x10 | `R_I2C_IDEBCLK` | Debounce time (*inferred* from the name) |
+| 0x14 | `R_I2C_TXCLKLSB` | Clock setting, low 8 bits; the firmware sets `0xCF` |
+| 0x18 | `R_I2C_MISC` | 0 pins to the I2C, 1 ignore the acknowledge (*SDK*); 7 queue on, read back as state |
+| 0x20 | | Queue: address of the device, 8 bits |
+| 0x24 | | Queue: bytes to send |
 
-The stock firmware sends pairs, a register and its value (`12 40`, `48 85`…), to the device `80`:
-probably the [image sensor](../camera/board.md#image-sensor).
+The clock setting is (CPU clock / (rate * 2000)) - 1, 12 bits at most, for a rate in kHz (*read*).
 
-**In the emulator**: not modelled; nothing answers.
+**To write, byte by byte** (*read*): address in +0xC, then `0xF0` in +0x4 to start; when bit 4 of
++0x0 is set, the next byte in +0xC, and clear that bit; at the end, `0xD0` in +0x4 to stop.
+
+The stock firmware sends pairs, a register and its value (`0x12 0x40`, `0x48 0x85`…), to the device
+`0x80`: probably the [image sensor](../camera/board.md#image-sensor).
+The pairs are at `0xB1E24`. It reads each register back, but does nothing with the answer: no
+identification number is checked (*read*).
+
+**In the emulator**: a sensor at `0x80` keeps what is written and gives it back. Transfers take no
+time, a *guess*. Interrupt line `0x28`.
 
 **Sources.** Firmware: `0x1BBCC` to `0x1C6E8`.

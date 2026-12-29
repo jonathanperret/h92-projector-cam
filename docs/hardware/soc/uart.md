@@ -1,15 +1,18 @@
 # Serial port
 
-`0xC0070000` (*read*).
+`0xC0070000` (*read*). In the *SDK* this address is the second port, `P_UART1_BASE`; the names are
+the members of its `UART_SFR`. Our code does not use a port at `0xC0060000`, the *SDK*'s `UART0`.
 
-| Offset | Meaning |
-|---|---|
-| 0 | Data |
-| 8 | Control; the BootROM clears bits 15:14, then sets `1060` |
-| C | Divisor: clock / rate |
-| 10 | Flags; bit 5 = transmitter full |
+| Offset | Name | Meaning |
+|---|---|---|
+| 0x0 | `DATA` | Data |
+| 0x4 | `RX_STATUS` | Errors of reception: 0 frame, 1 parity, 2 break, 3 overrun (*SDK*) |
+| 0x8 | `CTRL` | 15, 14 interrupts of reception and sending; 12 on; 6:5 = 3 eight bits; 4 queue on (*SDK*). The BootROM clears 15:14, then sets `0x1060` |
+| 0xC | `BAUD_RATE` | Divisor: clock / rate |
+| 0x10 | `STATUS` | 5 transmitter full; 7 transmitter empty, 6 receiver full, 4 receiver empty, 3 busy (*SDK*) |
+| 0x14 | `FIFO` | Levels of the queues (*SDK*) |
 
-**To send a byte**: wait until bit 5 of +10 is 0, write it to +0.
+**To send a byte**: wait until bit 5 of +0x10 is 0, write it to +0x0.
 
 The BootROM sends its messages at 115200 bauds. The board has a pad marked `TX` beside the chip;
 nobody has connected to it. The stock firmware discards its own messages.

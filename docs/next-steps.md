@@ -8,7 +8,7 @@ below are done or no longer needed.
 ## USB memory access (unlocked on 2026-12-29)
 
 The camera runs the stock firmware with the one-byte patch, flashed from the card
-([firmware.md](firmware.md#unlocking-the-usb-memory-commands-the-k27-patch-here)). After the
+([firmware.md](firmware.md#unlocking-the-usb-memory-commands)). After the
 handshake, `FD28` reads any 32-bit word of RAM: `python3 tools/gpmem.py ram.bin ADDR LEN`, without
 a chunk size. The block read `FF28` does not work in this firmware (*seen*), and `FF2A` probably
 does not either (*inferred*). `FD2A` writes a word, and our own code runs from RAM
@@ -29,16 +29,12 @@ To flash another image (each time **with the owner's explicit go-ahead**, AGENTS
 Risk to weigh each time: on this camera's Puya flash the updater erases the whole chip, then writes
 the file, and the `SPII` header last. If power is lost before the end, or 3 blocks fail their
 verify, the camera should start only into the BootROM (`1b3f:8006`). The tool to repair it from
-there, [write_flash.py](../tools/write_flash.py), has written one sector of the camera in disk mode
-and repairs a whole flash in the emulator, but it has not been tried in the camera's BootROM
-([bootrom.md](bootrom.md#writing-the-flash)): until it has, do not count on it.
+there is [write_flash.py](../tools/write_flash.py): writing the flash from the BootROM works
+([bootrom.md](bootrom.md#writing-the-flash), with what was tried). So a failed update can be
+repaired.
 
-Next, in the BootROM, reached with the needle:
-
-1. `python3 tools/write_flash.py dumps/flash.bin`, which writes nothing: our code should load and
-   read the chip's ID.
-2. With the owner's go-ahead, and the broker started with `--allow-flash-write`:
-   `python3 tools/write_flash.py --try 0x7F0000`, one blank sector.
+To repair, each time with the owner's go-ahead: get to the BootROM (`1b3f:8006`), start the broker
+with `--allow-flash-write`, then `python3 tools/write_flash.py IMAGE --write`.
 
 So far the "about" screen has been read ([origin.md](origin.md#what-the-camera-says)) and the
 camera has been plugged into a computer, with and without a card ([usb-and-card.md](usb-and-card.md)). In
@@ -53,24 +49,25 @@ the order that costs least:
    ([firmware.md](firmware.md#systemforvabat-the-list-of-favourite-photos)); to confirm it, mark one
    photo with the star and read the file.
 4. **Try the key combinations at power-on** (shutter or another key held while plugging in USB)
-   and see whether another USB device appears: a BootROM's download mode (the K27's is
-   `1b3f:8006`). Low expectation — see the IOTRAP note under step 5 — but free to try.
+   and see whether another USB device appears: a BootROM's download mode
+   (`1b3f:8006`). Low expectation — see the IOTRAP note under step 5 — but free to try.
 5. **Enter the BootROM's download mode and back up the flash.** The memory-read commands are
    locked in the stock firmware over USB, and no command opens the lock
-   ([usb-and-card.md](usb-and-card.md)); the K27's BootROM (`1b3f:8006`) reads flash with those
-   same commands *unlocked*. Two ways into that mode, both from the K27's BootROM dump (*read*;
-   assumed similar here, not confirmed):
+   ([usb-and-card.md](usb-and-card.md)); the BootROM (`1b3f:8006`) reads flash with those
+   same commands *unlocked*. Two ways into that mode, both *read* in the BootROM's code
+   ([bootrom.md](bootrom.md#how-it-chooses-its-mode)):
    - **Fail the flash boot**: hold flash pin 2 (DO) to ground while it powers up (card out, USB
      in) so the boot-header read fails and the BootROM falls into USB MSDC mode. Needs the case
-     open. This is the method the K27 used.
+     open. This is the method that worked here (*seen*,
+     [dumps/README.md](../dumps/README.md#getting-into-the-bootrom-seen)).
    - **IOTRAP strap**: at reset the BootROM reads a strap register (`0xc0000140`, mask `0x1D`,
      printed as `IOTRAP = 0x%x` on its serial console) and, before any flash read, enters USB
      download directly for some values (bit 3 set → USB MSDC; bits 3+4 → ISP mode; bits 0+2 →
      ICE mode). The bits are active-high (set → that mode), matching the older GPL162004A, whose
      BootROM "goes to USB when a pin is high at reset": the trap pin wants to be pulled *high*,
      not grounded. **The trap sits on the LCD (screen) data bus.** The GPCV2247F datasheet
-     ([datasheets/GPCV2247FV10_ds.pdf](../datasheets/GPCV2247FV10_ds.pdf), the K27's chip and,
-     *seen* on its marking, this camera's) shows "IO Trap Latch at rising
+     ([datasheets/GPCV2247FV10_ds.pdf](../datasheets/GPCV2247FV10_ds.pdf), this camera's
+     chip, *seen* on its marking) shows "IO Trap Latch at rising
      edge of SYSTEM RESETB" in its power sequence, and its signal table puts the TFT data bus on
      `IOA0`–`IOA7` = **TFT D0–D7 = QFN64 pins 31–38**. That table does not label which is the
      trap, but the sibling GPCV2159A labels its "LCD Data 0" pin "LCD Data 0/IOTRAP", so the
@@ -88,4 +85,5 @@ the order that costs least:
 
 ## Open questions
 
-- How does the projector work: a second LCD lit from behind, or the same picture as the screen?
+- Does the projector show the screen's picture on a panel of its own, as the firmware suggests
+  ([screen](hardware/camera/screen.md#the-projector))?

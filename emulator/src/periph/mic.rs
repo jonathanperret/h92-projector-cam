@@ -1,8 +1,10 @@
-//! The microphone's converter, 0xC0200000, as far as the DMA goes. Read in the firmware's driver, 0x135B0 to 0x13780,
-//! and in the sound recorder, 0x6380.
+//! MIC, 0xC0200000, the microphone's converter, as far as the DMA goes. Read in the firmware's driver,
+//! 0x135B0 to 0x13780, and in the sound recorder, 0x6380.
 //!
-//! +0x10 control: bit 0 on; +0x14 the samples, 16 bits, taken by DMA in words of two. The register 0xD0000070 of the
+//! +0x10 bit 0 on; +0x14 the samples, 16 bits, taken by DMA in words of two. The register 0xD0000070 of the
 //! system controller sets the pace: bit 10 on, bits 9-0 samples each (value + 1) x 64 clock cycles (0x13638).
+//!
+//! The same facts are in docs/hardware/soc/audio.md.
 //!
 //! GUESS: the room is silent. A recorder that gets no samples keeps a video from ending (*run*).
 use std::collections::VecDeque;

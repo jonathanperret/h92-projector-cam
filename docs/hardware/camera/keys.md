@@ -18,18 +18,28 @@ With v the result, 0 to 4095:
 | to 2000 | 1 |
 | to 2500 | 12 |
 
-The power button is bit 0 of `0xD0000000+68`, code 9. The firmware takes a button after three equal
-readings.
+The power button is bit 0 of `0xD0000000+0x68`, code 9. The firmware takes a button after three
+equal readings.
 
 **Which button gives which code is not known**, nor the exact value of each. In the home menu 7 goes
-back, 8 forward, 1 opens, 12 opens the camera (*run*).
+back, 8 forward, 1 opens, 12 opens the camera (*run*). Code 2 held for 0.9 s switches the
+[projector](screen.md#the-projector) (*read*, *run*).
+A likely assignment, *inferred* from a shop's labelled picture of the same case:
+[the emulator's notes](../../../emulator/README.md#the-cameras-back).
+
+A button held for 90 ticks of 10 ms sends its code with `0x4000` added, once (*read*).
 
 ## Battery
 
 The firmware's steps, on the same scale: 435, 455, 465, 485 and 495. It shuts down when the value is
 below 415 (*read*). The voltage of each is not known.
 
+Twenty readings with no button held gave 508 to 518 (*seen*, plugged into USB, battery voltage not
+measured).
+
+**Example:** [adc](../examples.md#adc-buttons-and-battery).
+
 **In the emulator**: modelled. A button reads the middle of its range; the battery reads 512.
 
 **Sources.** Firmware: `0x203E0`, `0x63CA0`, `0x202E4` (the 1400), tables `0xB1290`, `0xB12A8` and
-`0xB12C0`, `0x206E0` (low battery).
+`0xB12C0`, `0x206E0` (low battery), `0x71544` (long press).

@@ -1,12 +1,13 @@
-//! 0xD0800000: the image processor between the sensor and the scalers, and 0xD0F00000, the MIPI input before it. Only
+//! CDSP, 0xD0800000: the image processor between the sensor and the scalers, and MIPI, 0xD0F00000, the input before
+//! it. The same facts are in docs/hardware/soc/camera-input.md. Only
 //! the frames, their interrupts and the colour matrix are modelled, no other work on the picture.
 //!
 //! Image processor (read in its interrupt handler, 0x50898; IRQ 0x2C):
 //! +0x158 interrupt enable, +0x164 status, write 1 to clear: bit 4 counts frames (0x31EA0), bits 1, 2 and 7 say that
 //!    measurements of the picture are ready (0x31FB4, 0x32084, 0x32384), bit 3 is an error (0x34840)
 //! +0x680 enable and +0x67C status of a second group: bit 0 is counted too (0x34890)
-//! +0x11C to +0x12C the colour matrix, by rows, two numbers of 10 bits in a word, 64 stands for 1 (0x52014). The effects
-//!    of the Camera app are eight such matrices (*run*: buttons 7 and 8; their addresses are in 0x2EDD8)
+//! +0x11C to +0x12C the colour matrix, by rows, two numbers of 10 bits in a word, 64 stands for 1 (0x52014). The
+//!    effects of the Camera app are eight such matrices (*run*: buttons 7 and 8; their addresses are in 0x2EDD8)
 //! +0x248 bit 0: the first group is pending, bit 1: the second
 //!
 //! MIPI input (read, 0x1CBE4 to 0x1CEE0): +0x00 bit 0 on, +0x14 height + 2 and width (1280x720).

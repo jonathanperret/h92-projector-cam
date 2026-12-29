@@ -12,6 +12,7 @@ pub mod i2c;
 pub mod intc;
 pub mod mic;
 pub mod names;
+pub mod pins;
 pub mod pmu;
 pub mod rtc;
 pub mod scaler;
@@ -56,7 +57,7 @@ pub struct Peripherals {
     pub mic: mic::Mic,
     pub adc: adc::Adc,
     pub display: display::Display,
-    /// Numbered as in the firmware: 0 at 0xD0700000, 1 at 0xD0400000
+    /// CODEC0 at 0xD0700000, CODEC1 at 0xD0400000: numbered as in the firmware
     pub codec: [codec::Codec; 2],
     pub scaler: [scaler::Scaler; 2],
     pub i2c: i2c::I2c,
@@ -312,7 +313,7 @@ impl Peripherals {
             p |= (self.scaler[i].pending() as u64) << irq;
         }
         if self.conv.pending() {
-            p |= 1; // IRQ 64
+            p |= 1; // IRQ 0x40
         }
         p
     }

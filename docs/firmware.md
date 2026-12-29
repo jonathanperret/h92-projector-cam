@@ -8,8 +8,7 @@ loaded to `0x20000000` and mirrored at 0; an address in the code is its offset i
 - Header at 0: `SPII`, source `0x30000200`, destination `0x20000000`, start address 0, code size
   `0xB5400`. Build date `Jul 30 2026` at code `0x23860`, matching the version string
   `U80-H92-H63P-3030A-260730` at code `0x722f4` (flash `0x2C8E0`).
-- Same 32 KiB BootROM as the K27 (dumps identical), so the K27's BootROM notes apply here:
-  [bootrom.md](bootrom.md).
+- The BootROM that loads it: [bootrom.md](bootrom.md).
 
 ## The update from the SD card
 
@@ -146,10 +145,10 @@ shows only two of its six icons ([emulator/README.md](../emulator/README.md)).
 - The card updater does not touch the registers. They are not locked on the owner's chip (*seen*:
   [dumps/README.md](../dumps/README.md)), so an erase command (`44H`) would wipe them.
 
-## Unlocking the USB memory commands (the K27 patch, here)
+## Unlocking the USB memory commands
 
 In disk mode (`1b3f:8301`) the firmware answers USB vendor commands through a dispatcher
-(handshake at code `0x103e4`, command decode at `0x10778`). The structure is the K27's:
+(handshake at code `0x103e4`, command decode at `0x10778`):
 
 | Command | Decoded at | What | Gated |
 |---|---|---|---|
@@ -165,9 +164,8 @@ sets it to 2 (`F0FF` sets 2 only in the BootROM, not here), so the memory comman
 *seen* on the camera with the stock firmware: `FD28`/`FF28` return NOT READY.
 
 **One-byte patch**: code `0x10794`, `mov r0, #1` -> `mov r0, #2`. In the file that is **offset
-`0x10994`, `0x01` -> `0x02`**. The handshake then opens the lock, exactly as the K27's
-`0x2E730`/`0x2E930` patch does. The memory commands become reachable over USB after the
-handshake, as on the K27, but only the word commands are of use (below).
+`0x10994`, `0x01` -> `0x02`**. The handshake then opens the lock, and the
+memory commands become reachable over USB, but only the word commands are of use (below).
 
 **On the camera since 2026-12-29**, flashed with the card updater: first the stock image, then the
 patched one, and the camera started after each. The owner saw the second update succeed
@@ -196,7 +194,7 @@ repair a camera that no longer starts: [bootrom.md](bootrom.md#writing-the-flash
 
 *Seen* on the camera on 2026-12-29, in disk mode with the patch: [tools/run_ram.py](../tools/run_ram.py)
 loaded [hello.s](../tools/ram/hello.s) (196 bytes) at `0x7FE000`, called it three times with the
-right results, and put the pointer and the memory back. The method is the K27's.
+right results, and put the pointer and the memory back.
 
 - The disk code (`0xf300`) sends commands from `0xF0` up to the pointer at `0xBBBC4` (stock value
   `0x10700`), with the command's first two bytes in `r0` (*read*). `hello.s` takes the unused
@@ -205,8 +203,9 @@ right results, and put the pointer and the memory back. The method is the K27's.
   (*seen*): in a task, not in an interrupt handler (*inferred*).
 - Free memory: the heap is a linked list from `0x12CEA0` to `0x800000`, its first block and bounds
   at `0xB52AC`. In disk mode the largest gap was `0x2B0710` to `0x7FFFF8` (*seen*).
-- Cache control `0xFF000000` reads 3 (*seen*). As on the K27, the tool reads other addresses that
-  share the code's cache lines before it runs it; whether that is needed is not known.
+- Cache control `0xFF000000` reads 3 (*seen*). The tool reads other addresses that
+  share the code's cache lines before it runs it, so that the code is in RAM and not only in the
+  [cache](hardware/soc/clocks-power.md#cache); whether that is needed is not known.
 - The broker passes `FD2A` only for `0x14`, the pointer (two values) and the 4 KiB at `0x7FE000`.
 
 [tools/test_run_ram.py](../tools/test_run_ram.py) tests the loader, the screen program and the
@@ -215,8 +214,9 @@ broker's rules against the firmware's own command code in an emulator, without t
 ## The screen
 
 [tools/screen.py](../tools/screen.py) draws with our own code,
-[screen.s](../tools/ram/screen.s), in disk mode with the patch: 91 frames per second (*seen* on
-2026-12-29, from the computer's side). The picture shows on the panel, upright (*seen*,
+[screen.s](../tools/ram/screen.s), in disk mode with the patch: 91 frames started per second (*seen* on
+2026-12-29, from the computer's side; sending one takes 16 ms, so not all can have been shown:
+[display](hardware/soc/display.md)). The picture shows on the panel, upright (*seen*,
 [photo](../photos/hello-h92-onscreen.jpg)).
 
 - The frame buffer's address is in register `0xD05001E0` (*read*: `0x63ef8` writes it): `0x12CFC0`

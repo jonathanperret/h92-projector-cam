@@ -1,11 +1,11 @@
-"""Assembles each .s file here into a .bin with clang. The code must need no relocation but `bl` in the file.
+"""Assembles each .s file here and in examples/ into a .bin with clang. The code must need no relocation but `bl` in the file.
 flash.inc is the common part of flash_rom.s and flash_disk.s.
     python3 tools/ram/build.py"""
 import os,struct,subprocess,tempfile
 D=os.path.dirname(os.path.abspath(__file__))
 def assemble(src):
     with tempfile.TemporaryDirectory() as t:
-        o=t+'/o'; subprocess.run(['clang','--target=armv4t-none-eabi','-I',D,'-c',src,'-o',o],check=True); e=open(o,'rb').read()
+        o=t+'/o'; subprocess.run(['clang','--target=armv4t-none-eabi','-I',D,'-I',os.path.dirname(src),'-c',src,'-o',o],check=True); e=open(o,'rb').read()
     at,=struct.unpack_from('<I',e,32); size,n,names=struct.unpack_from('<HHH',e,46)
     h=[struct.unpack_from('<10I',e,at+i*size) for i in range(n)]
     name=lambda s:e[h[names][4]+s[0]:].split(b'\0')[0]
@@ -18,5 +18,6 @@ def assemble(src):
             struct.pack_into('<I',b,p,w&0xff000000|(((w&0xffffff)*4+value-p)//4)&0xffffff)
     return bytes(b)+bytes(-len(b)%4)
 if __name__=='__main__':
-    for f in sorted(os.listdir(D)):
-        if f.endswith('.s'): b=assemble(D+'/'+f); open(D+'/'+f[:-1]+'bin','wb').write(b); print(f[:-1]+'bin',len(b),'bytes')
+    for d in(D,D+'/examples'):
+        for f in sorted(os.listdir(d)):
+            if f.endswith('.s'): b=assemble(d+'/'+f); open(d+'/'+f[:-1]+'bin','wb').write(b); print(f[:-1]+'bin',len(b),'bytes')

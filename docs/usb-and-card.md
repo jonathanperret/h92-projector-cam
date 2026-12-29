@@ -8,7 +8,7 @@ requests, and the one vendor command told below.
 
 The owner reports: with a USB-C to USB-C cable nothing happens; with a USB-C to USB-A cable and
 an A to C adapter the camera is seen. *Inferred* from that: the camera's socket has no pull-down
-resistors on its CC pins, as on the K27 print camera. Not checked on the board.
+resistors on its CC pins. Not checked on the board.
 
 ## What the camera is over USB
 
@@ -47,25 +47,22 @@ Without a card, *seen*:
 strings and the `GPEncoder` comment below). Which one is not known.
 
 The K27 print camera, also Generalplus, has the same two IDs: `1b3f:2002` "GENERAL - UVC"
-without a card, and `1b3f:8301` with the same inquiry strings in its disk mode
-([its notes](https://github.com/jonathanperret/k27-print-cam/blob/main/docs/first-notes.md)),
-but at full speed (12 Mbit/s). Its stock firmware answers vendor SCSI commands from `0xF0` up in
+without a card, and `1b3f:8301` with the same inquiry strings in its disk mode, but at full speed
+(12 Mbit/s) (*seen on the K27*). Its stock firmware answers vendor SCSI commands from `0xF0` up in
 that mode.
 
-**This camera answers the K27's `F0F0` handshake** (*seen* on 2026-12-29, sent once with
+**This camera answers the `F0F0` handshake** (*seen* on 2026-12-29, sent once with
 [tools/handshake.py](../tools/handshake.py)): to `F0 F0`, the 7 bytes `EA C1 46 CD 5B CF 2F`, zeros
 and `GP`, it gave the 2 bytes `43 47`, the sum of the 7 bytes XOR `0x4750`, then status 0. The
-card was mounted again by macOS afterwards. No other vendor command has been sent. On the K27 the
-commands that read memory (`FD28`, `FF28`) are refused by the stock firmware even after the
-handshake.
+card was mounted again by macOS afterwards. No other vendor command was sent that time.
 
 **The memory-read commands are refused** as shipped (*seen* 2026-12-29): a read of the word at 0
 with `FD28`, and of a 512-byte block at 0 with `FF28`, both stall the data stage and return
 status `0x01` with sense key `0x02` (NOT READY), ASC/ASCQ `04/01` ("logical unit in process of
 becoming ready"). The command is recognized (not an illegal-request sense); the firmware gives a
-generic not-ready failure, consistent with a closed lock. On the K27 these commands are gated
-behind a lock word that the handshake sets to 1 and that nothing in the stock firmware sets to 2;
-this camera behaves the same so far.
+generic not-ready failure, consistent with a closed lock. The firmware's code confirms it (*read*):
+these commands need a lock word to be 2, the handshake sets it to 1, and nothing in the stock
+firmware sets it to 2.
 
 **No over-read leak from the handshake** (*seen* 2026-12-29, [tools/overread.py](../tools/overread.py)):
 asking for 16, 64 or 512 bytes in the handshake's IN transfer gives back only its 2 bytes and a
@@ -73,11 +70,11 @@ stall, status 0. The reply is a fixed size, not sized from the host's length.
 
 `F0FF` does not open the lock (*read*). **Since 2026-12-29 the owner's camera runs a patched
 firmware** in which the handshake opens it, and `FD28` reads RAM (*seen*):
-[firmware.md](firmware.md#unlocking-the-usb-memory-commands-the-k27-patch-here). The refusals above
+[firmware.md](firmware.md#unlocking-the-usb-memory-commands). The refusals above
 are those of the stock firmware.
 
-Because the IDs are the same, the K27's tools take this camera for a K27. This project has its
-own broker, [tools/gpbroker.py](../tools/gpbroker.py), which passes only
+Because the IDs are the same, tools made for the K27 take this camera for a K27: do not use them
+here. This project has its own broker, [tools/gpbroker.py](../tools/gpbroker.py), which passes only
 commands that read, and word writes to a few RAM addresses.
 
 ## What the camera writes to a card

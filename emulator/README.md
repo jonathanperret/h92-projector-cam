@@ -2,9 +2,8 @@
 
 An interpreter in Rust for the camera's processor (Generalplus GPCV2247F), with as much of the chip
 as the home menu needs. It runs the BootROM from its reset vector, then the stock firmware from the
-flash dump: logo, start-up sound, home menu, buttons, memory card, and the card updater. It began as
-a copy of the [k27-print-cam](https://github.com/jonathanperret/k27-print-cam) emulator (same
-processor, same BootROM) and follows the same [coding rules](../CONTRIBUTING.md).
+flash dump: logo, start-up sound, home menu, buttons, memory card, and the card updater. The code
+follows [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 The hardware itself is described in the [hardware reference](../docs/hardware/README.md), which is
 kept in sync with this emulator: change both together.
@@ -21,10 +20,34 @@ cd emulator
 ./serve.py               # http://127.0.0.1:8692/
 ```
 
-The page shows the screen, the six buttons, the sound and the firmware's debug messages, and can put
-files on a card. The camera's clock starts at this computer's local time. The page reloads itself
-when a file of [web](web) changes. The server listens on this computer only, since it hands the
-dumps to the page: do not publish them.
+The page shows the screen, the projection, the six buttons, the sound and the firmware's debug
+messages, and can put files on a card. The camera's clock starts at this computer's local time. The
+page reloads itself when a file of [web](web) changes. The server listens on this computer only,
+since it hands the dumps to the page: do not publish them.
+
+### The camera's back
+
+The screen and buttons sit in an original drawing of the camera's back ([skin.svg](web/skin.svg),
+[skin.css](web/skin.css)). Its model is a shop's picture, not kept here: the "7 Filters" picture of
+[Amazon listing B0DRJ72MLR](https://www.amazon.com/dp/B0DRJ72MLR), read on 2026-12-30. It is very
+probably the same case (*inferred*): our camera's [teardown
+photos](../photos/teardown-01-shells-split.jpg) show the same vented dome, strap lugs, grooves and
+"PROJECTOR CAMERA-01" print, and one of its two button boards has three buttons and an LED, like the
+left group and its small hole. No photo of our camera's assembled back was at hand to compare. The
+darker blue is that of our camera's front ring; on the buttons and end caps it is a guess. The
+screen is drawn 4:3; the shop's picture has it wider. On narrow windows the buttons are drawn larger
+than in proportion.
+
+Which button sends which code is *inferred*, not checked on the camera:
+
+| Button, as the listing names it | Code | Why |
+|---|---|---|
+| Projector, top left | 2 | Held for 0.9 s, it switches the projector (*run*) |
+| Left | 7 | Moves back in the home menu (*run*) |
+| Power / Back, bottom left | 9 | The power key's own input (*read*); leaves Setting for the home menu (*run*) |
+| Shutter, top right | 12 | Opens the camera from the home menu (*run*) |
+| Right | 8 | Moves forward in the home menu (*run*) |
+| OK, bottom right | 1 | Opens the selected icon (*run*) |
 
 ## Command line
 
@@ -34,7 +57,8 @@ Needs a Rust toolchain; no other crate. The dumps are read from [../dumps](../du
 cargo build --release
 target/release/h92emu --limit 400M --debug-print --log off --card-file some.bin --screen home.ppm
 target/release/h92emu --limit 400M --release-power 100M --press 320M:1:15M --debug-print --log off   # OK
-target/release/h92emu --break b80 --log new      # stop at the idle task, log registers as they are used
+target/release/h92emu --limit 600M --release-power 100M --press 480M:2:90M --projection wall.ppm --log off   # projector
+target/release/h92emu --break 0xb80 --log new    # stop at the idle task, log registers as they are used
 target/release/h92emu --date 2027-02-17T13:58:50 --screen home.ppm    # default: 2026-01-01T00:00
 target/release/h92emu --help
 cargo test --release
@@ -53,6 +77,7 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | [src/bus.rs](src/bus.rs) | Address map, memories, DMA copies, the last picture sent to the display |
 | [src/periph](src/periph/mod.rs) | One file per peripheral: what is modelled, and how it is known |
 | [src/jpeg.rs](src/jpeg.rs), [src/pixels.rs](src/pixels.rs) | JPEG compression and decompression, and pixel formats, for the [codec](src/periph/codec.rs) and the [scaler](src/periph/scaler.rs) |
+| [src/scene.rs](src/scene.rs) | What the image sensor sees |
 | [src/cardimage.rs](src/cardimage.rs) | Makes a FAT16 card image holding given files |
 | [src/machine.rs](src/machine.rs) | The two ways to start, the run loop, why it stopped |
 | [src/debug.rs](src/debug.rs) | Task list; the debug messages, which the camera itself discards |
@@ -65,18 +90,22 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | | State |
 |---|---|
 | Start-up to the home menu | *run*, with and without a card, 3 s of the camera's time |
-| Buttons | *run*: five on one analogue input, codes 2, 8, 7, 1 and 12, and the power key, code 9. In the home menu 7 goes back, 8 goes forward, 1 opens, 12 opens the camera. Which physical button sends which code is not known |
+| Buttons | *run*: five on one analogue input, codes 2, 8, 7, 1 and 12, and the power key, code 9. In the home menu 7 goes back, 8 goes forward, 1 opens, 12 opens the camera. Which physical button sends which code is [inferred](#the-cameras-back) |
 | Memory card | *run*: FAT16 recognised, folders created |
 | Card update | *run* with the firmware's own updater: see [the tests](#tests) |
 | Sound | The samples are taken at the right pace; the page plays them. The output block is not modelled |
+| Microphone | Silence, at the right pace |
 | Date and time | *run*: right in the home menu, in Setting and past midnight; can be set in Setting. [More below](#date-and-time) |
 | Tool menu | *run*: Alarm clock rings and shows its window, Count down, Calendar and Stop watch work. Count down and Stop watch do not use the clocks |
 | Home menu | *run*: six icons, the selection moves and blinks. Album, Entertainment, Tool and Setting open and draw their screens |
-| Camera and Video | They start, then wait for the image sensor, which is not modelled: the screen keeps the menu |
+| Camera | *run*: live preview, photos of 1152x864 that other programs open, burst and self-timer (button 1), zoom (hold 8 or 7), colour and shape effects (short 8 or 7). The camera sees the [scene](#what-the-camera-sees) |
+| Video | *run*: preview, recording and stopping (button 12). The file is an AVI, 960x720 Motion JPEG at 30 pictures a second with a silent sound track. A new card has 512 MiB, since the app wants 400 MiB free; only the part in use takes memory |
+| Album | *run*: shows the photos and plays the videos taken here |
 | Backgrounds and photos | *run*: the JPEG codec and scaler 0. The screens of Tool, Entertainment and Setting have the right pictures. Album shows JPEG files put in the card's `PHOTO` folder as `PHO00001.JPG`: 640x480 to 2560x1440, sampling 4:4:4, 4:2:2 and 4:2:0, with and without restart markers. The player refuses 1000x750 before it starts the codec |
-| Compressing pictures | Modelled and tested on its own; the firmware has not used it here, since it needs the camera |
+| Compressing pictures | *run*: photos and videos |
 | USB in the BootROM | *run*: its disk mode and vendor commands, through [usbhost](src/bin/usbhost.rs). Bulk pipes only: the enumeration is skipped |
-| USB in the firmware, projector lamp | Not modelled |
+| Projector | *run*: button 2 held for 0.9 s switches it on and off, by pin `IOC6`. It shows the same pictures as the screen: the firmware drives one panel only ([screen.md](../docs/hardware/camera/screen.md#the-projector)). The page darkens the panel that is not lit |
+| USB in the firmware, the projector's fan | Not modelled |
 
 **The flash chip's numbers.** At start, `0x71250` derives a value from the chip's unique number
 (command `0x4B`) and compares it with its security registers (command `0x48`) (*read*). When they do
@@ -87,9 +116,17 @@ the flash dump; [read_identity.py](../tools/read_identity.py) read them from the
 `dumps/flash-identity.bin`, which the page and the command line load by themselves.
 How the check works: [docs/firmware.md](../docs/firmware.md#the-check-of-the-flash-chip).
 
+### What the camera sees
+
+By default a test picture: eight colour bars, a band with a white square that crosses it in 64
+pictures, a grey ramp, and a red corner at the top left. `--scene FILE` puts a picture in its place
+(binary PPM). The page also takes a picture file, or this computer's camera, which is on only from a
+click on its button until another choice; its pictures stay in the page. What does not fit the
+proportions that the firmware asks for is cut off evenly.
+
 ### Date and time
 
-Two clocks: the [power unit's counter](src/periph/pmu.rs), which goes on while the camera is off,
+Two clocks: the counter of [`EXT_RTC`](src/periph/pmu.rs), which goes on while the camera is off,
 and the [real-time clock](src/periph/rtc.rs), which only gives the time of day and an interrupt each
 second. At start the firmware copies the first to the second (*read*, `0x14320`), then counts in RAM
 at `0xCCB50`.
@@ -99,31 +136,37 @@ at `0xCCB50`.
   there. A year set in the camera's Setting menu and kept in the flash therefore shifts the next
   `--date`; on the page, until it is loaded again.
 - The alarm rings on every day, whatever days are chosen (*run*: one for Monday rang on a
-  Wednesday). The firmware looks for the time of the alarm in registers `0xC0040010` to `18`, which
-  no code fills (*read*, `0x3BA30`, `0x1467C`), finds 0:00, and skips its test of the day. The
-  camera should do the same (*inferred*). It then sets the same alarm for the same moment, already
-  past (*read*, `0x64548`), so the next day it may not ring unless the camera was switched on again
-  (*inferred*).
+  Wednesday). The firmware looks for the time of the alarm in registers `0xC0040010` to
+  `0xC0040018`, which no code fills (*read*, `0x3BA30`, `0x1467C`), finds 0:00, and skips its test
+  of the day. The camera should do the same (*inferred*). It then sets the same alarm for the same
+  moment, already past (*read*, `0x64548`), so the next day it may not ring unless the camera was
+  switched on again (*inferred*).
 - In Alarm clock, codes 2 and 12 change the hour and the minute, 1 accepts each, 8 and 7 move, and 1
   on "Next step" saves.
 
 ## Tests
 
 - [tests/boot.rs](tests/boot.rs): from the reset vector to the home menu, with and without a card; a
-  button opens the camera; the flash is not changed; the home menu shows its six icons. The stock
-  updater takes a 64 KiB `xno_upgrade.bin`: it erases the whole chip and leaves the rest blank.
-  Ignored by default because it is slow: it writes the whole file of
-  [mkupdate.py](../tools/mkupdate.py), and the flash then equals that file.
+  button opens the camera; the flash is not changed; the home menu shows its six icons; the
+  projector goes on and off with button 2, and off in Camera. The stock updater takes a 64 KiB
+  `xno_upgrade.bin`: it erases the whole chip and leaves the rest blank. Ignored by default because
+  it is slow: it writes the whole file of [mkupdate.py](../tools/mkupdate.py), and the flash then
+  equals that file.
 - [tests/boot.rs](tests/boot.rs) also opens the calculator and checks the colours of its background.
   The JPEG code, the codec's registers and the scaler have their own tests, beside the code.
-- [tests/clock.rs](tests/clock.rs): both clocks alone; the alarm clock tool, from setting an alarm to its
-  sound.
+- [tests/camera.rs](tests/camera.rs): Camera shows the test picture, takes a photo, and Album shows it
+  with the right colours; Video records and stops, the file has its pictures, and Album plays it.
+- [tests/clock.rs](tests/clock.rs): both clocks alone; the alarm clock tool, from setting an alarm
+  to its sound.
+- [tests/examples.rs](tests/examples.rs): the [examples](../docs/hardware/examples.md) of the hardware
+  reference, with the results that the camera gave where the emulator models them.
 - [tests/usb_unlock.rs](tests/usb_unlock.rs): the firmware's USB command code refuses memory reads
   as it is, and allows them with the one-byte patch. The routines that drive the USB hardware are
   replaced.
-- [../tools/test_write_flash.py](../tools/test_write_flash.py): the BootROM in USB mode, with the real
-  tool that rewrites the flash at the other end ([docs/bootrom.md](../docs/bootrom.md#writing-the-flash)).
-  Build with `cargo build --release` first.
+- [../tools/test_write_flash.py](../tools/test_write_flash.py): the BootROM in USB mode, with the
+  real tool that rewrites the flash at the other end
+  ([docs/bootrom.md](../docs/bootrom.md#writing-the-flash)). Build with `cargo build --release`
+  first.
 - [tests/unicorn.rs](tests/unicorn.rs): 10000 random instructions compared with Unicorn's ARMv4T
   model ([tools/gen_vectors.py](tools/gen_vectors.py)); [tests/cpu.rs](tests/cpu.rs): by hand, what
   that cannot show.
@@ -136,34 +179,40 @@ described so.
 | Guess | Effect if wrong |
 |---|---|
 | A write of `0xD0200304` with bit 0 set puts the SDRAM at address 0 | Only the moment of the switch |
-| `0xD000003C` reads 1; the code waits for "not 0" | Would wait for ever at 0 |
-| Power unit registers all 0 at power-on, but for the counter | Start-up path |
-| Power unit register 0: bit 4, busy, always reads 0 | Little |
-| Writing register `0x15` moves `0x10`-`0x15` to the counter; reading `0x30` holds `0x31`-`0x35` | Little: this is the firmware's order |
-| Status register `0x40`: a 0 clears a bit, a 1 leaves it | A false alarm at start |
+| `EXT_RTC`: registers all 0 at power-on, but for the counter | Start-up path |
+| `R_EXTRTC_CTRL`, `0x00`: bit 4, busy, always reads 0 | Little |
+| Writing `R_EXTRTC_LOAD_TIME5`, `0x15`, moves `0x10`-`0x15` to the counter; reading `R_EXTRTC_TIME0`, `0x30`, holds `0x31`-`0x35` | Little: this is the firmware's order |
+| `R_EXTRTC_INT_STATUS`, `0x40`: a 0 clears a bit, a 1 leaves it | A false alarm at start |
 | The alarm comes when the counter reaches it, if enabled then; one already past does not ring | When the alarm rings |
-| Real-time clock: control bit 15 runs it; its seconds change together with the counter's | Up to 1 s between the time shown and the alarm |
+| Real-time clock: bit 15 of `R_RTC_CTRL` runs it; its seconds change together with the counter's | Up to 1 s between the time shown and the alarm |
 | Fuses, startup straps and every stored register read 0 at first | See the end-of-run table |
 | 2 clock cycles per instruction | All delays, and the speed that the page calls the camera's |
-| Rates of timer sources 2 and 3; starting a timer loads its preload | Delays |
 | Interrupts masked at reset; lowest number first | Order of handlers |
 | Flash ID `85 60 17`, from the P25D64SH data sheet; erase and program take no time | Little |
 | DMA, SPI, card and analogue conversions take no time | Races are hidden |
 | A DMA channel left enabled goes on with the next buffer when its source is written | Sound |
 | One sound sample is taken each time timer 4 overflows | Speed of the sound |
-| Card controller: status bit 4 is "no answer" | Little: the firmware treats the three error bits alike |
-| The panel gives a pulse on external interrupt line 0 at each refresh, 60 times a second; a picture takes 1/100 s to send | How often the screen can change |
+| Card controller: status bit 9 is "no answer", as in the SDK of related chips | Little: the firmware treats the three error bits alike |
+| The panel gives a pulse on external interrupt line 0 at each refresh, 60 times a second | How often the screen can change |
+| `IOC6` switches the projector, lamp included; its panel hangs on the screen's bus and shows the same picture, not mirrored | What the projection shows, and when |
+| `IOC5` is the screen's backlight | When the screen is dark |
 | Battery value 512, full | The battery icon |
 | The picture on the display is the image converter's source | The screen shown |
-| The JPEG codec and the scalers handle one pixel per clock cycle; the codec's reset is immediate | Little |
+| The JPEG codec and the scalers handle one pixel per clock cycle; the codec's stop is immediate | Little |
 | The codec ends the data it compresses with the end marker; colours use the full range, as in JPEG files | Photos taken, colours |
 | The scalers interpolate linearly | Sharpness of scaled pictures |
-| Pixel format 6 of the scalers: luminance of the whole buffer, then Cb and Cr in turn for each two lines | Camera and video |
-| The second output of a scaler (`+0x4C`) has the same pixels as the first | Camera and video |
+| Packed 4:2:0: Cb comes before Cr | Little: the blocks modelled here agree with each other |
+| A scaler's buffer filled in part at the end of a picture counts as full | Last strip of photos and videos |
+| 30 pictures a second from the sensor, their lines over 9/10 of that time | Pace of the preview and of videos |
+| All the image processor's interrupts for a picture come together, at its end | Little |
+| Whatever size the scaler asks for, it gets the middle of the scene in that shape | Field of view |
+| The image processor's colour matrix works on the final brightness values | Shades of the colour effects |
+| I2C transfers take no time | Little |
+| The microphone hears nothing | Sound of videos |
 | Internal RAM 64 KiB, vector RAM 4 KiB; `0x30000000` is the flash | Little |
 
 ## Next steps
 
-1. Press each button on the camera and see what it does in the home menu, to name the codes.
-2. A still picture as the image sensor, to go into Camera and take a photo: the image processor's
-   interrupts, and its pictures into `Scaler::picture`.
+1. Press each button on the camera and see what it does in the home menu, to check
+   [which code it sends](#the-cameras-back).
+2. Compare a photo and a video of the camera with those made here: size, pictures a second, colours.

@@ -23,23 +23,58 @@ At offset 0 of the flash. The values are the stock firmware's.
 
 | Offset | Value | Meaning |
 |---|---|---|
-| 0 | `SPII` | Signature |
-| 4 | `0x30000200` | Source: flash offset `0x200` |
-| 8 | `0x20000000` | Destination |
-| C | 0 | Start address |
-| 10 | `0xB5400` | Size in bytes |
-| 14 | `SRIy` | Word 1 XOR `SPII`: the BootROM checks it |
-| 18 | `01000510 00010001 D0667802 00000005` | Unknown |
-| 28 | pairs | Address and value of registers that the BootROM writes before the copy, up to an address of 0 (the end condition is *inferred*) |
+| 0x0 | `SPII` | Signature |
+| 0x4 | `0x30000200` | Source: flash offset `0x200` |
+| 0x8 | `0x20000000` | Destination |
+| 0xC | 0 | Start address |
+| 0x10 | `0xB5400` | Size in bytes |
+| 0x14 | `SRIy` | Word 1 XOR `SPII`: the BootROM checks it |
+| 0x18 | `0x10` | One byte; not read by this path of the BootROM |
+| 0x19 | 5 | One byte: number of pairs at 0x20 |
+| 0x1A | 0 | One byte. 0: put the SDRAM at address 0 and go to the start address. Else: go to the destination |
+| 0x1B | 1 | One byte. 1: set up the RAM |
+| 0x1C | 1 | One byte, type of RAM: 0 SDRAM, 1 DDR |
+| 0x1D | 0 | One byte: 1 writes 1 to `0xD0200310` during the RAM's set-up, any other value writes 3 |
+| 0x1E | 1 | One byte: 1 sets bits 3:0 of `0xD00000AC` |
+| 0x20 | pairs | Two words each: an address and the value to write there, or a command and its argument |
 
-The four pairs of the stock header: `0xD0000088` = `A12B`, `0xD000008C` = `2495`, `0xD0000028` =
-`8005` ([watchdog](clocks-power.md#watchdog)), `0xD00000AC` = `104`. They are written (*run*).
+All *read*. The pairs are done in order, after the RAM's set-up and before the copy. The stock
+header's five:
+
+| Address or command | Value | Effect |
+|---|---|---|
+| `0xD0667802` | 5 | Command: wait 5 ms |
+| `0xD0000088` | `0xA12B` | [Key](clocks-power.md#watchdog) |
+| `0xD000008C` | `0x2495` | The same |
+| `0xD0000028` | `0x8005` | [Watchdog](clocks-power.md#watchdog) on |
+| `0xD00000AC` | `0x104` | Unknown |
+
+Commands (*read*; the names are the BootROM's own messages). Any other address is written, but for 0
+and `0xFFFFFFFF`, which do nothing:
+
+| Command | Effect |
+|---|---|
+| `0xD0667801` | `delay:%d Loop`: wait, in turns of a loop |
+| `0xD0667802` | `delay:%d ms`: wait, in milliseconds, by a timer |
+| `0xD0667803` | `PC JUMP`: go to the address given |
+| `0xD0667806` | `BL FUNCTION`: call a function |
+| `0xD0667807` | End of the list |
+| `0xD0667808` | `IO TRIGGLE SERVICE`: prints this and does nothing else |
+| `0xD066780A` | `Arm:%d(MHz)`: set the CPU clock, then set up the DDR |
+| `0xD066780B`, `0xD066780C` | Number of words, then print memory from the address given |
+| `0xD0667811` | `XCK GEN RST %d ms` |
+| `0xD0667812` | `MCLK = %d`: the clock that the BootROM takes for its serial port |
+| `0xD0667813` | `SYS_PLL SET`: set the CPU clock |
+| `0xD0667814`, `0xD0667815` | `DDR_INIT`, `DDRSDRAM_INIT` |
+| `0xD0667816` | `DDR_Calibration` |
+| `0xD0667817` | `32K Auto Switch` |
+| `0xD0667818` | `sdram timming set` |
 
 The image is copied by DMA, words, then started in ARM state at address 0 with the SDRAM there.
 
 ## Startup straps
 
-The chip latches some pins when reset ends (data sheet, 6). `0xC0000000+140` holds them, and the
+The chip latches some pins when reset ends (data sheet, 6). `0xC0000000+0x140` holds them, and the
 BootROM looks at bits `0x1D` (*read*):
 
 | Bits set | What the BootROM does |
@@ -56,5 +91,5 @@ enumeration skipped. The straps read 0.
 
 The BootROM's modes, commands and use of memory: [bootrom.md](../../bootrom.md).
 
-**Sources.** BootROM: `0x39FC` (straps), `0x20C4` (pins of the flash), `0x1CEE` (register pairs),
-`0x2610` (copy).
+**Sources.** BootROM: `0x39FC` (straps), `0x20C4` (pins of the flash), `0x33D8` (header), `0x3390`
+(pairs), `0x19E2` (commands), `0x2502` (delay), `0x2610` (copy).

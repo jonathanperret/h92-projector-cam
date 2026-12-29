@@ -77,4 +77,6 @@ gpbroker.check_word(gpbroker.ROM_HOOK,struct.pack('>I',gpbroker.ROM_CODE.start),
 assert refused(gpbroker.check_word,gpbroker.BUFFER,b'1234',True)
 for op in (0x02,0x12,0x20): assert refused(gpbroker.check,f1(op),True) and refused(gpbroker.check,f1(op)); gpbroker.check(f1(op),True,True)
 gpbroker.check(f1(0x9f),True)
+gpbroker.check(wr(gpbroker.ROM_REPLY),True); assert refused(gpbroker.check,wr(gpbroker.ROM_REPLY)); gpbroker.check_word(gpbroker.ROM_REPLY,struct.pack('>I',0xF8000600),True)
+assert refused(gpbroker.check_word,gpbroker.ROM_REPLY,struct.pack('>I',0xF8000624),True)
 print('PASS: the broker refuses everything else')

@@ -1,13 +1,18 @@
-//! 0xD1300000 and 0xD1400000: two copies of a picture scaler. Read in the firmware's driver, 0x6247C to 0x62E60, and
-//! its interrupt handler, 0x97DD4.
+//! SCALER0, 0xD1300000, and SCALER1, 0xD1400000: two copies of a picture scaler. Read in the firmware's driver,
+//! 0x6247C to 0x62E60, and its interrupt handler, 0x97DD4.
+//! The names are the maker's for related chips, whose scalers have the same registers up to +0x24, but with other bits in
+//! the first; from +0x28 on they differ. The same facts are in docs/hardware/soc/scaler.md.
 //!
-//! +0x00 bit 0 start, bit 1 go on with the next input part, bit 2 reset, bit 3 go on after a full buffer, bits 6-4 and
-//!    19-16 input format, bits 10-8 output format (see pixels.rs), bit 28 use the new settings from the next picture on
-//! +0x04 colour outside the picture (Y, Cb, Cr), used if bit 31 is set
-//! +0x08 bits 12-0 output width - 1, bits 28-16 where the picture starts in the line; +0x0C output height - 1
-//! +0x10 +0x14 input pixels per output pixel, 16.16, across and down; the inverse if +0x3C bit 16 (across) or 17
-//!    (down) is set, as when the preview is made smaller (0x79124); +0x18 +0x1C where the input starts, 16.16
-//! +0x20 +0x24 input width - 1 and height - 1
+//! +0x00 R_SCALER_CTRL: bit 0 start, bit 1 go on with the next input part, bit 2 reset, bit 3 go on after a full
+//!    buffer, bits 6-4 and 19-16 input format, bits 10-8 output format (see pixels.rs), bit 12 as bit 14 of +0x4C,
+//!    bits 31-28 the settings have changed
+//! +0x04 R_SCALER_OUT_BOND_COLOR: colour outside the picture (Y, Cb, Cr), used if bit 31 is set
+//! +0x08 R_SCALER_OUT_WIDTH: bits 12-0 output width - 1, bits 28-16 where the picture starts in the line
+//! +0x0C R_SCALER_OUT_HEIGHT: output height - 1
+//! +0x10 +0x14 R_SCALER_X_FACTOR, _Y_FACTOR: input pixels per output pixel, 16.16; the inverse if +0x3C bit 16
+//!    (across) or 17 (down) is set, as when the preview is made smaller (0x79124)
+//! +0x18 +0x1C R_SCALER_X_START, _Y_START: where the input starts, 16.16
+//! +0x20 +0x24 R_SCALER_IN_WIDTH, _IN_HEIGHT: input width - 1 and height - 1
 //! +0x28 +0x2C output addresses, used in turn if +0x30 bit 15 is set, for +0x30 bits 12-0 lines each
 //! +0x30 bits 18-16 lines in an input part: 0 all, else 8, 16, 32 ... 256
 //! +0x48 input address
@@ -15,7 +20,8 @@
 //!    packed 4:2:0 (*run*: the encoder gets it so, also when the first output is RGB565): bit 14 on, bits 12-0 lines
 //!    for each address
 //! +0x80 interrupt enable, +0x84 status, write 1 to clear: 1 all the output is done, 5 and 6 the buffer at +0x28 or
-//!    +0x2C is full, 8 an input part is used up, 15 the new settings are in use, 17 end of a picture, 18 and 19 the buffer at +0x78 or +0x7C is full
+//!    +0x2C is full, 8 an input part is used up, 15 the new settings are in use, 17 end of a picture,
+//!    18 and 19 the buffer at +0x78 or +0x7C is full
 //! +0xA0 the address in use, one bit for each: 28 +0x28, 29 +0x2C, 30 +0x78, 31 +0x7C (from 0x62DC0 and 0x7A348)
 //!
 //! +0xC8 where the input comes from (0x62CEC): bit 16 the memory, else bits 3-0 not 0 the image processor
