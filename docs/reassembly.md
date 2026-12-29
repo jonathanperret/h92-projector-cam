@@ -51,8 +51,8 @@ USB unplugged. How the lid moves is common to such sockets, not read in a data s
 | 3 | Projector panel, flat | 投影屏 | 4 |
 | 4 | Lamp | 投影灯 | 4 |
 | 5 | Fan | 风扇 | 6 |
-| 6 | Main screen, flat | 主屏 | 7 |
-| 7 | Button boards, red and black wires | `KEY1`, `KEY2` | 7 |
+| 6 | Main screen, flat | 主屏 | 6 |
+| 7 | Button boards, red and black wires | `KEY1`, `KEY2` | 6 |
 | 8 | **Battery** | 电池 | 7, last |
 
 The microphone's wires are soldered.
@@ -116,7 +116,7 @@ for their parts, in steps 6 and 7.
 
 Check the glass for dust once more: the tray closes the optics. Put it on, and screw T1 to T6.
 
-## 6. Fan
+## 6. Fan and main screen
 
 ![The fan on the tray](../photos/reassembly/6-fan.jpg)
 
@@ -128,7 +128,18 @@ Check the glass for dust once more: the tray closes the optics. Put it on, and s
 
 B1 and B2 are the posts for the battery's strap, in the next step.
 
-## 7. Battery, main screen, battery plug
+![The main screen on its cable](../photos/reassembly/6-screen.jpg)
+
+4. **Main screen** (主屏): plug in its flat cable, in the other [ZIF socket](#flat-cables-the-zif-sockets)
+   of 22 contacts. It enters from the lens side, 22 on the left and 1 on the right, then folds back
+   over the socket. The screen stands across the rear, face outwards, behind the fan and the tray.
+   It has some adhesive too (*seen* by the owner), probably to hold it to the end of the tray
+   (*inferred*): plug in and check the cable first, then place the screen and press on its frame, not
+   on the glass.
+5. **Button boards**: plug them on the red wires (`KEY1`, the board with three buttons) and the black
+   wires (`KEY2`), if they are not there yet.
+
+## 7. Battery
 
 ![The battery under its strap](../photos/reassembly/7-battery.jpg)
 
@@ -142,14 +153,8 @@ B1 and B2 are the posts for the battery's strap, in the next step.
 
 ![The fan, the battery and the cables](../photos/reassembly/7-cables.jpg)
 
-3. **Main screen** (主屏): plug in its flat cable, in the other [ZIF socket](#flat-cables-the-zif-sockets)
-   of 22 contacts. It enters from the lens side, 22 on the left and 1 on the right
-   ([photo](../photos/hello-h92-onscreen.jpg)). Let the screen lie behind the shell, where it does not
-   pull on its cable.
-4. **Button boards**: plug them on the red wires (`KEY1`) and the black wires (`KEY2`), if they are
-   not there yet.
-5. Arrange the cables as in the photo, clear of the fan's blades.
-6. **Battery** (电池), last. The board prints `-` and `+` beside the socket: check that the black wire
+3. Arrange the cables as in the photo, clear of the fan's blades.
+4. **Battery** (电池), last. The board prints `-` and `+` beside the socket: check that the black wire
    is at `-` and the red at `+`.
 
 ## 8. Outer lens, and a try before closing
