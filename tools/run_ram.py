@@ -2,11 +2,11 @@
     python3 tools/run_ram.py             load, run, put back
     python3 tools/run_ram.py --look      only reads: the state of the camera and where the code would go
 The code goes near the top of the largest free gap of the firmware's heap, checked first. The pointer to the USB command dispatcher then leads to it.
-Taken from the K27. Does not touch the flash; unplugging USB or switching off also puts the pointer back."""
+Does not touch the flash; unplugging USB or switching off also puts the pointer back."""
 import contextlib,os,struct,sys,time
 from gpbroker import CODE,HOOK,STOCK
 HEAP=0xB52AC                  # +0 first block, +4 and +8 bounds; a block starts with the next one's address and its own end
-CACHE=0x1000                  # one way of the cache; it has 4 (read on the K27, same processor)
+CACHE=0x1000                  # one way of the cache; it has 4 (read in the firmware: docs/hardware/soc/overview.md)
 DIR=os.path.join(os.path.dirname(os.path.abspath(__file__)),'ram')
 def word(c,a): return struct.unpack('<I',c.read(a,4))[0]
 def gaps(c):

@@ -1,6 +1,6 @@
-"""Send the K27's `F0F0` handshake to the camera in disk mode, through the broker, and print what comes back. Nothing else is sent.
+"""Send the `F0F0` handshake to the camera in disk mode, through the broker, and print what comes back. Nothing else is sent.
     python3 tools/handshake.py
-On the K27 the answer is 2 bytes: the sum of the 7 random bytes XOR 0x4750, most significant byte first."""
+The answer is 2 bytes: the sum of the 7 random bytes XOR 0x4750, most significant byte first."""
 import os,struct,sys
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import gpbroker

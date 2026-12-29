@@ -1,6 +1,6 @@
 """Try to open the memory-read lock over USB, in one connection, read-only up to FD28/FF28 (both reads).
     python3 tools/probe_unlock.py
-Order: F0F0 handshake, then F0FF (on the K27's BootROM this sets the lock to 2; its stock firmware does not),
+Order: F0F0 handshake, then F0FF (in the BootROM this sets the lock to 2; in the stock firmware it does not),
 then an FD28 read of the word at 0. Also prints F001's answer. No data-out stage is ever sent.
 Needs the broker restarted with F0FF/F001 in its allow-list."""
 import os,struct,sys

@@ -10,7 +10,7 @@ BootROM's download mode (*seen*).
 | `1b3f:8006` | BootROM | Download mode |
 
 What the camera does over USB: [usb-and-card.md](../../usb-and-card.md). The commands:
-[firmware.md](../../firmware.md#unlocking-the-usb-memory-commands-the-k27-patch-here).
+[firmware.md](../../firmware.md#unlocking-the-usb-memory-commands).
 
 ## Registers
 

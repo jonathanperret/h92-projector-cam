@@ -1,4 +1,4 @@
-"""Read the camera's memory through the broker, with the K27's vendor commands. As a program it only reads.
+"""Read the camera's memory through the broker, with Generalplus's vendor commands (docs/bootrom.md, docs/firmware.md). As a program it only reads.
     python3 tools/gpmem.py OUT ADDR LEN          one 32-bit word at a time (FD28)
     python3 tools/gpmem.py OUT ADDR LEN CHUNK    blocks of CHUNK bytes, a multiple of 512 (FF28): BootROM only
 OUT `-` prints a hex dump instead of writing a file."""
@@ -29,7 +29,7 @@ class Cam:
     def word(s,a):
         d=s.xfer(b'\xfd\x28'+struct.pack('>I',a).ljust(12,b'\0')+b'GP',4)
         if len(d)!=4: raise OSError(f'{len(d)} of 4 bytes at {a:#x}')
-        return d[::-1]    # on the K27: sent most significant byte first; given back here in memory order
+        return d[::-1]    # sent most significant byte first; given back here in memory order
     def read(s,a,n):
         if a%4 or n%4: raise ValueError('address and length: multiples of 4')
         return b''.join(s.word(a+i) for i in range(0,n,4))

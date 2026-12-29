@@ -1,6 +1,6 @@
 """Draws on the camera's screen with our own code (ram/screen.bin), run from RAM. Disk mode, patched firmware, broker running.
     python3 tools/screen.py [SECONDS]     moves the pattern for that long (default 10); the last picture stays
-The code and the pointer are put back (see run_ram.py), the firmware's picture is not. Taken from the K27. Does not touch the flash."""
+The code and the pointer are put back (see run_ram.py), the firmware's picture is not. Does not touch the flash."""
 import struct,sys,time
 import run_ram
 FRAME,SIZE=0xd05001e0,240*320*2

@@ -1,4 +1,4 @@
-"""Disassemble the H92 dumps (needs capstone). Mirrors the K27 tool.
+"""Disassemble the H92 dumps (needs capstone).
     disasm.py rom START END        BootROM, Thumb, addresses without the 0xF0000000
     disasm.py fw  START END        firmware, ARM, address = offset in flash.bin - 0x200
     disasm.py refs ADDR            firmware instructions and words that refer to ADDR

@@ -1,5 +1,5 @@
 """USB broker for the H92 projector camera in disk mode (1b3f:8301) or in its BootROM (1b3f:8006): runs as root, passes raw bulk packets for the user's
-scripts. Ctrl-C stops it. Taken from the K27 print camera's broker, with a list of passed commands in place of a list of refused ones.
+scripts. Ctrl-C stops it.
     sudo .venv/bin/python tools/gpbroker.py [--allow-flash-write]
 Without the option, the requests of tools/write_flash.py that change the flash are refused: start it so only for that, with the owner's
 go-ahead, and start it again without after.

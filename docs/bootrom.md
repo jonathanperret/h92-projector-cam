@@ -1,13 +1,11 @@
 # BootROM
 
 `GP15F$iROM_V0.0.1`, 32 KiB at `0xF0000000`, dumped to `dumps/bootrom.bin`. The dump is identical to
-the K27 print camera's, so what follows from the code holds for both cameras. This page takes over
-the BootROM notes of [k27-print-cam](https://github.com/jonathanperret/k27-print-cam) and adds what
-writing the flash needed.
+that of the K27, another print camera, so what was *read* in the code there holds here.
 
 How each fact is known: *read* in the code of the dump (addresses are offsets in it, the code is
-Thumb), *seen* on this camera, *seen on the K27*, *run* in [our emulator](../emulator/README.md), or
-*inferred*.
+Thumb), *seen* on this camera, *seen on the K27* (and not on this camera), *run* in
+[our emulator](../emulator/README.md), or *inferred*.
 
 ## How it chooses its mode
 
@@ -35,7 +33,8 @@ Where the straps are is a lead only: [next-steps.md](next-steps.md), step 5.
 
 To force it, hold pin 2 (DO) of the flash to ground while the processor starts, and lift the needle
 once `1b3f:8006` appears (*seen*, [dumps/README.md](../dumps/README.md)). On the K27 the mode then
-stayed for as long as USB was plugged in, 16 minutes at least (*seen on the K27*).
+stayed for as long as USB was plugged in, 16 minutes at least (*seen on the K27*; not timed on this
+camera).
 
 ## Memory in this mode
 
@@ -83,8 +82,8 @@ numbers most significant byte first. The dispatcher is at `0x1730`.
 None of them writes the flash (*read*). The firmware has its own copy of `F0F0` to `FF2A`, where the
 function that moves the blocks of `FF28` and `FF2A` is never called
 ([firmware.md](firmware.md)); in the BootROM the USB loop calls it (`0xE10`). On a related chip,
-the C100, `FD2A` with a function's address to `0xD0667806` calls it, and `F010` stops USB (from the
-K27's notes).
+that of the Godox C100 camera, `FD2A` with a function's address to `0xD0667806` calls it, and `F010`
+stops USB (from the K27's notes, after other people's work on the C100; not tried on this camera).
 
 ## Writing the flash
 

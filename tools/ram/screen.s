@@ -1,7 +1,7 @@
 @ Draws on the screen: command F1F1 + frame number (4 bytes). Colour bars, a text, and a pattern that moves with the frame number.
 @ Loaded and called like hello.s, same answer. The frame buffer is 240 x 320, RGB565, the picture turned a quarter turn:
 @ the pixel (x, y) of the screen as it is held, 320 x 240, is at x * 240 + 239 - y.
-@ Position-independent. No access to the flash. Taken from the K27's screen.s. Build: python3 tools/ram/build.py
+@ Position-independent. No access to the flash. Build: python3 tools/ram/build.py
         .syntax unified
         .arm
         .equ    STATE, 0xbbb6c
