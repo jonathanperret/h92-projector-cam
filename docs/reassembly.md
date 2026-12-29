@@ -124,7 +124,7 @@ Check the glass for dust once more: the tray closes the optics. Put it on, and s
 2. Put the strap across it, from B1 beside the lens to B2, and screw both. The strap must hold the
    battery without pressing into it.
 
-F1 and F2 are the holes for the fan's two screws.
+F1 and F2 are the holes for the fan's two screws. The fan (step 7) can also go in before the battery.
 
 ## 7. Main screen, fan, buttons, battery plug
 
@@ -137,8 +137,8 @@ Picture 4 shows the sockets.
    ([photo](../photos/hello-h92-onscreen.jpg)). Let the screen lie behind the shell, where it does not
    pull on its cable.
 2. **Fan** (风扇): plug it in, red at `+`. The projector panel's cable passes over the socket: lift it
-   aside gently. Set the fan over the heat sink, its wires leaving at the corner by F1, and screw F1
-   and F2. The two other corners had no screw.
+   aside gently. Set the fan over the heat sink, the side with the open blades and the smooth hub up,
+   its wires leaving at the corner by F1, and screw F1 and F2. The two other corners had no screw.
 3. **Button boards**: plug them on the red wires (`KEY1`) and the black wires (`KEY2`).
 4. Arrange the cables as in the photo, clear of the fan's blades.
 5. **Battery** (电池), last. The board prints `-` and `+` beside the socket: check that the black wire
