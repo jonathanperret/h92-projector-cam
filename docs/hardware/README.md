@@ -8,7 +8,9 @@ of flash, a 320 x 240 screen, a second connector for the projector's panel, a la
 buttons, an image sensor, a memory card, USB, a loudspeaker and a microphone. The chip's maker
 publishes a [data sheet](../../datasheets/GPCV2247FV10_ds.pdf) with the pins and the electrical
 values, but no description of the registers; we found none in public (searched on 2026-12-29).
-Related chips have one of a kind: [the vendor's SDK](#the-sdk-of-related-chips).
+For related chips from the same maker, a software kit (SDK) is public, and one of its header files
+names the registers. Many are the same here, but not all: see
+[the SDK of related chips](#the-sdk-of-related-chips).
 
 **This is a start.** Much is still unknown, and little of the rest was checked on the camera.
 
