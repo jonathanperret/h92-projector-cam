@@ -1,4 +1,4 @@
-"""USB broker for the H92 projector camera in disk mode (1b3f:8301): runs as root, passes raw bulk packets for the user's
+"""USB broker for the H92 projector camera in disk mode (1b3f:8301) or in its BootROM (1b3f:8006): runs as root, passes raw bulk packets for the user's
 scripts. Ctrl-C stops it. Taken from the K27 print camera's broker, with a list of passed commands in place of a list of refused ones.
     sudo .venv/bin/python tools/gpbroker.py
 One client at a time, one JSON object a line on the socket gpbroker.sock (only for the user who ran sudo). The camera is looked up at
@@ -8,7 +8,7 @@ Nothing else can be sent: no data to the camera, no write to the card, no write 
 import json,os,plistlib,signal,socket,subprocess,sys,time
 SOCK=os.environ.get('GPBROKER_SOCK') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),'gpbroker.sock')
 VID=0x1b3f
-PID=0x8301
+PIDS=(0x8301,0x8006)    # the card as a disk; the BootROM's download mode
 SCSI={0x00:'test unit ready',0x03:'request sense',0x12:'inquiry',0x1a:'mode sense(6)',0x25:'read capacity(10)',0x28:'read(10)'}
 # Vendor commands we let through. None has a data-OUT stage, so none can carry a write to the camera; FD2A/FF2A/FFFF stay out.
 VENDOR={b'\xf0\xf0':'handshake',b'\xf0\x01':'F001',b'\xf0\x10':'F010 (may drop the USB link)',b'\xf0\xff':'F0FF',
@@ -25,7 +25,7 @@ def disks():
     """Whole disks that hang below the camera in macOS's device tree."""
     x=subprocess.run(['ioreg','-a','-r','-l','-c','IOUSBHostDevice'],capture_output=True).stdout; found=set()
     def walk(n,inside):
-        inside=inside or (n.get('idVendor')==VID and n.get('idProduct')==PID)
+        inside=inside or (n.get('idVendor')==VID and n.get('idProduct') in PIDS)
         if inside and n.get('Whole') is True and n.get('BSD Name'): found.add(n['BSD Name'])
         for c in n.get('IORegistryEntryChildren',[]): walk(c,inside)
     for n in plistlib.loads(x) if x else []: walk(n,False)
@@ -35,8 +35,8 @@ class Usb:
     def open(s):
         import usb.core,usb.util,usb.backend.libusb1 as L
         s.close(); be=L.get_backend(find_library=lambda _:'/opt/homebrew/lib/libusb-1.0.dylib')
-        d=usb.core.find(idVendor=VID,idProduct=PID,backend=be)
-        if d is None: raise OSError('no 1b3f:8301 on USB: put a card in the camera, then plug it in')
+        d=usb.core.find(custom_match=lambda x:x.idVendor==VID and x.idProduct in PIDS,backend=be)
+        if d is None: raise OSError('no 1b3f:8301 or 1b3f:8006 on USB: put a card in the camera, then plug it in')
         i=next((i for i in d.get_active_configuration() if i.bInterfaceClass==8),None)
         if i is None: raise OSError(f'{d.idVendor:04x}:{d.idProduct:04x} is not a disk now: put its card in, then switch it on and plug it in')
         for k in disks():

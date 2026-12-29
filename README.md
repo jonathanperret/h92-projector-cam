@@ -13,9 +13,9 @@ cameras: a source of ideas for methods, tools and Rust code.
 | Where things stand | |
 |---|---|
 | Where the camera comes from | The "H92", by its firmware's version string `U80-H92-H63P-3030A-260730`; maker not established: [docs/origin.md](docs/origin.md) |
-| What is inside (processor, flash, board) | A Generalplus processor, by its USB vendor ID `1b3f`; which one, the flash and the board are not known: the camera has not been opened |
+| What is inside (processor, flash, board) | Processor: Generalplus GPCV2247F, marked `GPCV2247F -QVM31 MPGHE16.00 2623`, *seen* ([photo](photos/processor-gpcv2247f.jpg)): the K27's processor. Flash: Puya P25D64SH, 64 Mbit SPI NOR in SOP8, *seen* ([photo](photos/flash-puya-p25d64sh.jpg), [data sheet](datasheets/P25D64SH_ds.pdf)). Battery: 3.7 V 2500 mAh, *seen*. Board: silkscreen `XNO-P84-H92-MAIN 20241214`, with a pad labelled `TX` by the processor, *seen* ([photo](photos/teardown-06-board-top.jpg)). Teardown photos: `photos/teardown-*.jpg` |
 | What it does over USB | A webcam (`1b3f:2002`) without a card, the card as a disk (`1b3f:8301`) with one: [docs/usb-and-card.md](docs/usb-and-card.md) |
-| Backup of the flash | Not done |
+| Backup of the flash | Done on 2026-12-29: 8 MiB read twice through the BootROM (`1b3f:8006`), reached by holding the flash's SO pin to ground at power-up: [dumps/README.md](dumps/README.md) |
 | Running our own code | Not started |
 
 ## Tools
@@ -34,5 +34,6 @@ that read, and no data towards the camera.
 
 - [docs/origin.md](docs/origin.md): what the box and the shops say, and who may make it
 - [docs/usb-and-card.md](docs/usb-and-card.md): the USB device, and the files the camera writes to a card
-- [datasheets/GPCV2247FV10_ds.pdf](datasheets/GPCV2247FV10_ds.pdf): Generalplus GPCV2247F data sheet (v1.0, the K27's processor; this camera's is unconfirmed but behaves the same over USB)
+- [datasheets/GPCV2247FV10_ds.pdf](datasheets/GPCV2247FV10_ds.pdf): Generalplus GPCV2247F data sheet (v1.0; this camera's processor, *seen*, and the K27's)
+- [dumps/README.md](dumps/README.md): the flash and BootROM dumps, and how the BootROM was entered
 - [docs/next-steps.md](docs/next-steps.md): open questions and what to do next

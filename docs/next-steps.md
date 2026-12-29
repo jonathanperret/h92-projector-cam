@@ -1,5 +1,10 @@
 # Next steps
 
+**State on 2026-12-29:** the case is open, the parts are identified ([README.md](../README.md)) and
+the flash is backed up through the BootROM ([dumps/README.md](../dumps/README.md)); steps 4 to 7
+below are done or no longer needed. Next: read the firmware in `dumps/flash.bin`, starting with
+the code that uses `C:\xno_upgrade.bin`.
+
 So far the "about" screen has been read ([origin.md](origin.md#what-the-camera-says)) and the
 camera has been plugged into a computer, with and without a card ([usb-and-card.md](usb-and-card.md)). In
 the order that costs least:
@@ -27,8 +32,8 @@ the order that costs least:
      ICE mode). The bits are active-high (set → that mode), matching the older GPL162004A, whose
      BootROM "goes to USB when a pin is high at reset": the trap pin wants to be pulled *high*,
      not grounded. **The trap sits on the LCD (screen) data bus.** The GPCV2247F datasheet
-     ([datasheets/GPCV2247FV10_ds.pdf](../datasheets/GPCV2247FV10_ds.pdf), the K27's chip; this
-     camera's is unconfirmed but behaves identically over USB) shows "IO Trap Latch at rising
+     ([datasheets/GPCV2247FV10_ds.pdf](../datasheets/GPCV2247FV10_ds.pdf), the K27's chip and,
+     *seen* on its marking, this camera's) shows "IO Trap Latch at rising
      edge of SYSTEM RESETB" in its power sequence, and its signal table puts the TFT data bus on
      `IOA0`–`IOA7` = **TFT D0–D7 = QFN64 pins 31–38**. That table does not label which is the
      trap, but the sibling GPCV2159A labels its "LCD Data 0" pin "LCD Data 0/IOTRAP", so the
@@ -46,9 +51,9 @@ the order that costs least:
 
 ## Open questions
 
-- Which Generalplus processor, and is it the K27's GPCV2247F?
 - How does the projector work: a second LCD lit from behind, or the same picture as the screen?
-- Does the stock firmware update itself from a file on the card, and under which name? (The K27
-  uses `C:\gp_cardvr_upgrade.bin` with no checks; unknown here until the flash is dumped.)
+- Does the stock firmware update itself from a file on the card? The flash holds the string
+  `C:\xno_upgrade.bin` (*seen*); the code that uses it, and its checks, are not read yet. (The
+  K27 uses `C:\gp_cardvr_upgrade.bin` with no checks.)
 - What opens the memory-read lock? The handshake sets the K27's lock to 1 and memory commands
   need 2; on this camera `F0FF` and `F001` do not set it, and `FD28`/`FF28` return NOT READY.
