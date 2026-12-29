@@ -39,7 +39,12 @@ pub struct Cdsp {
 }
 
 impl Cdsp {
-    /// Gives true at the end of a frame.
+    /// GUESS: how long the lines of a frame take, in clock cycles; the rest of its time is a pause
+    pub fn lines_time(hz: u64) -> u64 {
+        hz / RATE * 9 / 10
+    }
+
+    /// Gives true at the end of a frame, when the next one starts.
     pub fn advance(&mut self, cycles: u64, hz: u64) -> bool {
         if !self.mipi_on {
             return false;

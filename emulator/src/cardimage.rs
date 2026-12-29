@@ -1,14 +1,19 @@
 //! A freshly formatted card in memory: a partition table and one FAT16 volume, with files in its root folder.
-//! Laid out after Microsoft's FAT specification; nothing here comes from the camera.
+//! Laid out after Microsoft's FAT specification; nothing here comes from the camera. Only the part of the card in
+//! use is made: `Card` holds the rest as zeros.
 
 const SECTOR: usize = 512;
-const TOTAL: usize = 0x2_0000; // 64 MiB
+/// 512 MiB. The Video app records only with 400 MiB free: twice the 200 MiB that it counts for a minute (0x21A8C).
+const TOTAL: usize = 0x10_0000;
 const START: usize = 0x800;
-const PER_CLUSTER: usize = 4;
+const PER_CLUSTER: usize = 16;
 const RESERVED: usize = 4;
-const FAT: usize = 128;
+const FAT: usize = 256;
 const ROOT_ENTRIES: usize = 512;
 const CLUSTER: usize = PER_CLUSTER * SECTOR;
+/// Where the root folder and the first cluster are, in bytes from the start of the volume
+const ROOT: usize = (RESERVED + 2 * FAT) * SECTOR;
+const DATA: usize = ROOT + ROOT_ENTRIES * 32;
 
 /// Sum over the 8.3 name, which ties the long name's records to it.
 fn checksum(short: &[u8; 11]) -> u8 {
@@ -55,9 +60,9 @@ fn records(name: &str, index: usize, cluster: usize, len: usize) -> Vec<u8> {
     out
 }
 
-/// A 64 MiB card holding `files` (name, contents).
+/// A 512 MiB card holding `files` (name, contents).
 pub fn with_files(files: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> {
-    let mut card = vec![0u8; TOTAL * SECTOR];
+    let mut card = vec![0u8; START * SECTOR + DATA];
     let size = TOTAL - START;
     let e = 446;
     card[e + 4] = 6; // FAT16
@@ -83,18 +88,17 @@ pub fn with_files(files: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> {
     vol[43..62].copy_from_slice(b"EMULATOR   FAT16   ");
     vol[510..512].copy_from_slice(&[0x55, 0xaa]);
 
-    let root = (RESERVED + 2 * FAT) * SECTOR;
-    let data = root + ROOT_ENTRIES * 32;
-    let clusters = (vol.len() - data) / CLUSTER;
+    let clusters = (size * SECTOR - DATA) / CLUSTER;
     let mut fat = vec![0u16; FAT * SECTOR / 2];
     fat[0] = 0xfff8;
     fat[1] = 0xffff;
     let mut next = 2;
     let mut folder = vec![];
+    let mut contents = vec![];
     for (i, (name, d)) in files.iter().enumerate() {
         let n = d.len().div_ceil(CLUSTER);
         if next - 2 + n > clusters {
-            return Err(format!("{name}: the 64 MiB card is full"));
+            return Err(format!("{name}: the 512 MiB card is full"));
         }
         // Each cluster of the file gives the next one, the last one a mark
         for (c, link) in fat.iter_mut().enumerate().skip(next).take(n) {
@@ -104,19 +108,20 @@ pub fn with_files(files: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> {
                 c as u16 + 1
             };
         }
-        let at = data + (next - 2) * CLUSTER;
-        vol[at..at + d.len()].copy_from_slice(d);
+        contents.extend(d);
+        contents.resize((next + n - 2) * CLUSTER, 0);
         folder.extend(records(name, i + 1, if n > 0 { next } else { 0 }, d.len()));
         next += n;
     }
     if folder.len() > ROOT_ENTRIES * 32 {
         return Err("too many files for the root folder".into());
     }
-    vol[root..root + folder.len()].copy_from_slice(&folder);
+    vol[ROOT..ROOT + folder.len()].copy_from_slice(&folder);
     let bytes: Vec<u8> = fat.iter().flat_map(|w| w.to_le_bytes()).collect();
     for copy in 0..2 {
         let at = (RESERVED + copy * FAT) * SECTOR;
         vol[at..at + bytes.len()].copy_from_slice(&bytes);
     }
+    card.extend(contents);
     Ok(card)
 }

@@ -23,6 +23,8 @@ const DATA: u32 = 1 << 7;
 const TRANSFER_OVER: u32 = 1 << 8;
 
 pub const BLOCK: usize = 512;
+/// The largest card made up from an image that is cut short
+const MAX_CUT: usize = 1 << 31;
 /// The relative address that the card gives itself
 const RCA: u32 = 0x1234;
 
@@ -35,18 +37,29 @@ enum State {
 }
 
 pub struct Card {
-    /// The whole card, a multiple of 512 KiB. A copy: the file on disk is not written.
+    /// The start of the card, as far as anything was written; zeros follow. A copy: the file on disk is not
+    /// written.
     pub data: Vec<u8>,
+    /// Its capacity in bytes, a multiple of 512 KiB
+    pub size: usize,
     state: State,
     /// The last command was CMD55: the next one is of the other set
     app: bool,
 }
 
 impl Card {
-    pub fn new(mut data: Vec<u8>) -> Self {
-        // The capacity is given in units of 512 KiB
-        data.resize(data.len().next_multiple_of(0x8_0000), 0);
+    /// The capacity is that of the image, or what its first partition needs if the image ends before that.
+    pub fn new(data: Vec<u8>) -> Self {
+        let word = |at: usize| u32::from_le_bytes(data[at..at + 4].try_into().unwrap()) as usize;
+        let partition = match data.get(510..512) {
+            Some([0x55, 0xaa]) if data[450] != 0 => {
+                word(454).saturating_add(word(458)).saturating_mul(BLOCK)
+            }
+            _ => 0,
+        };
+        let size = data.len().max(partition.min(MAX_CUT));
         Card {
+            size: size.next_multiple_of(0x8_0000),
             data,
             state: State::Idle,
             app: false,
@@ -57,7 +70,7 @@ impl Card {
     }
     /// 16 bytes, first byte sent first
     fn csd(&self) -> [u8; 16] {
-        let size = (self.data.len() / 0x8_0000 - 1) as u32;
+        let size = (self.size / 0x8_0000 - 1) as u32;
         let mut d = [
             0x40, 0x0e, 0, 0x32, 0x5b, 0x59, 0, 0, 0, 0, 0x7f, 0x80, 0x0a, 0x40, 0, 1,
         ];
@@ -171,8 +184,12 @@ impl Sdc {
     /// Bytes to the card.
     pub fn give(&mut self, d: &[u8]) {
         if let (Transfer::Write(at), Some(card)) = (&mut self.transfer, &mut self.card) {
-            if let Some(room) = card.data.get_mut(*at..*at + d.len()) {
-                room.copy_from_slice(d);
+            let end = *at + d.len();
+            if end <= card.size {
+                if card.data.len() < end {
+                    card.data.resize(end, 0);
+                }
+                card.data[*at..end].copy_from_slice(d);
             }
             *at += d.len();
             self.bytes_written += d.len() as u64;

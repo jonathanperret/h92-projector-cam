@@ -1,6 +1,7 @@
 //! Address map, memories, and the way to the peripherals.
 use crate::cpu::Memory;
 use crate::log::{AccessLog, Model};
+use crate::periph::cdsp::Cdsp;
 use crate::periph::usb::{Copy, In};
 use crate::periph::{Dma, End, Peripherals};
 use crate::scene::Scene;
@@ -277,7 +278,7 @@ impl Bus {
         }
     }
 
-    /// The image processor gives each frame to the scalers that wait for it.
+    /// A frame starts: the image processor gives it to the scalers that wait for one.
     /// GUESS: whatever size a scaler asks for, it gets the middle of the picture in that shape.
     fn camera_frame(&mut self) {
         let n = self.per.cdsp.frames;
@@ -285,9 +286,8 @@ impl Bus {
             if let Some((w, h)) = self.per.scaler[i].direct() {
                 let mut lines = self.scene.take(n, w, h, (w, h));
                 self.per.cdsp.colour(&mut lines);
-                let mut s = std::mem::take(&mut self.per.scaler[i]);
-                s.picture(lines, self);
-                self.per.scaler[i] = s;
+                let time = Cdsp::lines_time(self.per.sys.cpu_hz());
+                self.per.scaler[i].picture(lines, time);
             }
         }
     }
