@@ -2,6 +2,7 @@
 //! "GUESS" = not backed by anything we have; every guess is also in the README's list.
 
 pub mod adc;
+pub mod codec;
 pub mod dac;
 pub mod display;
 pub mod dma;
@@ -9,6 +10,7 @@ pub mod flash;
 pub mod intc;
 pub mod names;
 pub mod pmu;
+pub mod scaler;
 pub mod sdc;
 pub mod spi;
 pub mod spifc;
@@ -47,6 +49,11 @@ pub struct Peripherals {
     pub dac: dac::Dac,
     pub adc: adc::Adc,
     pub display: display::Display,
+    /// Numbered as in the firmware: 0 at 0xD0700000, 1 at 0xD0400000
+    pub codec: [codec::Codec; 2],
+    pub scaler: [scaler::Scaler; 2],
+    /// A codec or a scaler is due to work on the memory, for the bus: bits 0 and 1 codecs, 2 and 3 scalers
+    pub picture_work: u32,
     pub dma_request: Vec<Dma>,
     /// Set by a write that changes what is at address 0
     pub remap: Option<bool>,
@@ -71,6 +78,9 @@ impl Peripherals {
             dac: Default::default(),
             adc: Default::default(),
             display: Default::default(),
+            codec: Default::default(),
+            scaler: Default::default(),
+            picture_work: 0,
             dma_request: Vec::new(),
             remap: None,
             last_step: 0,
@@ -88,6 +98,12 @@ impl Peripherals {
         self.timer.advance(cycles, self.sys.cpu_hz());
         if self.display.advance(cycles, self.sys.cpu_hz()) {
             self.intc.edge(0);
+        }
+        for (i, c) in self.codec.iter_mut().enumerate() {
+            self.picture_work |= (c.advance(cycles) as u32) << i;
+        }
+        for (i, s) in self.scaler.iter_mut().enumerate() {
+            self.picture_work |= (s.advance(cycles) as u32) << (2 + i);
         }
         let samples = self.timer.overflows(dac::TIMER);
         if samples > 0 {
@@ -119,7 +135,10 @@ impl Peripherals {
             0xc024 => self.conv.read(o),
             0xc026 => self.sdc.read(o),
             0xd050 => self.display.read(o),
-            0xd040 | 0xd070 => stubs::codec_read(o, old),
+            0xd070 => self.codec[0].read(o),
+            0xd040 => self.codec[1].read(o),
+            0xd130 => self.scaler[0].read(o),
+            0xd140 => self.scaler[1].read(o),
             _ => None,
         };
         v.unwrap_or((old, Model::Unmodelled))
@@ -162,6 +181,10 @@ impl Peripherals {
             0xc024 => self.conv.write(o, v),
             0xc026 => self.sdc.write(o, v),
             0xd050 => self.display.write(o, v),
+            0xd070 => self.codec[0].write(o, v),
+            0xd040 => self.codec[1].write(o, v),
+            0xd130 => self.scaler[0].write(o, v),
+            0xd140 => self.scaler[1].write(o, v),
             0xf850 => Model::Modelled, // scratch address: the BootROM writes there to wait; nothing reads it
             _ => Model::Unmodelled,
         }
@@ -233,6 +256,12 @@ impl Peripherals {
         }
         if self.adc.pending() {
             p |= 1 << 0x3d;
+        }
+        for (i, irq) in [0x37, 0x34].into_iter().enumerate() {
+            p |= (self.codec[i].pending() as u64) << irq;
+        }
+        for (i, irq) in [0x20, 0x1f].into_iter().enumerate() {
+            p |= (self.scaler[i].pending() as u64) << irq;
         }
         if self.conv.pending() {
             p |= 1; // IRQ 64

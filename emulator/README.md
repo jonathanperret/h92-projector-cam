@@ -47,6 +47,7 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | [src/cpu](src/cpu/mod.rs) | ARM and Thumb interpreter (ARMv4T), modes, exceptions; knows nothing of the camera |
 | [src/bus.rs](src/bus.rs) | Address map, memories, DMA copies, the last picture sent to the display |
 | [src/periph](src/periph/mod.rs) | One file per peripheral: what is modelled, and how it is known |
+| [src/jpeg.rs](src/jpeg.rs), [src/pixels.rs](src/pixels.rs) | JPEG compression and decompression, and pixel formats, for the [codec](src/periph/codec.rs) and the [scaler](src/periph/scaler.rs) |
 | [src/cardimage.rs](src/cardimage.rs) | Makes a FAT16 card image holding given files |
 | [src/machine.rs](src/machine.rs) | The two ways to start, the run loop, why it stopped |
 | [src/debug.rs](src/debug.rs) | Task list; the debug messages, which the camera itself discards |
@@ -64,7 +65,10 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | Sound | The samples are taken at the right pace; the page plays them. The output block is not modelled |
 | Home menu | *run*: six icons, the selection moves and blinks. Album, Entertainment, Tool and Setting open and draw their screens |
 | Camera and Video | They start, then wait for the image sensor, which is not modelled: the screen keeps the menu |
-| JPEG codec, USB, projector lamp | Not modelled |
+| Backgrounds and photos | *run*: the JPEG codec and scaler 0. The screens of Tool, Entertainment and Setting have the right pictures. Album shows JPEG files put in the card's `PHOTO` folder as `PHO00001.JPG`: 640x480 to 2560x1440, sampling 4:4:4, 4:2:2 and 4:2:0, with and without restart markers. The player refuses 1000x750 before it starts the codec |
+| Compressing pictures | Modelled and tested on its own; the firmware has not used it here, since it needs the camera |
+| Clock | Not modelled: the date stays at 2026/01/01 00:00:00 |
+| USB, projector lamp | Not modelled |
 
 **The flash chip's numbers.** At start, `0x71250` derives a value from the chip's unique number
 (command `0x4B`) and compares it with its security registers (command `0x48`) (*read*). When they do
@@ -82,6 +86,8 @@ How the check works: [docs/firmware.md](../docs/firmware.md#the-check-of-the-fla
   updater takes a 64 KiB `xno_upgrade.bin`: it erases the whole chip and leaves the rest blank.
   Ignored by default because it is slow: it writes the whole file of
   [mkupdate.py](../tools/mkupdate.py), and the flash then equals that file.
+- [tests/boot.rs](tests/boot.rs) also opens the calculator and checks the colours of its background.
+  The JPEG code, the codec's registers and the scaler have their own tests, beside the code.
 - [tests/usb_unlock.rs](tests/usb_unlock.rs): the firmware's USB command code refuses memory reads
   as it is, and allows them with the one-byte patch. The routines that drive the USB hardware are
   replaced.
@@ -111,9 +117,15 @@ described so.
 | The panel gives a pulse on external interrupt line 0 at each refresh, 60 times a second; a picture takes 1/100 s to send | How often the screen can change |
 | Battery value 512, full | The battery icon |
 | The picture on the display is the image converter's source | The screen shown |
+| The JPEG codec and the scalers handle one pixel per clock cycle; the codec's reset is immediate | Little |
+| The codec ends the data it compresses with the end marker; colours use the full range, as in JPEG files | Photos taken, colours |
+| The scalers interpolate linearly | Sharpness of scaled pictures |
+| Pixel format 6 of the scalers: luminance of the whole buffer, then Cb and Cr in turn for each two lines | Camera and video |
+| The second output of a scaler (`+0x4C`) has the same pixels as the first | Camera and video |
 | Internal RAM 64 KiB, vector RAM 4 KiB; `0x30000000` is the flash | Little |
 
 ## Next steps
 
 1. Press each button on the camera and see what it does in the home menu, to name the codes.
-2. A still picture as the image sensor, then the JPEG codec, to go into Camera and take a photo.
+2. A still picture as the image sensor, to go into Camera and take a photo: the image processor's
+   interrupts, and its pictures into `Scaler::picture`.

@@ -51,7 +51,7 @@ impl Machine {
         self.bus.step = self.cpu.steps;
         self.recent[self.cpu.steps as usize % RECENT] = pc;
         if self.cpu.steps & 63 == 0 {
-            self.bus.per.tick(self.cpu.steps);
+            self.bus.tick(self.cpu.steps);
             self.cpu.irq_line = self.bus.per.irq();
             self.cpu.fiq_line = self.bus.per.fiq();
         }
@@ -92,7 +92,7 @@ impl Machine {
         const HOP: u64 = 1024;
         while self.cpu.steps + HOP < end && !self.bus.per.irq() {
             self.cpu.steps += HOP;
-            self.bus.per.tick(self.cpu.steps);
+            self.bus.tick(self.cpu.steps);
         }
         self.cpu.irq_line = self.bus.per.irq();
     }

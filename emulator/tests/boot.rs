@@ -79,6 +79,44 @@ fn home_menu_has_six_icons() {
     }
 }
 
+/// Presses a button for a moment, and leaves the time to act on it.
+fn press(m: &mut Machine, code: u32) {
+    m.bus.per.adc.button = BUTTONS.iter().position(|b| *b == code);
+    assert_eq!(m.run(11_000_000, &[], |_| ()), Stop::Limit);
+    m.bus.per.adc.button = None;
+    assert_eq!(m.run(36_000_000, &[], |_| ()), Stop::Limit);
+}
+
+/// Tool, Calculator: the background is a JPEG picture, decompressed and scaled by the hardware.
+#[test]
+fn calculator_has_its_background() {
+    let id = image::load(&image::dumps_dir().join("flash-identity.bin")).unwrap();
+    let mut m = with_card(dumps().1, &[]);
+    m.bus.per.flash.set_identity(&id).unwrap();
+    runs_to(&mut m, "home : start", 400_000_000);
+    m.bus.per.sys.power = 0;
+    assert_eq!(m.run(150_000_000, &[], |_| ()), Stop::Limit);
+    for code in [8, 8, 8, 8, 1] {
+        press(&mut m, code);
+    }
+    assert_eq!(m.run(70_000_000, &[], |_| ()), Stop::Limit);
+    for code in [8, 8, 1] {
+        press(&mut m, code);
+    }
+    let s = &m.bus.screen;
+    let rgba = s.rgba();
+    let near = |x: usize, y: usize, colour: [u8; 3]| {
+        let p = &rgba[4 * (y * s.width + x)..][..3];
+        let close = p.iter().zip(&colour).all(|(a, b)| a.abs_diff(*b) < 24);
+        assert!(close, "({x}, {y}) is {p:?}, not {colour:?}");
+    };
+    // Dark blue above the keys; the key 9 and the key =
+    near(20, 20, [48, 0, 150]);
+    near(300, 60, [48, 0, 150]);
+    near(180, 128, [16, 182, 255]);
+    near(300, 210, [214, 60, 60]);
+}
+
 #[test]
 fn without_a_card() {
     let (rom, flash) = dumps();
