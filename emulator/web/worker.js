@@ -29,7 +29,7 @@ function power(state) {
 
 const actions = {
   power: (m) => power(m.power),
-  button: (m) => h.h92_button(m.button, m.down ? 1 : 0),
+  button: (m) => h?.h92_button(m.button, m.down ? 1 : 0),
   sound: (m) => { sounding = m.sound; },
   card(m) {
     let failed = 0;
