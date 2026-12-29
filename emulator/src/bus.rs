@@ -309,7 +309,8 @@ impl Bus {
             }
             End::Spi0 => data.copy_from_slice(&self.per.spi_take(d.len)),
             End::Sdc => data.copy_from_slice(&self.per.sdc.take(d.len)),
-            End::Dac(_) => {}
+            // Silence
+            End::Dac(_) | End::Mic => {}
         }
         match d.dst {
             End::Memory(t) => {
@@ -327,6 +328,7 @@ impl Bus {
             End::Spi0 => self.per.spi_give(&data),
             End::Sdc => self.per.sdc.give(&data),
             End::Dac(ch) => self.per.dac.play(ch, &data),
+            End::Mic => {}
         }
     }
 

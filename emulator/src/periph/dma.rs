@@ -17,6 +17,8 @@ pub enum End {
     Sdc,
     /// Sound output, on this DMA channel
     Dac(usize),
+    /// The microphone's converter
+    Mic,
 }
 
 #[derive(Clone, Copy, Debug)]

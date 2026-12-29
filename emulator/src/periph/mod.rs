@@ -10,6 +10,7 @@ pub mod dma;
 pub mod flash;
 pub mod i2c;
 pub mod intc;
+pub mod mic;
 pub mod names;
 pub mod pmu;
 pub mod rtc;
@@ -52,6 +53,7 @@ pub struct Peripherals {
     pub conv: stubs::ImageConverter,
     pub sdc: sdc::Sdc,
     pub dac: dac::Dac,
+    pub mic: mic::Mic,
     pub adc: adc::Adc,
     pub display: display::Display,
     /// Numbered as in the firmware: 0 at 0xD0700000, 1 at 0xD0400000
@@ -85,6 +87,7 @@ impl Peripherals {
             conv: Default::default(),
             sdc: Default::default(),
             dac: Default::default(),
+            mic: Default::default(),
             adc: Default::default(),
             display: Default::default(),
             codec: Default::default(),
@@ -120,6 +123,9 @@ impl Peripherals {
             self.picture_work |= (s.advance(cycles) as u32) << (2 + i);
         }
         self.picture_work |= (self.cdsp.advance(cycles, self.sys.cpu_hz()) as u32) << 4;
+        if let Some(ch) = self.mic.advance(cycles, self.latched(mic::PACE)) {
+            self.dma.buffer_done(ch);
+        }
         let samples = self.timer.overflows(dac::TIMER);
         if samples > 0 {
             if let Some(ch) = self.dac.advance(samples) {
@@ -220,6 +226,7 @@ impl Peripherals {
         for ch in 0..4 {
             if !self.dma.running(ch) {
                 self.dac.stop(ch);
+                self.mic.stop(ch);
             }
             match self.dma.ready(ch) {
                 Some(dma::Start::Memory(d)) => {
@@ -242,6 +249,11 @@ impl Peripherals {
                     };
                     self.dma_request.push(d);
                     self.dma.done(ch);
+                }
+                Some(dma::Start::Peripheral(_, d)) if matches!(d.src, End::Memory(mic::DATA)) => {
+                    self.mic.take(ch, d.len / 2);
+                    self.dma_request.push(Dma { src: End::Mic, ..d });
+                    self.dma.begin(ch);
                 }
                 _ => {} // other requests have no peripheral behind them: the transfer never ends
             }
