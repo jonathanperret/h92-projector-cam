@@ -133,9 +133,8 @@ B1 and B2 are the posts for the battery's strap, in the next step.
 4. **Main screen** (主屏): plug in its flat cable, in the other [ZIF socket](#flat-cables-the-zif-sockets)
    of 22 contacts. It enters from the lens side, 22 on the left and 1 on the right, then folds back
    over the socket. The screen stands across the rear, face outwards, behind the fan and the tray.
-   It has some adhesive too (*seen* by the owner), probably to hold it to the end of the tray
-   (*inferred*): plug in and check the cable first, then place the screen and press on its frame, not
-   on the glass.
+   Its adhesive sticks to the bottom of the blue case (*seen* by the owner): plug in and check the
+   cable first, then place the screen and press on its frame, not on the glass.
 5. **Button boards**: plug them on the red wires (`KEY1`, the board with three buttons) and the black
    wires (`KEY2`), if they are not there yet.
 
