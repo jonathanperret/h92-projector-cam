@@ -6,7 +6,7 @@ goes to its page, marked *seen*, and into the emulator, in the same piece of wor
 
 *Word*: read registers with [gpmem.py](../../tools/gpmem.py), on the camera in disk mode. *RAM*: a
 program of ours in RAM ([run_ram.py](../../tools/run_ram.py)). *Bench*: a meter, an oscilloscope or
-the owner's hands. None but the one marked needs the flash to be written. The USB broker passes few
+the owner's hands. None needs the flash to be written. The USB broker passes few
 writes, so a test that writes a register needs a program in RAM. **Reading a register can change
 it** (queues, flags): look at its page first.
 
@@ -26,20 +26,19 @@ it** (queues, flags): look at its page first.
 |---|---|---|
 | Is the CPU at 144 MHz? | *run* | Word: read `0xD000005C`. RAM: count a loop against timer 3 |
 | How many cycles does an instruction take, with and without the cache? | the emulator takes 2 | RAM: the same loop, cache on, off, and through `0xA0000000` |
-| Must the cache be written back before DMA? | *inferred* | RAM: write, start a memory DMA, compare, with and without writing back |
+| Does the cache pass writes on to memory at once? What must be done around DMA? | [clocks-power](soc/clocks-power.md#cache): it should, as `R_CACHE_CTRL` bit 2 is 0; *inferred* | RAM: write, copy by DMA, compare, with and without emptying the write buffer. Then read what DMA wrote, with and without forgetting the lines |
 | What replaces the BootROM by the SDRAM at address 0? | a *guess* | RAM: read `0xD0200000` to `+3FC` and `0xC0000100` to `+17C`; then look in the BootROM for the write |
 | Are timer sources 2 and 3 at the *SDK*'s rates? What does source B do? Are the counters 16 or 32 bits wide? | [timers](soc/timers.md) | RAM: a free timer (5 to 7) against timer 3, for each value |
 | Does starting a timer load its preload? | a *guess* | RAM: set the count and the preload apart, start, read at once |
 | Do the time bases work as described? | *read* | RAM: start one with its interrupt off, watch bit 15 |
 | Which IRQ wins when several wait? | the emulator: the lowest | RAM: mask all, raise two timers' flags, read `0xD0100028` |
-| Sources of IRQs `0x27` and `0x2F` | [interrupts](soc/interrupts.md) | RAM: mask all, read the pending number while each part is used |
-| Can the flash controller take its data from the on-chip RAM? | [bootrom.md](../bootrom.md#writing-the-flash) | The trial described there; **it writes the flash, so only with the owner's go-ahead** |
+| Source of IRQ `0x27` | [interrupts](soc/interrupts.md) | RAM: mask all, read the pending number while each part is used |
 | Do DMA channels 4 to 7 exist? | code for them; the data sheet says four | RAM: a small copy in memory on channel 4 |
 | Are +8, +C and +10 of a port what the *SDK* says? What does each attribute give? | [gpio](soc/gpio.md) | RAM and bench: on a pin that goes nowhere (to be found first), the eight settings, with a meter and a 10 kΩ resistor to each supply |
 | Which pins are the startup straps? | `IOA0` to `IOA7`, *inferred* | Bench: one data line of the screen pulled high through a resistor at power-up; look for `1b3f:8006` |
 | Layout of the real-time clock and its control bits | [clocks-power](soc/clocks-power.md#real-time-clock) | Word: read `0xC0040000`, `+4`, `+8`, twice, 70 s apart |
 | Do the power unit's registers survive a power-off? Without the battery? | *inferred* | RAM: read the signature after each |
-| What do bits 1 and 2 of `0xD0000068` mean? | power inputs, *inferred* | Word: read it with the power button held and not. USB off: a program that keeps the reading in RAM |
+| What do bits 1 and 2 of `0xD0000068` mean? | a second power key (*SDK*), and the charger (*inferred*) | Word: read it with the power button held and not. USB off: a program that keeps the reading in RAM |
 | What are `0xC0150000`'s words? | the BootROM reads three | Word: read +4, +8, +C |
 | What are `0xD0800000` and `0xD0F00000`? | written by the firmware | Code first: the routines that write them. Then the camera, with the sensor on |
 | Does the image converter turn the picture, and what are its modes? | *inferred* | RAM: a small picture converted in each of the modes 0 to 6 |
@@ -52,6 +51,5 @@ it** (queues, flags): look at its page first.
 | How long does a picture take to send? | 91 a second with our drawing included | RAM: time bit 0 of `0xD05002C0` with no drawing |
 | Is the pad `TX` the chip's serial output, at 115200 bauds? | [uart](soc/uart.md) | Bench: oscilloscope on the pad at power-up |
 | Which sensor is it? | perhaps H63P, I2C `80` | RAM: read its registers over I2C; then compare with a data sheet |
-| Flash ID | the data sheet's | RAM: command `9F` through the firmware's routine |
 | Which voltage does each battery step stand for? | [keys](camera/keys.md#battery) | Bench: meter on the battery while the ADC is read, at several charges |
 | Which circuit is each converter on the board? | markings only | Bench: follow the traces, measure the outputs |

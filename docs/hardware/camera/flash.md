@@ -5,7 +5,7 @@ board. Its controller: [spi-flash](../soc/spi-flash.md).
 
 | | | Known |
 |---|---|---|
-| ID, command `9F` | `85 60 17` | *data sheet*; not read from the chip |
+| ID, command `9F` | `85 60 17` | *seen* |
 | Unique number, command `4B` | 16 bytes after 4 dummy bytes | *seen* |
 | Security registers, command `48` | Three of 1024 bytes, at `0x1000`, `0x2000`, `0x3000`; hold data in their first 256 bytes, not locked | *seen* |
 | Status registers, commands `05` and `35` | Both 0 | *seen* |

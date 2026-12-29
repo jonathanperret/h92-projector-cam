@@ -5,16 +5,18 @@ sheet (*inferred*: the firmware sends the screen's data on port 0, and `IOA0` to
 screen's data pins there). The package does not bring port 4 out. **A pin's number in the firmware
 is 16 * port + bit**: `IOC5` is `0x25`.
 
-| Offset | Meaning | Known |
-|---|---|---|
-| port * 20 + 0 | Input level | *read* |
-| port * 20 + 4 | Output level | *read* |
-| port * 20 + 8 | Direction: 1 = output | *read*; the role from the *SDK* (`R_IOA_DIR`) |
-| port * 20 + C | Attribute | *read*; the role from the *SDK* (`R_IOA_ATT`) |
-| port * 20 + 10 | Drive strength; the data sheet gives two currents | *read*; the role from the *SDK* (`R_IOA_DRV`) |
-| 108, 10C | Which peripheral uses which pins | *read*, in part; *SDK* `R_FUNPOS0`, `R_FUNPOS1` |
-| 110, 114, 17C | Unknown; 114 is `R_GPIOCTRL` in the *SDK* | |
-| 140 | [Startup straps](boot.md#startup-straps) | *read* |
+| Offset | Name, for port 0 | Meaning | Known |
+|---|---|---|---|
+| port * 20 + 0 | `R_IOA_I_DATA` | Input level | *read*, *SDK* |
+| port * 20 + 4 | `R_IOA_O_DATA` | Output level | *read*, *SDK* |
+| port * 20 + 8 | `R_IOA_DIR` | Direction: 1 = output | *read*; role from the *SDK* |
+| port * 20 + C | `R_IOA_ATT` | Attribute | *read*; role from the *SDK* |
+| port * 20 + 10 | `R_IOA_DRV` | Drive strength; the data sheet gives two currents | *read*; role from the *SDK* |
+| 108, 10C | `R_FUNPOS0`, `R_FUNPOS1` | Which peripheral uses which pins | *read*, in part; *SDK* |
+| 110 | `R_KEYCH` | Written by the firmware, role unknown | *SDK* (name) |
+| 114 | `R_GPIOCTRL` | The same | *SDK* (name) |
+| 17C | | The same | |
+| 140 | `R_SYSMONI_CTRL` | [Startup straps](boot.md#startup-straps) | *read*. The BootROM's message calls the value `IOTRAP` |
 
 The firmware sets a pin up with two calls, one for each of these (*read*):
 

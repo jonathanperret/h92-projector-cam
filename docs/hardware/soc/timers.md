@@ -1,12 +1,15 @@
 # Timers
 
-Eight timers, `0x20` apart from `0xC0020000` (*read*, *run*).
+Eight timers, `0x20` apart from `0xC0020000` (*read*, *run*). Timers 0 to 7 are `A` to `H` in the
+*SDK*'s names.
 
-| Offset | Meaning |
-|---|---|
-| 0 | Control: 3:0 source A, 7:4 source B, 13 run, 14 interrupt, 15 overflow flag (write 1 to clear) |
-| 8 | Preload |
-| 10 | Count, up; goes back to the preload when it overflows |
+| Offset | Name, for timer 0 | Meaning |
+|---|---|---|
+| 0 | `R_TIMERA_CTRL` | 3:0 source A, 7:4 source B, 9:8 and 12:10 edges of the external inputs (*SDK*), 13 run, 14 interrupt, 15 overflow flag (write 1 to clear) |
+| 4 | `R_TIMERA_CCP_CTRL` | Capture, compare and PWM (*SDK*) |
+| 8 | `R_TIMERA_PRELOAD` | Preload |
+| C | `R_TIMERA_CCP_REG` | Value for these (*SDK*) |
+| 10 | `R_TIMERA_UPCOUNT` | Count, up; goes back to the preload when it overflows |
 
 | Source A | Rate | Known |
 |---|---|---|
@@ -31,8 +34,9 @@ sound (source 0, preload `F736`) (*run*).
 ## Time bases
 
 `0xC0030000`: three periodic interrupts, control words at +0, +4 and +8 with the same bits 13, 14
-and 15 as a timer; +20 takes `5555` to reset them (*read*; roles from the *SDK*:
-`R_TIMEBASEA_CTRL`, `R_TIMEBASE_RESET`). The stock firmware does not start them in what we have run.
+and 15 as a timer (`R_TIMEBASEA_CTRL`, `R_TIMEBASEB_CTRL`, `R_TIMEBASEC_CTRL`); +20 takes `5555` to
+reset them (`R_TIMEBASE_RESET`) (*read*, *SDK*). The stock firmware does not start them in what we
+have run.
 
 **In the emulator**: the timers are modelled, without source B or source A 6. That starting one
 loads its preload is a *guess*. The time bases are not modelled.
