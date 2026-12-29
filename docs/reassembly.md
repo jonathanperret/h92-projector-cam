@@ -15,8 +15,32 @@ Screws counted: 4 for the board, 4 for the projector unit, 6 for the tray, 2 for
 - Unplug USB **and the battery**, and take away the wire used on the flash's pin.
 - Take the card out, and make sure that it holds no `xno_upgrade.bin`: with that file the camera
   flashes itself again at the next start on battery ([next steps](next-steps.md)).
-- The three flat-cable sockets are printed 下接翻盖: flip-up lid, contacts facing the board. Lift
-  the black lid, push the cable in straight, press the lid down.
+
+## Flat cables: the ZIF sockets
+
+The camera, the projector panel and the main screen have flat cables in ZIF sockets (*zero insertion
+force*): the cable slides in freely, and a black lid then clamps it. Never push or pull a cable while
+the lid is down.
+
+![An empty ZIF socket, and one with its cable](../photos/reassembly/zif-sockets.jpg)
+
+Above, the empty socket of the projector panel; below, the main screen's with its cable in.
+
+The board prints 下接翻盖 beside each: contacts at the bottom, flip-up lid. So:
+
+1. **Open.** Lift the free edge of the black lid gently with a fingernail or a plastic tool. It turns
+   up on its hinge and stays on the socket. It is fragile: do not pull it off.
+2. **Turn the cable the right way.** Its bare contacts face **down**, to the board. It comes from the
+   lid's side, not from the side of the soldered contacts. The numbers printed on the cable match
+   those on the board: 1 beside 1, and 22 beside 22 (20 for the camera).
+3. **Insert.** Slide it in straight, without force, until it stops. The edge of the cable must be
+   parallel to the socket: a slanted cable can connect the wrong contacts.
+4. **Close.** Hold the cable in place, and turn the lid down until it is flat along its whole length.
+5. **Check.** A very light tug must not move the cable. If it slips or sits askew, open and start
+   again.
+
+To take a cable out: lift the lid first, then slide the cable out. Do all this with the battery and
+USB unplugged. How the lid moves is common to such sockets, not read in a data sheet of these.
 
 ## Cables, in order
 
@@ -73,7 +97,8 @@ socket. The cable leaves on the side of the battery socket.
 
 ![The sockets of the board](../photos/reassembly/4-connectors.jpg)
 
-The photo shows the board alone, to make the sockets visible. In this order:
+The photo shows the board alone, to make the sockets visible. In this order; for
+the flat cables, see [the ZIF sockets](#flat-cables-the-zif-sockets):
 
 1. **Lamp** (投影灯): the thick red and black wires from the heat sink. The projector unit partly
    covers this socket ([photo](../photos/engine-in-lower-shell.jpg)).
