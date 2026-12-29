@@ -43,7 +43,9 @@ the order that costs least:
 2. **Capture a frame from the webcam** (no card; its descriptors are in
    [usb-and-card.md](usb-and-card.md)). It needs a USB-A to USB-C cable.
 3. **Record a video, a sound and whatever else fills the card's folders**, and look at the files
-   (photos: done). Find what `SYSTEM/forva.bat` is for.
+   (photos: done). `SYSTEM/forva.bat` is the list of favourite photos
+   ([firmware.md](firmware.md#systemforvabat-the-list-of-favourite-photos)); to confirm it, mark one
+   photo with the star and read the file.
 4. **Try the key combinations at power-on** (shutter or another key held while plugging in USB)
    and see whether another USB device appears: a BootROM's download mode (the K27's is
    `1b3f:8006`). Low expectation — see the IOTRAP note under step 5 — but free to try.

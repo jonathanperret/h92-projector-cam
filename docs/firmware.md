@@ -68,6 +68,48 @@ Consequences on this camera:
 
 [tools/mkupdate.py](../tools/mkupdate.py) builds the file: our whole dump with one byte changed.
 
+## `SYSTEM/forva.bat`: the list of favourite photos
+
+"forva" is presumably a misspelling of "favor" (*inferred*). The file is not a batch file: it is the
+data behind the **My favorites** screen, the fourth item of the play menu. The rest of this section
+is *read* in the code, not tried on the camera, unless said. The label is string 70 of the
+firmware's string table, decoded from `flash.bin`; the menu's table is at code `0xb27e8`.
+
+**Format**: records of 16 bytes, no header, at most 8192 (128 KiB).
+
+| Offset | Size | Content |
+|---|---|---|
+| 0 | 12 | File name without its folder, such as `PHO00000.JPG`; a first byte of 0 marks a free record |
+| 12 | 1 | 0 (ends the name) |
+| 13 | 1 | Flags: `0x80` is set when the photo is marked as a favourite |
+| 14 | 2 | Two more bytes, 0 in the records the photo player adds |
+
+A name that starts with `S` is opened in `C:\STICKER\`, any other in `C:\PHOTO\` (`0x3f5bc`).
+
+**Use**, with a card in:
+
+- The photo player (`0x27fbc`) shows one of two star icons, for a photo in the list or not. Key code
+  `0x2001` adds the photo to the list or removes it. Which button sends that code is not known.
+- My favorites (`0x3f7c0`) shows the photos in the list. Its Delete removes the record, not the
+  photo.
+- Deleting a photo in the photo player does not touch the list, so its record stays, and My
+  favorites then fails to open that photo.
+
+| Code | What |
+|---|---|
+| `0x3f230` | Allocate the 128 KiB buffer and load the file |
+| `0x3f300` / `0x3f2c8` | Add / remove a record |
+| `0x3f3d0` | Find a record by file name |
+| `0x3f544` | Set the three bytes at offset 13 |
+| `0x3f294` | On leaving the screen: save if the "modified" word is not 0, then free the buffer |
+| `0x3f0bc` | Save: drop the free records and rewrite the whole file |
+
+**Why the owner's file is empty** (*inferred*): a save with no records leaves a file of 0 bytes.
+Removing the last favourite does that. Opening the photo player may be enough: `0x3f230` does not
+initialize the "modified" word, which is on the stack, and its callers do not either.
+
+The file is only read as names and flags; nothing in it is run, and the updater does not use it.
+
 ## The check of the flash chip
 
 At start, `0x71250` checks that the flash chip was prepared by the manufacturer (*read*). The chip

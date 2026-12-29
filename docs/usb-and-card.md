@@ -90,7 +90,7 @@ had it:
 |---|---|
 | `MP3/`, `Myvideo/`, `STORY/`, `VIDEO/` | Empty |
 | `PHOTO/PHO00000.JPG` to `PHO00003.JPG` | Four photos, 89 to 230 kB |
-| `SYSTEM/forva.bat` | An empty file (0 bytes); purpose not known |
+| `SYSTEM/forva.bat` | An empty file (0 bytes): the list of favourite photos ([firmware.md](firmware.md#systemforvabat-the-list-of-favourite-photos)) |
 
 - The six folders are dated 2026-04-17 18:10:38, the photos 18:26, `forva.bat` 18:32: the
   camera's clock, which was not set.
