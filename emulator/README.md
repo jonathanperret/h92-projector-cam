@@ -78,7 +78,7 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | [src/periph](src/periph/mod.rs) | One file per peripheral: what is modelled, and how it is known |
 | [src/jpeg.rs](src/jpeg.rs), [src/pixels.rs](src/pixels.rs) | JPEG compression and decompression, and pixel formats, for the [codec](src/periph/codec.rs) and the [scaler](src/periph/scaler.rs) |
 | [src/scene.rs](src/scene.rs) | What the image sensor sees |
-| [src/cardimage.rs](src/cardimage.rs) | Makes a FAT16 card image holding given files |
+| [src/cardimage.rs](src/cardimage.rs) | Makes a FAT16 card image holding given files, in folders too |
 | [src/machine.rs](src/machine.rs) | The two ways to start, the run loop, why it stopped |
 | [src/debug.rs](src/debug.rs) | Task list; the debug messages, which the camera itself discards |
 | [src/main.rs](src/main.rs) | Command line |
@@ -101,7 +101,7 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | Camera | *run*: live preview, photos of 1152x864 that other programs open, burst and self-timer (button 1), zoom (hold 8 or 7), colour and shape effects (short 8 or 7). The camera sees the [scene](#what-the-camera-sees) |
 | Video | *run*: preview, recording and stopping (button 12). The file is an AVI, 960x720 Motion JPEG at 30 pictures a second with a silent sound track. A new card has 512 MiB, since the app wants 400 MiB free; only the part in use takes memory |
 | Album | *run*: shows the photos and plays the videos taken here |
-| Backgrounds and photos | *run*: the JPEG codec and scaler 0. The screens of Tool, Entertainment and Setting have the right pictures. Album shows JPEG files put in the card's `PHOTO` folder as `PHO00001.JPG`: 640x480 to 2560x1440, sampling 4:4:4, 4:2:2 and 4:2:0, with and without restart markers. The player refuses 1000x750 before it starts the codec |
+| Backgrounds and photos | *run*: the JPEG codec and scaler 0. The screens of Tool, Entertainment and Setting have the right pictures. Album also shows JPEG files put in the card's `PHOTO` folder as `PHO00001.JPG`, with [limits of its own](#photos-from-elsewhere) |
 | Compressing pictures | *run*: photos and videos |
 | USB in the BootROM | *run*: its disk mode and vendor commands, through [usbhost](src/bin/usbhost.rs). Bulk pipes only: the enumeration is skipped |
 | Projector | *run*: button 2 held for 0.9 s switches it on and off, by pin `IOC6`. It shows the same pictures as the screen: the firmware drives one panel only ([screen.md](../docs/hardware/camera/screen.md#the-projector)). The page darkens the panel that is not lit |
@@ -123,6 +123,20 @@ pictures, a grey ramp, and a red corner at the top left. `--scene FILE` puts a p
 (binary PPM). The page also takes a picture file, or this computer's camera, which is on only from a
 click on its button until another choice; its pictures stay in the page. What does not fit the
 proportions that the firmware asks for is cut off evenly.
+
+### Photos from elsewhere
+
+What Album does with a file in the card's `PHOTO` folder, named like the camera's own (*run*):
+
+| File | Result |
+|---|---|
+| Width a multiple of 16, from 16 to 8000 pixels, any height; sampling 4:4:4, 4:2:2 or 4:2:0, with or without restart markers | Shown. From 3000 pixels across, the codec gets the file in parts of 32 KiB |
+| Any other width, such as 1000x750 | Refused: the firmware tests the width's low four bits before it starts the codec (*read*, `0x66558`) |
+| Grey, CMYK or progressive JPEG; not a JPEG; empty | Refused (*run*) |
+
+For a refused file the counter moves on, but the picture shown before stays on the screen: the
+firmware only prints `player : image decode fail.` to its debug output (*read*, `0x291EC`). A program
+that makes photos for the camera must therefore give them a width that is a multiple of 16.
 
 ### Date and time
 
