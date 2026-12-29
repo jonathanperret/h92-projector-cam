@@ -50,6 +50,6 @@ it** (queues, flags): look at its page first.
 | Is external line 0 the panel's tearing-effect output, and at what rate? | the emulator: 60 Hz, a *guess* | RAM: count its flag in `0xD0100020` for a second |
 | What does a start do while a picture is being sent? | the emulator ignores it, a *guess* | RAM: start twice, 5 ms apart, and time bit 19 of `R_PPU_IRQ_STATUS` |
 | Is the pad `TX` the chip's serial output, at 115200 bauds? | [uart](soc/uart.md) | Bench: oscilloscope on the pad at power-up |
-| Which sensor is it? | perhaps H63P, of the JX-H series, I2C `0x80` | RAM: read its registers over I2C; then compare with a data sheet |
+| Which sensor is it? | probably H63P, by its cable and the version string, of the JX-H series, I2C `0x80` | RAM: read its registers over I2C; then compare with a data sheet |
 | Which voltage does each battery step stand for? | [keys](camera/keys.md#battery) | Bench: meter on the battery while the ADC is read, at several charges |
 | Which circuit is each converter on the board? | markings only | Bench: follow the traces, measure the outputs |
