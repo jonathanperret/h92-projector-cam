@@ -113,7 +113,11 @@ F1 and F2 are the holes for the fan's two screws.
 3. **Plug in the battery** (电池), last. The board prints `-` and `+` beside the socket: check that the
    black wire is at `-` and the red at `+`.
 
-## 8. Try it before closing
+## 8. Outer lens, and a try before closing
+
+If the outer lens was taken off, as in [this photo](../photos/engine-in-lower-shell.jpg), put it back
+now: free of dust and fingerprints, before the shells close around it. The projector's picture cannot
+be judged without it.
 
 Start the camera, and check the screen, the buttons, the sound and the camera's picture. Then switch
 the projector on for a few seconds only, and **check that the fan turns**. If it does not, switch
