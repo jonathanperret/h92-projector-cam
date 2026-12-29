@@ -2,7 +2,7 @@
 //! or in folders one level down (`PHOTO/PHO00001.JPG`). Laid out after Microsoft's FAT specification; nothing here comes from the camera. Only the part of the card in
 //! use is made: `Card` holds the rest as zeros.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const SECTOR: usize = 512;
 /// 512 MiB. The Video app records only with 400 MiB free: twice the 200 MiB that it counts for a minute (0x21A8C).
@@ -110,6 +110,38 @@ impl Clusters {
     }
 }
 
+/// Puts photos and videos where Album looks for them. It takes only names like `PHO00001.JPG` and `MOV00001.AVI` (read,
+/// 0x43D34), so files with other names get the first free number. Other files stay in the root folder.
+pub fn for_album(files: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
+    let kind = |name: &str| {
+        let name = name.to_ascii_uppercase();
+        match name.rsplit_once('.')?.1 {
+            "JPG" | "JPEG" => Some(("PHOTO/PHO", ".JPG")),
+            "AVI" => Some(("VIDEO/MOV", ".AVI")),
+            _ => None,
+        }
+    };
+    let own = |name: &str| {
+        let (start, end) = kind(name)?;
+        let path = format!("{}{}", &start[..6], name.to_ascii_uppercase());
+        let digits = path.strip_prefix(start)?.strip_suffix(end)?;
+        (digits.len() == 5 && digits.bytes().all(|c| c.is_ascii_digit())).then_some(path)
+    };
+    let mut used: BTreeSet<String> = files.iter().filter_map(|(n, _)| own(n)).collect();
+    files
+        .into_iter()
+        .map(|(name, d)| {
+            let path = own(&name).or_else(|| {
+                let (start, end) = kind(&name)?;
+                (0..10000)
+                    .map(|i| format!("{start}{i:05}{end}"))
+                    .find(|p| used.insert(p.clone()))
+            });
+            (path.unwrap_or(name), d)
+        })
+        .collect()
+}
+
 /// A 512 MiB card holding `files` (name, contents); a name may begin with a folder's, in capitals, and `/`.
 pub fn with_files(files: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> {
     let mut card = vec![0u8; START * SECTOR + DATA];
@@ -205,5 +237,26 @@ mod tests {
         assert_eq!((folder[64 + 26], folder[96 + 26]), (3, 0));
         assert_eq!(vol[DATA + 2 * CLUSTER], 7);
         assert!(with_files(&[file("a/b/c", b"")]).is_err());
+    }
+
+    #[test]
+    fn names_for_album() {
+        let names = [
+            "a.jpeg",
+            "pho00000.jpg",
+            "Film.AVI",
+            "b.JPG",
+            "xno_upgrade.bin",
+        ];
+        let placed = for_album(names.iter().map(|n| (n.to_string(), vec![])).collect());
+        let placed: Vec<String> = placed.into_iter().map(|f| f.0).collect();
+        let expected = [
+            "PHOTO/PHO00001.JPG",
+            "PHOTO/PHO00000.JPG",
+            "VIDEO/MOV00000.AVI",
+            "PHOTO/PHO00002.JPG",
+            "xno_upgrade.bin",
+        ];
+        assert_eq!(placed, expected);
     }
 }

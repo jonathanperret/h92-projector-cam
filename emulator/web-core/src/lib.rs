@@ -112,7 +112,8 @@ unsafe fn take(p: *mut u8, len: usize) -> Vec<u8> {
     unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(p, len)) }.into_vec()
 }
 
-/// Gives a dump: 0 BootROM, 1 flash, 2 flash identity (see `Flash::set_identity`), 3 card image.
+/// Gives a dump: 0 BootROM, 1 flash, 2 flash identity (see `Flash::set_identity`); or 3, a card image, which first
+/// switches off.
 /// # Safety
 /// See `take`.
 #[no_mangle]
@@ -122,7 +123,10 @@ pub unsafe extern "C" fn h92_load(kind: u32, p: *mut u8, len: usize) {
         0 => w.rom = d,
         1 => w.flash = d,
         2 => w.identity = d,
-        _ => w.card = Some(d),
+        _ => {
+            w.power_off();
+            w.card = Some(d)
+        }
     })
 }
 
@@ -142,7 +146,7 @@ pub extern "C" fn h92_card_new() -> u32 {
     with(|w| {
         w.power_off();
         let files = std::mem::take(&mut w.files);
-        let r = cardimage::with_files(&files).map(|c| w.card = Some(c));
+        let r = cardimage::with_files(&cardimage::for_album(files)).map(|c| w.card = Some(c));
         report(w, r)
     })
 }

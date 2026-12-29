@@ -59,7 +59,7 @@ impl Card {
         };
         let size = data.len().max(partition.min(MAX_CUT));
         Card {
-            size: size.next_multiple_of(0x8_0000),
+            size: size.max(1).next_multiple_of(0x8_0000),
             data,
             state: State::Idle,
             app: false,

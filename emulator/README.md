@@ -98,9 +98,9 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | Date and time | *run*: right in the home menu, in Setting and past midnight; can be set in Setting. [More below](#date-and-time) |
 | Tool menu | *run*: Alarm clock rings and shows its window, Count down, Calendar and Stop watch work. Count down and Stop watch do not use the clocks |
 | Home menu | *run*: six icons, the selection moves and blinks. Album, Entertainment, Tool and Setting open and draw their screens |
-| Camera | *run*: live preview, photos of 1152x864 that other programs open, burst and self-timer (button 1), zoom (hold 8 or 7), colour and shape effects (short 8 or 7). The camera sees the [scene](#what-the-camera-sees) |
-| Video | *run*: preview, recording and stopping (button 12). The file is an AVI, 960x720 Motion JPEG at 30 pictures a second, with sound. A new card has 512 MiB, since the app wants 400 MiB free; only the part in use takes memory |
-| Album | *run*: shows the photos and plays the videos taken here |
+| Camera | *run*: live preview, photos of 1152x864 that other programs open, bursts of 3 and 5, self-timers of 3, 5 and 10 s, and one of 5 s with a burst (button 1), zoom (hold 8 or 7), colour and shape effects (short 8 or 7). The camera sees the [scene](#what-the-camera-sees) |
+| Video | *run*: preview, recording and stopping (button 12). The file is an AVI, 960x720 Motion JPEG at 30 pictures a second, with sound. A new card has 512 MiB, since the app wants 400 MiB free; only the part in use takes memory. With less, or in Camera with less than 3 MiB, "Memory card full !" |
+| Album | *run*: shows the photos and plays the videos taken here, with pause (1) and volume (12); favourites (1) and deletion (hold 1); a slide show after 20 s without a button (*read*, `0x28240`); button 12 in My photos chooses eight photos and makes a video of them with music, which My Creations plays. [What it does by itself](#oddities-of-the-firmware) |
 | Backgrounds and photos | *run*: the JPEG codec and scaler 0. The screens of Tool, Entertainment and Setting have the right pictures. Album also shows JPEG files put in the card's `PHOTO` folder as `PHO00001.JPG`, with [limits of its own](#photos-from-elsewhere) |
 | Compressing pictures | *run*: photos and videos |
 | USB in the BootROM | *run*: its disk mode and vendor commands, through [usbhost](src/bin/usbhost.rs). Bulk pipes only: the enumeration is skipped |
@@ -126,7 +126,10 @@ proportions that the firmware asks for is cut off evenly.
 
 ### Photos from elsewhere
 
-What Album does with a file in the card's `PHOTO` folder, named like the camera's own (*run*):
+Album lists only names like the camera's own: `PHOTO/PHO00000.JPG` for photos, `VIDEO/MOV00000.AVI`
+for videos, always with five digits (*read*, `0x43D34`; *run*: `holiday at sea.jpg` and `ABC.JPG`
+are passed over). The page and `--card-file` therefore put JPEG and AVI files there under such
+names. What Album then does with a JPEG file (*run*):
 
 | File | Result |
 |---|---|
@@ -135,8 +138,38 @@ What Album does with a file in the card's `PHOTO` folder, named like the camera'
 | Grey, CMYK or progressive JPEG; not a JPEG; empty | Refused (*run*) |
 
 For a refused file the counter moves on, but the picture shown before stays on the screen: the
-firmware only prints `player : image decode fail.` to its debug output (*read*, `0x291EC`). A program
-that makes photos for the camera must therefore give them a width that is a multiple of 16.
+firmware only prints `player : image decode fail.` to its debug output (*read*, `0x291EC`). A
+program that makes photos for the camera must therefore give them a width that is a multiple of 16.
+
+An AVI file from ffmpeg (Motion JPEG 640x480, 25 pictures a second, 16-bit sound) plays, but its
+thumbnail is black: the reader for thumbnails (`0x66928`, `0x8C4E8`) knows fewer kinds of block than
+the player, and prints `parse fail.-2` (*run*).
+
+### Card images
+
+`--save-card` and the page's "Save card image" write a FAT16 disk image that ends after the part of
+the card in use: a few MiB, not 512. The partition table and the file system still say 512 MiB.
+macOS mounts such an image, with all its files, but read-only and with no free space shown (*run*,
+`hdiutil attach -readonly`). `--card`, and the page's "Card with files…" when given one `.img`
+file, take it back: what lies beyond its end reads as zeros. The camera itself should accept a card
+of 512 MiB or more that the image was copied to (*inferred*, not tried).
+
+### Oddities of the firmware
+
+Seen in the emulator, and explained by the firmware's code; the camera should do the same
+(*inferred*).
+
+- A video's sound stops up to 1 s before its pictures; a video of less than 1 s has none
+  ([why](../docs/hardware/soc/audio.md#microphone)).
+- Pure magenta turns black in the slide show: its transitions use RGB565 `0xF81F` as their
+  transparent colour (*read*, `0x2CDDC`).
+- A favourite whose photo was deleted stays in My favorites: the counter counts it, the picture
+  before it stays on the screen.
+- Without a card, taking a photo prints `sdc pulled in`, then `sdc mount error 1` and
+  `sdc pulled out`: while a file is being written the firmware does not ask the card but reads an
+  error flag, `0xC6D78`, which is 0 (*read*, `0x245C4`, `0x55570`). The photo is stored all the
+  same.
+- `sdc free space` is printed in KiB with the unit MB (*run*).
 
 ### Date and time
 
