@@ -44,6 +44,11 @@ const actions = {
     log();
     if (failed) { on = false; postMessage({ on }); } else power(true);
   },
+  // A picture (width, height, data: RGBA) or null for the test picture
+  scene({ scene: s }) {
+    h?.h92_scene(...give(s ? new Uint8Array(s.data) : new Uint8Array(1)), s?.width ?? 0, s?.height ?? 0);
+    log();
+  },
   save() { postMessage({ image: get(3) }); },
 };
 onmessage = ({ data }) => { for (const k in actions) if (k in data) return actions[k](data); };
