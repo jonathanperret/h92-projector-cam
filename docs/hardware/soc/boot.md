@@ -23,23 +23,23 @@ At offset 0 of the flash. The values are the stock firmware's.
 
 | Offset | Value | Meaning |
 |---|---|---|
-| 0 | `SPII` | Signature |
-| 4 | `0x30000200` | Source: flash offset `0x200` |
-| 8 | `0x20000000` | Destination |
-| C | 0 | Start address |
-| 10 | `0xB5400` | Size in bytes |
-| 14 | `SRIy` | Word 1 XOR `SPII`: the BootROM checks it |
-| 18 | `01000510 00010001 D0667802 00000005` | Unknown |
-| 28 | pairs | Address and value of registers that the BootROM writes before the copy, up to an address of 0 (the end condition is *inferred*) |
+| 0x0 | `SPII` | Signature |
+| 0x4 | `0x30000200` | Source: flash offset `0x200` |
+| 0x8 | `0x20000000` | Destination |
+| 0xC | 0 | Start address |
+| 0x10 | `0xB5400` | Size in bytes |
+| 0x14 | `SRIy` | Word 1 XOR `SPII`: the BootROM checks it |
+| 0x18 | `0x01000510 0x00010001 0xD0667802 0x00000005` | Unknown |
+| 0x28 | pairs | Address and value of registers that the BootROM writes before the copy, up to an address of 0 (the end condition is *inferred*) |
 
-The four pairs of the stock header: `0xD0000088` = `A12B`, `0xD000008C` = `2495`, `0xD0000028` =
-`8005` ([watchdog](clocks-power.md#watchdog)), `0xD00000AC` = `104`. They are written (*run*).
+The four pairs of the stock header: `0xD0000088` = `0xA12B`, `0xD000008C` = `0x2495`, `0xD0000028` =
+`0x8005` ([watchdog](clocks-power.md#watchdog)), `0xD00000AC` = `0x104`. They are written (*run*).
 
 The image is copied by DMA, words, then started in ARM state at address 0 with the SDRAM there.
 
 ## Startup straps
 
-The chip latches some pins when reset ends (data sheet, 6). `0xC0000000+140` holds them, and the
+The chip latches some pins when reset ends (data sheet, 6). `0xC0000000+0x140` holds them, and the
 BootROM looks at bits `0x1D` (*read*):
 
 | Bits set | What the BootROM does |

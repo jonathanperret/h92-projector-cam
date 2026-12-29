@@ -12,17 +12,17 @@ themselves ([board](board.md#pins)), then hands it to the
 | | | Known |
 |---|---|---|
 | Size | 240 x 320 pixels of 16 bits, 153600 bytes | *seen* |
-| Pixel | RGB565, little endian: `F800` red, `07E0` green, `001F` blue | *seen* |
+| Pixel | RGB565, little endian: `0xF800` red, `0x07E0` green, `0x001F` blue | *seen* |
 | Place of the pixel (x, y) of the screen as held | x * 240 + 239 − y | *seen* |
-| Address | In `0xD0500000+1E0` | *seen* |
+| Address | In `0xD0500000+0x1E0` | *seen* |
 
 ## To draw
 
 With the stock firmware having set up the panel, from code run in RAM (*seen*):
 
-1. Wait until bit 0 of `0xD0500000+2C0` is 0.
-2. Read the frame buffer's address in +1E0, and write the pixels there.
-3. Set bit 0 of +2C0.
+1. Wait until bit 0 of `0xD0500000+0x2C0` is 0.
+2. Read the frame buffer's address in +0x1E0, and write the pixels there.
+3. Set bit 0 of +0x2C0.
 
 [screen.s](../../../tools/ram/screen.s) does this, through the firmware's own routine for step 3, at
 91 frames per second. The picture stays until the next one. The set-up of the panel without the

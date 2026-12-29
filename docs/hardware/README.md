@@ -58,12 +58,19 @@ nothing to the flash without the owner's go-ahead.
 
 ## How things are written
 
-- `0xD0500000+2C0` is the register at `0xD05002C0`: the peripheral's base, then the offset in
-  hexadecimal. Tables of one peripheral give the offset alone. Registers are 32 bits wide, in
-  memory, and little endian.
+- **Every hexadecimal number has the prefix `0x`**, offsets in tables too; a number without it is
+  decimal. The only exceptions are USB IDs, in their usual form (`1b3f:8006`), and names or
+  markings of parts (GPCV2247F, `4056E`).
+- `0xD0500000+0x2C0` is the register at `0xD05002C0`: the peripheral's base, then the offset. Tables
+  of one peripheral give the offset alone. Registers are 32 bits wide, in memory, and little endian.
 - Bits are numbered from 0, the lowest; `14:10` is the field from bit 14 down to bit 10.
-- The names of the peripherals are ours, but for those of the data sheet, and are the ones that the
-  emulator's log prints ([names.rs](../../emulator/src/periph/names.rs)).
+- **Names come from existing documentation whenever there is one**, spelt as there: the data sheet,
+  the messages of the BootROM, then the [SDK of related chips](#the-sdk-of-related-chips). A name is
+  taken only if the use in our firmware fits it. Otherwise the peripheral has a name of ours, and
+  the register none. The emulator's log prints the same names of peripherals
+  ([names.rs](../../emulator/src/periph/names.rs)).
+- The *SDK*'s prefixes: `R_` a register, `P_` its address. Names without a prefix are members of its
+  structures. For a repeated part, the name given is that of the first: `R_IOA_DIR`, `R_IOB_DIR`…
 - *BootROM*: the 32 KiB program in the chip. *Stock firmware*: what the camera was sold with.
   Code addresses in "Sources" are in the stock firmware in RAM, or `ROM` and an offset.
 
@@ -95,9 +102,14 @@ Trees of the maker's software kit are public on GitHub, put there by users. Each
 | [lionyhw/JHDH-8412_1247](https://github.com/lionyhw/JHDH-8412_1247) | GPCV1247 (2018) |
 | [freexyz/gpl32](https://github.com/freexyz/gpl32) | GPL326xx, GPL327xx (2016) |
 
-**Our chip is in none of them, and differs.** Compared with the registers that our firmware uses,
-the pins, timers, time bases, interrupts, watchdog, PLL, DMA, first SPI and display agree in address
-and in use, as far as we compared them. But `0xC0050000`, `0xC00D0000` and `0xC00E0000` are other
-peripherals there; the card controller is at `0xC00A0000`, not `0xC0260000`; `0xC0240000` and
-`0xD0F00000` are absent. So take a name from there only when the use in our firmware fits, and check
-it on the camera. The trees state no licence: link to them, and do not copy their files here.
+**Our chip is in none of them, and differs.** Compared with what our firmware and BootROM do:
+
+| | |
+|---|---|
+| Same address, same use | Pins, flash controller, timers, time bases, real-time clock, serial port 1, I2C, system (clock, watchdog, power keys), interrupts, DMA, display, cache |
+| Same registers at another address | ADC (`0xC00C0000` there), sound output (`0xC00D0000`), SPI (`0xC0080000`, `0xC0090000`), memory card (`0xC00A0000`) |
+| Different | Set-up of the SDRAM, DMA request numbers, power unit (`0xC0050000`), some registers of the display |
+| Absent there | Image converter (`0xC0240000`), USB at `0xD1100000`, `0xD0F00000` |
+
+So take a name or a bit from there only when the use in our firmware fits, and check it on the
+camera. The trees state no licence: link to them, and do not copy their files here.

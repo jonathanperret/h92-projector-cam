@@ -2,7 +2,8 @@
 
 ## CPU clock
 
-Register `0xD0000000+5C`. Both the BootROM and the firmware compute the clock from it (*read*):
+`R_SYSTEM_PLLEN`, `0xD0000000+0x5C`. Both the BootROM and the firmware compute the clock from it
+(*read*):
 
     f = (18 MHz * n + 54 MHz) / 4        n = bits 5:0
 
@@ -11,66 +12,85 @@ Register `0xD0000000+5C`. Both the BootROM and the firmware compute the clock fr
 | `0x1D` | 144 MHz, which the stock firmware uses (*run*: it writes `0x171D`) |
 | 2 | 22.5 MHz, for a request of 48 MHz or less |
 
-Bits 13:9 are a divider for the flash (*read*). To change the clock, the code waits until `+3C` is
-not 0, before and after (*read*); the *SDK* calls that register `R_SYSTEM_POWER_STATE`.
+Bits 13:9 are a divider for the flash (*read*). To change the clock, the code waits until
+`R_SYSTEM_POWER_STATE` (+0x3C) is not 0, before and after (*read*).
 
 ## Watchdog
 
-| Register | Meaning | Known |
-|---|---|---|
-| `0xD0000000+28` | Bits 2:0 period, bit 15 on. The flash header sets `8005` | *read*, *SDK* (`R_SYSTEM_WATCHDOG_CTRL`) |
-| `0xD0000000+2C` | Write `A005` to feed it | *read*, *SDK* (`R_SYSTEM_WATCHDOG_CLEAR`) |
+| Register | Name | Meaning | Known |
+|---|---|---|---|
+| `0xD0000000+0x28` | `R_SYSTEM_WATCHDOG_CTRL` | Bits 2:0 period, bit 15 on. The flash header sets `0x8005` | *read*, *SDK* |
+| `0xD0000000+0x2C` | `R_SYSTEM_WATCHDOG_CLEAR` | Write `0xA005` to feed it | *read*, *SDK* |
 
-The firmware writes `A005` again and again (289 times in 400 million instructions, *run*). It has a
-routine that sets the shortest period and the on bit, then loops for ever, as one does to restart a
-chip (*read*). **A program that replaces the firmware must therefore feed the watchdog or clear bit
-15**. A comment in the *SDK* gives 0.5 s for a period of 2; the stock firmware uses 5, whose time is
-not known.
+The firmware writes `0xA005` again and again (289 times in 400 million instructions, *run*). It has
+a routine that sets the shortest period and the on bit, then loops for ever, as one does to restart
+a chip (*read*). **A program that replaces the firmware must therefore feed the watchdog or clear
+bit 15**. A comment in the *SDK* gives 0.5 s for a period of 2; the stock firmware uses 5, whose
+time is not known.
 
-Both control registers are written after `+88` = `A12B` and `+8C` = `2495`, probably a key that
-unlocks them (*inferred*).
+Both control registers are written after `+0x88` = `0xA12B` and `+0x8C` = `0x2495`, probably a key
+that unlocks them (*inferred*).
 
 ## SDRAM
 
-`0xD0200000`: the BootROM sets the timings from +80 to +EC, then starts it with +304 = `81` and
-waits until bit 0 falls; +380 bit 0 likewise (*read*). A program loaded over USB or from the flash
-finds it running.
+`0xD0200000`. The BootROM sets the controller up (*read*, *run*). The registers
+of the *SDK*'s memory controller are not used, but the BootROM's own messages name some:
+
+| Offset | Name | Meaning |
+|---|---|---|
+| 0x300 | | 7:6 kind of memory: 0 SDRAM, 2 DDR |
+| 0x304 | | The BootROM sets `0x81`, then waits until bit 0 is 0 |
+| 0x308 | `R_DDR_SDREF` | Refresh; depends on the clock |
+| 0x310 | | 2:0 size: 1 for 2 MiB, 3 for 8 MiB |
+| 0x328, 0x32C | `R_DDR_SDTIME`, `R_DDR_SDTIME1` | Timings; depend on the clock |
+| 0x380 | | Bit 0: calibration, 0 when done (*inferred* from the messages) |
+
+The memory's supply is set in `R_SYSTEM_DDR_LDO`, `0xD0000000+0xAC`, also a name from the BootROM. A
+program loaded over USB or from the flash finds the memory running.
+
+The firmware writes a table of 28 words from +0x80 to +0xEC, leaving out the zeros (*read*). In the
+*SDK* these set the priority of each user of the memory, `R_MEM_M2_BUS_PRIORITY` at +0x80 to
+`R_MEM_M17_BUS_PRIORITY` at +0xBC.
 
 ## Real-time clock
 
-`0xC0040000` (*read*; the roles agree with the *SDK*, which also has an alarm at +10 to +18):
+`0xC0040000` (*read*, *SDK*):
 
-| Offset | Meaning |
-|---|---|
-| 0, 4, 8 | Seconds, minutes, hours |
-| 50 | Control; the firmware sets bits 15 and 9 |
-| 58 | Which events interrupt; the firmware sets `E` |
-| 5C | Busy. Bits 14, 13 and 15 are waited on after minutes, hours and seconds are written |
+| Offset | Name | Meaning |
+|---|---|---|
+| 0x0, 0x4, 0x8 | `R_RTC_SEC`, `R_RTC_MIN`, `R_RTC_HOUR` | Seconds, minutes, hours |
+| 0x10, 0x14, 0x18 | `R_RTC_ALARM_SEC`, `_MIN`, `_HOUR` | Alarm (*SDK*) |
+| 0x50 | `R_RTC_CTRL` | Control; the firmware sets bits 15 and 9 |
+| 0x54 | `R_RTC_INT_STATUS` | Interrupt flags (*SDK*) |
+| 0x58 | `R_RTC_INT_CTRL` | Which events interrupt; the firmware sets `0xE` |
+| 0x5C | `R_RTC_BUSY` | Bits 14, 13 and 15 are waited on after minutes, hours and seconds are written |
 
 Interrupt line `0x11`. The date is not here: it comes from the power unit's 48-bit counter.
 
 ## Power unit
 
 `0xC0050000` is a window on 8-bit registers which keep their value when the camera is off
-(*inferred*: the BootROM keeps a signature there).
+(*inferred*: the BootROM keeps a signature there). The *SDK* has a like window, `R_RTC_IDPWR_CTRL`,
+but at `0xC0090000` and with the registers in another order, so its names are not used here.
 
 | Offset | Meaning |
 |---|---|
-| 4 | Number of the register |
-| 8 | Value to write |
-| C | Command: set bit 0 to write, `2` to read |
-| 10 | Bit 0: done |
-| 14 | Value read |
+| 0x4 | Number of the register |
+| 0x8 | Value to write |
+| 0xC | Command: set bit 0 to write, `0x2` to read |
+| 0x10 | Bit 0: done |
+| 0x14 | Value read |
 
 | Register | Content | Known |
 |---|---|---|
-| `0x02`, `0x04`, `0x05`, `0x06` | Signature `A5`, `12`, `34`, `56`; if absent, the BootROM takes this for a first start | *read* |
+| `0x02`, `0x04`, `0x05`, `0x06` | Signature `0xA5`, `0x12`, `0x34`, `0x56`; if absent, the BootROM takes this for a first start | *read* |
 | `0x30`–`0x35` | Time, 48 bits, lowest byte first | *read* |
 | `0x00`, `0x03`, `0x60` | Written by the firmware, role unknown | *read* |
 
 ## Power inputs
 
-`0xD0000000+68`, read only (*read*; roles *inferred*):
+`R_SYSTEM_POWER_CTRL1`, `0xD0000000+0x68`, read only (*read*; roles of bits 0 and 1 from the *SDK*,
+two power keys; bit 2 *inferred*):
 
 | Bit | Meaning |
 |---|---|
@@ -80,12 +100,23 @@ Interrupt line `0x11`. The date is not here: it comes from the power unit's 48-b
 
 ## Cache
 
-`0xFF000000` controls it: +0 reads 3 with the firmware running (*seen*). Bits 0 and 1 of +0 are the
-two enables, +4 bit 2 opens the tags at `0xF7000000`, +8 and +18 take commands on a line
-(*read*). As DMA does not go through the cache, a program must write its lines back before a
-transfer, or use the address `0xA0000000` (*inferred*).
+`0xFF000000` (*read*, with the *SDK*'s names and bits, which the firmware's values fit):
 
-**In the emulator**: the clock is modelled, with 2 cycles for each instruction (a *guess*); +3C
+| Offset | Name | Meaning |
+|---|---|---|
+| 0x0 | `R_CACHE_CTRL` | 0 cache on, 1 write buffer on, 2 write back. It reads 3 with the firmware running (*seen*) |
+| 0x4 | `R_CACHE_CFG` | 2 opens the tags at `0xF7000000`; 0 bursts (*SDK*) |
+| 0x8 | `R_CACHE_INVALID_LINE` | Command on a line: 31 go, 11:4 line, 3:2 way, 1 write it to memory, 0 forget it |
+| 0xC | `R_CACHE_LOCKDOWN` | 31 keep the line of the address in 29:4, 3:2 way |
+| 0x10 | `R_CACHE_DRAIN_WRITE_BUFFER` | Write 1 to empty the write buffer |
+| 0x18 | `R_CACHE_INVALID_BANK` | As +0x8, for a whole way |
+| 0x1C, 0x20 | `R_CACHE_INVALID_RANGE_SEZE`, `_ADDR` | The same for a range of addresses (*SDK*; spelt so) |
+
+As bit 2 of +0x0 is 0, the cache should pass every write on to memory (*inferred*). DMA does not go
+through it. So a program must empty the write buffer before DMA reads memory, and forget the lines
+that DMA has written, or use the address `0xA0000000` (*inferred*).
+
+**In the emulator**: the clock is modelled, with 2 cycles for each instruction (a *guess*); +0x3C
 reads 1 (a *guess*); the power unit is a memory of zeros. The watchdog, the real-time clock and the
 cache are not modelled: a program that forgets the first or the last works there and may fail on the
 camera.

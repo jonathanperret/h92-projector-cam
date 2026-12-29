@@ -5,20 +5,22 @@ sheet (*inferred*: the firmware sends the screen's data on port 0, and `IOA0` to
 screen's data pins there). The package does not bring port 4 out. **A pin's number in the firmware
 is 16 * port + bit**: `IOC5` is `0x25`.
 
-| Offset | Meaning | Known |
-|---|---|---|
-| port * 20 + 0 | Input level | *read* |
-| port * 20 + 4 | Output level | *read* |
-| port * 20 + 8 | Direction: 1 = output | *read*; the role from the *SDK* (`R_IOA_DIR`) |
-| port * 20 + C | Attribute | *read*; the role from the *SDK* (`R_IOA_ATT`) |
-| port * 20 + 10 | Drive strength; the data sheet gives two currents | *read*; the role from the *SDK* (`R_IOA_DRV`) |
-| 108, 10C | Which peripheral uses which pins | *read*, in part; *SDK* `R_FUNPOS0`, `R_FUNPOS1` |
-| 110, 114, 17C | Unknown; 114 is `R_GPIOCTRL` in the *SDK* | |
-| 140 | [Startup straps](boot.md#startup-straps) | *read* |
+| Offset | Name, for port 0 | Meaning | Known |
+|---|---|---|---|
+| port * 0x20 + 0x0 | `R_IOA_I_DATA` | Input level | *read*, *SDK* |
+| port * 0x20 + 0x4 | `R_IOA_O_DATA` | Output level | *read*, *SDK* |
+| port * 0x20 + 0x8 | `R_IOA_DIR` | Direction: 1 = output | *read*; role from the *SDK* |
+| port * 0x20 + 0xC | `R_IOA_ATT` | Attribute | *read*; role from the *SDK* |
+| port * 0x20 + 0x10 | `R_IOA_DRV` | Drive strength; the data sheet gives two currents | *read*; role from the *SDK* |
+| 0x108, 0x10C | `R_FUNPOS0`, `R_FUNPOS1` | Which peripheral uses which pins | *read*, in part; *SDK* |
+| 0x110 | `R_KEYCH` | Written by the firmware, role unknown | *SDK* (name) |
+| 0x114 | `R_GPIOCTRL` | The same | *SDK* (name) |
+| 0x17C | | The same | |
+| 0x140 | `R_SYSMONI_CTRL` | [Startup straps](boot.md#startup-straps) | *read*. The BootROM's message calls the value `IOTRAP` |
 
 The firmware sets a pin up with two calls, one for each of these (*read*):
 
-| Call | Attribute, +C | Direction, +8 | Output, +4 |
+| Call | Attribute, +0xC | Direction, +0x8 | Output, +0x4 |
 |---|---|---|---|
 | Output | 1 | 1 | the level |
 | Input, as for buttons | 0 | 0 | 1 |
@@ -33,5 +35,5 @@ The pins that the camera uses are in [board.md](../camera/board.md#pins).
 the flash's chip select (`IOD0`), the screen's light and the projector (`IOC5`, `IOC6`,
 [board](../camera/board.md#pins)). The straps read 0.
 
-**Sources.** Firmware: `0x1B960` (+8 and +C), `0x1B9D8` (input), `0x1B9FC` (output), `0x1BA4C`
-(+10), `0x1BAA8` (+C), `0x20238` (buttons).
+**Sources.** Firmware: `0x1B960` (+0x8 and +0xC), `0x1B9D8` (input), `0x1B9FC` (output), `0x1BA4C`
+(+0x10), `0x1BAA8` (+0xC), `0x20238` (buttons).

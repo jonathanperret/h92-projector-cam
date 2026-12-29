@@ -6,7 +6,7 @@
 //!    (0 none, 2 the 136-bit one); 0x40 alone ends a transfer, 0x800 alone sends clocks
 //! +0x0C argument, +0x10 response, 32 bits at a time, high word first
 //! +0x14 status (write 1 to clear): bit 0 controller busy, 1 card busy, 2 command over, 6 response waiting, 7 data
-//!    waiting, 8 transfer over, 10 transfer failed; 4, 5 and 9 are errors (mask 0x230)
+//!    waiting, 8 transfer over, 10 transfer failed; 4, 5 and 9 are errors (mask 0x230), 9 when no answer comes
 //! +0x18 control: bits 7-0 clock divisor, 8 four data wires, 11 clock on, 27-16 block length
 //! +0x1C interrupt enable: the firmware never sets it
 //!
@@ -16,8 +16,8 @@ use crate::log::Model;
 use std::collections::VecDeque;
 
 const COMMAND_OVER: u32 = 1 << 2;
-/// GUESS: which of the three error bits means "no answer". The firmware treats them alike.
-const NO_ANSWER: u32 = 1 << 4;
+/// The timeout bit of the SDK of related chips. The firmware treats the three error bits alike.
+const NO_ANSWER: u32 = 1 << 9;
 const RESPONSE: u32 = 1 << 6;
 const DATA: u32 = 1 << 7;
 const TRANSFER_OVER: u32 = 1 << 8;

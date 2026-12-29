@@ -66,7 +66,7 @@ be cooled.
 ## Image sensor
 
 Probably a sensor called H63P, by the version string `U80-H92-H63P-3030A-260730`: its last but one
-part, `3030A`, is the panel's NV3030A (*inferred*). It has the [I2C](../soc/i2c.md) address `80`
+part, `3030A`, is the panel's NV3030A (*inferred*). It has the [I2C](../soc/i2c.md) address `0x80`
 (*run*; the role is *inferred*). We found no data sheet for it.
 
 **In the emulator**: buttons, battery, card, flash, screen and projector. The sensor and the fan are

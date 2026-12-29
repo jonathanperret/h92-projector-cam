@@ -35,7 +35,7 @@ cargo build --release
 target/release/h92emu --limit 400M --debug-print --log off --card-file some.bin --screen home.ppm
 target/release/h92emu --limit 400M --release-power 100M --press 320M:1:15M --debug-print --log off   # OK
 target/release/h92emu --limit 600M --release-power 100M --press 480M:2:90M --projection wall.ppm --log off   # projector
-target/release/h92emu --break b80 --log new      # stop at the idle task, log registers as they are used
+target/release/h92emu --break 0xb80 --log new    # stop at the idle task, log registers as they are used
 target/release/h92emu --date 2027-02-17T13:58:50 --screen home.ppm    # default: 2026-01-01T00:00
 target/release/h92emu --help
 cargo test --release
@@ -154,7 +154,7 @@ described so.
 | DMA, SPI, card and analogue conversions take no time | Races are hidden |
 | A DMA channel left enabled goes on with the next buffer when its source is written | Sound |
 | One sound sample is taken each time timer 4 overflows | Speed of the sound |
-| Card controller: status bit 4 is "no answer" | Little: the firmware treats the three error bits alike |
+| Card controller: status bit 9 is "no answer", as in the SDK of related chips | Little: the firmware treats the three error bits alike |
 | The panel gives a pulse on external interrupt line 0 at each refresh, 60 times a second; a picture takes 1/100 s to send | How often the screen can change |
 | `IOC6` switches the projector, lamp included; its panel hangs on the screen's bus and shows the same picture, not mirrored | What the projection shows, and when |
 | `IOC5` is the screen's backlight | When the screen is dark |
