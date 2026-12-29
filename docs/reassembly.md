@@ -48,10 +48,10 @@ USB unplugged. How the lid moves is common to such sockets, not read in a data s
 |---|---|---|---|
 | 1 | **Loudspeaker** | 喇叭, under the board | 1, before the board goes in |
 | 2 | Camera, flat | 摄像头 | 2: still plugged in; check it before the projector unit covers it |
-| 3 | Lamp | 投影灯 | 4 |
-| 4 | Fan | 风扇 | 4, before the projector panel's cable |
-| 5 | Projector panel, flat | 投影屏 | 4 |
-| 6 | Main screen, flat | 主屏 | 4 |
+| 3 | Projector panel, flat | 投影屏 | 4 |
+| 4 | Main screen, flat | 主屏 | 4 |
+| 5 | Lamp | 投影灯 | 4 |
+| 6 | Fan | 风扇 | 4 |
 | 7 | Buttons, red and black wires | `KEY1`, `KEY2` | 4 at the board, 9 at the button boards |
 | 8 | **Battery** | 电池 | 7, last |
 
@@ -101,15 +101,18 @@ and the lamp is not plugged in yet.
 ![The sockets of the board](../photos/reassembly/4-connectors.jpg)
 
 The photo shows the board alone, to make the sockets visible. In this order; for
-the flat cables, see [the ZIF sockets](#flat-cables-the-zif-sockets):
+the flat cables, see [the ZIF sockets](#flat-cables-the-zif-sockets). They come first, while no wires
+are in the way of their lids. The projector panel's cable then passes over the sockets of the lamp and
+the fan: lift it aside gently to reach them, without pulling on it.
 
-1. **Lamp** (投影灯): the thick red and black wires from the heat sink. The projector unit partly
-   covers this socket (picture 3).
-2. **Fan** (风扇): its socket ends up under the next cable. The fan itself is fixed in step 7.
-3. **Projector panel** (投影屏): the flat cable from the projector unit.
-4. **Main screen** (主屏): the flat cable of the 2" screen;
-   [this photo](../photos/hello-h92-onscreen.jpg) shows which way round. Let the screen lie behind
-   the shell.
+1. **Projector panel** (投影屏): the flat cable from the projector unit. It folds round and enters from
+   the rear, 1 on the left and 22 on the right.
+2. **Main screen** (主屏): the flat cable of the 2" screen, entering from the lens side, 22 on the left
+   and 1 on the right ([photo](../photos/hello-h92-onscreen.jpg)). Let the screen lie behind the
+   shell, where it does not pull on its cable.
+3. **Lamp** (投影灯): the thick red and black wires from the heat sink, red at `+`. The projector unit
+   partly covers this socket (picture 3).
+4. **Fan** (风扇), red at `+`. The fan itself is fixed in step 7.
 5. `KEY1` (red wires) and `KEY2` (black wires), if they came off the board.
 
 Not the battery yet. The two flat-cable sockets for the screens both have 22 contacts: do not swap
