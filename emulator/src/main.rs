@@ -4,6 +4,7 @@ use h92emu::debug;
 use h92emu::image;
 use h92emu::machine::{Machine, Stop};
 use h92emu::periph::adc::BUTTONS;
+use h92emu::periph::pins;
 use h92emu::periph::rtc;
 use h92emu::periph::sdc::Card;
 use std::path::PathBuf;
@@ -29,6 +30,8 @@ h92emu [options]
   --press N:B:T      hold button B (its code: 2, 8, 7, 1 or 12; 9 = power) from instruction N, for T; may be repeated
   --release-power N  let go of the power key at instruction N
   --screen FILE      write the last picture sent to the display to FILE (PPM)
+  --projection FILE  the same for what the projector shows at the end; no file if it is off. Button 2 held for 0.9 s
+                     of the camera (65M instructions) switches it
   --debug-print      show the texts given to the firmware's debug print, which this build of it discards
   --tasks            at the end, list the firmware's uC/OS-II tasks and what they wait for
   --dump ADDR LEN    print LEN bytes (hexadecimal numbers) of memory at the end; may be repeated
@@ -75,6 +78,7 @@ fn main() {
     let mut presses = vec![];
     let mut release = u64::MAX;
     let mut screen: Option<PathBuf> = None;
+    let mut projection: Option<PathBuf> = None;
     let mut card = None;
     let mut card_files = vec![];
     let (mut prints, mut tasks) = (false, false);
@@ -118,6 +122,7 @@ fn main() {
             "--press" => presses.push(press(&val())),
             "--release-power" => release = count(&val()),
             "--screen" => screen = Some(PathBuf::from(val())),
+            "--projection" => projection = Some(PathBuf::from(val())),
             "--card" => card = Some(PathBuf::from(val())),
             "--card-file" => card_files.push(PathBuf::from(val())),
             "--save-card" => save_card = Some(PathBuf::from(val())),
@@ -249,6 +254,12 @@ fn main() {
         "flash: {} erases, {} page programs",
         m.bus.per.flash.erases, m.bus.per.flash.programs
     );
+    let state = |pin| if m.bus.per.drives(pin) { "on" } else { "off" };
+    eprintln!(
+        "screen light {}, projector {}",
+        state(pins::BACKLIGHT),
+        state(pins::PROJECTOR)
+    );
     let sdc = &m.bus.per.sdc;
     if sdc.card.is_some() {
         eprintln!(
@@ -312,10 +323,13 @@ fn main() {
         }
     }
     if let Some(p) = screen {
-        let s = &m.bus.screen;
-        let mut out = format!("P6 {} {} 255\n", s.width, s.height).into_bytes();
-        out.extend(s.rgba().chunks(4).flat_map(|p| [p[0], p[1], p[2]]));
-        save_copy(&p, None, &out);
+        save_copy(&p, None, &m.bus.screen.ppm());
+    }
+    if let Some(p) = projection {
+        match m.bus.projection() {
+            Some(s) => save_copy(&p, None, &s.ppm()),
+            None => eprintln!("the projector is off: {} not written", p.display()),
+        }
     }
     if let Some(p) = save {
         save_copy(&p, Some(&flash), &m.bus.per.flash.data);

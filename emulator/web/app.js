@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const worker = new Worker("worker.js", { type: "module" });
-const screen = $("screen").getContext("2d");
+const panels = ["screen", "projection"].map((id) => $(id).getContext("2d"));   // both get the same pictures
 const RATE = 32000;   // samples per second: 144 MHz / 2 / (0x10000 - 0xF736), timer 4 as the firmware sets it
 let on = false, audio = null, playAt = 0;
 
@@ -9,16 +9,27 @@ const show = {
   error: (m) => say(m.error),
   on(m) {
     on = m.on;
+    show.lights({ lights: 0 });
     $("power").textContent = on ? "Switch off" : "Switch on";
     if (on) {
       $("log").textContent = "";
       say("Starting…");
     } else {
       say(m.stopped ? "Stopped: see the end of the messages" : "Off");
-      screen.clearRect(0, 0, 320, 240);
+      for (const p of panels) p.clearRect(0, 0, 320, 240);
     }
   },
-  picture: (m) => screen.putImageData(new ImageData(new Uint8ClampedArray(m.picture.buffer), 320, 240), 0, 0),
+  picture(m) {
+    const d = new ImageData(new Uint8ClampedArray(m.picture.buffer), 320, 240);
+    for (const p of panels) p.putImageData(d, 0, 0);
+  },
+  lights({ lights }) {
+    ["screen", "projection"].forEach((id, i) => {
+      const lit = (lights >> i & 1) !== 0;
+      $(id).classList.toggle("unlit", !lit);
+      $(id + "-state").textContent = lit ? "on" : "off";
+    });
+  },
   log(m) {
     const e = $("log"), follow = e.scrollTop + e.clientHeight > e.scrollHeight - 20;
     e.textContent = (e.textContent + m.log.replaceAll("\r", "")).slice(-60000);

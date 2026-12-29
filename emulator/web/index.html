@@ -10,18 +10,29 @@
 <body>
 <main>
   <section class="camera">
-    <canvas id="screen" width="320" height="240" role="img" aria-label="Camera screen"></canvas>
+    <div class="panels">
+      <figure>
+        <canvas id="screen" class="unlit" width="320" height="240" role="img" aria-label="Camera screen"></canvas>
+        <figcaption>Screen: <span id="screen-state">off</span></figcaption>
+      </figure>
+      <figure>
+        <canvas id="projection" class="unlit" width="320" height="240" role="img" aria-label="Projection"></canvas>
+        <figcaption>Projector: <span id="projection-state">off</span></figcaption>
+      </figure>
+    </div>
     <p id="state" role="status">Loading…</p>
     <div class="keys" aria-label="Camera buttons">
       <button data-code="7"><b>Previous</b><kbd>←</kbd></button>
       <button data-code="1"><b>OK</b><kbd>Enter</kbd></button>
       <button data-code="8"><b>Next</b><kbd>→</kbd></button>
       <button data-code="12"><b>Camera</b><kbd>C</kbd></button>
-      <button data-code="2"><b>Code 2</b><kbd>2</kbd></button>
+      <button data-code="2"><b>Projector</b><kbd>hold 2</kbd></button>
       <button data-code="9"><b>Power key</b><kbd>P</kbd></button>
     </div>
-    <p class="note">Button names come from what each code does in the home menu; which physical button sends which
-      code is not known.</p>
+    <p class="note">Hold Projector for a second to switch the projector on or off; the firmware refuses for the
+      first 5 seconds, and in Camera and Video. The screen goes dark by itself while the projector goes on.</p>
+    <p class="note">Button names come from what each code does; which physical button sends which code is not
+      known.</p>
   </section>
   <section class="side">
     <div class="row">

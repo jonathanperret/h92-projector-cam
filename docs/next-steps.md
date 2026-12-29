@@ -88,4 +88,5 @@ the order that costs least:
 
 ## Open questions
 
-- How does the projector work: a second LCD lit from behind, or the same picture as the screen?
+- Does the projector show the screen's picture on a panel of its own, as the firmware suggests
+  ([screen](hardware/camera/screen.md#the-projector))?

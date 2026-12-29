@@ -9,6 +9,7 @@ pub mod dma;
 pub mod flash;
 pub mod intc;
 pub mod names;
+pub mod pins;
 pub mod pmu;
 pub mod rtc;
 pub mod scaler;
