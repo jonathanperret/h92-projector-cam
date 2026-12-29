@@ -85,6 +85,16 @@ def attempt(f,a):
     if got!=b: raise SystemExit('read back wrong: '+got[:32].hex(' ')+' ...; '+('blank' if got==blank else 'not blank'))
     if end!=b'\xff'*SECTOR: raise SystemExit('the sector is not blank after the last erase')
     print('PASS: 512 bytes written and read back, sector blank again')
+def save(b):
+    """Keeps b in a new file of build/, never over another one. Gives its name."""
+    os.makedirs(ROOT+'/build',exist_ok=True); p=ROOT+time.strftime('/build/flash-before-%Y%m%d-%H%M%S')
+    for n in range(1,100):
+        name=p+(f'-{n}' if n>1 else '')+'.bin'
+        try:
+            with open(name,'xb') as o: o.write(b)
+            return name
+        except FileExistsError: pass
+    raise SystemExit(f'too many files {p}*: nothing written')
 def main(args):
     from gpmem import Cam
     write='--write' in args; trial='--try' in args; rest=[x for x in args if x not in('--write','--try')]
@@ -102,9 +112,7 @@ def main(args):
         print(len(todo),'sectors of 4 KiB differ',' '.join(f'{a:#x}' for a in todo[:16])+(' ...' if len(todo)>16 else ''))
         with opened(c) as f:
             if not write or not todo: return
-            os.makedirs(ROOT+'/build',exist_ok=True); p=ROOT+time.strftime('/build/flash-before-%Y%m%d-%H%M%S.bin')
-            with open(p,'xb') as o: o.write(old)
-            print('the flash as it was:',p); update(f,img,old)
+            print('the flash as it was:',save(old)); update(f,img,old)
             if f.read(0,SIZE)!=img: raise SystemExit('the flash does not equal the image: do not switch the camera off, run this again')
             print('PASS: the flash equals the image')
     finally: c.c.close()

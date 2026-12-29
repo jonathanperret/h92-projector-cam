@@ -35,6 +35,8 @@ def stops(text,*a):
 def idle():
     while u.dev: time.sleep(.01)     # the broker has seen that the client is gone
 def pointer(): return u.ask('peek f80001bc 4')
+names=[write_flash.save(bytes([i])) for i in range(5)]     # most within one second
+assert len(set(names))==5 and [open(n,'rb').read() for n in names]==[bytes([i]) for i in range(5)],'a copy was overwritten'
 full=T.name+'/flash.bin'; open(full,'wb').write(IMG)
 # 1. A header lost: found, not repaired without --write, refused by the broker without its option
 bad=bytearray(IMG); bad[:0x200]=b'\xff'*0x200; bad=bytes(bad); u.start(bad)
