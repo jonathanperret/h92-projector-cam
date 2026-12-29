@@ -21,8 +21,8 @@ cd emulator
 ./serve.py               # http://127.0.0.1:8692/
 ```
 
-The page shows the screen, the six buttons, the sound and the firmware's debug messages, and can put
-files on a card. It reloads itself when a file of [web](web) changes. The server listens on this
+The page shows the screen, the projection, the six buttons, the sound and the firmware's debug
+messages, and can put files on a card. It reloads itself when a file of [web](web) changes. The server listens on this
 computer only, since it hands the dumps to the page: do not publish them.
 
 ## Command line
@@ -33,6 +33,7 @@ Needs a Rust toolchain; no other crate. The dumps are read from [../dumps](../du
 cargo build --release
 target/release/h92emu --limit 400M --debug-print --log off --card-file some.bin --screen home.ppm
 target/release/h92emu --limit 400M --release-power 100M --press 320M:1:15M --debug-print --log off   # OK
+target/release/h92emu --limit 600M --release-power 100M --press 480M:2:90M --projection wall.ppm --log off   # projector
 target/release/h92emu --break b80 --log new      # stop at the idle task, log registers as they are used
 target/release/h92emu --help
 cargo test --release
@@ -69,7 +70,8 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | Home menu | *run*: six icons, the selection moves and blinks. Album, Entertainment, Tool and Setting open and draw their screens |
 | Camera and Video | They start, then wait for the image sensor, which is not modelled: the screen keeps the menu |
 | USB in the BootROM | *run*: its disk mode and vendor commands, through [usbhost](src/bin/usbhost.rs). Bulk pipes only: the enumeration is skipped |
-| JPEG codec, USB in the firmware, projector lamp | Not modelled |
+| Projector | *run*: button 2 held for 0.9 s switches it on and off, by pin `IOC6`. It shows the same pictures as the screen: the firmware drives one panel only ([screen.md](../docs/hardware/camera/screen.md#the-projector)). The page darkens the panel that is not lit |
+| JPEG codec, USB in the firmware, the projector's fan | Not modelled |
 
 **The flash chip's numbers.** At start, `0x71250` derives a value from the chip's unique number
 (command `0x4B`) and compares it with its security registers (command `0x48`) (*read*). When they do
@@ -83,7 +85,8 @@ How the check works: [docs/firmware.md](../docs/firmware.md#the-check-of-the-fla
 ## Tests
 
 - [tests/boot.rs](tests/boot.rs): from the reset vector to the home menu, with and without a card; a
-  button opens the camera; the flash is not changed; the home menu shows its six icons. The stock
+  button opens the camera; the flash is not changed; the home menu shows its six icons; the projector
+  goes on and off with button 2, and off in Camera. The stock
   updater takes a 64 KiB `xno_upgrade.bin`: it erases the whole chip and leaves the rest blank.
   Ignored by default because it is slow: it writes the whole file of
   [mkupdate.py](../tools/mkupdate.py), and the flash then equals that file.
@@ -118,6 +121,8 @@ described so.
 | One sound sample is taken each time timer 4 overflows | Speed of the sound |
 | Card controller: status bit 4 is "no answer" | Little: the firmware treats the three error bits alike |
 | The panel gives a pulse on external interrupt line 0 at each refresh, 60 times a second; a picture takes 1/100 s to send | How often the screen can change |
+| `IOC6` switches the projector, lamp included; its panel hangs on the screen's bus and shows the same picture, not mirrored | What the projection shows, and when |
+| `IOC5` is the screen's backlight | When the screen is dark |
 | Battery value 512, full | The battery icon |
 | The picture on the display is the image converter's source | The screen shown |
 | Internal RAM 64 KiB, vector RAM 4 KiB; `0x30000000` is the flash | Little |

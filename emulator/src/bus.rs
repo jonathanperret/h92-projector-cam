@@ -2,7 +2,7 @@
 use crate::cpu::Memory;
 use crate::log::{AccessLog, Model};
 use crate::periph::usb::{Copy, In};
-use crate::periph::{Dma, End, Peripherals};
+use crate::periph::{pins, Dma, End, Peripherals};
 
 pub const SDRAM_SIZE: usize = 0x80_0000; // 8 MiB: from the flash header through the BootROM's 0x33D8 (read)
 pub const SRAM_SIZE: usize = 0x1_0000; // the first 4 KiB are RAM (seen); the rest up to 64 KiB is a guess
@@ -35,6 +35,11 @@ pub struct Screen {
 }
 
 impl Screen {
+    pub fn ppm(&self) -> Vec<u8> {
+        let mut out = format!("P6 {} {} 255\n", self.width, self.height).into_bytes();
+        out.extend(self.rgba().chunks(4).flat_map(|p| [p[0], p[1], p[2]]));
+        out
+    }
     pub fn rgba(&self) -> Vec<u8> {
         let wide = |v: u16, bits: u32| (v as u32 * 255 / ((1 << bits) - 1)) as u8;
         self.pixels
@@ -223,6 +228,11 @@ impl Bus {
         if a >> 16 == 0xd110 {
             self.usb_transfer();
         }
+    }
+
+    /// What the projector shows, if it is on: its panel gets the same pictures as the screen (see `pins`).
+    pub fn projection(&self) -> Option<&Screen> {
+        self.per.drives(pins::PROJECTOR).then_some(&self.screen)
     }
 
     /// Lets the packets cross between the USB controller and the host, as far as both are ready.

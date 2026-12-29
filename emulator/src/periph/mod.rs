@@ -8,6 +8,7 @@ pub mod dma;
 pub mod flash;
 pub mod intc;
 pub mod names;
+pub mod pins;
 pub mod pmu;
 pub mod sdc;
 pub mod spi;

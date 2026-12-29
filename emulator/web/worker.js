@@ -1,5 +1,5 @@
 // Runs the emulator at the camera's speed, or as fast as this computer can if that is slower.
-let h, on = false, shown = 0, sounding = false;
+let h, on = false, shown = 0, lights = 0, sounding = false;
 const SLICE = 0.01;        // seconds of the camera
 let start = 0, begun = 0;  // wall clock and camera time that belong together
 
@@ -21,7 +21,7 @@ const pace = () => { start = performance.now() / 1000; begun = h.h92_seconds(); 
 function power(state) {
   on = false;
   if (state) on = h.h92_power_on() === 0; else h.h92_power_off();
-  shown = 0;
+  shown = lights = 0;
   pace();
   log();
   postMessage({ on });
@@ -59,6 +59,8 @@ function loop() {
     const picture = get(0);
     if (picture.length === 320 * 240 * 4) postMessage({ picture }, [picture.buffer]);
   }
+  const lit = h.h92_lights();
+  if (lit !== lights) postMessage({ lights: lights = lit });
   log();
   const sound = get(2);
   if (sounding && sound.length) postMessage({ sound }, [sound.buffer]);
