@@ -1,6 +1,6 @@
 @ First code of ours on the H92: answers one more USB command, F1F1, and leaves all the others to the stock firmware.
 @ The pointer at 0xBBBC4 leads here in place of the dispatcher at 0x10700: r0 = the first two bytes of the command.
-@ Position-independent. No access to the flash. Taken from the K27's hello.s. Build: python3 tools/ram/build.py
+@ Position-independent. No access to the flash. Build: python3 tools/ram/build.py
         .syntax unified
         .arm
         .equ    STATE, 0xbbb6c          @ the disk code's state; the command block starts at +0x3f
