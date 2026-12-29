@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 632">
+  <!-- The back of the camera without its buttons, which are in index.html and skin.css. An original drawing;
+       the proportions follow the picture named in ../README.md. The screen's place is x 318, y 227, 404 by 303. -->
+  <defs>
+    <linearGradient id="shell" x2="0" y2="1">
+      <stop offset="0" stop-color="#d3e6f1"/><stop offset=".55" stop-color="#c0d9e8"/><stop offset="1" stop-color="#a5c5d9"/>
+    </linearGradient>
+    <linearGradient id="cap">
+      <stop offset="0" stop-color="#1a45b0"/><stop offset=".6" stop-color="#2f68e6"/><stop offset="1" stop-color="#1f50c8"/>
+    </linearGradient>
+    <g id="side">
+      <path d="M42 214Q24 216 17 246Q-9 410 17 574Q23 606 44 608H70V214Z" fill="url(#cap)"/>
+      <!-- strap lug -->
+      <path d="M72 218Q90 206 84 184Q76 178 77 168Q78 158 90 158H140Q154 158 154 170V206L170 222Z" fill="#c9dfec"/>
+      <path d="M90 158H140Q154 158 154 170H77Q78 158 90 158Z" fill="#deedf5"/>
+      <rect x="93" y="176" width="42" height="18" rx="9" fill="#7fa3ba"/>
+    </g>
+  </defs>
+  <use href="#side"/>
+  <use href="#side" transform="matrix(-1 0 0 1 1040 0)"/>
+  <!-- vented dome -->
+  <path d="M424 42V22Q426 3 450 3H590Q614 3 616 22V42Z" fill="#c3dbe9"/>
+  <path d="M428 16Q434 3 450 3H590Q606 3 612 16Z" fill="#deedf5"/>
+  <path d="M437 22V36M452 21V36M467 20V36M482 20V36M497 20V36M512 20V36M528 20V36M543 20V36M558 20V36M573 20V36M588 21V36M603 22V36"
+    stroke="#6f94ac" stroke-width="6" stroke-linecap="round"/>
+  <!-- body -->
+  <path id="body" fill="url(#shell)" d="M42 214C130 212 200 178 272 148C330 124 366 118 374 94L382 58Q387 39 410 39H630
+    Q653 39 658 58L666 94C674 118 710 124 768 148C840 178 910 212 998 214Q1018 410 996 608Q760 628 520 628Q280 628 44 608Q22 410 42 214Z"/>
+  <path d="M382 58Q387 39 410 39H630Q653 39 658 58Q520 48 382 58Z" fill="#deedf5"/>
+  <path d="M374 96C450 120 590 120 666 96" fill="none" stroke="#9dbdd1" stroke-width="4" stroke-linecap="round"/>
+  <path d="M46 590Q280 612 520 612T994 590L996 608Q760 628 520 628Q280 628 44 608Z" fill="#8fb3c9" opacity=".6"/>
+  <path d="M130 603v13M148 604v13M166 605v13M184 606v13M202 607v13M220 608v13M820 608v13M838 607v13M856 606v13M874 605v13M892 604v13M910 603v13"
+    stroke="#6f94ac" stroke-width="6" stroke-linecap="round"/>
+  <!-- raised frame and glass -->
+  <rect x="254" y="199" width="532" height="359" rx="40" fill="#a9c8da"/>
+  <rect x="257" y="199" width="526" height="353" rx="37" fill="#e3f0f7"/>
+  <rect x="267" y="211" width="506" height="335" rx="26" fill="#0b0c10"/>
+  <path d="M293 211H470L390 546H293Q267 546 267 520V237Q267 211 293 211Z" fill="#fff" opacity=".07"/>
+</svg>
