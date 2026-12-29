@@ -134,6 +134,9 @@ B1 and B2 are the posts for the battery's strap, in the next step.
 
 1. Move the camera's cable out of the tray. Lay the battery in it, wires towards the fan and out on
    the side of the battery socket. (The photo was taken without the fan.)
+   A weak adhesive holds the battery to the tray (*seen* by the owner): place it right the first
+   time, then press it down gently with a flat hand. To take it off again, peel it slowly, without
+   bending the battery or prying with metal.
 2. Put the strap across it, from B1 beside the lens to B2, and screw both. The strap must hold the
    battery without pressing into it.
 
