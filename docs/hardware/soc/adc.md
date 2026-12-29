@@ -15,14 +15,17 @@ to 5 are `IOC0` to `IOC4`. The *SDK* has this block at `0xC00C0000`, with the sa
 | 0x18 | `R_ADC_USELINEIN` | One bit for each input, set for those in use |
 | 0x1C | `R_ADC_SH_WAIT` | Set to `0x807` at start; sampling time (*inferred* from the name) |
 
-**One reading** (*read*, *run*): write bits 15, 5 and 4 of +0x4, which clears the flags, then bit
-14, then bit 6. On interrupt `0x3D`, if bits 5:4 are 0 (no error) and bit 7 is 1, write bit 15 back,
-then read +0x8 and shift it right by 4.
+**One reading** (*read*, *run*; *seen* to work, waiting for bit 15 of +0x4 instead of the
+interrupt): write bits 15, 5 and 4 of +0x4, which clears the flags, then bit 14, then bit 6. On
+interrupt `0x3D`, if bits 5:4 are 0 (no error) and bit 7 is 1, write bit 15 back, then read +0x8 and
+shift it right by 4.
 
 The camera's buttons and battery are on input 0: [keys](../camera/keys.md).
 
 Registers from +0x40 are set with the sound input: `R_MIC_SETUP` and the like in the *SDK*. Not
 looked at.
+
+**Example:** [adc](../examples.md#adc-buttons-and-battery).
 
 **In the emulator**: modelled, for input 0; conversions take no time.
 

@@ -12,7 +12,7 @@ For related chips from the same maker, a software kit (SDK) is public, and one o
 names the registers. Many are the same here, but not all: see
 [the SDK of related chips](#the-sdk-of-related-chips).
 
-**This is a start.** Much is still unknown, and little of the rest was checked on the camera.
+**This is a start.** Much is still unknown, and much of the rest is not yet checked on the camera.
 
 ## Two rules for this reference
 
@@ -25,6 +25,9 @@ names the registers. Many are the same here, but not all: see
    believed, so a run there checks nothing about the hardware. Each unknown goes in
    [open-questions.md](open-questions.md) with the test that would settle it; once tested, the
    answer moves to its page, marked *seen*, and to the emulator.
+
+**An [example](examples.md) counts as checked only once it ran in the emulator and on the camera**,
+from the same file, with both results recorded there.
 
 Tests on the camera follow [AGENTS.md](../../AGENTS.md): take a turn in the queue first, and write
 nothing to the flash without the owner's go-ahead.
@@ -53,6 +56,8 @@ nothing to the flash without the owner's go-ahead.
 | [screen](camera/screen.md) | Panel, frame buffer, how to draw; the projector |
 | [keys](camera/keys.md) | Buttons and battery voltage |
 | [flash](camera/flash.md) | The flash chip |
+
+[examples](examples.md): small programs that ran on the camera, with their results.
 
 [open-questions](open-questions.md): what is not known, and the test that would settle it.
 

@@ -105,7 +105,6 @@ described so.
 | Guess | Effect if wrong |
 |---|---|
 | A write of `0xD0200304` with bit 0 set puts the SDRAM at address 0 | Only the moment of the switch |
-| `0xD000003C` reads 1; the code waits for "not 0" | Would wait for ever at 0 |
 | Power unit registers all 0 at power-on | Start-up path; date and time |
 | Fuses, startup straps and every stored register read 0 at first | See the end-of-run table |
 | 2 clock cycles per instruction | All delays, and the speed that the page calls the camera's |

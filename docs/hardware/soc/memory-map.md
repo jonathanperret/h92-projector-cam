@@ -40,7 +40,7 @@ that starts the SDRAM controller, a *guess*.
 | `0xC00B0000` | `I2C` | I2C master | no | [i2c](i2c.md) |
 | `0xC00D0000` | `ADC` | Analogue-to-digital converter | yes | [adc](adc.md) |
 | `0xC00E0000` | `DAC` | Sound output | part | [audio](audio.md) |
-| `0xC0150000` | `FUSES` | Words that the BootROM reads at +0x4, +0x8, +0xC; probably fuses (*inferred*) | no | |
+| `0xC0150000` | `FUSES` | Words that the BootROM reads at +0x4, +0x8, +0xC; probably fuses (*inferred*). They read `0xD0804C`, `0x4C000002` and 0 (*seen*) | no | |
 | `0xC0240000` | `IMAGECONV` | Image converter | stub | [display](display.md#image-converter) |
 | `0xC0250000` | `SDC1` | Second card controller | no | [sd](sd.md) |
 | `0xC0260000` | `SDC0` | Card controller | yes | [sd](sd.md) |
