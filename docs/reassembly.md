@@ -1,7 +1,7 @@
 # Putting the camera back together
 
 The [teardown photos](../photos/teardown-01-shells-split.jpg) in reverse, replaced by photos of the
-reassembly where there is one (pictures 2 to 5). Yellow marks are screws,
+reassembly where there is one (pictures 2 to 6). Yellow marks are screws,
 blue marks are parts and plugs. The positions are *seen* in the photos; what is *inferred* says so.
 Pictures 1 to 7 are all turned the same way: lens up, battery socket on the left, USB socket on the
 right. No photo shows the rear part of the case, or the camera before its shells were split:
@@ -50,8 +50,8 @@ USB unplugged. How the lid moves is common to such sockets, not read in a data s
 | 2 | Camera, flat | 摄像头 | 2: still plugged in; check it before the projector unit covers it |
 | 3 | Projector panel, flat | 投影屏 | 4 |
 | 4 | Lamp | 投影灯 | 4 |
-| 5 | Main screen, flat | 主屏 | 7 |
-| 6 | Fan | 风扇 | 7 |
+| 5 | Fan | 风扇 | 6 |
+| 6 | Main screen, flat | 主屏 | 7 |
 | 7 | Button boards, red and black wires | `KEY1`, `KEY2` | 7 |
 | 8 | **Battery** | 电池 | 7, last |
 
@@ -101,7 +101,7 @@ and the lamp is not plugged in yet.
 ![The sockets of the board](../photos/reassembly/4-connectors.jpg)
 
 The photo shows the board alone, to make the sockets visible. Only two are used now; the others wait
-for their parts, in step 7.
+for their parts, in steps 6 and 7.
 
 1. **Projector panel** (投影屏): the flat cable from the projector unit, in a
    [ZIF socket](#flat-cables-the-zif-sockets). It folds round and enters from the rear, 1 on the left
@@ -116,32 +116,37 @@ for their parts, in step 7.
 
 Check the glass for dust once more: the tray closes the optics. Put it on, and screw T1 to T6.
 
-## 6. Battery
+## 6. Fan
 
-![The battery under its strap](../photos/reassembly/6-battery.jpg)
+![The fan on the tray](../photos/reassembly/6-fan.jpg)
 
-1. Lay the battery in the tray, wires towards the fan and out on the side of the battery socket.
+1. Plug the fan into its socket (风扇, picture 4), red at `+`. The projector panel's cable passes over
+   the socket: lift it aside gently.
+2. Set the fan over the heat sink, the side with the open blades and the smooth hub up, its wires
+   leaving at the corner by F1. Screw F1 and F2; the two other corners had no screw.
+3. Turn the blades with a finger: no wire may touch them.
+
+B1 and B2 are the posts for the battery's strap, in the next step.
+
+## 7. Battery, main screen, battery plug
+
+![The battery under its strap](../photos/reassembly/7-battery.jpg)
+
+1. Move the camera's cable out of the tray. Lay the battery in it, wires towards the fan and out on
+   the side of the battery socket. (The photo was taken without the fan.)
 2. Put the strap across it, from B1 beside the lens to B2, and screw both. The strap must hold the
    battery without pressing into it.
 
-F1 and F2 are the holes for the fan's two screws. The fan (step 7) can also go in before the battery.
+![The fan, the battery and the cables](../photos/reassembly/7-cables.jpg)
 
-## 7. Main screen, fan, buttons, battery plug
-
-![The fan, the battery and the cables](../photos/reassembly/7-fan.jpg)
-
-Picture 4 shows the sockets.
-
-1. **Main screen** (主屏): plug in its flat cable, in the other [ZIF socket](#flat-cables-the-zif-sockets)
+3. **Main screen** (主屏): plug in its flat cable, in the other [ZIF socket](#flat-cables-the-zif-sockets)
    of 22 contacts. It enters from the lens side, 22 on the left and 1 on the right
    ([photo](../photos/hello-h92-onscreen.jpg)). Let the screen lie behind the shell, where it does not
    pull on its cable.
-2. **Fan** (风扇): plug it in, red at `+`. The projector panel's cable passes over the socket: lift it
-   aside gently. Set the fan over the heat sink, the side with the open blades and the smooth hub up,
-   its wires leaving at the corner by F1, and screw F1 and F2. The two other corners had no screw.
-3. **Button boards**: plug them on the red wires (`KEY1`) and the black wires (`KEY2`).
-4. Arrange the cables as in the photo, clear of the fan's blades.
-5. **Battery** (电池), last. The board prints `-` and `+` beside the socket: check that the black wire
+4. **Button boards**: plug them on the red wires (`KEY1`) and the black wires (`KEY2`), if they are
+   not there yet.
+5. Arrange the cables as in the photo, clear of the fan's blades.
+6. **Battery** (电池), last. The board prints `-` and `+` beside the socket: check that the black wire
    is at `-` and the red at `+`.
 
 ## 8. Outer lens, and a try before closing
