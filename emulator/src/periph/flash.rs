@@ -41,11 +41,11 @@ impl Flash {
             programs: 0,
         }
     }
-    /// What the chip answers to 0x4B (16 bytes), then its three security registers (256 bytes each).
+    /// What the chip answers to 0x4B (16 bytes), then its three security registers (1024 bytes each).
     pub fn set_identity(&mut self, d: &[u8]) -> Result<(), String> {
-        if d.len() != 16 + 3 * 256 {
+        if d.len() != 16 + 3 * 1024 {
             return Err(
-                "the flash identity is 784 bytes: unique number, security registers".into(),
+                "the flash identity is 3088 bytes: unique number, security registers".into(),
             );
         }
         self.unique = d[..16].to_vec();
@@ -84,8 +84,8 @@ impl Flash {
             match b {
                 0x06 => self.status |= 2,
                 0x04 => self.status &= !2,
-                0x01 | 0x02 | 0x03 | 0x05 | 0x0b | 0x20 | 0x3b | 0x48 | 0x4b | 0x60 | 0x6b
-                | 0x9f | 0xbb | 0xc7 | 0xd8 | 0xeb => {}
+                0x01 | 0x02 | 0x03 | 0x05 | 0x0b | 0x20 | 0x35 | 0x3b | 0x48 | 0x4b | 0x60
+                | 0x6b | 0x9f | 0xbb | 0xc7 | 0xd8 | 0xeb => {}
                 _ if !self.unknown.contains(&b) => self.unknown.push(b),
                 _ => {}
             }
@@ -94,6 +94,8 @@ impl Flash {
         match self.cmd {
             0x9f => return ID.get(n - 1).copied().unwrap_or(0),
             0x05 => return self.status,
+            // Security register locks, among others: 0 on the camera (seen)
+            0x35 => return 0,
             0x01 => {
                 if n == 1 && self.status & 2 != 0 {
                     self.status = b & 0xfc | 2;
@@ -116,10 +118,10 @@ impl Flash {
                 self.data[(self.addr as usize + i - self.dummies()) & mask]
             }
             0x48 if i >= self.dummies() => {
-                // Address bits 13-12: the register, 1 to 3; bits 7-0: the byte in it
+                // Address bits 13-12: the register, 1 to 3; bits 9-0: the byte in it
                 let reg = (self.addr >> 12 & 3) as usize;
-                let byte = (self.addr as usize + i - self.dummies()) & 0xff;
-                let at = (reg * 256 + byte).checked_sub(256);
+                let byte = (self.addr as usize + i - self.dummies()) & 0x3ff;
+                let at = (reg * 1024 + byte).checked_sub(1024);
                 at.and_then(|a| self.security.get(a))
                     .copied()
                     .unwrap_or(0xff)

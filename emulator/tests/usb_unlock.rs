@@ -123,7 +123,7 @@ fn patched_reads_and_writes_memory() {
 fn flash_identity_from_ram() {
     const CODE: u32 = 0x7f_e000;
     let code = image::load(&image::dumps_dir().join("../tools/ram/identity.bin")).unwrap();
-    let id: Vec<u8> = (0..784u32).map(|i| (i * 167 + i / 256) as u8).collect();
+    let id: Vec<u8> = (0..3088u32).map(|i| (i * 167 + i / 256) as u8).collect();
     let mut s = Session::new(true);
     s.m.bus.per.flash.set_identity(&id).unwrap();
     let flash = s.m.bus.per.flash.data.clone();
@@ -136,11 +136,12 @@ fn flash_identity_from_ram() {
         s.call(CODE, 0xf1f1);
         assert_eq!((s.sent.len(), &s.sent[0][..4]), (1, &b"H92I"[..]));
         let at = u32::from_le_bytes(s.sent[0][4..8].try_into().unwrap());
-        assert_eq!(at, CODE + code.len() as u32 - 800);
-        let raw = s.m.bus.peek(at, 800);
-        assert_eq!(raw[4..20], id[..16]);
-        for i in 0..3 {
-            assert_eq!(raw[20 + 260 * i + 1..][..256], id[16 + 256 * i..][..256]);
+        assert_eq!(at, CODE + code.len() as u32 - 3148);
+        let raw = s.m.bus.peek(at, 3148);
+        assert_eq!(raw[..8], [0; 8]);
+        assert_eq!(raw[12..28], id[..16]);
+        for i in 0..12 {
+            assert_eq!(raw[28 + 260 * i + 1..][..256], id[16 + 256 * i..][..256]);
         }
     }
     let f = &s.m.bus.per.flash;
