@@ -88,9 +88,9 @@ K27's notes).
 
 ## Writing the flash
 
-**It works** (owner's conclusion, 2026-12-30). Tried from the camera's BootROM: one blank sector (`0x7F0000`) was erased,
-programmed, read back and erased again; the rest of the flash was unchanged (*seen*). Rewriting many
-sectors, the header's included, has only been done in the emulator (*run*).
+**It works** (owner's conclusion, 2026-12-30). Tried from the camera's BootROM: one blank sector
+(`0x7F0000`) was erased, programmed, read back and erased again; the rest of the flash was unchanged
+(*seen*). Rewriting many sectors, the header's included, was done in the emulator (*run*).
 
 [write_flash.py](../tools/write_flash.py) makes the flash equal to an image, so a camera that no
 longer starts can be repaired without opening it if its header is blank, or with the needle.
