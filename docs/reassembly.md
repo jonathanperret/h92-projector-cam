@@ -49,10 +49,10 @@ USB unplugged. How the lid moves is common to such sockets, not read in a data s
 | 1 | **Loudspeaker** | 喇叭, under the board | 1, before the board goes in |
 | 2 | Camera, flat | 摄像头 | 2: still plugged in; check it before the projector unit covers it |
 | 3 | Projector panel, flat | 投影屏 | 4 |
-| 4 | Main screen, flat | 主屏 | 4 |
-| 5 | Lamp | 投影灯 | 4 |
-| 6 | Fan | 风扇 | 4 |
-| 7 | Buttons, red and black wires | `KEY1`, `KEY2` | 4 at the board, 9 at the button boards |
+| 4 | Lamp | 投影灯 | 4 |
+| 5 | Main screen, flat | 主屏 | 7 |
+| 6 | Fan | 风扇 | 7 |
+| 7 | Button boards, red and black wires | `KEY1`, `KEY2` | 7 |
 | 8 | **Battery** | 电池 | 7, last |
 
 The microphone's wires are soldered.
@@ -96,27 +96,19 @@ socket. The cable leaves on the side of the battery socket.
 In the photo the outer lens is off (it goes back in [step 8](#8-outer-lens-and-a-try-before-closing)),
 and the lamp is not plugged in yet.
 
-## 4. Plugs
+## 4. Projector panel and lamp
 
 ![The sockets of the board](../photos/reassembly/4-connectors.jpg)
 
-The photo shows the board alone, to make the sockets visible. In this order; for
-the flat cables, see [the ZIF sockets](#flat-cables-the-zif-sockets). They come first, while no wires
-are in the way of their lids. The projector panel's cable then passes over the sockets of the lamp and
-the fan: lift it aside gently to reach them, without pulling on it.
+The photo shows the board alone, to make the sockets visible. Only two are used now; the others wait
+for their parts, in step 7.
 
-1. **Projector panel** (投影屏): the flat cable from the projector unit. It folds round and enters from
-   the rear, 1 on the left and 22 on the right.
-2. **Main screen** (主屏): the flat cable of the 2" screen, entering from the lens side, 22 on the left
-   and 1 on the right ([photo](../photos/hello-h92-onscreen.jpg)). Let the screen lie behind the
-   shell, where it does not pull on its cable.
-3. **Lamp** (投影灯): the thick red and black wires from the heat sink, red at `+`. The projector unit
-   partly covers this socket (picture 3).
-4. **Fan** (风扇), red at `+`. The fan itself is fixed in step 7.
-5. `KEY1` (red wires) and `KEY2` (black wires), if they came off the board.
-
-Not the battery yet. The two flat-cable sockets for the screens both have 22 contacts: do not swap
-the cables.
+1. **Projector panel** (投影屏): the flat cable from the projector unit, in a
+   [ZIF socket](#flat-cables-the-zif-sockets). It folds round and enters from the rear, 1 on the left
+   and 22 on the right. It comes first, while no wires are in the way of the lid.
+2. **Lamp** (投影灯): the thick red and black wires from the heat sink, red at `+`. The projector unit
+   partly covers this socket (picture 3). Lift the flat cable aside gently to reach it, without
+   pulling on it.
 
 ## 5. Tray
 
@@ -134,15 +126,23 @@ Check the glass for dust once more: the tray closes the optics. Put it on, and s
 
 F1 and F2 are the holes for the fan's two screws.
 
-## 7. Fan and battery plug
+## 7. Main screen, fan, buttons, battery plug
 
 ![The fan, the battery and the cables](../photos/reassembly/7-fan.jpg)
 
-1. Set the fan over the heat sink, its wires leaving at the corner by F1, and screw F1 and F2. The
-   two other corners had no screw.
-2. Arrange the cables as in the photo, clear of the fan's blades.
-3. **Plug in the battery** (电池), last. The board prints `-` and `+` beside the socket: check that the
-   black wire is at `-` and the red at `+`.
+Picture 4 shows the sockets.
+
+1. **Main screen** (主屏): plug in its flat cable, in the other [ZIF socket](#flat-cables-the-zif-sockets)
+   of 22 contacts. It enters from the lens side, 22 on the left and 1 on the right
+   ([photo](../photos/hello-h92-onscreen.jpg)). Let the screen lie behind the shell, where it does not
+   pull on its cable.
+2. **Fan** (风扇): plug it in, red at `+`. The projector panel's cable passes over the socket: lift it
+   aside gently. Set the fan over the heat sink, its wires leaving at the corner by F1, and screw F1
+   and F2. The two other corners had no screw.
+3. **Button boards**: plug them on the red wires (`KEY1`) and the black wires (`KEY2`).
+4. Arrange the cables as in the photo, clear of the fan's blades.
+5. **Battery** (电池), last. The board prints `-` and `+` beside the socket: check that the black wire
+   is at `-` and the red at `+`.
 
 ## 8. Outer lens, and a try before closing
 
@@ -158,7 +158,7 @@ off and look at its plug: the lamp is meant to be cooled. Switch the camera off 
 
 ![The two shells and the front ring](../photos/reassembly/8-close.jpg)
 
-1. Fit the screen and plug `KEY1` and `KEY2` into the button boards in the rear part.
+1. Fit the screen and the button boards in the rear part.
 2. Seat the camera in its holder at the front of the other shell, facing forward.
 3. Bring the shells together, with no wire in the seam, until their clips meet.
 4. Put the blue ring back over the lens. The slots in the shells' front edge suggest that it is
