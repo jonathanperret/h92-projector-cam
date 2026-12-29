@@ -53,9 +53,14 @@ The internal RAM (*read* in the reset code, `0x118` to `0x1AC`, unless said):
 |---|---|
 | `0xF8000000` to `0xF8000A03` | Variables. `0xF8000170`: state of the USB disk code; `0xF80001BC`: pointer to the command dispatcher |
 | `0xF8000200`, `0xF8000400` | Two buffers of 512 bytes for `FF28` and `FF2A` |
-| `0xF8000600` | Command and answer buffer; commands are 31 bytes long |
+| `0xF8000600` | Command and answer buffer; commands are 31 bytes long. The pointer to it is at `0xF8000178` |
 | `0xF8000640` to `0xF80009FF` | Not used in USB mode (*run*: a pattern there survives the commands we use). Our code goes here |
 | up to `0xF8000F84` | Stacks. In use down to `0xF8000E9C` at most with our code (*run*) |
+
+**Each `INQUIRY` moves the command buffer 36 bytes on**: its handler (`0xBB2`) adds the length sent to
+the pointer at `0xF8000178`, and nothing takes it back (*read*). macOS sends four when the camera is
+plugged in, which puts the buffer at `0xF8000690`, inside the memory we use (*seen*): commands then
+overwrite our code. The tool first sets the pointer back to `0xF8000600`.
 
 ## Commands
 
