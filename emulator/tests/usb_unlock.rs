@@ -149,3 +149,54 @@ fn flash_identity_from_ram() {
     assert!(f.data == flash);
     assert_eq!(s.m.bus.peek(0xc001_0000, 0x40), command);
 }
+
+/// ../tools/ram/flash_disk.s writes the flash with its own driver. The BootROM's variant of the same code is tested by
+/// ../tools/test_write_flash.py.
+#[test]
+fn flash_written_from_ram() {
+    const CODE: u32 = 0x7f_e000;
+    const BUFFER: u32 = 0xf800_0400;
+    const AT: usize = 0x7f_0000;
+    let code = image::load(&image::dumps_dir().join("../tools/ram/flash_disk.bin")).unwrap();
+    let mut s = Session::new(true);
+    let before = s.m.bus.per.flash.data.clone();
+    s.m.bus.per.flash.busy_reads = 3;
+    s.m.bus.poke(CODE, &code);
+    // The controller's registers, as something to be put back: +0, +4, +8, +2C
+    let held = [(0, 0x35), (4, 0xeb), (8, 0x0040_00aa), (0x2c, 1)];
+    for (o, v) in held {
+        s.m.bus.per.write(0xc001_0000 + o, v, !0, 0);
+    }
+    let data: Vec<u8> = (0..512u32).map(|i| (i * 7 + i / 256) as u8).collect();
+    s.m.bus.poke(BUFFER, &data);
+    let sum = data.chunks(4).fold(0u32, |v, w| {
+        v.rotate_right(1)
+            .wrapping_add(u32::from_le_bytes(w.try_into().unwrap()))
+    });
+    let mut ask = |op: u8, at: usize, sum: u32| {
+        let mut c = vec![0xf1, 0xf1, op];
+        c.extend(&(at as u32).to_be_bytes()[1..]);
+        c.extend(sum.to_be_bytes());
+        s.m.bus.poke(ST + 0x3f, &c);
+        s.m.bus.poke32(ST + 0x18, 12);
+        s.sent.clear();
+        s.call(CODE, 0xf1f1);
+        assert_eq!(s.sent[0].len(), 12);
+        assert_eq!(s.sent[0][4..7], [0x85, 0x60, 0x17]);
+        for (o, v) in held {
+            let now = s.m.bus.per.read(0xc001_0000 + o, 0).0;
+            // Bits 0 and 13 to 15 of +0 are the controller's own
+            assert_eq!(now & !0xe001, v & !0xe001, "+{o:x}");
+        }
+        let f = &s.m.bus.per.flash;
+        assert_eq!(f.too_early, 0);
+        (s.sent[0][0], f.data.clone())
+    };
+    let mut written = before.clone();
+    written[AT..AT + 512].copy_from_slice(&data);
+    assert!(ask(0x02, AT, sum ^ 1) == (1, before.clone()));
+    assert!(ask(0x02, AT, sum) == (0, written.clone()));
+    assert!(ask(0x20, AT, 0) == (0, before.clone()));
+    assert!(ask(0x12, AT, sum) == (0, written));
+    assert!(ask(0x20, AT, 0) == (0, before));
+}

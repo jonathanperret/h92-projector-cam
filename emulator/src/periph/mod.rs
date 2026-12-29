@@ -16,6 +16,7 @@ pub mod stubs;
 pub mod sysctl;
 pub mod timer;
 pub mod uart;
+pub mod usb;
 
 use crate::log::Model;
 pub use dma::{Dma, End};
@@ -47,6 +48,7 @@ pub struct Peripherals {
     pub dac: dac::Dac,
     pub adc: adc::Adc,
     pub display: display::Display,
+    pub usb: usb::Usb,
     pub dma_request: Vec<Dma>,
     /// Set by a write that changes what is at address 0
     pub remap: Option<bool>,
@@ -71,6 +73,7 @@ impl Peripherals {
             dac: Default::default(),
             adc: Default::default(),
             display: Default::default(),
+            usb: Default::default(),
             dma_request: Vec::new(),
             remap: None,
             last_step: 0,
@@ -119,6 +122,7 @@ impl Peripherals {
             0xc024 => self.conv.read(o),
             0xc026 => self.sdc.read(o),
             0xd050 => self.display.read(o),
+            0xd110 => self.usb.read(o, old),
             0xd040 | 0xd070 => stubs::codec_read(o, old),
             _ => None,
         };
@@ -162,6 +166,7 @@ impl Peripherals {
             0xc024 => self.conv.write(o, v),
             0xc026 => self.sdc.write(o, v),
             0xd050 => self.display.write(o, v),
+            0xd110 => self.usb.write(o, v),
             0xf850 => Model::Modelled, // scratch address: the BootROM writes there to wait; nothing reads it
             _ => Model::Unmodelled,
         }

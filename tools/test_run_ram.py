@@ -63,9 +63,18 @@ for a in(0,0x10794,0x15,0x7fdffc,0x7ff000,0xbbbc8,0xc0000000,0xd1100000,0xb00000
 assert refused(gpbroker.check,wr(0x14,8)) and refused(gpbroker.check,cbw(b'\xff\x2a',b'',512,True)) and refused(gpbroker.check,cbw(b'\xff\xff',b'',4))
 assert refused(gpbroker.check,cbw(b'\x2a\0',b'',512,True)) and refused(gpbroker.check_word,gpbroker.HOOK,bytes(4)) and refused(gpbroker.check_word,0x14,b'12345')
 class U:    # the broker's own order of things: the data only right after its command, and never in the BootROM
-    dev=1; word=None; rom=False; got=[]
+    dev=1; word=None; rom=False; flash=False; got=[]
     def out(s,p,ms): s.got.append(p)
 u=U(); send=lambda p:gpbroker.answer(u,{'op':'out','data':p.hex()})
 assert refused(send,b'1234'); send(wr(0x14)); send(b'1234'); assert refused(send,b'1234'); assert u.got==[wr(0x14),b'1234']
 u.rom=True; assert refused(send,wr(0x14)) and len(u.got)==2
+# In the BootROM: its own pointer and memory, one block for the flash; what changes the flash only with the option
+def ff2a(a,n=1): return cbw(b'\xff\x2a',struct.pack('>IBH',a,3,n),512*n,True)
+def f1(op): return cbw(b'\xf1\xf1',bytes([op]),12)
+for p in (wr(gpbroker.ROM_HOOK),wr(gpbroker.ROM_CODE.start),ff2a(gpbroker.BUFFER)): gpbroker.check(p,True); assert refused(gpbroker.check,p)
+for p in (ff2a(gpbroker.BUFFER,2),ff2a(gpbroker.ROM_CODE.start),ff2a(0xc0010000),wr(0xc0010004),wr(gpbroker.ROM_CODE.stop),wr(gpbroker.HOOK)): assert refused(gpbroker.check,p,True)
+gpbroker.check_word(gpbroker.ROM_HOOK,struct.pack('>I',gpbroker.ROM_CODE.start),True); assert refused(gpbroker.check_word,gpbroker.ROM_HOOK,struct.pack('>I',0x20000000),True)
+assert refused(gpbroker.check_word,gpbroker.BUFFER,b'1234',True)
+for op in (0x02,0x12,0x20): assert refused(gpbroker.check,f1(op),True) and refused(gpbroker.check,f1(op)); gpbroker.check(f1(op),True,True)
+gpbroker.check(f1(0x9f),True)
 print('PASS: the broker refuses everything else')

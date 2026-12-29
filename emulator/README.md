@@ -51,6 +51,7 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | [src/machine.rs](src/machine.rs) | The two ways to start, the run loop, why it stopped |
 | [src/debug.rs](src/debug.rs) | Task list; the debug messages, which the camera itself discards |
 | [src/main.rs](src/main.rs) | Command line |
+| [src/bin/usbhost.rs](src/bin/usbhost.rs) | The BootROM's USB mode, for a program that plays the computer |
 | [web-core](web-core/src/lib.rs), [web](web), [serve.py](serve.py) | The web page: WebAssembly module, page, local server |
 
 ## What runs, and what does not
@@ -64,7 +65,8 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | Sound | The samples are taken at the right pace; the page plays them. The output block is not modelled |
 | Home menu | *run*: six icons, the selection moves and blinks. Album, Entertainment, Tool and Setting open and draw their screens |
 | Camera and Video | They start, then wait for the image sensor, which is not modelled: the screen keeps the menu |
-| JPEG codec, USB, projector lamp | Not modelled |
+| USB in the BootROM | *run*: its disk mode and vendor commands, through [usbhost](src/bin/usbhost.rs). Bulk pipes only: the enumeration is skipped |
+| JPEG codec, USB in the firmware, projector lamp | Not modelled |
 
 **The flash chip's numbers.** At start, `0x71250` derives a value from the chip's unique number
 (command `0x4B`) and compares it with its security registers (command `0x48`) (*read*). When they do
@@ -85,6 +87,9 @@ How the check works: [docs/firmware.md](../docs/firmware.md#the-check-of-the-fla
 - [tests/usb_unlock.rs](tests/usb_unlock.rs): the firmware's USB command code refuses memory reads
   as it is, and allows them with the one-byte patch. The routines that drive the USB hardware are
   replaced.
+- [../tools/test_write_flash.py](../tools/test_write_flash.py): the BootROM in USB mode, with the real
+  tool that rewrites the flash at the other end ([docs/bootrom.md](../docs/bootrom.md#writing-the-flash)).
+  Build with `cargo build --release` first.
 - [tests/unicorn.rs](tests/unicorn.rs): 10000 random instructions compared with Unicorn's ARMv4T
   model ([tools/gen_vectors.py](tools/gen_vectors.py)); [tests/cpu.rs](tests/cpu.rs): by hand, what
   that cannot show.
@@ -104,6 +109,7 @@ described so.
 | Rates of timer sources 2 and 3; starting a timer loads its preload | Delays |
 | Interrupts masked at reset; lowest number first | Order of handlers |
 | Flash ID `85 60 17`, from the P25D64SH data sheet; erase and program take no time | Little |
+| The flash controller fetches data from any memory, the internal RAM too, and takes single bytes through `+0x14` | [Writing the flash from the BootROM](../docs/bootrom.md#writing-the-flash) |
 | DMA, SPI, card and analogue conversions take no time | Races are hidden |
 | A DMA channel left enabled goes on with the next buffer when its source is written | Sound |
 | One sound sample is taken each time timer 4 overflows | Speed of the sound |

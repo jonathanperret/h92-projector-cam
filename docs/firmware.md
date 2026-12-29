@@ -8,7 +8,8 @@ loaded to `0x20000000` and mirrored at 0; an address in the code is its offset i
 - Header at 0: `SPII`, source `0x30000200`, destination `0x20000000`, start address 0, code size
   `0xB5400`. Build date `Jul 30 2026` at code `0x23860`, matching the version string
   `U80-H92-H63P-3030A-260730` at code `0x722f4` (flash `0x2C8E0`).
-- Same 32 KiB BootROM as the K27 (dumps identical), so the K27's BootROM notes apply here.
+- Same 32 KiB BootROM as the K27 (dumps identical), so the K27's BootROM notes apply here:
+  [bootrom.md](bootrom.md).
 
 ## The update from the SD card
 
@@ -188,8 +189,8 @@ count on it either. `FD28` sends its word in the handler itself (`0x10538`), and
 installs its own receive function (`0x1003c`), so neither has this problem.
 
 The [emulator](../emulator/README.md) confirms the patch: the command code then reads and writes
-memory after the handshake. Not yet done here (done on the K27): writing flash from the BootROM for
-recovery. See [next-steps.md](next-steps.md).
+memory after the handshake. Writing the flash from the BootROM, to
+repair a camera that no longer starts: [bootrom.md](bootrom.md#writing-the-flash).
 
 ## Running our own code from RAM
 

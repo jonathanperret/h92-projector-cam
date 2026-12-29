@@ -1,6 +1,7 @@
 //! Address map, memories, and the way to the peripherals.
 use crate::cpu::Memory;
 use crate::log::{AccessLog, Model};
+use crate::periph::usb::{Copy, In};
 use crate::periph::{Dma, End, Peripherals};
 
 pub const SDRAM_SIZE: usize = 0x80_0000; // 8 MiB: from the flash header through the BootROM's 0x33D8 (read)
@@ -218,6 +219,22 @@ impl Bus {
         if let Some((from, len)) = self.per.spifc.write_from.take() {
             let data = self.peek(from, len);
             self.per.spifc.finish_write(&mut self.per.flash, &data);
+        }
+        if a >> 16 == 0xd110 {
+            self.usb_transfer();
+        }
+    }
+
+    /// Lets the packets cross between the USB controller and the host, as far as both are ready.
+    pub fn usb_transfer(&mut self) {
+        while let Some(c) = self.per.usb.transfer() {
+            match c {
+                Copy::ToHost(from, n) => {
+                    let d = self.peek(from, n);
+                    self.per.usb.to_host.push_back(In::Packet(d));
+                }
+                Copy::ToMemory(to, d) => self.poke(to, &d),
+            }
         }
     }
 
