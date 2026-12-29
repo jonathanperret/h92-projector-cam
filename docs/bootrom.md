@@ -71,9 +71,9 @@ numbers most significant byte first. The dispatcher is at `0x1730`.
 |---|---|---|
 | `F0F0` + 7 bytes | Handshake: answers their sum XOR `0x4750`. Opens the commands below | *seen* |
 | `FF28` + address (4), type (1), count of 512 bytes (2) | Read memory. The type is ignored (*read*) | *seen* |
-| `FF2A` + the same | Write memory | *run* |
-| `FD28` + address | Read a 32-bit word | *run* |
-| `FD2A` + address | Write a 32-bit word | *run* |
+| `FF2A` + the same | Write memory | *seen* |
+| `FD28` + address | Read a 32-bit word | *seen* |
+| `FD2A` + address | Write a 32-bit word | *seen* |
 | `FFFF` + address | Call an address. The code called must repair the USB state itself, or the next command calls it again | *read*; not used |
 | `F001`, `F010`, `F0FF` | Answers 1 byte; answers 2 bytes; opens the commands as the handshake does | *read* |
 | `FF61` | Wait, in ms | *read* |
@@ -88,9 +88,9 @@ K27's notes).
 
 ## Writing the flash
 
-**State on 2026-12-29:** in disk mode, with the working firmware, one blank sector was erased,
-programmed, read back and erased again (*seen*). From the BootROM it works in the emulator, with the
-BootROM's own code (*run*); not yet tried there on a camera.
+**State on 2026-12-30:** from the camera's BootROM, one blank sector (`0x7F0000`) was erased,
+programmed, read back and erased again; the rest of the flash was unchanged (*seen*). Rewriting many
+sectors, the header's included, has only been done in the emulator (*run*).
 [write_flash.py](../tools/write_flash.py) makes the flash equal to an image, so a camera that no
 longer starts can be repaired without opening it if its header is blank, or with the needle.
 
@@ -111,7 +111,7 @@ BootROM finds no header and comes back to USB, and the tool can be run again (*r
 The broker refuses the operations that change the flash unless it is started with
 `--allow-flash-write`: start it so only with the owner's go-ahead.
 
-What the trials in disk mode showed (*seen*, sector `0x7F0000`):
+What the trials showed, in disk mode first (*seen*):
 
 - The chip's ID is `85 60 17`, as in its data sheet, and its status is 0: nothing is protected.
 - **The flash controller cannot fetch its data from the internal RAM**: it programmed 512 zeros,
@@ -121,9 +121,8 @@ What the trials in disk mode showed (*seen*, sector `0x7F0000`):
   firmware contains code for this (`0x154F0`), but no use of it was found (*read*). The tool always
   works this way.
 
-Still to find out: whether commands reach the flash in the BootROM's USB mode. Reading through
-`0xB0000000` works there, so they should (*inferred*). The tool checks the chip's ID first and stops
-if it is wrong. `write_flash.py --try 0x7F0000` makes the same trial there.
+- In the BootROM's USB mode, commands reach the flash with no other preparation, and `FF2A` works.
+  USB ran at full speed there (64-byte packets); the 8 MiB were read in less than 20 s.
 
 `python3 tools/test_write_flash.py` runs the tool and the broker's rules against the emulated
 BootROM: lost header, blank flash, an interruption, refusals. The stock firmware then starts.
