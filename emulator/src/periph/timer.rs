@@ -5,7 +5,8 @@
 //! +0x08 preload, +0x10 count (up; reloads from the preload on overflow)
 //!
 //! Source A: 0 = clock/2, 1 = clock/256, 4 = 4096 Hz: read, from how the code works out its preloads.
-//! 2 = 32768 Hz, 3 = 8192 Hz: GUESS, by analogy with the family's older chips. Source B is ignored: the code always
+//! 2 = 32768 Hz, 3 = 8192 Hz. All but 0 are seen on the camera, docs/hardware/examples.md, clock. The preload keeps 32
+//! bits; the count is taken to have 16. Source B is ignored: the code always
 //! gives 6 with the sources above.
 use crate::log::Model;
 
@@ -47,9 +48,10 @@ impl Timers {
             t.frac %= den;
             let mut c = t.count as u64 + ticks;
             if c > 0xffff {
-                let period = 0x10000 - t.preload as u64;
+                let preload = t.preload as u64 & 0xffff;
+                let period = 0x10000 - preload;
                 t.overflows += 1 + (c - 0x10000) / period;
-                c = t.preload as u64 + (c - 0x10000) % period;
+                c = preload + (c - 0x10000) % period;
                 t.ctrl |= 1 << 15;
             }
             t.count = c as u32;
@@ -85,15 +87,15 @@ impl Timers {
                 let flag = was & !(v & mask) & 1 << 15;
                 t.ctrl = v & 0x7fff | flag;
                 if was & 1 << 13 == 0 && v & 1 << 13 != 0 {
-                    t.count = t.preload; // GUESS: starting the timer loads the preload
+                    t.count = t.preload & 0xffff; // seen: starting the timer loads the preload
                     t.frac = 0;
                 }
                 if v & 15 >= 5 && v & 1 << 13 != 0 {
                     return Model::Unmodelled;
                 }
             }
-            8 => t.preload = v & 0xffff,
-            0x10 => t.count = v & 0xffff,
+            8 => t.preload = v,
+            0x10 => {} // no effect on a stopped timer (seen)
             r => {
                 t.regs[r as usize / 4] = v;
                 return Model::Unmodelled;

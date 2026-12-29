@@ -7,24 +7,24 @@
 //!
 //! +0x188 interrupt enable, +0x18C interrupt status (write 1 to clear), bit 19 a picture has been sent; IRQ 0x3B
 //! +0x1E0 address of the picture
-//! +0x2C0 bit 0 start, reads 1 while busy; bits 7-4 what is sent: 8 a command, 10 its data, 13 a picture
+//! +0x2C0 bit 0 start, reads 0 again at once, long before the end (seen: docs/hardware/examples.md, square); bits 7-4 what is sent: 8 a command, 10 its data, 13 a picture
 //!    (inferred, from the values written); +0x2EC the command or data
 use crate::log::Model;
 
 const SENT: u32 = 1 << 19;
-const BUSY: u32 = 1;
+const START: u32 = 1;
 /// GUESS: refreshes of the panel per second
 const REFRESH: u64 = 60;
-/// GUESS: a picture takes this part of a second to send
-const SEND: u64 = 100;
+/// A picture is sent in 16.04 ms at a CPU clock of 144 MHz (seen, the same example)
+const SEND_US: u64 = 16_040;
 
 #[derive(Default)]
 pub struct Display {
     enable: u32,
     status: u32,
     ctrl: u32,
-    /// Clock cycles since the picture was started
-    elapsed: u64,
+    /// Clock cycles since the picture on its way was started
+    elapsed: Option<u64>,
     /// Clock cycles since the panel's last refresh
     refresh: u64,
 }
@@ -37,13 +37,12 @@ impl Display {
         if edge {
             self.refresh = 0;
         }
-        if self.ctrl & BUSY == 0 {
-            return edge;
-        }
-        self.elapsed += cycles;
-        if self.elapsed >= hz / SEND {
-            self.ctrl &= !BUSY;
-            self.status |= SENT;
+        if let Some(t) = &mut self.elapsed {
+            *t += cycles;
+            if *t >= hz * SEND_US / 1_000_000 {
+                self.elapsed = None;
+                self.status |= SENT;
+            }
         }
         edge
     }
@@ -60,13 +59,11 @@ impl Display {
             0x188 => self.enable = v,
             0x18c => self.status &= !v,
             0x2c0 => {
-                if v & !self.ctrl & BUSY != 0 {
-                    self.elapsed = 0;
+                // Commands take no time, and a start during a picture is ignored: GUESS
+                if v & START != 0 && v >> 4 & 15 == 13 && self.elapsed.is_none() {
+                    self.elapsed = Some(0);
                 }
-                self.ctrl = v;
-                if v >> 4 & 15 != 13 {
-                    self.ctrl &= !BUSY; // commands take no time
-                }
+                self.ctrl = v & !START;
             }
             _ => return Model::Unmodelled,
         }

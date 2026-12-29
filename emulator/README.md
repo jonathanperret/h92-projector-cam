@@ -109,14 +109,13 @@ described so.
 | Power unit registers all 0 at power-on | Start-up path; date and time |
 | Fuses, startup straps and every stored register read 0 at first | See the end-of-run table |
 | 2 clock cycles per instruction | All delays, and the speed that the page calls the camera's |
-| Rates of timer sources 2 and 3; starting a timer loads its preload | Delays |
 | Interrupts masked at reset; lowest number first | Order of handlers |
 | Flash ID `85 60 17`, from the P25D64SH data sheet; erase and program take no time | Little |
 | DMA, SPI, card and analogue conversions take no time | Races are hidden |
 | A DMA channel left enabled goes on with the next buffer when its source is written | Sound |
 | One sound sample is taken each time timer 4 overflows | Speed of the sound |
 | Card controller: status bit 9 is "no answer", as in the SDK of related chips | Little: the firmware treats the three error bits alike |
-| The panel gives a pulse on external interrupt line 0 at each refresh, 60 times a second; a picture takes 1/100 s to send | How often the screen can change |
+| The panel gives a pulse on external interrupt line 0 at each refresh, 60 times a second | How often the screen can change |
 | Battery value 512, full | The battery icon |
 | The picture on the display is the image converter's source | The screen shown |
 | Internal RAM 64 KiB, vector RAM 4 KiB; `0x30000000` is the flash | Little |
