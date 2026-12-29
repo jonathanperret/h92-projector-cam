@@ -112,6 +112,8 @@ fn records_a_video() {
     let video = c.on_card(b"RIFF");
     let video = &video[..word(video, 4) + 8];
     assert_eq!(&video[8..12], b"AVI ");
+    // The index counts from the name of the list of pictures
+    let start = video.windows(4).position(|w| w == b"movi").unwrap();
     let index = video.windows(4).rposition(|w| w == b"idx1").unwrap();
     let entries = &video[index + 8..][..word(video, index + 4)];
     let pictures: Vec<_> = entries
@@ -123,8 +125,30 @@ fn records_a_video() {
     // 3.65 s at 30 pictures a second, with some time to start
     assert!((90..=112).contains(&pictures.len()), "{}", pictures.len());
     assert!(pictures.iter().all(|n| *n > 1000), "empty pictures");
+    // Whole seconds of 16000 samples only, as the firmware's recorder does it
+    let sound: Vec<i16> = entries
+        .chunks(16)
+        .filter(|e| &e[2..4] == b"wb")
+        .flat_map(|e| video[start + word(e, 8) + 8..][..word(e, 12)].chunks(2))
+        .map(|b| i16::from_le_bytes([b[0], b[1]]))
+        .collect();
+    assert_eq!(sound.len(), 48000);
+    assert_eq!(longest_tone(&sound), 48000);
     c.home();
     // Album, My videos, the video
     c.press(&[NEXT, OK, NEXT, OK, OK]);
     c.shows_the_test_picture();
+    let heard: Vec<i16> = c.0.bus.per.dac.samples.iter().copied().collect();
+    assert!(longest_tone(&heard) > 16000);
+}
+
+/// How many samples the microphone's tone goes on without a break, at its longest: it comes back every 16 samples
+fn longest_tone(samples: &[i16]) -> usize {
+    let (mut best, mut run) = (0, 0);
+    for w in samples.windows(17) {
+        let goes_on = w.contains(&8192) && w[0] == w[16];
+        run = if goes_on { run + 1 } else { 0 };
+        best = best.max(run + 16);
+    }
+    best
 }

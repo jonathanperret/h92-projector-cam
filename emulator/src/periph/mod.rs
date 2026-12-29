@@ -62,8 +62,9 @@ pub struct Peripherals {
     pub scaler: [scaler::Scaler; 2],
     pub i2c: i2c::I2c,
     pub cdsp: cdsp::Cdsp,
-    /// Work on the memory is due, for the bus: bits 0 and 1 codecs, 2 and 3 scalers, 4 a frame of the camera
-    pub picture_work: u32,
+    /// Work on the memory is due, for the bus: bits 0 and 1 codecs, 2 and 3 scalers, 4 a frame of the
+    /// camera, 5 a buffer of the microphone
+    pub memory_work: u32,
     pub usb: usb::Usb,
     pub dma_request: Vec<Dma>,
     /// Set by a write that changes what is at address 0
@@ -95,7 +96,7 @@ impl Peripherals {
             scaler: Default::default(),
             i2c: Default::default(),
             cdsp: Default::default(),
-            picture_work: 0,
+            memory_work: 0,
             usb: Default::default(),
             dma_request: Vec::new(),
             remap: None,
@@ -118,15 +119,13 @@ impl Peripherals {
             self.intc.edge(0);
         }
         for (i, c) in self.codec.iter_mut().enumerate() {
-            self.picture_work |= (c.advance(cycles) as u32) << i;
+            self.memory_work |= (c.advance(cycles) as u32) << i;
         }
         for (i, s) in self.scaler.iter_mut().enumerate() {
-            self.picture_work |= (s.advance(cycles) as u32) << (2 + i);
+            self.memory_work |= (s.advance(cycles) as u32) << (2 + i);
         }
-        self.picture_work |= (self.cdsp.advance(cycles, self.sys.cpu_hz()) as u32) << 4;
-        if let Some(ch) = self.mic.advance(cycles, self.latched(mic::PACE)) {
-            self.dma.buffer_done(ch);
-        }
+        self.memory_work |= (self.cdsp.advance(cycles, self.sys.cpu_hz()) as u32) << 4;
+        self.memory_work |= (self.mic.advance(cycles, self.latched(mic::PACE)) as u32) << 5;
         let samples = self.timer.overflows(dac::TIMER);
         if samples > 0 {
             if let Some(ch) = self.dac.advance(samples) {
@@ -252,8 +251,9 @@ impl Peripherals {
                     self.dma.done(ch);
                 }
                 Some(dma::Start::Peripheral(_, d)) if matches!(d.src, End::Memory(mic::DATA)) => {
-                    self.mic.take(ch, d.len / 2);
-                    self.dma_request.push(Dma { src: End::Mic, ..d });
+                    if let End::Memory(to) = d.dst {
+                        self.mic.take(ch, to, d.len / 2);
+                    }
                     self.dma.begin(ch);
                 }
                 _ => {} // other requests have no peripheral behind them: the transfer never ends

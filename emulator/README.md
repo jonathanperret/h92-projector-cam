@@ -94,12 +94,12 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | Memory card | *run*: FAT16 recognised, folders created |
 | Card update | *run* with the firmware's own updater: see [the tests](#tests) |
 | Sound | The samples are taken at the right pace; the page plays them. The output block is not modelled |
-| Microphone | Silence, at the right pace |
+| Microphone | *run*: a steady tone of 1000 Hz at the right pace, so that sound can be followed into the files and back. A video's sound [ends with a whole second](../docs/hardware/soc/audio.md#microphone) |
 | Date and time | *run*: right in the home menu, in Setting and past midnight; can be set in Setting. [More below](#date-and-time) |
 | Tool menu | *run*: Alarm clock rings and shows its window, Count down, Calendar and Stop watch work. Count down and Stop watch do not use the clocks |
 | Home menu | *run*: six icons, the selection moves and blinks. Album, Entertainment, Tool and Setting open and draw their screens |
 | Camera | *run*: live preview, photos of 1152x864 that other programs open, burst and self-timer (button 1), zoom (hold 8 or 7), colour and shape effects (short 8 or 7). The camera sees the [scene](#what-the-camera-sees) |
-| Video | *run*: preview, recording and stopping (button 12). The file is an AVI, 960x720 Motion JPEG at 30 pictures a second with a silent sound track. A new card has 512 MiB, since the app wants 400 MiB free; only the part in use takes memory |
+| Video | *run*: preview, recording and stopping (button 12). The file is an AVI, 960x720 Motion JPEG at 30 pictures a second, with sound. A new card has 512 MiB, since the app wants 400 MiB free; only the part in use takes memory |
 | Album | *run*: shows the photos and plays the videos taken here |
 | Backgrounds and photos | *run*: the JPEG codec and scaler 0. The screens of Tool, Entertainment and Setting have the right pictures. Album also shows JPEG files put in the card's `PHOTO` folder as `PHO00001.JPG`, with [limits of its own](#photos-from-elsewhere) |
 | Compressing pictures | *run*: photos and videos |
@@ -204,7 +204,7 @@ described so.
 | Interrupts masked at reset; lowest number first | Order of handlers |
 | Flash ID `85 60 17`, from the P25D64SH data sheet; erase and program take no time | Little |
 | DMA, SPI, card and analogue conversions take no time | Races are hidden |
-| A DMA channel left enabled goes on with the next buffer when its source is written | Sound |
+| A DMA channel left enabled goes on with the next buffer when its count is written, the last of the three registers that the firmware writes | Sound |
 | One sound sample is taken each time timer 4 overflows | Speed of the sound |
 | Card controller: status bit 9 is "no answer", as in the SDK of related chips | Little: the firmware treats the three error bits alike |
 | The panel gives a pulse on external interrupt line 0 at each refresh, 60 times a second | How often the screen can change |
@@ -222,7 +222,7 @@ described so.
 | Whatever size the scaler asks for, it gets the middle of the scene in that shape | Field of view |
 | The image processor's colour matrix works on the final brightness values | Shades of the colour effects |
 | I2C transfers take no time | Little |
-| The microphone hears nothing | Sound of videos |
+| The microphone's samples are signed; a tone at a quarter of full scale | Loudness of videos |
 | Internal RAM 64 KiB, vector RAM 4 KiB; `0x30000000` is the flash | Little |
 
 ## Next steps
