@@ -16,7 +16,7 @@ cameras: a source of ideas for methods, tools and Rust code.
 | What is inside (processor, flash, board) | Processor: Generalplus GPCV2247F, marked `GPCV2247F -QVM31 MPGHE16.00 2623`, *seen* ([photo](photos/processor-gpcv2247f.jpg)): the K27's processor. Flash: Puya P25D64SH, 64 Mbit SPI NOR in SOP8, *seen* ([photo](photos/flash-puya-p25d64sh.jpg), [data sheet](datasheets/P25D64SH_ds.pdf)). Battery: 3.7 V 2500 mAh, *seen*. Board: silkscreen `XNO-P84-H92-MAIN 20241214`, with a pad labelled `TX` by the processor, *seen* ([photo](photos/teardown-06-board-top.jpg)). Teardown photos: `photos/teardown-*.jpg` |
 | What it does over USB | A webcam (`1b3f:2002`) without a card, the card as a disk (`1b3f:8301`) with one: [docs/usb-and-card.md](docs/usb-and-card.md) |
 | Backup of the flash | Done on 2026-12-29: 8 MiB read twice through the BootROM (`1b3f:8006`), reached by holding the flash's SO pin to ground at power-up: [dumps/README.md](dumps/README.md) |
-| Running our own code | Not started |
+| Running our own code | A one-byte patch unlocks the USB memory commands (handshake opens the lock); update file via [tools/mkupdate.py](tools/mkupdate.py). Not yet flashed: [docs/firmware.md](docs/firmware.md) |
 
 ## Tools
 
@@ -36,4 +36,5 @@ that read, and no data towards the camera.
 - [docs/usb-and-card.md](docs/usb-and-card.md): the USB device, and the files the camera writes to a card
 - [datasheets/GPCV2247FV10_ds.pdf](datasheets/GPCV2247FV10_ds.pdf): Generalplus GPCV2247F data sheet (v1.0; this camera's processor, *seen*, and the K27's)
 - [dumps/README.md](dumps/README.md): the flash and BootROM dumps, and how the BootROM was entered
+- [docs/firmware.md](docs/firmware.md): the stock firmware, the card updater, and the one-byte USB unlock patch
 - [docs/next-steps.md](docs/next-steps.md): open questions and what to do next

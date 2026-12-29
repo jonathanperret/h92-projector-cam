@@ -1,9 +1,30 @@
 # Next steps
 
-**State on 2026-12-29:** the case is open, the parts are identified ([README.md](../README.md)) and
-the flash is backed up through the BootROM ([dumps/README.md](../dumps/README.md)); steps 4 to 7
-below are done or no longer needed. Next: read the firmware in `dumps/flash.bin`, starting with
-the code that uses `C:\xno_upgrade.bin`.
+**State on 2026-12-29:** the case is open, the parts are identified ([README.md](../README.md)),
+the flash is backed up through the BootROM ([dumps/README.md](../dumps/README.md)), and the
+firmware is read far enough to unlock USB memory access ([firmware.md](firmware.md)); steps 4 to 7
+below are done or no longer needed.
+
+## Unlock USB memory access (planned, not yet flashed)
+
+The one-byte patch and the card updater are understood ([firmware.md](firmware.md)). To apply it:
+
+1. `python3 tools/mkupdate.py xno_upgrade.bin` builds the card file from our dump (one byte
+   changed; this touches no card and no camera).
+2. **With the owner's explicit go-ahead** (AGENTS.md): put `xno_upgrade.bin` in the card's root,
+   read it back to confirm it wrote, put the card in the camera and power on. The screen shows
+   `Upgrade NN%`; at 100% take the card out (or delete the file) so it does not flash again at the
+   next power-on or on USB plug-in.
+3. Check the unlock over USB: after the `F0F0` handshake in disk mode (`1b3f:8301`), `FD28` should
+   read a RAM word (it returns NOT READY on the stock firmware). The broker already passes `FD28`.
+
+Risk to weigh first: the update rewrites flash block 0 (the `SPII` header). If power is lost during
+that block the camera boots only into the BootROM (`1b3f:8006`), and we cannot yet *write* flash
+from the BootROM to repair it (the broker passes only reads; `FF2A` write-memory is untried). So a
+failed update is not repairable today. The K27 did this same update twice without trouble.
+
+Then (as on the K27): confirm the patch in an emulator before flashing; add a BootROM flash-write
+path for recovery; read/write RAM and run our own code over USB.
 
 So far the "about" screen has been read ([origin.md](origin.md#what-the-camera-says)) and the
 camera has been plugged into a computer, with and without a card ([usb-and-card.md](usb-and-card.md)). In
