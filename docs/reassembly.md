@@ -1,7 +1,7 @@
 # Putting the camera back together
 
 The [teardown photos](../photos/teardown-01-shells-split.jpg) in reverse, replaced by photos of the
-reassembly where there is one (pictures 2 to 4). Yellow marks are screws,
+reassembly where there is one (pictures 2 to 5). Yellow marks are screws,
 blue marks are parts and plugs. The positions are *seen* in the photos; what is *inferred* says so.
 Pictures 1 to 7 are all turned the same way: lens up, battery socket on the left, USB socket on the
 right. No photo shows the rear part of the case, or the camera before its shells were split:
