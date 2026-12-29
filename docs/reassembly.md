@@ -47,13 +47,16 @@ afterwards. The board is shown from below, so its USB socket is on the left.
 
 1. Lower the board, processor side up, over the four pegs E1 to E4. The USB-C socket goes to its
    opening in the shell. Do not pinch the loudspeaker's wires.
-2. Put the microphone back in its seat, by S2.
+2. Push the microphone into its slotted holder on the shell's wall, by S2, wires towards the board
+   (picture below).
 3. Screw S1 to S4. The photo was taken before the screws went in; S3 is under the red wires.
 4. Leave E1 to E4 empty: they are for the projector unit. The two small holes beside the wide notch
    had no screws either.
 
 **Check that the camera's flat cable is fully in and its lid is down**: the projector unit covers its
 socket. The cable leaves on the side of the battery socket.
+
+![The microphone in its holder](../photos/reassembly/2-microphone.jpg)
 
 ## 3. Projector unit
 
