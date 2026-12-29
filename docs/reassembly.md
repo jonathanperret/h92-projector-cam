@@ -65,8 +65,9 @@ socket. The cable leaves on the side of the battery socket.
 1. Blow the dust off the glass and the lenses, and do not touch them.
 2. Set the unit on the board, lens to the front. Bring the camera's cable out between the unit and
    the shell, on the battery side. Keep the wires and flat cables from under the unit.
-3. Screw E1 to E4, through the unit into the pegs. The photo shows one more screw just above E4;
-   what it is for is not known.
+3. Screw E1 to E4, through the unit into the pegs. What looks like another
+   screw beside E4 is its reflection in the wall. E2 and E3 are deep between the lens plates: move
+   the camera's cable aside to reach E4.
 
 ## 4. Plugs
 
@@ -74,7 +75,8 @@ socket. The cable leaves on the side of the battery socket.
 
 The photo shows the board alone, to make the sockets visible. In this order:
 
-1. **Lamp** (投影灯): the thick red and black wires from the heat sink.
+1. **Lamp** (投影灯): the thick red and black wires from the heat sink. The projector unit partly
+   covers this socket ([photo](../photos/engine-in-lower-shell.jpg)).
 2. **Fan** (风扇): its socket ends up under the next cable. The fan itself is fixed in step 7.
 3. **Projector panel** (投影屏): the flat cable from the projector unit.
 4. **Main screen** (主屏): the flat cable of the 2" screen;
