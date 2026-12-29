@@ -4,7 +4,7 @@
 //! +0x00 control. Bit 0 ready, 10 the data goes out, 13 write done, 14 nothing to read yet, 15 done (write 1 to clear)
 //! +0x04 bits 7-0 command byte, bit 9 command alone. Writing it starts the transaction
 //! +0x08 bits 14-12 what follows the command: 2 address, 4 address and data, 5 data, 0 address and data on 4 wires
-//! +0x0C, +0x10 address, low and high halves; +0x18 data read (32 bits)
+//! +0x0C, +0x10 address, low and high halves; +0x14 data to write (one byte); +0x18 data read (32 bits)
 //! +0x1C, +0x20 how many bytes to write and to read; +0x30 where in memory the bytes to write are
 //! +0x2C bit 0 on (set by the BootROM for this controller, cleared when it tries SPI0 on the same pins)
 //!
@@ -19,6 +19,8 @@ pub struct Spifc {
     rx: VecDeque<u8>,
     /// Bytes waiting to be fetched from memory for a write: (address, length)
     pub write_from: Option<(u32, usize)>,
+    /// Bytes still to come through +0x14. GUESS: the firmware has the code for it (0x154F0) but never uses it.
+    pub to_come: usize,
 }
 
 impl Spifc {
@@ -44,6 +46,14 @@ impl Spifc {
             self.r[o as usize / 4] = v;
         }
         match o {
+            0x14 => {
+                if self.to_come > 0 {
+                    f.transfer(v as u8);
+                    self.to_come -= 1;
+                    f.select(self.to_come > 0);
+                }
+                Model::Guess
+            }
             4 => {
                 self.run(f);
                 Model::Modelled
@@ -77,6 +87,7 @@ impl Spifc {
     }
     fn run(&mut self, f: &mut Flash) {
         self.rx.clear();
+        self.to_come = 0;
         if self.r[1] & 0xff == 0 {
             // Not a flash command: after each transaction the firmware puts the registers back as they were
             // (read), and here they were 0. On the camera they hold the set-up of the 0xB0000000 window.
@@ -88,6 +99,10 @@ impl Spifc {
             return;
         }
         let (_, data) = self.begin(f);
+        if data && self.r[7] & 0xffff != 0 {
+            self.to_come = self.r[7] as usize & 0xffff;
+            return;
+        }
         if data {
             // Dummy bytes: as many as the command wants, whatever the controller was told (+8 bits 11-0)
             let d = match self.r[1] & 0xff {

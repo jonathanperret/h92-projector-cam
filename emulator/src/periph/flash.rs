@@ -18,6 +18,11 @@ pub struct Flash {
     addr: u32,
     /// Commands with no model
     pub unknown: Vec<u8>,
+    /// How many times the status reads "busy" after an erase or a program: 0, no busy time, unless a test sets it
+    pub busy_reads: u32,
+    busy: u32,
+    /// Commands sent while the chip was busy, which a chip does not obey; here they are only counted
+    pub too_early: u32,
     pub erases: u32,
     pub programs: u32,
 }
@@ -37,6 +42,9 @@ impl Flash {
             n: 0,
             addr: 0,
             unknown: vec![],
+            busy_reads: 0,
+            busy: 0,
+            too_early: 0,
             erases: 0,
             programs: 0,
         }
@@ -81,6 +89,9 @@ impl Flash {
         if n == 0 {
             self.cmd = b;
             self.addr = 0;
+            if self.busy > 0 && b != 0x05 {
+                self.too_early += 1;
+            }
             match b {
                 0x06 => self.status |= 2,
                 0x04 => self.status &= !2,
@@ -93,7 +104,11 @@ impl Flash {
         }
         match self.cmd {
             0x9f => return ID.get(n - 1).copied().unwrap_or(0),
-            0x05 => return self.status,
+            0x05 => {
+                let busy = self.busy > 0;
+                self.busy = self.busy.saturating_sub(1);
+                return self.status | busy as u8;
+            }
             // Security register locks, among others: 0 on the camera (seen)
             0x35 => return 0,
             0x01 => {
@@ -146,6 +161,7 @@ impl Flash {
             (0x02 | 0x01, _) => {
                 if self.cmd == 2 {
                     self.programs += 1;
+                    self.busy = self.busy_reads;
                 }
                 self.status &= !2;
                 return;
@@ -157,6 +173,7 @@ impl Flash {
             self.data[a..a + size].fill(0xff);
             self.status &= !2;
             self.erases += 1;
+            self.busy = self.busy_reads;
         }
     }
 }

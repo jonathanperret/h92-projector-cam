@@ -38,6 +38,7 @@ Sessions that share the camera take turns with
 - [docs/origin.md](docs/origin.md): what the box and the shops say, and who may make it
 - [docs/usb-and-card.md](docs/usb-and-card.md): the USB device, and the files the camera writes to a card
 - [datasheets/GPCV2247FV10_ds.pdf](datasheets/GPCV2247FV10_ds.pdf): Generalplus GPCV2247F data sheet (v1.0; this camera's processor, *seen*, and the K27's)
+- [docs/bootrom.md](docs/bootrom.md): the BootROM, its USB commands, and writing the flash from it
 - [dumps/README.md](dumps/README.md): the flash and BootROM dumps, and how the BootROM was entered
 - [docs/firmware.md](docs/firmware.md): the stock firmware, the card updater, and the one-byte USB unlock patch
 - [emulator/README.md](emulator/README.md): an emulator that runs the stock firmware to its home

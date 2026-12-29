@@ -28,11 +28,15 @@ To flash another image (each time **with the owner's explicit go-ahead**, AGENTS
 
 Risk to weigh each time: on this camera's Puya flash the updater erases the whole chip, then writes
 the file, and the `SPII` header last. If power is lost before the end, or 3 blocks fail their
-verify, the camera should start only into the BootROM (`1b3f:8006`), and we cannot yet *write* flash
-from the BootROM to repair it (in the BootROM the broker passes only reads; `FF2A` is untried).
-So a failed update is not repairable today.
+verify, the camera should start only into the BootROM (`1b3f:8006`). The tool to repair it from
+there, [write_flash.py](../tools/write_flash.py), works in the emulator but has not been tried on a
+camera ([bootrom.md](bootrom.md#writing-the-flash)): until it has, do not count on it.
 
-Then (as on the K27): add a BootROM flash-write path for recovery.
+Next, each with the owner's go-ahead, and the broker started with `--allow-flash-write`:
+
+1. In disk mode: `python3 tools/write_flash.py --try 0x7F0000`, one blank sector.
+2. In the BootROM, with the needle: the same trial. Without `--allow-flash-write`,
+   `write_flash.py dumps/flash.bin` first shows that our code runs and reads the chip's ID there.
 
 So far the "about" screen has been read ([origin.md](origin.md#what-the-camera-says)) and the
 camera has been plugged into a computer, with and without a card ([usb-and-card.md](usb-and-card.md)). In

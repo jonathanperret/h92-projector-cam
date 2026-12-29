@@ -18,6 +18,7 @@ pub mod stubs;
 pub mod sysctl;
 pub mod timer;
 pub mod uart;
+pub mod usb;
 
 use crate::log::Model;
 pub use dma::{Dma, End};
@@ -54,6 +55,7 @@ pub struct Peripherals {
     pub scaler: [scaler::Scaler; 2],
     /// A codec or a scaler is due to work on the memory, for the bus: bits 0 and 1 codecs, 2 and 3 scalers
     pub picture_work: u32,
+    pub usb: usb::Usb,
     pub dma_request: Vec<Dma>,
     /// Set by a write that changes what is at address 0
     pub remap: Option<bool>,
@@ -81,6 +83,7 @@ impl Peripherals {
             codec: Default::default(),
             scaler: Default::default(),
             picture_work: 0,
+            usb: Default::default(),
             dma_request: Vec::new(),
             remap: None,
             last_step: 0,
@@ -139,6 +142,7 @@ impl Peripherals {
             0xd040 => self.codec[1].read(o),
             0xd130 => self.scaler[0].read(o),
             0xd140 => self.scaler[1].read(o),
+            0xd110 => self.usb.read(o, old),
             _ => None,
         };
         v.unwrap_or((old, Model::Unmodelled))
@@ -185,6 +189,7 @@ impl Peripherals {
             0xd040 => self.codec[1].write(o, v),
             0xd130 => self.scaler[0].write(o, v),
             0xd140 => self.scaler[1].write(o, v),
+            0xd110 => self.usb.write(o, v),
             0xf850 => Model::Modelled, // scratch address: the BootROM writes there to wait; nothing reads it
             _ => Model::Unmodelled,
         }

@@ -1,0 +1,121 @@
+# BootROM
+
+`GP15F$iROM_V0.0.1`, 32 KiB at `0xF0000000`, dumped to `dumps/bootrom.bin`. The dump is identical to
+the K27 print camera's, so what follows from the code holds for both cameras. This page takes over
+the BootROM notes of [k27-print-cam](https://github.com/jonathanperret/k27-print-cam) and adds what
+writing the flash needed.
+
+How each fact is known: *read* in the code of the dump (addresses are offsets in it, the code is
+Thumb), *seen* on this camera, *seen on the K27*, *run* in [our emulator](../emulator/README.md), or
+*inferred*.
+
+## How it chooses its mode
+
+At `0x39C2` (*read*):
+
+1. It keeps bits 0, 2, 3 and 4 of register `0xC0000140`, the startup straps, at `0xF80001EC`, and
+   prints `IOTRAP = 0x%x` on the serial port.
+
+   | Bits | Mode |
+   |---|---|
+   | 0 and 2 set | ICE (debugger) |
+   | 4-3 = `01` | USB, mode `0x11`, whatever is in the flash |
+   | 4-3 = `11` | USB, mode `0x20` ("ISP") |
+   | others | Flash boot |
+
+2. Flash boot (`0x33D8`) looks for a header at `0xB0000000`, ten times, then by SPI on three sets of
+   pins. The test: word 0 is `SPII`, and word 5 is word 1 XOR `SPII`. There is no checksum over the
+   code.
+3. With no valid header it goes to the USB loop (`0x3792`). Until a computer has reset the bus, it
+   tries the flash again from time to time.
+
+So **a flash whose header is wrong leads to USB by itself** (*run*; the needle below does the same,
+*seen*). A flash with a valid header and broken code does not: only the needle or the straps help.
+Where the straps are is a lead only: [next-steps.md](next-steps.md), step 5.
+
+To force it, hold pin 2 (DO) of the flash to ground while the processor starts, and lift the needle
+once `1b3f:8006` appears (*seen*, [dumps/README.md](../dumps/README.md)). On the K27 the mode then
+stayed for as long as USB was plugged in, 16 minutes at least (*seen on the K27*).
+
+## Memory in this mode
+
+| Address | What |
+|---|---|
+| `0xF0000000` | BootROM, also at 0 |
+| `0xF8000000` | Internal RAM, at least 4 KiB (*seen on the K27*) |
+| `0xB0000000` | The flash, read as memory, with no preparation (*seen*: our dump) |
+| `0x20000000`, `0xA0000000` | Main RAM, not set up in this mode |
+| `0xC0000000`, `0xD0000000` and up | Registers |
+
+The internal RAM (*read* in the reset code, `0x118` to `0x1AC`, unless said):
+
+| Address | Use |
+|---|---|
+| `0xF8000000` to `0xF8000A03` | Variables. `0xF8000170`: state of the USB disk code; `0xF80001BC`: pointer to the command dispatcher |
+| `0xF8000200`, `0xF8000400` | Two buffers of 512 bytes for `FF28` and `FF2A` |
+| `0xF8000600` | Command and answer buffer; commands are 31 bytes long |
+| `0xF8000640` to `0xF80009FF` | Not used in USB mode (*run*: a pattern there survives the commands we use). Our code goes here |
+| up to `0xF8000F84` | Stacks. In use down to `0xF8000E9C` at most with our code (*run*) |
+
+## Commands
+
+USB mass storage, bulk-only, with 16-byte command blocks: bytes 0-1 the command, bytes 14-15 `GP`,
+numbers most significant byte first. The dispatcher is at `0x1730`.
+
+| Command | What | State |
+|---|---|---|
+| `F0F0` + 7 bytes | Handshake: answers their sum XOR `0x4750`. Opens the commands below | *seen* |
+| `FF28` + address (4), type (1), count of 512 bytes (2) | Read memory. The type is ignored (*read*) | *seen* |
+| `FF2A` + the same | Write memory | *run* |
+| `FD28` + address | Read a 32-bit word | *run* |
+| `FD2A` + address | Write a 32-bit word | *run* |
+| `FFFF` + address | Call an address. The code called must repair the USB state itself, or the next command calls it again | *read*; not used |
+| `F001`, `F010`, `F0FF` | Answers 1 byte; answers 2 bytes; opens the commands as the handshake does | *read* |
+| `FF61` | Wait, in ms | *read* |
+| `FF62`, `FF63` | Processor clock in MHz, with and without the RAM calibration | *read* |
+| `FF64` to `FF6D` | Main RAM: set-up, calibration, type, size, timing | *read* |
+
+None of them writes the flash (*read*). The firmware has its own copy of `F0F0` to `FF2A`, where the
+function that moves the blocks of `FF28` and `FF2A` is never called
+([firmware.md](firmware.md)); in the BootROM the USB loop calls it (`0xE10`). On a related chip,
+the C100, `FD2A` with a function's address to `0xD0667806` calls it, and `F010` stops USB (from the
+K27's notes).
+
+## Writing the flash
+
+**State: works in the emulator, with the BootROM's own code; not yet tried on a camera.**
+[write_flash.py](../tools/write_flash.py) makes the flash equal to an image, so a camera that no
+longer starts can be repaired without opening it if its header is blank, or with the needle.
+
+1. The tool puts [our code](../tools/ram/flash.inc) (892 bytes) at `0xF8000640` with `FD2A`, and its
+   address in the pointer at `0xF80001BC`. The code answers one more command, `F1F1`, and passes the
+   others to the stock dispatcher. The method is the one used in
+   [the firmware](firmware.md#running-our-own-code-from-ram).
+2. `F1F1` reads the chip's ID, erases a 4 KiB sector, or programs 512 bytes from `0xF8000400`, where
+   `FF2A` has put them. It has its own driver for the flash controller, a copy of what the firmware
+   does (`0x152F8`), since the firmware is not in RAM in this mode. A checksum in the command must
+   match the buffer.
+3. The tool saves the flash as it was, writes only the sectors that differ, and reads each back
+   through `0xB0000000`.
+
+The first sector, with the header, is erased first and written last. If the work stops half-way the
+BootROM finds no header and comes back to USB, and the tool can be run again (*run*).
+
+The broker refuses the operations that change the flash unless it is started with
+`--allow-flash-write`: start it so only with the owner's go-ahead.
+
+To find out on the camera, because the emulator cannot tell:
+
+- **Can the flash controller fetch its data from the internal RAM?** The firmware only ever gives it
+  main RAM. If not, `--bytewise` hands it the bytes one by one, by code that the firmware contains
+  (`0x154F0`) but, as far as we have seen, does not use.
+- **Are the flash's pins connected to the controller for commands in this mode?** Reading through
+  `0xB0000000` works, so they should be (*inferred*). The tool checks the chip's ID first and stops
+  if it is wrong.
+- **The chip's ID** is expected to be `85 60 17`, from the data sheet.
+
+`write_flash.py --try 0x7F0000` answers the first question on one blank sector, also in disk mode
+with the working firmware, where a mistake can be repaired from the card.
+
+`python3 tools/test_write_flash.py` runs the tool and the broker's rules against the emulated
+BootROM: lost header, blank flash, an interruption, refusals. The stock firmware then starts.

@@ -1,36 +1,53 @@
 """USB broker for the H92 projector camera in disk mode (1b3f:8301) or in its BootROM (1b3f:8006): runs as root, passes raw bulk packets for the user's
 scripts. Ctrl-C stops it. Taken from the K27 print camera's broker, with a list of passed commands in place of a list of refused ones.
-    sudo .venv/bin/python tools/gpbroker.py
+    sudo .venv/bin/python tools/gpbroker.py [--allow-flash-write]
+Without the option, the requests of tools/write_flash.py that change the flash are refused: start it so only for that, with the owner's
+go-ahead, and start it again without after.
 One client at a time, one JSON object a line on the socket gpbroker.sock (only for the user who ran sudo). The camera is looked up at
 each `open`, so it can be unplugged and restarted; it is given back to macOS when the client goes away.
-Passed: the commands in SCSI and VENDOR, whose data, if any, goes from the camera to the computer; and, in disk mode only, FD2A, which
-writes one 32-bit word of RAM, for the few words in `writable`, followed by its 4 bytes. Nothing else can be sent: no write to the card,
+Passed: the commands in SCSI and VENDOR, whose data, if any, goes from the camera to the computer; FD2A, which writes one 32-bit word of
+RAM, for the few words in `writable`, followed by its 4 bytes; and, in the BootROM only, FF2A for the 512 bytes at BUFFER. Nothing else can be sent: no write to the card,
 none to registers or the flash controller, no jump command. (Code put in RAM and called through HOOK can do anything: read it first.)"""
 import json,os,plistlib,signal,socket,subprocess,sys,time
 SOCK=os.environ.get('GPBROKER_SOCK') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),'gpbroker.sock')
 VID=0x1b3f
 PIDS=(0x8301,0x8006)    # the card as a disk; the BootROM's download mode
 SCSI={0x00:'test unit ready',0x03:'request sense',0x12:'inquiry',0x1a:'mode sense(6)',0x25:'read capacity(10)',0x28:'read(10)'}
-# Vendor commands we let through as they are. None has a data-OUT stage. FD2A is checked apart; FF2A and FFFF stay out.
+# Vendor commands we let through as they are. None has a data-OUT stage. FD2A and FF2A are checked apart; FFFF stays out.
 VENDOR={b'\xf0\xf0':'handshake',b'\xf0\x01':'F001',b'\xf0\x10':'F010 (may drop the USB link)',b'\xf0\xff':'F0FF',
         b'\xfd\x28':'read a 32-bit word',b'\xff\x28':'read memory',
         b'\xf1\xf1':'not a stock command: answered by our own code, tools/ram/*.s'}
 SPARE=0x14                      # reserved exception vector, never run: for tools/test_ram_write.py
 HOOK,STOCK=0xBBBC4,0x10700      # pointer to the vendor command dispatcher, and its stock value
 CODE=range(0x7FE000,0x7FF000)   # near the top of the heap, for our own code: tools/run_ram.py checks that it is free
-def writable(a): return a%4==0 and (a in(SPARE,HOOK) or a in CODE)
-def check_word(a,d):
-    """The 4 bytes that follow FD2A, most significant first."""
+# The same in the BootROM, whose RAM is the chip's internal one: docs/bootrom.md
+ROM_HOOK,ROM_STOCK=0xF80001BC,0xF0001731
+ROM_CODE=range(0xF8000640,0xF8000A00)
+BUFFER=0xF8000400               # 512 bytes for the flash; in disk mode too, where the firmware does not use the internal RAM
+WRITES={0x02,0x12,0x20}         # operations of tools/ram/flash.inc that change the flash
+def writable(a,rom=False):
+    if a%4: return False
+    return a==ROM_HOOK or a in ROM_CODE if rom else a in(SPARE,HOOK) or a in CODE or a in range(BUFFER,BUFFER+512)
+def check_word(a,d,rom=False):
+    """What follows FD2A, 4 bytes, most significant first; or FF2A, 512 bytes."""
+    if rom and a==BUFFER:
+        if len(d)!=512: raise ValueError('FF2A takes 512 bytes of data here')
+        return
     if len(d)!=4: raise ValueError('FD2A takes 4 bytes of data')
     v=int.from_bytes(d,'big')
+    if a==ROM_HOOK and v not in(ROM_STOCK,ROM_CODE.start): raise ValueError(f'the pointer may only be {ROM_STOCK:#x} or {ROM_CODE.start:#x}, not {v:#x}')
     if a==HOOK and v not in(STOCK,CODE.start): raise ValueError(f'the pointer may only be {STOCK:#x} or {CODE.start:#x}, not {v:#x}')
-def check(p):
-    """Raises for a command block that may not pass. Returns the address if it is FD2A, else None."""
+def check(p,rom=False,flash=False):
+    """Raises for a command block that may not pass. Returns the address if data is to follow (FD2A, FF2A), else None."""
     if len(p)!=31 or p[:4]!=b'USBC': raise ValueError('the broker passes only 31-byte command blocks: no data-out stage')
     if p[15:17]==b'\xfd\x2a':
         a=int.from_bytes(p[17:21],'big')
-        if p[8:15]!=bytes([4,0,0,0,0,0,16]) or not writable(a): raise ValueError(f'the broker does not pass FD2A for {a:#x}')
+        if p[8:15]!=bytes([4,0,0,0,0,0,16]) or not writable(a,rom): raise ValueError(f'the broker does not pass FD2A for {a:#x}')
         return a
+    if p[15:17]==b'\xff\x2a':
+        if not rom or p[8:15]!=bytes([0,2,0,0,0,0,16]) or p[17:24]!=BUFFER.to_bytes(4,'big')+b'\3\0\1': raise ValueError('the broker passes FF2A only in the BootROM, for one block at BUFFER')
+        return BUFFER
+    if p[15:17]==b'\xf1\xf1' and p[17] in WRITES and not flash: raise ValueError('this would change the flash: start the broker with --allow-flash-write')
     if p[12] not in(0x00,0x80): raise ValueError('flags must be 0x00 (no data) or 0x80 (data from the camera); never data-out')
     if p[12]==0x80 and p[8:12]==b'\0\0\0\0': raise ValueError('data-in flag set but transfer length 0')
     if p[12]==0x00 and p[8:12]!=b'\0\0\0\0': raise ValueError('no-data flag but transfer length non-zero')
@@ -47,7 +64,7 @@ def disks():
     for n in plistlib.loads(x) if x else []: walk(n,False)
     return sorted(found)
 class Usb:
-    def __init__(s): s.dev=None; s.word=None     # word: the address of an FD2A whose data is to follow
+    def __init__(s,flash=False): s.dev=None; s.word=None; s.rom=False; s.flash=flash     # word: the address of a write whose data is to follow
     def open(s):
         import usb.core,usb.util,usb.backend.libusb1 as L
         s.close(); be=L.get_backend(find_library=lambda _:'/opt/homebrew/lib/libusb-1.0.dylib')
@@ -83,9 +100,12 @@ def answer(u,q):
     if u.dev is None: raise OSError('the camera is not open')
     if op=='out':
         p=bytes.fromhex(q['data']); a,u.word=u.word,None
-        if a is not None: check_word(a,p); print(time.strftime('%T'),f'write {a:#x} = {p.hex()}',flush=True); return u.out(p,ms)
-        w=check(p)
-        if w is not None and u.rom: raise ValueError('FD2A is passed in disk mode only')
+        if a is not None:
+            check_word(a,p,u.rom)
+            if len(p)==4: print(time.strftime('%T'),f'write {a:#x} = {p.hex()}',flush=True)
+            return u.out(p,ms)
+        w=check(p,u.rom,u.flash)
+        if p[15:17]==b'\xf1\xf1' and p[17] in WRITES: print(time.strftime('%T'),f'flash operation {p[17]:02x} at 0x{p[18:21].hex()}',flush=True)
         r=u.out(p,ms); u.word=w; return r
     if op=='in': return u.read(min(int(q['n']),1<<20),ms).hex()
     return u.clear(q['which'])
@@ -134,4 +154,5 @@ class End:
     def clear_halt(s): s.c.call('clear',which=s.which)
 if __name__=='__main__':
     if os.geteuid(): raise SystemExit('run it with sudo')
-    signal.signal(signal.SIGTERM,signal.default_int_handler); serve(Usb())
+    if set(sys.argv[1:])-{'--allow-flash-write'}: raise SystemExit(__doc__)
+    signal.signal(signal.SIGTERM,signal.default_int_handler); serve(Usb('--allow-flash-write' in sys.argv))

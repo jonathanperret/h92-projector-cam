@@ -8,7 +8,7 @@ import gpbroker
 class Cam:
     def __init__(s):
         s.c=gpbroker.Client(); s.c.k.settimeout(20); s.tag=0x2000
-        print(s.c.call('open'))
+        d=s.c.call('open'); print(d); s.rom=d['id']=='1b3f:8006'
         rnd=os.urandom(7); d=s.xfer(b'\xf0\xf0'+rnd.ljust(12,b'\0')+b'GP',2)
         if d!=(sum(rnd)^0x4750).to_bytes(2,'big'): raise SystemExit(f'handshake {d.hex()}')
     def xfer(s,cdb,n):
@@ -33,14 +33,20 @@ class Cam:
     def read(s,a,n):
         if a%4 or n%4: raise ValueError('address and length: multiples of 4')
         return b''.join(s.word(a+i) for i in range(0,n,4))
-    def write_word(s,a,b):
-        """b: 4 bytes in memory order. Disk mode, patched firmware; the broker passes only a few addresses."""
-        if a%4 or len(b)!=4: raise ValueError('one aligned word')
+    def send(s,cdb,b):
         s.tag+=1
-        s.c.out.write(struct.pack('<4sIIBBB',b'USBC',s.tag,4,0,0,16)+b'\xfd\x2a'+struct.pack('>I',a).ljust(12,b'\0')+b'GP')
-        s.c.out.write(b[::-1])
+        s.c.out.write(struct.pack('<4sIIBBB',b'USBC',s.tag,len(b),0,0,16)+cdb)
+        s.c.out.write(b)
         r=s.c.inp.read(512)
         if len(r)!=13 or r[:8]!=b'USBS'+struct.pack('<I',s.tag) or r[12]: raise OSError('status '+r.hex(' '))
+    def write_word(s,a,b):
+        """b: 4 bytes in memory order. BootROM, or disk mode with the patched firmware; the broker passes only a few addresses."""
+        if a%4 or len(b)!=4: raise ValueError('one aligned word')
+        s.send(b'\xfd\x2a'+struct.pack('>I',a).ljust(12,b'\0')+b'GP',b[::-1])
+    def write_block(s,a,b):
+        """512 bytes (FF2A). BootROM only; the broker passes one address."""
+        if len(b)!=512: raise ValueError('one block of 512 bytes')
+        s.send(b'\xff\x2a'+struct.pack('>IBH',a,3,1).ljust(12,b'\0')+b'GP',b)
     def block(s,a,n):
         d=s.xfer(b'\xff\x28'+struct.pack('>IBH',a,3,n//512).ljust(12,b'\0')+b'GP',n)
         if len(d)!=n: raise OSError(f'{len(d)} of {n} bytes at {a:#x}')
