@@ -25,6 +25,11 @@ next time. `CMD` bit 13 (`SPIFC_CMD_ONCE`): the firmware sets it with an enhance
 then +0, then +4. While bytes are due, wait until bit 14 of +0 is 0 and read +18. At the end, the
 firmware puts the registers back as they were, for the window.
 
+**To write the bytes one by one**, after +4: write a byte to `TX_WD`, wait until bits 0 and 15 of
+`CTRL` are 1, set bit 15 to clear it, then the next byte. The firmware has this code but we found no
+use of it (*read*); our own did it on the camera (*seen*):
+[Writing the flash](../../bootrom.md#writing-the-flash).
+
 Reads of the unique number and of the security registers in this way were *seen* to work on the
 camera, through the firmware's own routines.
 
