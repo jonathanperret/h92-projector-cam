@@ -13,11 +13,12 @@ pub enum Format {
 impl Format {
     /// The input and output numbers differ: with input 4 as YUYV and output 4 as RGB565, JPEG pictures come out right
     /// (*run*).
-    pub fn input(code: u32) -> Option<Self> {
-        Some(match code {
-            0 => Format::Rgb565,
-            4 => Format::Yuyv,
-            6 => Format::Yuv420,
+    /// The preview's frames, written with output 6, are read back with input 4 and `packing` 6.
+    pub fn input(code: u32, packing: u32) -> Option<Self> {
+        Some(match (code, packing) {
+            (0, _) => Format::Rgb565,
+            (4, 0) => Format::Yuyv,
+            (4, 6) => Format::Yuv420,
             _ => return None,
         })
     }

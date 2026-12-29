@@ -1,21 +1,25 @@
 //! 0xD1300000 and 0xD1400000: two copies of a picture scaler. Read in the firmware's driver, 0x6247C to 0x62E60, and
 //! its interrupt handler, 0x97DD4.
 //!
-//! +0x00 bit 0 start, bit 1 go on with the next input part, bit 2 reset, bit 3 start the output again, bits 6-4 input
-//!    format, bits 10-8 output format (see pixels.rs)
+//! +0x00 bit 0 start, bit 1 go on with the next input part, bit 2 reset, bit 3 go on after a full buffer, bits 6-4 and
+//!    19-16 input format, bits 10-8 output format (see pixels.rs), bit 28 use the new settings from the next picture on
 //! +0x04 colour outside the picture (Y, Cb, Cr), used if bit 31 is set
 //! +0x08 bits 12-0 output width - 1, bits 28-16 where the picture starts in the line; +0x0C output height - 1
-//! +0x10 +0x14 input pixels per output pixel, 16.16; +0x18 +0x1C where the input starts, 16.16
+//! +0x10 +0x14 input pixels per output pixel, 16.16, across and down; the inverse if +0x3C bit 16 (across) or 17
+//!    (down) is set, as when the preview is made smaller (0x79124); +0x18 +0x1C where the input starts, 16.16
 //! +0x20 +0x24 input width - 1 and height - 1
 //! +0x28 +0x2C output addresses, used in turn if +0x30 bit 15 is set, for +0x30 bits 12-0 lines each
 //! +0x30 bits 18-16 lines in an input part: 0 all, else 8, 16, 32 ... 256
 //! +0x48 input address
-//! +0x4C +0x78 +0x7C a second output: bit 14 on, bits 12-0 lines for each address
+//! +0x4C +0x78 +0x7C a second output, the input before scaling (*run*: photos are made from it): bit 14 on, bits 12-0
+//!    lines for each address
 //! +0x80 interrupt enable, +0x84 status, write 1 to clear: 1 all the output is done, 5 and 6 the buffer at +0x28 or
-//!    +0x2C is full, 8 an input part is used up, 17 end of a picture, 18 and 19 the buffer at +0x78 or +0x7C is full
+//!    +0x2C is full, 8 an input part is used up, 15 the new settings are in use, 17 end of a picture, 18 and 19 the buffer at +0x78 or +0x7C is full
 //! +0xA0 the address in use, one bit for each: 28 +0x28, 29 +0x2C, 30 +0x78, 31 +0x7C (from 0x62DC0 and 0x7A348)
 //!
-//! Address 0xF8500000 stands for "none". An input there comes straight from the image processor: see `direct`.
+//! +0xC8 where the input comes from (0x62CEC): bit 16 the memory, else bits 3-0 not 0 the image processor
+//!
+//! Address 0xF8500000 stands for "none".
 use crate::bus::Bus;
 use crate::log::Model;
 use crate::pixels::{Format, Line};
@@ -25,11 +29,21 @@ const NEXT_PART: u32 = 1 << 1;
 const RESET: u32 = 1 << 2;
 const OUTPUT_AGAIN: u32 = 1 << 3;
 
+const MEMORY: u32 = 1 << 16;
+
+/// The settings have changed (0x62A00); the bits fall when the next picture has used them (0x62A20)
+const CHANGED: u32 = 0xf << 28;
+const CHANGE_DONE: u32 = 1 << 15;
+
 const DONE: u32 = 1 << 1;
 const PART_USED: u32 = 1 << 8;
 const END_OF_PICTURE: u32 = 1 << 17;
 /// Status bits for the two addresses of each output
 const FULL: [[u32; 2]; 2] = [[1 << 5, 1 << 6], [1 << 18, 1 << 19]];
+
+/// The two addresses of the first output are used in turn
+const IN_TURN: u32 = 1 << 15;
+const SECOND_ON: u32 = 1 << 14;
 
 const NOWHERE: u32 = 0xf850_0000;
 /// GUESS: output pixels per CPU clock cycle
@@ -47,6 +61,8 @@ pub struct Scaler {
     y: usize,
     /// For each output: which address is in use, and lines written there
     buffers: [(usize, usize); 2],
+    /// A buffer is full, and the output goes on when bit 3 of +0x00 is written
+    paused: bool,
     wait: u64,
 }
 
@@ -61,6 +77,7 @@ impl Default for Scaler {
             parts: 0,
             y: 0,
             buffers: Default::default(),
+            paused: false,
             wait: 0,
         }
     }
@@ -72,6 +89,13 @@ impl Scaler {
     }
     fn size(&self, o: usize) -> usize {
         (self.reg(o) & 0x1fff) as usize + 1
+    }
+    /// Input pixels per output pixel, 16.16
+    fn step(&self, factor: usize, reduce: u32) -> u64 {
+        match self.reg(factor) as u64 {
+            f if f > 0 && self.reg(0x3c) & reduce != 0 => (1 << 32) / f,
+            f => f,
+        }
     }
     fn part_lines(&self) -> usize {
         let all = self.size(0x24);
@@ -109,11 +133,12 @@ impl Scaler {
                     self.regs[0] |= START;
                     self.schedule();
                 } else if v & (NEXT_PART | OUTPUT_AGAIN) != 0 {
+                    self.paused &= v & OUTPUT_AGAIN == 0;
                     self.schedule();
                 }
             }
             0x84 => self.status &= !v,
-            4..=0x30 | 0x48 | 0x4c | 0x78..=0x80 => {}
+            4..=0x30 | 0x3c | 0x48 | 0x4c | 0x78..=0x80 | 0xc8 => {}
             _ => return Model::Unmodelled,
         }
         Model::Modelled
@@ -125,6 +150,7 @@ impl Scaler {
         self.lines.clear();
         (self.first, self.parts, self.y) = (0, 0, 0);
         self.buffers = Default::default();
+        self.paused = false;
         self.wait = 0;
     }
 
@@ -150,29 +176,59 @@ impl Scaler {
         self.status & self.reg(0x80) != 0
     }
 
+    fn is_direct(&self) -> bool {
+        let source = self.reg(0xc8);
+        source & 0xf != 0 && source & MEMORY == 0
+    }
+
     /// If the scaler is started and its input comes straight from the image processor: the size it expects.
     /// The image processor then gives each picture to `picture`.
     pub fn direct(&self) -> Option<(usize, usize)> {
-        (self.running && self.reg(0x48) == NOWHERE).then(|| (self.size(0x20), self.size(0x24)))
+        (self.running && self.is_direct()).then(|| (self.size(0x20), self.size(0x24)))
     }
 
     /// One picture from the image processor. The scaler stays started, and the output addresses go on in turn.
-    /// INFERRED from the preview (0x79124, handler 0x79D24): not run yet.
+    /// GUESS: new settings count at once, not from the next picture, as the "changed" bit suggests.
     pub fn picture(&mut self, lines: Vec<Line>, bus: &mut Bus) {
+        self.copy_input(&lines, 0, bus);
         (self.first, self.y, self.lines) = (0, 0, lines);
         self.put_out(bus);
         self.status |= END_OF_PICTURE;
+        if self.reg(0) & CHANGED != 0 {
+            self.regs[0] &= !CHANGED;
+            self.status |= CHANGE_DONE;
+        }
+    }
+
+    /// There is input for the next output line.
+    fn unfinished(&self) -> bool {
+        let (_, below, _) = self.source(self.y);
+        self.y < self.size(0xc) && below < self.first + self.lines.len()
+    }
+
+    /// For an output line: the input line, the one below it, and how far it is between them, 0 to 0xFFFF
+    fn source(&self, y: usize) -> (usize, usize, u32) {
+        let at = self.reg(0x1c) as u64 + y as u64 * self.step(0x14, 1 << 17);
+        let row = (at >> 16) as usize;
+        (
+            row,
+            (row + 1).min(self.size(0x24) - 1),
+            (at & 0xffff) as u32,
+        )
     }
 
     /// Takes one input part. The bus calls it when `advance` says so.
     pub fn work(&mut self, bus: &mut Bus) {
         let (w, h, n) = (self.size(0x20), self.size(0x24), self.part_lines());
         let from = self.parts * n;
-        if from < h {
+        // Once a buffer was full, the part before is used first
+        if from < h && !self.unfinished() {
             let n = n.min(h - from);
-            if let Some(f) = Format::input(self.reg(0) >> 4 & 7) {
+            if let Some(f) = Format::input(self.reg(0) >> 4 & 7, self.reg(0) >> 16 & 15) {
                 let d = bus.peek(self.reg(0x48), f.bytes(w, n));
-                self.lines.extend(f.read(&d, w, n));
+                let lines = f.read(&d, w, n);
+                self.copy_input(&lines, from, bus);
+                self.lines.extend(lines);
             }
             self.parts += 1;
         }
@@ -180,8 +236,20 @@ impl Scaler {
         if self.y == self.size(0xc) {
             self.stop();
             self.status |= DONE;
-        } else {
+        } else if !self.paused {
             self.status |= PART_USED;
+        }
+    }
+
+    /// The second output, if it is on: the input lines from number `from` on, as they are.
+    fn copy_input(&mut self, lines: &[Line], from: usize, bus: &mut Bus) {
+        let format = Format::output(self.reg(0) >> 8 & 7);
+        let (Some(format), true) = (format, self.reg(0x4c) & SECOND_ON != 0) else {
+            return;
+        };
+        for (i, line) in lines.iter().enumerate() {
+            let end = from + i + 1 == self.size(0x24);
+            self.store(1, format, line, end, bus);
         }
     }
 
@@ -192,17 +260,13 @@ impl Scaler {
             return;
         };
         let (in_h, out_h) = (self.size(0x24), self.size(0xc));
-        while self.y < out_h {
-            let at = self.reg(0x1c) as u64 + self.y as u64 * self.reg(0x14) as u64;
-            let (row, part) = ((at >> 16) as usize, (at & 0xffff) as u32);
-            let below = (row + 1).min(in_h - 1);
+        while self.y < out_h && !self.paused {
+            let (row, below, part) = self.source(self.y);
             if row < in_h && below >= self.first + self.lines.len() {
                 break;
             }
             let line = self.line(row, below, part);
-            for k in 0..2 {
-                self.store(k, format, &line, bus);
-            }
+            self.store(0, format, &line, self.y + 1 == out_h, bus);
             self.y += 1;
             // Lines above this one are not needed again
             let old = row.saturating_sub(self.first).min(self.lines.len());
@@ -222,12 +286,13 @@ impl Scaler {
             _ if yuv => [0, 128, 128],
             _ => [0; 3],
         };
+        let across_step = self.step(0x10, 1 << 16);
         let mut pixels = vec![outside; out_w];
         if row < in_h {
             let a = &self.lines[row - self.first].pixels;
             let b = &self.lines[below - self.first].pixels;
             for (x, p) in pixels.iter_mut().enumerate().skip(start) {
-                let at = self.reg(0x18) as u64 + (x - start) as u64 * self.reg(0x10) as u64;
+                let at = self.reg(0x18) as u64 + (x - start) as u64 * across_step;
                 let (left, across) = ((at >> 16) as usize, (at & 0xffff) as u32);
                 if left >= in_w {
                     break;
@@ -244,14 +309,15 @@ impl Scaler {
         Line { yuv, pixels }
     }
 
-    fn store(&mut self, k: usize, format: Format, line: &Line, bus: &mut Bus) {
-        let (addresses, ctrl) = [(0x28, self.reg(0x30)), (0x78, self.reg(0x4c))][k];
-        let in_turn = ctrl & [1 << 15, 1 << 14][k] != 0;
-        if k == 1 && !in_turn {
-            return;
-        }
-        let all = self.size(0xc);
-        let lines = match ctrl as usize & 0x1fff {
+    /// Puts a line in the buffer in use of output `k`; `end`: the last of the picture.
+    fn store(&mut self, k: usize, format: Format, line: &Line, end: bool, bus: &mut Bus) {
+        let (addresses, ctrl, all, in_turn) = [
+            (0x28, 0x30, self.size(0xc), IN_TURN),
+            (0x78, 0x4c, self.size(0x24), SECOND_ON),
+        ][k];
+        let in_turn = self.reg(ctrl) & in_turn != 0;
+        let given = self.reg(ctrl) as usize & 0x1fff;
+        let lines = match given {
             n if in_turn && n > 0 => n.min(all),
             _ => all,
         };
@@ -263,9 +329,13 @@ impl Scaler {
             }
         }
         self.buffers[k].1 += 1;
-        if in_turn && at + 1 == lines {
+        // GUESS: at the end of the picture, a buffer filled in part counts as full
+        if (at + 1 == lines || end) && (in_turn || given > 0) {
+            // Without taking turns too: the preview starts like that, and waits for it (*run*)
             self.status |= FULL[k][which];
-            self.buffers[k] = (which ^ 1, 0);
+            self.buffers[k] = (which ^ in_turn as usize, 0);
+            // The image processor does not wait
+            self.paused |= k == 0 && in_turn && !self.is_direct();
         }
     }
 }
@@ -332,7 +402,7 @@ mod tests {
     fn direct_pictures_take_turns() {
         let mut bus = bus();
         let mut s = scaler((8, 8), (4, 4));
-        s.write(0x48, NOWHERE);
+        s.write(0xc8, 0x2181);
         s.write(0x30, 1 << 15 | 4);
         assert_eq!(s.direct(), None);
         s.write(0, 4 << 8 | START);

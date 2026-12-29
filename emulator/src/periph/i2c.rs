@@ -1,0 +1,184 @@
+//! 0xC00B0000: the I2C bus of the image sensor. Read in the firmware's driver, 0x1BB6C to 0x1C750, and its interrupt
+//! handler, 0x1C3BC.
+//!
+//! +0x00 bit 7 transmitter, bit 5 interrupt enable, bit 4 a byte is done, bit 6 a queued transfer is done (write 1 to
+//!    clear); IRQ 0x28
+//! +0x04 0xD0 to write, 0x90 to read, with bit 5 to start; bit 5 reads 1 while busy, bit 0 no answer
+//! +0x0C the byte sent or received
+//! +0x18 bit 7 queued mode; +0x20 the device's address; +0x24 bytes for the queue; +0x28 bit 0 empties the queue
+//!
+//! The sensor. The firmware writes the settings at 0xB1E24 to device 0x80, pairs of a register and a value. It reads
+//! each back, but does nothing with the answer: no identification number is checked. The settings look like those of
+//! the SOI (Silicon Optronics) JX-H series: 1280x720, register 0x12 with the mirror and sleep bits (inferred).
+//!
+//! GUESS: transfers take no time.
+use crate::log::Model;
+
+const START: u32 = 1 << 5;
+const NO_ANSWER: u32 = 1 << 0;
+const BYTE_DONE: u32 = 1 << 4;
+const QUEUE_DONE: u32 = 1 << 6;
+const ENABLE: u32 = 1 << 5;
+const QUEUED: u32 = 1 << 7;
+
+/// Address of the sensor, with the read bit 0
+const SENSOR: u32 = 0x80;
+
+pub struct I2c {
+    ctrl: u32,
+    status: u32,
+    data: u32,
+    mode: u32,
+    device: u32,
+    queue: Vec<u8>,
+    /// Bytes of the transfer in progress
+    count: u32,
+    pub sensor: Sensor,
+}
+
+pub struct Sensor {
+    pub regs: [u8; 256],
+    register: u8,
+}
+
+impl Default for I2c {
+    fn default() -> Self {
+        I2c {
+            ctrl: 0,
+            status: 0,
+            data: 0,
+            mode: 0,
+            device: 0,
+            queue: Vec::new(),
+            count: 0,
+            sensor: Sensor {
+                regs: [0; 256],
+                register: 0,
+            },
+        }
+    }
+}
+
+impl I2c {
+    pub fn read(&self, o: u32) -> Option<(u32, Model)> {
+        let v = match o {
+            0x00 => self.ctrl,
+            0x04 => self.status,
+            0x0c => self.data,
+            0x18 => self.mode,
+            0x20 => self.device,
+            _ => return None,
+        };
+        Some((v, Model::Modelled))
+    }
+
+    pub fn write(&mut self, o: u32, v: u32) -> Model {
+        match o {
+            0x00 => {
+                let next_byte = v & BYTE_DONE != 0 && self.count > 0;
+                // The driver clears "byte done" by writing 1; the next byte is done at once
+                self.ctrl = v & !(QUEUE_DONE | BYTE_DONE) | self.ctrl & !v & QUEUE_DONE;
+                if next_byte {
+                    self.byte();
+                }
+            }
+            0x04 => {
+                self.status = v & !(START | NO_ANSWER);
+                self.count = 0;
+                if v & START != 0 && self.mode & QUEUED != 0 {
+                    self.run_queue();
+                } else if v & START != 0 {
+                    self.status |= START;
+                    self.device = self.data;
+                    self.byte();
+                }
+            }
+            0x0c => self.data = v,
+            0x18 => self.mode = v,
+            0x20 => self.device = v,
+            0x24 => self.queue.push(v as u8),
+            0x28 if v & 1 != 0 => self.queue.clear(),
+            _ => return Model::Unmodelled,
+        }
+        Model::Modelled
+    }
+
+    fn answers(&self) -> bool {
+        self.device & 0xfe == SENSOR
+    }
+
+    /// One byte without the queue: the address, a register's number, then values.
+    fn byte(&mut self) {
+        self.ctrl |= BYTE_DONE;
+        if !self.answers() {
+            self.status |= NO_ANSWER;
+            return;
+        }
+        let s = &mut self.sensor;
+        match (self.count, self.device & 1) {
+            (0, _) => {}
+            (_, 1) => {
+                self.data = s.regs[s.register as usize] as u32;
+                s.register = s.register.wrapping_add(1);
+            }
+            (1, _) => s.register = self.data as u8,
+            _ => {
+                s.regs[s.register as usize] = self.data as u8;
+                s.register = s.register.wrapping_add(1);
+            }
+        }
+        self.count += 1;
+    }
+
+    fn run_queue(&mut self) {
+        let answers = self.answers();
+        for p in std::mem::take(&mut self.queue).as_chunks().0 {
+            let [register, value] = *p;
+            if answers {
+                self.sensor.regs[register as usize] = value;
+            }
+        }
+        if !answers {
+            self.status |= NO_ANSWER;
+        }
+        self.ctrl |= QUEUE_DONE;
+    }
+
+    pub fn pending(&self) -> bool {
+        self.ctrl & ENABLE != 0 && self.ctrl & QUEUE_DONE != 0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// As the driver does it, 0x1BD9C and 0x1C458
+    #[test]
+    fn queue_then_read_back() {
+        let mut i = I2c::default();
+        for (o, v) in [(0x18, 0x81), (0x20, 0x80), (0, 0xa2), (0x28, 1)] {
+            i.write(o, v);
+        }
+        for v in [0x12, 0x40, 0x48, 0x85] {
+            i.write(0x24, v);
+        }
+        i.write(4, 0xf0);
+        assert!(i.pending());
+        assert_eq!(i.read(4).unwrap().0 & (START | NO_ANSWER), 0);
+        i.write(0, 0xe2);
+        assert!(!i.pending());
+
+        i.write(0x18, 1);
+        i.write(0x0c, 0x80);
+        i.write(4, 0xf0);
+        i.write(0x0c, 0x48);
+        i.write(0, 0x92);
+        i.write(4, 0xd0);
+        i.write(0x0c, 0x81);
+        i.write(4, 0xb0);
+        assert_eq!(i.read(0).unwrap().0 & BYTE_DONE, BYTE_DONE);
+        i.write(0, 0x12);
+        assert_eq!(i.read(0x0c).unwrap().0, 0x85);
+    }
+}

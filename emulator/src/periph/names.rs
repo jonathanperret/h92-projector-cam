@@ -9,6 +9,7 @@ const BLOCKS: &[(u32, &str)] = &[
     (0xc007, "UART"),
     (0xc009, "SPI0"),
     (0xc00a, "SPI1"),
+    (0xc00b, "I2C0"),
     (0xc00d, "ADC"),
     (0xc00e, "DAC"),
     (0xc015, "FUSES"),

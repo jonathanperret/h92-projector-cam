@@ -13,3 +13,4 @@ pub mod log;
 pub mod machine;
 pub mod periph;
 pub mod pixels;
+pub mod scene;

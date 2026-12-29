@@ -3,6 +3,7 @@ use crate::cpu::Memory;
 use crate::log::{AccessLog, Model};
 use crate::periph::usb::{Copy, In};
 use crate::periph::{Dma, End, Peripherals};
+use crate::scene::Scene;
 
 pub const SDRAM_SIZE: usize = 0x80_0000; // 8 MiB: from the flash header through the BootROM's 0x33D8 (read)
 pub const SRAM_SIZE: usize = 0x1_0000; // the first 4 KiB are RAM (seen); the rest up to 64 KiB is a guess
@@ -19,6 +20,8 @@ pub struct Bus {
     pub per: Peripherals,
     pub log: AccessLog,
     pub screen: Screen,
+    /// What the camera looks at
+    pub scene: Scene,
     /// Set by the machine before each instruction, for the log
     pub pc: u32,
     pub step: u64,
@@ -71,6 +74,7 @@ impl Bus {
             per,
             log: AccessLog::default(),
             screen: Screen::default(),
+            scene: Scene::default(),
             pc: 0,
             step: 0,
         }
@@ -250,6 +254,9 @@ impl Bus {
     #[cold]
     fn picture_work(&mut self) {
         let due = std::mem::take(&mut self.per.picture_work);
+        if due & 1 << 4 != 0 {
+            self.camera_frame();
+        }
         for i in 0..2 {
             // Taken out while it works, since it works on the bus
             if due & 1 << i != 0 {
@@ -260,6 +267,20 @@ impl Bus {
             if due & 4 << i != 0 {
                 let mut s = std::mem::take(&mut self.per.scaler[i]);
                 s.work(self);
+                self.per.scaler[i] = s;
+            }
+        }
+    }
+
+    /// The image processor gives each frame to the scalers that wait for it.
+    /// GUESS: whatever size a scaler asks for, it gets the middle of the picture in that shape.
+    fn camera_frame(&mut self) {
+        let n = self.per.cdsp.frames;
+        for i in 0..2 {
+            if let Some((w, h)) = self.per.scaler[i].direct() {
+                let lines = self.scene.take(n, w, h, (w, h));
+                let mut s = std::mem::take(&mut self.per.scaler[i]);
+                s.picture(lines, self);
                 self.per.scaler[i] = s;
             }
         }
