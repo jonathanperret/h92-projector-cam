@@ -24,6 +24,8 @@ equal readings.
 **Which button gives which code is not known**, nor the exact value of each. In the home menu 7 goes
 back, 8 forward, 1 opens, 12 opens the camera (*run*). Code 2 held for 0.9 s switches the
 [projector](screen.md#the-projector) (*read*, *run*).
+A likely assignment, *inferred* from a shop's labelled picture of the same case:
+[the emulator's notes](../../../emulator/README.md#the-cameras-back).
 
 A button held for 90 ticks of 10 ms sends its code with `0x4000` added, once (*read*).
 

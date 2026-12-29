@@ -26,6 +26,30 @@ messages, and can put files on a card. The camera's clock starts at this compute
 page reloads itself when a file of [web](web) changes. The server listens on this computer only,
 since it hands the dumps to the page: do not publish them.
 
+### The camera's back
+
+The screen and buttons sit in an original drawing of the camera's back
+([skin.svg](web/skin.svg), [skin.css](web/skin.css)). Its model is a shop's picture, not kept here:
+the "7 Filters" picture of [Amazon listing B0DRJ72MLR](https://www.amazon.com/dp/B0DRJ72MLR), read on
+2026-12-30. It is very probably the same case (*inferred*): our camera's
+[teardown photos](../photos/teardown-01-shells-split.jpg) show the same vented dome, strap lugs,
+grooves and "PROJECTOR CAMERA-01" print, and one of its two button boards has three buttons and an
+LED, like the left group and its small hole. No photo of our camera's assembled back was at hand to
+compare. The darker blue is that of our camera's front ring; on the buttons and end caps it is a
+guess. The screen is drawn 4:3; the shop's picture has it wider. On narrow windows the buttons are
+drawn larger than in proportion.
+
+Which button sends which code is *inferred*, not checked on the camera:
+
+| Button, as the listing names it | Code | Why |
+|---|---|---|
+| Projector, top left | 2 | Held for 0.9 s, it switches the projector (*run*) |
+| Left | 7 | Moves back in the home menu (*run*) |
+| Power / Back, bottom left | 9 | The power key's own input (*read*); leaves Setting for the home menu (*run*) |
+| Shutter, top right | 12 | Opens the camera from the home menu (*run*) |
+| Right | 8 | Moves forward in the home menu (*run*) |
+| OK, bottom right | 1 | Opens the selected icon (*run*) |
+
 ## Command line
 
 Needs a Rust toolchain; no other crate. The dumps are read from [../dumps](../dumps), never changed.
@@ -66,7 +90,7 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | | State |
 |---|---|
 | Start-up to the home menu | *run*, with and without a card, 3 s of the camera's time |
-| Buttons | *run*: five on one analogue input, codes 2, 8, 7, 1 and 12, and the power key, code 9. In the home menu 7 goes back, 8 goes forward, 1 opens, 12 opens the camera. Which physical button sends which code is not known |
+| Buttons | *run*: five on one analogue input, codes 2, 8, 7, 1 and 12, and the power key, code 9. In the home menu 7 goes back, 8 goes forward, 1 opens, 12 opens the camera. Which physical button sends which code is [inferred](#the-cameras-back) |
 | Memory card | *run*: FAT16 recognised, folders created |
 | Card update | *run* with the firmware's own updater: see [the tests](#tests) |
 | Sound | The samples are taken at the right pace; the page plays them. The output block is not modelled |
@@ -169,6 +193,7 @@ described so.
 
 ## Next steps
 
-1. Press each button on the camera and see what it does in the home menu, to name the codes.
+1. Press each button on the camera and see what it does in the home menu, to check
+   [which code it sends](#the-cameras-back).
 2. A still picture as the image sensor, to go into Camera and take a photo: the image processor's
    interrupts, and its pictures into `Scaler::picture`.
