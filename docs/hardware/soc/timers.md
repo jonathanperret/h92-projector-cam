@@ -1,0 +1,41 @@
+# Timers
+
+Eight timers, `0x20` apart from `0xC0020000` (*read*, *run*).
+
+| Offset | Meaning |
+|---|---|
+| 0 | Control: 3:0 source A, 7:4 source B, 13 run, 14 interrupt, 15 overflow flag (write 1 to clear) |
+| 8 | Preload |
+| 10 | Count, up; goes back to the preload when it overflows |
+
+| Source A | Rate | Known |
+|---|---|---|
+| 0 | CPU clock / 2 | *read* |
+| 1 | CPU clock / 256 | *read* |
+| 2 | 32768 Hz | *SDK* |
+| 3 | 8192 Hz | *SDK* |
+| 4 | 4096 Hz | *read*, *SDK* |
+| 6 | Overflow of another timer | *SDK* |
+
+Source B gates source A (*inferred*): the code always gives it 6, which the *SDK* calls "1", always
+on. Other values are slow clocks: 0 is 2048 Hz, 1 is 1024 Hz, 2 is 256 Hz (*SDK*). The preload for a
+frequency f is 65536 − rate / f. The data sheet says that the timers have 32 bits; the firmware uses
+16.
+
+Interrupt lines, timers 0 to 7: `0x39`, `0x31`, `0x2A`, `0x29`, `0x32`, `0x1C`, `0x18`, `0x17`.
+
+In the stock firmware, timer 0 gives a tick of 100 Hz (source 1, preload `EA07`), timer 3 counts
+time for short waits, and timer 4 sets the pace of the [sound](audio.md): 32000 Hz for the start-up
+sound (source 0, preload `F736`) (*run*).
+
+## Time bases
+
+`0xC0030000`: three periodic interrupts, control words at +0, +4 and +8 with the same bits 13, 14
+and 15 as a timer; +20 takes `5555` to reset them (*read*; roles from the *SDK*:
+`R_TIMEBASEA_CTRL`, `R_TIMEBASE_RESET`). The stock firmware does not start them in what we have run.
+
+**In the emulator**: the timers are modelled, without source B or source A 6. That starting one
+loads its preload is a *guess*. The time bases are not modelled.
+
+**Sources.** Firmware: `0x16304`, `0x1634C`, `0x16D98`; time bases `0x17428`, `0x17698`, `0x176B8`,
+`0x17C14`. BootROM: `0x24E8`, `0x2502`.

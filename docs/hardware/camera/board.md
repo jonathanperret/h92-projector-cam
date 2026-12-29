@@ -1,0 +1,75 @@
+# The board
+
+One board, marked `XNO-P84-H92-MAIN 20241214 V05` (*seen*:
+[top](../../../photos/board-top-closeup.jpg), [bottom](../../../photos/board-bottom.jpg)).
+
+## Parts
+
+*Seen*, by their markings; the roles are *inferred* unless the marking says it.
+
+| Part | Marking | Role |
+|---|---|---|
+| Processor | `GPCV2247F -QVM31 MPGHE16.00 2623` | [The chip](../soc/overview.md) |
+| Flash | Puya `P25D64SH` | [8 MiB](flash.md) |
+| Crystal | `32.768` | Real-time clock, 32.768 kHz |
+| Charger | `4056E` | Battery charger |
+| Regulator | `662K` | 3.3 V |
+| Two converters, with inductors marked `2R2` | | Supplies |
+| Converter with an inductor marked `3R3` and diodes `SS54` | | Supply of the projector's lamp, perhaps |
+| Battery | 3.7 V, 2500 mAh, 9.25 Wh | |
+| Loudspeaker | 8 Ω, 1 W | |
+| Pad `TX` beside the processor | | Probably the [serial port](../soc/uart.md)'s output |
+
+## Connectors
+
+*Seen*. The printed names are in Chinese; the translations are ours.
+
+| Printed | What |
+|---|---|
+| 主屏 | Main screen, flat cable, 22 contacts |
+| 投影屏 | **Projector's screen**, flat cable, 22 contacts |
+| 投影灯 | Projector's lamp |
+| 风扇 | Fan |
+| 摄像头 | Image sensor, flat cable, 20 contacts |
+| 电池 | Battery |
+| 喇叭 | Loudspeaker |
+| `KEY1`, `KEY2` | Buttons |
+| `MIC` | Microphone |
+
+There are also a USB-C socket, a card socket and a push button beside the USB socket.
+
+## Pins
+
+The package's pin numbers are the data sheet's. How to drive a pin: [gpio](../soc/gpio.md).
+
+| Pin | Package | Use | Known |
+|---|---|---|---|
+| `IOA0`–`IOA7` | 31–38 | Data bus of the screen | *read*, *data sheet* |
+| `IOB0` | none | Read strobe of the screen | *read* as a pin that the code drives; the role is *inferred* |
+| `IOB1` | 13 | Screen: 0 for a command, 1 for its data | *read*; role *inferred* |
+| `IOB2` | 14 | Screen: chip select, low | *read*; role *inferred* |
+| `IOB3` | 15 | Screen: write strobe, low | *read*; role *inferred* |
+| `IOC4` | 51 | Image sensor: the firmware's device `cmos-sensor`; set to 1 at start | *read* |
+| `IOC5` | 52 | Device `lcd`: 1 = on, probably the backlight | *read*; role *inferred* |
+| `IOC6` | 53 | Device `power`: the firmware writes 0 when it shuts down | *read* |
+| `IOC7` | 54 | Device `led`: a light, or the projector's lamp | *read*; which one is not known |
+| `IOD0` | 55 | Chip select of the flash, when SPI0 drives it | *read* |
+| `ADIN0` | 46 | [Buttons and battery](keys.md) | *read* |
+| `PWR_ON0`–`2` | 63, 64, 1 | Power button | *data sheet*; which one is not known |
+
+`IOD10` and `IOD13` are also driven at start; for what is not known (*run*).
+
+**What drives the fan is not known.** Do not turn the lamp on from our own code before that is
+settled: the lamp has a heat sink and a fan, so it is meant to be cooled.
+
+## Image sensor
+
+Probably a sensor called H63P, by the version string `U80-H92-H63P-3030A-260730`: its last but one
+part, `3030A`, is the panel's NV3030A (*inferred*). It has the [I2C](../soc/i2c.md) address `80`
+(*run*; the role is *inferred*). We found no data sheet for it.
+
+**In the emulator**: buttons, battery, card, flash and screen. The sensor, the lamp, the fan and the
+projector's screen are not modelled.
+
+**Sources.** Firmware: device table `0xB12D4` to `0xB1400`, its routines `0x20130` to `0x20778`,
+shutdown `0x239A4`, screen pins `0x76FFC` to `0x77270`.
