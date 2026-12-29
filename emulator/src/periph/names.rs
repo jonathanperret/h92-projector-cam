@@ -1,14 +1,17 @@
-//! Names for the log. They are ours, from what the code does with the registers; the maker's are not known.
+//! Names for the log, the same as in docs/hardware/soc/memory-map.md. They are ours, from what the code does with the
+//! registers; that reference says where to find the maker's names for related chips.
 
 const BLOCKS: &[(u32, &str)] = &[
     (0xc000, "PINS"),
     (0xc001, "FLASHCTL"),
     (0xc002, "TIMER"),
-    (0xc003, "WATCHDOG"),
+    (0xc003, "TIMEBASE"),
+    (0xc004, "RTC"),
     (0xc005, "PMU"),
     (0xc007, "UART"),
     (0xc009, "SPI0"),
     (0xc00a, "SPI1"),
+    (0xc00b, "I2C"),
     (0xc00d, "ADC"),
     (0xc00e, "DAC"),
     (0xc015, "FUSES"),

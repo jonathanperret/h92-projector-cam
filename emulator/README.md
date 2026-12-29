@@ -6,6 +6,9 @@ flash dump: logo, start-up sound, home menu, buttons, memory card, and the card 
 a copy of the [k27-print-cam](https://github.com/jonathanperret/k27-print-cam) emulator (same
 processor, same BootROM) and follows the same [coding rules](../CONTRIBUTING.md).
 
+The hardware itself is described in the [hardware reference](../docs/hardware/README.md), which is
+kept in sync with this emulator: change both together.
+
 Facts are marked *seen* (on the camera), *run* (what the firmware does in this emulator), *read* (in
 the code of a dump) or *inferred*. Guesses have [their own list](#guesses). Addresses are those of
 the stock firmware in memory (flash offset = address + `0x200`).
