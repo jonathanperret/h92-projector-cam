@@ -1,8 +1,22 @@
 //! 0xC0050000: a window on the 8-bit registers of another block (power and clock-keeping, inferred from the BootROM
-//! keeping a signature there and the firmware reading a 48-bit time at 0x30-0x35).
+//! keeping a signature there and the firmware keeping its time there). IRQ 0x23.
 //! Read in the BootROM (0x2672 read, 0x26B8 write) and the firmware (0x13BF4, 0x13E34):
 //! +4 number, +8 value to write, +0xC command (1 write, 2 read), +0x10 bit 0 = done, +0x14 value read.
+//!
+//! The registers behind it, read in the firmware:
+//! 0x00 bit 4 = busy; the firmware waits for 0 after most writes (0x13EFC)
+//! 0x10-0x15 new value of the counter, lowest byte first (0x14438)
+//! 0x20-0x25 alarm: the counter value that sets status bit 1 (0x140B0; it leaves out 0x20)
+//! 0x30-0x35 the counter: 48 bits, 32768 a second (0x13C44)
+//! 0x40 status, 0x50 interrupt enable: bit 1 alarm; bits 0 and 2 have handlers too, their causes are not known
+//!      (handler 0x13F44)
 use crate::log::Model;
+
+const BUSY: u8 = 1 << 4;
+const ALARM: u8 = 1 << 1;
+/// Counts a second: the firmware divides by 32768 (0x13D70)
+const HZ: u64 = 32768;
+const COUNTER_MASK: u64 = (1 << 48) - 1;
 
 pub struct Pmu {
     /// GUESS: all 0 at power-on. The BootROM takes 0 in registers 2, 4, 5 and 6 as a first power-on and fills them.
@@ -10,6 +24,9 @@ pub struct Pmu {
     index: u8,
     wdata: u8,
     rdata: u8,
+    counter: u64,
+    /// Fraction of a count, in units of 1/(CPU clock)
+    frac: u64,
 }
 
 impl Default for Pmu {
@@ -19,16 +36,84 @@ impl Default for Pmu {
             index: 0,
             wdata: 0,
             rdata: 0,
+            counter: 0,
+            frac: 0,
         }
     }
 }
 
 impl Pmu {
+    /// Sets the counter as if the camera's battery had kept it: seconds, see `rtc::counter_seconds`.
+    pub fn set_seconds(&mut self, seconds: u64) {
+        self.counter = (seconds * HZ) & COUNTER_MASK;
+    }
+    pub fn seconds(&self) -> u64 {
+        self.counter / HZ
+    }
+
+    /// Advances the counter; gives the number of whole seconds that ended.
+    pub fn advance(&mut self, cycles: u64, hz: u64) -> u64 {
+        self.frac += cycles * HZ;
+        let ticks = self.frac / hz;
+        self.frac %= hz;
+        // GUESS: the alarm is the moment the counter reaches the value, and is lost if not enabled then.
+        let alarm = self.six_bytes(0x20);
+        if self.regs[0x50] & ALARM != 0 && self.counter < alarm && alarm <= self.counter + ticks {
+            self.regs[0x40] |= ALARM;
+        }
+        let before = self.seconds();
+        self.counter += ticks;
+        let seconds = self.seconds() - before;
+        self.counter &= COUNTER_MASK;
+        seconds
+    }
+    fn six_bytes(&self, at: usize) -> u64 {
+        self.regs[at..at + 6]
+            .iter()
+            .rev()
+            .fold(0, |v, b| v << 8 | *b as u64)
+    }
+
+    fn get(&mut self) {
+        let n = self.index as usize;
+        if n == 0x30 {
+            // GUESS: reading the lowest byte holds the others still. The firmware reads it first, and only once.
+            self.regs[0x30..0x36].copy_from_slice(&self.counter.to_le_bytes()[..6]);
+        }
+        self.rdata = self.regs[n];
+    }
+    fn put(&mut self) {
+        let v = self.wdata;
+        let r = &mut self.regs[self.index as usize];
+        match self.index {
+            0 => *r = v & !BUSY, // never busy: no delay is modelled
+            0x30..=0x35 => {}
+            // GUESS: a 0 clears a bit, a 1 leaves it. The handler clears with 0; 0x64620 writes what it read with
+            // bits 5-0 set, which would raise every interrupt if a 1 set the bit.
+            0x40 => *r &= v,
+            _ => *r = v,
+        }
+        if self.index == 0x15 {
+            // GUESS: the last byte the firmware writes puts all six in the counter.
+            self.counter = self.six_bytes(0x10);
+            self.frac = 0;
+        }
+    }
+    pub fn pending(&self) -> bool {
+        self.regs[0x40] & self.regs[0x50] != 0
+    }
+
     pub fn read(&self, o: u32, _old: u32) -> Option<(u32, Model)> {
         match o {
             0x10 => Some((1, Model::Modelled)), // always done: no delay is modelled
-            // The contents of the block behind are a plain memory here.
-            0x14 => Some((self.rdata as u32, Model::Guess)),
+            // Most of the block behind is a plain memory here.
+            0x14 => Some((
+                self.rdata as u32,
+                match self.index {
+                    0x10..=0x15 | 0x20..=0x25 | 0x30..=0x35 | 0x50 => Model::Modelled,
+                    _ => Model::Guess,
+                },
+            )),
             _ => None,
         }
     }
@@ -39,9 +124,9 @@ impl Pmu {
             0xc => {
                 // The write routine keeps the old bits (it ORs 1), so a write can come with bit 1 still set.
                 if v & 1 != 0 {
-                    self.regs[self.index as usize] = self.wdata;
+                    self.put();
                 } else if v & 2 != 0 {
-                    self.rdata = self.regs[self.index as usize];
+                    self.get();
                 }
             }
             _ => return Model::Unmodelled,

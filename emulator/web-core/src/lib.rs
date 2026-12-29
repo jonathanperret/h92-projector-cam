@@ -1,7 +1,7 @@
 //! The emulator for a web page. The page (web/worker.js) copies files into buffers from `h92_alloc`, calls
 //! `h92_power_on`, then `h92_run` again and again, and collects the picture, the log and the sound.
 use h92emu::machine::{Machine, Stop};
-use h92emu::periph::{adc::BUTTONS, sdc::Card, CYCLES_PER_INSTRUCTION};
+use h92emu::periph::{adc::BUTTONS, rtc, sdc::Card, CYCLES_PER_INSTRUCTION};
 use h92emu::{cardimage, debug};
 use std::cell::RefCell;
 
@@ -23,6 +23,8 @@ struct Web {
     /// Seconds since power-on, at the camera's speed
     seconds: f64,
     power_key: bool,
+    /// Local date and time at the next power-on, in seconds since 1970
+    clock: Option<f64>,
     /// Results for the page to read
     log: String,
     picture: Vec<u8>,
@@ -54,6 +56,13 @@ impl Web {
         let mut m = Machine::from_reset(self.rom.clone(), std::mem::take(&mut self.flash));
         if !self.identity.is_empty() {
             m.bus.per.flash.set_identity(&self.identity)?;
+        }
+        // A date the camera cannot hold is no reason not to start
+        if let Some(t) = self.clock {
+            match rtc::counter_seconds(t as i64) {
+                Ok(s) => m.bus.per.pmu.set_seconds(s),
+                Err(e) => self.log += &format!("[{e}]\n"),
+            }
         }
         m.bus.per.sdc.card = self.card.take().map(Card::new);
         self.machine = Some(m);
@@ -149,6 +158,12 @@ fn report(w: &mut Web, r: Result<(), String>) -> u32 {
         w.log += &format!("[{e}]\n");
     }
     r.is_err() as u32
+}
+
+/// Sets the date and time for the next power-on: local time, in seconds since 1970.
+#[no_mangle]
+pub extern "C" fn h92_clock(local: f64) {
+    with(|w| w.clock = Some(local))
 }
 
 /// 0 when done; the log says why not.
