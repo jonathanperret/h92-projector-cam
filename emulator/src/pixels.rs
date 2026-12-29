@@ -5,8 +5,9 @@ pub enum Format {
     Rgb565,
     /// Y0 Cb Y1 Cr
     Yuyv,
-    /// 1.5 bytes per pixel. GUESS: the luminance of the whole buffer, then for each two lines one line of Cb and Cr
-    /// in turn
+    /// 1.5 bytes per pixel, three lines of bytes for two of pixels: the luminance of the first, the chrominance of
+    /// both, the luminance of the second. Read in the firmware's date stamp, 0x6BC8, and crop, 0x26878.
+    /// GUESS: Cb comes before Cr
     Yuv420,
 }
 
@@ -47,16 +48,17 @@ impl Format {
         (0..lines)
             .map(|y| Line {
                 yuv: self.is_yuv(),
-                pixels: self.read_line(d, width, lines, y),
+                pixels: self.read_line(d, width, y),
             })
             .collect()
     }
 
-    fn read_line(self, d: &[u8], width: usize, lines: usize, y: usize) -> Vec<[u8; 3]> {
+    fn read_line(self, d: &[u8], width: usize, y: usize) -> Vec<[u8; 3]> {
         if self == Format::Yuv420 {
-            let c = &d[width * (lines + y / 2)..];
+            let (at, colours) = packed_420(width, y);
+            let c = &d[colours..];
             return (0..width)
-                .map(|x| [d[width * y + x], c[x & !1], c[x | 1]])
+                .map(|x| [d[at + x], c[x & !1], c[x | 1]])
                 .collect();
         }
         let d = &d[2 * width * y..][..2 * width];
@@ -73,8 +75,8 @@ impl Format {
             .collect()
     }
 
-    /// Line `y` of a buffer of `lines`: what to write, and at which offset
-    pub fn write_line(self, line: &Line, lines: usize, y: usize) -> Vec<(usize, Vec<u8>)> {
+    /// Line `y` of a buffer: what to write, and at which offset
+    pub fn write_line(self, line: &Line, y: usize) -> Vec<(usize, Vec<u8>)> {
         let p = line.converted(self.is_yuv());
         let w = p.len();
         let d = match self {
@@ -90,16 +92,23 @@ impl Format {
                 .take(2 * w)
                 .collect(),
             Format::Yuv420 => {
-                let mut out = vec![(w * y, p.iter().map(|c| c[0]).collect())];
+                let (at, colours) = packed_420(w, y);
+                let mut out = vec![(at, p.iter().map(|c| c[0]).collect())];
                 if y.is_multiple_of(2) {
                     let c = p.chunks(2).flat_map(|c| [c[0][1], c[0][2]]).collect();
-                    out.push((w * (lines + y / 2), c));
+                    out.push((colours, c));
                 }
                 return out;
             }
         };
         vec![(2 * w * y, d)]
     }
+}
+
+/// Where the luminance and the chrominance of line `y` start
+fn packed_420(width: usize, y: usize) -> (usize, usize) {
+    let two = 3 * width * (y / 2);
+    (two + 2 * width * (y % 2), two + width)
 }
 
 /// Red, green and blue, or Y, Cb and Cr
@@ -153,7 +162,7 @@ mod tests {
             };
             let mut d = vec![0; f.bytes(4, 2)];
             for y in 0..2 {
-                for (at, b) in f.write_line(&line, 2, y) {
+                for (at, b) in f.write_line(&line, y) {
                     d[at..at + b.len()].copy_from_slice(&b);
                 }
             }

@@ -283,7 +283,8 @@ impl Bus {
         let n = self.per.cdsp.frames;
         for i in 0..2 {
             if let Some((w, h)) = self.per.scaler[i].direct() {
-                let lines = self.scene.take(n, w, h, (w, h));
+                let mut lines = self.scene.take(n, w, h, (w, h));
+                self.per.cdsp.colour(&mut lines);
                 let mut s = std::mem::take(&mut self.per.scaler[i]);
                 s.picture(lines, self);
                 self.per.scaler[i] = s;

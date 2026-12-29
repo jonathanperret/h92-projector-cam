@@ -324,7 +324,7 @@ impl Scaler {
         let (which, at) = self.buffers[k];
         let to = self.reg(addresses + 4 * which);
         if to != NOWHERE {
-            for (o, d) in format.write_line(line, lines, at) {
+            for (o, d) in format.write_line(line, at) {
                 bus.poke(to.wrapping_add(o as u32), &d);
             }
         }
