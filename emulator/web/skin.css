@@ -1,6 +1,5 @@
 /* The back of the camera, drawn by skin.svg, with the live screen and the working buttons on it.
    Lengths are in units of the drawing, var(--u), so that everything scales with its width. */
-main { grid-template-columns: minmax(0, 900px) minmax(300px, 1fr); max-width: 1400px; }
 .camera { min-width: 0; text-align: center; }
 @media (max-width: 1199px) { main { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 480px) { main { padding: 12px 8px; } }

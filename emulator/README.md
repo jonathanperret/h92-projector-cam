@@ -21,10 +21,34 @@ cd emulator
 ./serve.py               # http://127.0.0.1:8692/
 ```
 
-The page shows the screen, the six buttons, the sound and the firmware's debug messages, and can put
-files on a card. The camera's clock starts at this computer's local time. The page reloads itself
-when a file of [web](web) changes. The server listens on this computer only, since it hands the
-dumps to the page: do not publish them.
+The page shows the screen, the projection, the six buttons, the sound and the firmware's debug
+messages, and can put files on a card. The camera's clock starts at this computer's local time. The
+page reloads itself when a file of [web](web) changes. The server listens on this computer only,
+since it hands the dumps to the page: do not publish them.
+
+### The camera's back
+
+The screen and buttons sit in an original drawing of the camera's back
+([skin.svg](web/skin.svg), [skin.css](web/skin.css)). Its model is a shop's picture, not kept here:
+the "7 Filters" picture of [Amazon listing B0DRJ72MLR](https://www.amazon.com/dp/B0DRJ72MLR), read on
+2026-12-30. It is very probably the same case (*inferred*): our camera's
+[teardown photos](../photos/teardown-01-shells-split.jpg) show the same vented dome, strap lugs,
+grooves and "PROJECTOR CAMERA-01" print, and one of its two button boards has three buttons and an
+LED, like the left group and its small hole. No photo of our camera's assembled back was at hand to
+compare. The darker blue is that of our camera's front ring; on the buttons and end caps it is a
+guess. The screen is drawn 4:3; the shop's picture has it wider. On narrow windows the buttons are
+drawn larger than in proportion.
+
+Which button sends which code is *inferred*, not checked on the camera:
+
+| Button, as the listing names it | Code | Why |
+|---|---|---|
+| Projector, top left | 2 | Held for 0.9 s, it switches the projector (*run*) |
+| Left | 7 | Moves back in the home menu (*run*) |
+| Power / Back, bottom left | 9 | The power key's own input (*read*); leaves Setting for the home menu (*run*) |
+| Shutter, top right | 12 | Opens the camera from the home menu (*run*) |
+| Right | 8 | Moves forward in the home menu (*run*) |
+| OK, bottom right | 1 | Opens the selected icon (*run*) |
 
 ## Command line
 
@@ -34,6 +58,7 @@ Needs a Rust toolchain; no other crate. The dumps are read from [../dumps](../du
 cargo build --release
 target/release/h92emu --limit 400M --debug-print --log off --card-file some.bin --screen home.ppm
 target/release/h92emu --limit 400M --release-power 100M --press 320M:1:15M --debug-print --log off   # OK
+target/release/h92emu --limit 600M --release-power 100M --press 480M:2:90M --projection wall.ppm --log off   # projector
 target/release/h92emu --break b80 --log new      # stop at the idle task, log registers as they are used
 target/release/h92emu --date 2027-02-17T13:58:50 --screen home.ppm    # default: 2026-01-01T00:00
 target/release/h92emu --help
@@ -65,7 +90,7 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | | State |
 |---|---|
 | Start-up to the home menu | *run*, with and without a card, 3 s of the camera's time |
-| Buttons | *run*: five on one analogue input, codes 2, 8, 7, 1 and 12, and the power key, code 9. In the home menu 7 goes back, 8 goes forward, 1 opens, 12 opens the camera. Which physical button sends which code is not known |
+| Buttons | *run*: five on one analogue input, codes 2, 8, 7, 1 and 12, and the power key, code 9. In the home menu 7 goes back, 8 goes forward, 1 opens, 12 opens the camera. Which physical button sends which code is [inferred](#the-cameras-back) |
 | Memory card | *run*: FAT16 recognised, folders created |
 | Card update | *run* with the firmware's own updater: see [the tests](#tests) |
 | Sound | The samples are taken at the right pace; the page plays them. The output block is not modelled |
@@ -76,7 +101,8 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | Backgrounds and photos | *run*: the JPEG codec and scaler 0. The screens of Tool, Entertainment and Setting have the right pictures. Album shows JPEG files put in the card's `PHOTO` folder as `PHO00001.JPG`: 640x480 to 2560x1440, sampling 4:4:4, 4:2:2 and 4:2:0, with and without restart markers. The player refuses 1000x750 before it starts the codec |
 | Compressing pictures | Modelled and tested on its own; the firmware has not used it here, since it needs the camera |
 | USB in the BootROM | *run*: its disk mode and vendor commands, through [usbhost](src/bin/usbhost.rs). Bulk pipes only: the enumeration is skipped |
-| USB in the firmware, projector lamp | Not modelled |
+| Projector | *run*: button 2 held for 0.9 s switches it on and off, by pin `IOC6`. It shows the same pictures as the screen: the firmware drives one panel only ([screen.md](../docs/hardware/camera/screen.md#the-projector)). The page darkens the panel that is not lit |
+| USB in the firmware, the projector's fan | Not modelled |
 
 **The flash chip's numbers.** At start, `0x71250` derives a value from the chip's unique number
 (command `0x4B`) and compares it with its security registers (command `0x48`) (*read*). When they do
@@ -110,7 +136,8 @@ at `0xCCB50`.
 ## Tests
 
 - [tests/boot.rs](tests/boot.rs): from the reset vector to the home menu, with and without a card; a
-  button opens the camera; the flash is not changed; the home menu shows its six icons. The stock
+  button opens the camera; the flash is not changed; the home menu shows its six icons; the projector
+  goes on and off with button 2, and off in Camera. The stock
   updater takes a 64 KiB `xno_upgrade.bin`: it erases the whole chip and leaves the rest blank.
   Ignored by default because it is slow: it writes the whole file of
   [mkupdate.py](../tools/mkupdate.py), and the flash then equals that file.
@@ -153,6 +180,8 @@ described so.
 | One sound sample is taken each time timer 4 overflows | Speed of the sound |
 | Card controller: status bit 4 is "no answer" | Little: the firmware treats the three error bits alike |
 | The panel gives a pulse on external interrupt line 0 at each refresh, 60 times a second; a picture takes 1/100 s to send | How often the screen can change |
+| `IOC6` switches the projector, lamp included; its panel hangs on the screen's bus and shows the same picture, not mirrored | What the projection shows, and when |
+| `IOC5` is the screen's backlight | When the screen is dark |
 | Battery value 512, full | The battery icon |
 | The picture on the display is the image converter's source | The screen shown |
 | The JPEG codec and the scalers handle one pixel per clock cycle; the codec's reset is immediate | Little |
@@ -164,6 +193,7 @@ described so.
 
 ## Next steps
 
-1. Press each button on the camera and see what it does in the home menu, to name the codes.
+1. Press each button on the camera and see what it does in the home menu, to check
+   [which code it sends](#the-cameras-back).
 2. A still picture as the image sensor, to go into Camera and take a photo: the image processor's
    interrupts, and its pictures into `Scaler::picture`.

@@ -33,10 +33,35 @@ stock firmware is not written up yet.
 The board has a connector for a second panel, for a lamp and for a fan (*seen*). Light goes from the
 lamp, on a heat sink, through a panel and a lens
 ([photo](../../../photos/teardown-05-tray-off-optics.jpg)): so the projector shows a panel of its
-own (*inferred*). Not known: its controller, its resolution, how the firmware chooses between the
-two panels, and what turns on the lamp and the fan.
+own (*inferred*).
 
-**In the emulator**: the main screen only, and not from the frame buffer
-([display](../soc/display.md)).
+**On and off.** The firmware switches the projector with pin `IOC6`, 1 = on, which it calls `power`
+(*read*, *run*; that this is the projector is *inferred* from what follows):
 
-**Sources.** Firmware: `0xB219C` (name of the panel), `0x63EF8`, `0x15F4C`, `0x76FFC`.
+- Button code 2, held for 0.9 s, turns the pin over. A short press does not. A third party's manual
+  for the "Usteetic H92" describes the same: hold the projector key for a few seconds (from a search
+  engine's summary; the page did not open).
+- The firmware refuses in its first 5 s, and in Camera and Video; entering these switches the
+  projector off. So does the shutdown.
+- With a charger (*read* only): connecting it while the projector is on, or holding the button
+  later, leads to the charging mode, which starts by writing 0 to the pin.
+- After 120 s without a button, the screen's light (`IOC5`) goes out and the projector stays on; a
+  button lights the screen again.
+
+**The picture.** The firmware knows one panel: one table of set-up commands, sent once at start
+with one chip select, and one stream of pictures. Switching the projector writes to no other
+register, but for lighting the screen (*read*, *run*). So the projector's panel is on the same bus
+as the screen, takes the same commands and shows the same picture, 320 x 240 (*inferred*). Its own
+controller is not known; it must accept the NV3030A's commands. Whether its picture is mirrored for
+the lens is not known either.
+
+**The lamp and the fan.** No other pin changes with the projector, so `IOC6` must switch the lamp's
+supply. The fan is either on the same supply or not controlled by the processor (*inferred*).
+
+**In the emulator**: the projector shows the screen's picture while `IOC6` is 1. The picture is not
+taken from the frame buffer ([display](../soc/display.md)).
+
+**Sources.** Firmware: `0xB219C` (name of the panel), `0x63EF8`, `0x15F4C`, `0x76FFC`;
+set-up of the panel `0x35608`; projector `0x2106C`, `0x20F50` (Camera and Video), `0x20FE8` (first
+5 s), `0x20E68` (120 s), `0x2140C` and `0x2AA74` (charger), `0x239A4` (shutdown); long press
+`0x71660`; pin `0x20670`, `0x206A0`.

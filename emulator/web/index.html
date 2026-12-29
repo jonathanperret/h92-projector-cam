@@ -13,9 +13,9 @@
   <section class="camera">
     <div class="skin">
       <img src="skin.svg" alt="">
-      <canvas id="screen" width="320" height="240" role="img" aria-label="Camera screen"></canvas>
+      <canvas id="screen" class="unlit" width="320" height="240" role="img" aria-label="Camera screen"></canvas>
       <div class="pod left" role="group" aria-label="Left buttons">
-        <button data-code="2" class="light" aria-label="Projector" aria-keyshortcuts="2" title="Projector">
+        <button data-code="2" class="light" aria-label="Projector" aria-keyshortcuts="2" title="Projector (hold)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18H4V5h16v13h-5M12 15l3.5 5h-7z"/></svg></button>
         <button data-code="7" aria-label="Left" aria-keyshortcuts="ArrowLeft" title="Left">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5v14L6 12z"/></svg></button>
@@ -33,20 +33,28 @@
     </div>
     <p id="state" role="status">Loading…</p>
     <ul class="legend" aria-label="Keyboard shortcuts">
-      <li>Projector <kbd>2</kbd></li>
+      <li>Projector <kbd>hold 2</kbd></li>
       <li>Left <kbd>←</kbd></li>
       <li>Power <kbd>P</kbd></li>
       <li>Shutter <kbd>C</kbd></li>
       <li>Right <kbd>→</kbd></li>
       <li>OK <kbd>Enter</kbd></li>
     </ul>
+    <p class="note">Hold Projector for a second to switch the projector on or off; the firmware refuses for the
+      first 5 seconds, and in Camera and Video. The screen goes dark by itself while the projector goes on.</p>
     <p class="note">Which button sends which code is inferred from the icons and from what the firmware does with each
       code; it has not been checked on the camera.</p>
   </section>
   <section class="side">
+    <figure class="projection">
+      <canvas id="projection" class="unlit" width="320" height="240" role="img" aria-label="Projection"></canvas>
+      <figcaption>Projector: <span id="projection-state">off</span> · Camera's screen:
+        <span id="screen-state">off</span></figcaption>
+    </figure>
     <div class="row">
       <button id="power">Switch on</button>
-      <label><input type="checkbox" id="sound"> Sound</label>
+      <label><input type="checkbox" id="sound" autocomplete="off" checked> Sound
+        <span id="sound-wait" hidden>(starts at the first click or key press)</span></label>
     </div>
     <fieldset>
       <legend>Memory card</legend>

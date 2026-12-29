@@ -2,7 +2,7 @@
 use h92emu::image;
 use h92emu::machine::{Machine, Stop};
 use h92emu::periph::adc::BUTTONS;
-use h92emu::periph::sdc::Card;
+use h92emu::periph::{pins, sdc::Card, CYCLES_PER_INSTRUCTION};
 use h92emu::{cardimage, debug};
 
 const IDLE: u32 = 0xb80;
@@ -183,4 +183,47 @@ fn updater_writes_the_unlock_patch() {
         "written by instruction {}, {} erases, {} pages",
         m.cpu.steps, m.bus.per.flash.erases, m.bus.per.flash.programs
     );
+}
+
+/// Holds a button for `seconds` of the camera, then lets go of it.
+fn hold(m: &mut Machine, code: u32, seconds: f64) {
+    m.bus.per.adc.button = BUTTONS.iter().position(|b| *b == code);
+    wait(m, seconds);
+    m.bus.per.adc.button = None;
+    wait(m, 0.3);
+}
+
+fn wait(m: &mut Machine, seconds: f64) {
+    let steps = seconds * m.bus.per.sys.cpu_hz() as f64 / CYCLES_PER_INSTRUCTION as f64;
+    assert_eq!(m.run(steps as u64, &[], |_| ()), Stop::Limit);
+}
+
+/// Button 2 held switches the projector on, and off again; a short press does not. Camera switches it off.
+#[test]
+fn projector() {
+    let mut m = with_card(dumps().1, &[]);
+    runs_to(&mut m, "home : start", 400_000_000);
+    m.bus.per.sys.power = 0;
+    // The firmware refuses in the first 5 seconds
+    hold(&mut m, 2, 1.2);
+    assert!(m.bus.projection().is_none(), "on too early");
+    wait(&mut m, 4.0);
+    hold(&mut m, 2, 0.3);
+    assert!(m.bus.projection().is_none(), "on after a short press");
+
+    hold(&mut m, 2, 1.2);
+    let shown = m.bus.projection().expect("the projector stays off");
+    assert_eq!((shown.width, shown.height), (320, 240));
+    assert!(shown.pixels.iter().any(|b| *b != 0), "it shows black");
+    assert!(m.bus.per.drives(pins::BACKLIGHT), "the screen went dark");
+    hold(&mut m, 2, 1.2);
+    assert!(m.bus.projection().is_none(), "the projector stays on");
+
+    hold(&mut m, 2, 1.2);
+    assert!(m.bus.projection().is_some());
+    hold(&mut m, 12, 0.15);
+    wait(&mut m, 2.0);
+    assert!(m.bus.projection().is_none(), "still on in Camera");
+    hold(&mut m, 2, 1.2);
+    assert!(m.bus.projection().is_none(), "switched on in Camera");
 }
