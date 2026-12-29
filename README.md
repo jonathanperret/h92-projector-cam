@@ -30,6 +30,9 @@ macOS lets only root take a USB disk from its driver. [tools/gpbroker.py](tools/
 one program that runs as root; the others talk to it. It passes only a short list of commands
 that read, and no data towards the camera.
 
+Sessions that share the camera take turns with
+[tools/camqueue/camqueue.py](tools/camqueue/README.md), before any USB contact.
+
 ## Notes
 
 - [docs/origin.md](docs/origin.md): what the box and the shops say, and who may make it

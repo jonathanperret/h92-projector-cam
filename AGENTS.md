@@ -12,6 +12,10 @@ Start with [README.md](README.md), then [docs/next-steps.md](docs/next-steps.md)
 - Each fact in the notes says how it is known: *seen* on the camera, *read* in the code of a dump,
   read on a named web page, or *inferred*. Keep it so, and correct a note when it proves wrong.
   Check in the dumps or on the camera rather than from memory.
-- The camera is on the owner's bench: ask them to press, plug or open things.
+- **One session at a time has the camera.** Before any USB contact with it, its card's disk
+  included, take your turn with `tools/camqueue/camqueue.py`, and give it back after; no other tool
+  checks. How: [tools/camqueue/README.md](tools/camqueue/README.md).
+- The camera is on the owner's bench: ask them to press, plug or open things, on the queue's page
+  too (`camqueue.py ask`).
 - Write in neutral, standard technical terms. Lines are at most 100 columns, but for tables and
   links.
