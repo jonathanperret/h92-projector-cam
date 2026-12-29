@@ -1,0 +1,116 @@
+"""USB broker for the H92 projector camera in disk mode (1b3f:8301): runs as root, passes raw bulk packets for the user's
+scripts. Ctrl-C stops it. Taken from the K27 print camera's broker, with a list of passed commands in place of a list of refused ones.
+    sudo .venv/bin/python tools/gpbroker.py
+One client at a time, one JSON object a line on the socket gpbroker.sock (only for the user who ran sudo). The camera is looked up at
+each `open`, so it can be unplugged and restarted; it is given back to macOS when the client goes away.
+Passed: only command blocks whose data, if any, goes from the camera to the computer, and only for the commands in SCSI and VENDOR.
+Nothing else can be sent: no data to the camera, no write to the card, no write to memory or registers, no jump."""
+import json,os,plistlib,signal,socket,subprocess,sys,time
+SOCK=os.environ.get('GPBROKER_SOCK') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),'gpbroker.sock')
+VID=0x1b3f
+PID=0x8301
+SCSI={0x00:'test unit ready',0x03:'request sense',0x12:'inquiry',0x1a:'mode sense(6)',0x25:'read capacity(10)',0x28:'read(10)'}
+# Vendor commands we let through. None has a data-OUT stage, so none can carry a write to the camera; FD2A/FF2A/FFFF stay out.
+VENDOR={b'\xf0\xf0':'handshake',b'\xf0\x01':'F001',b'\xf0\x10':'F010 (may drop the USB link)',b'\xf0\xff':'F0FF',
+        b'\xfd\x28':'read a 32-bit word',b'\xff\x28':'read memory'}
+def check(p):
+    if len(p)!=31 or p[:4]!=b'USBC': raise ValueError('the broker passes only 31-byte command blocks: no data-out stage')
+    if p[12] not in(0x00,0x80): raise ValueError('flags must be 0x00 (no data) or 0x80 (data from the camera); never data-out')
+    if p[12]==0x80 and p[8:12]==b'\0\0\0\0': raise ValueError('data-in flag set but transfer length 0')
+    if p[12]==0x00 and p[8:12]!=b'\0\0\0\0': raise ValueError('no-data flag but transfer length non-zero')
+    if p[13] or not 1<=p[14]<=16: raise ValueError('unit 0 and a command of 1 to 16 bytes only')
+    if p[15] not in SCSI and p[15:17] not in VENDOR: raise ValueError(f'the broker does not pass command {p[15:17].hex()}')
+
+def disks():
+    """Whole disks that hang below the camera in macOS's device tree."""
+    x=subprocess.run(['ioreg','-a','-r','-l','-c','IOUSBHostDevice'],capture_output=True).stdout; found=set()
+    def walk(n,inside):
+        inside=inside or (n.get('idVendor')==VID and n.get('idProduct')==PID)
+        if inside and n.get('Whole') is True and n.get('BSD Name'): found.add(n['BSD Name'])
+        for c in n.get('IORegistryEntryChildren',[]): walk(c,inside)
+    for n in plistlib.loads(x) if x else []: walk(n,False)
+    return sorted(found)
+class Usb:
+    def __init__(s): s.dev=None
+    def open(s):
+        import usb.core,usb.util,usb.backend.libusb1 as L
+        s.close(); be=L.get_backend(find_library=lambda _:'/opt/homebrew/lib/libusb-1.0.dylib')
+        d=usb.core.find(idVendor=VID,idProduct=PID,backend=be)
+        if d is None: raise OSError('no 1b3f:8301 on USB: put a card in the camera, then plug it in')
+        i=next((i for i in d.get_active_configuration() if i.bInterfaceClass==8),None)
+        if i is None: raise OSError(f'{d.idVendor:04x}:{d.idProduct:04x} is not a disk now: put its card in, then switch it on and plug it in')
+        for k in disks():
+            if subprocess.run(['diskutil','unmountDisk',k]).returncode: raise OSError(f'{k} could not be unmounted')
+        s.dev,s.n=d,i.bInterfaceNumber
+        try:
+            try: d.detach_kernel_driver(s.n); time.sleep(1.5)
+            except usb.core.USBError as x: print('detaching:',x)
+            usb.util.claim_interface(d,s.n); e=list(i)
+            s.o=next(x for x in e if not x.bEndpointAddress&0x80); s.i=next(x for x in e if x.bEndpointAddress&0x80)
+        except BaseException: s.close(); raise
+        return {'id':f'{d.idVendor:04x}:{d.idProduct:04x}','packet':s.o.wMaxPacketSize}
+    def out(s,data,ms): s.o.write(data,ms)
+    def read(s,n,ms): return bytes(s.i.read(n,ms))
+    def clear(s,which): (s.i if which=='in' else s.o).clear_halt()
+    def close(s):
+        if s.dev is None: return
+        import usb.util
+        d,s.dev=s.dev,None
+        for f in(lambda:usb.util.release_interface(d,s.n),lambda:d.attach_kernel_driver(s.n),lambda:usb.util.dispose_resources(d)):
+            try: f()
+            except Exception as x: print('giving the disk back:',x)
+def answer(u,q):
+    op=q['op']; ms=min(int(q.get('ms',3000)),30000)
+    if op=='open': r=u.open(); print(time.strftime('%T'),'open',r,flush=True); return r
+    if op=='close': return u.close()
+    if op not in('out','in','clear'): raise ValueError('unknown op')
+    if u.dev is None: raise OSError('the camera is not open')
+    if op=='out': p=bytes.fromhex(q['data']); check(p); return u.out(p,ms)
+    if op=='in': return u.read(min(int(q['n']),1<<20),ms).hex()
+    return u.clear(q['which'])
+def serve(u,path=SOCK):
+    if os.path.lexists(path):
+        t=socket.socket(socket.AF_UNIX)
+        try: t.connect(path); raise SystemExit('a broker is already running')
+        except OSError: os.unlink(path)
+        finally: t.close()
+    v=socket.socket(socket.AF_UNIX); m=os.umask(0o177)
+    try: v.bind(path)
+    finally: os.umask(m)
+    if os.environ.get('SUDO_UID'): os.chown(path,int(os.environ['SUDO_UID']),int(os.environ['SUDO_GID']))
+    v.listen(1); print('broker ready; leave it running, Ctrl-C stops it',flush=True)
+    try:
+        while True:
+            c,_=v.accept(); print(time.strftime('%T'),'client connected',flush=True)
+            try:
+                with c,c.makefile('rwb') as f:
+                    for line in f:
+                        try: r={'result':answer(u,json.loads(line))}
+                        except Exception as x: r={'error':str(x),'errno':getattr(x,'errno',None)}
+                        f.write(json.dumps(r).encode()+b'\n'); f.flush()
+            except OSError as x: print('client:',x)
+            finally: u.close(); print(time.strftime('%T'),'client gone, camera given back',flush=True)
+    except KeyboardInterrupt: print('stopped')
+    finally: u.close(); v.close(); os.unlink(path)
+class Client:
+    """The camera through the broker. `out` and `inp` stand for pyusb's two endpoints."""
+    def __init__(s,path=SOCK):
+        s.k=socket.socket(socket.AF_UNIX)
+        try: s.k.connect(path)
+        except OSError: raise SystemExit('the broker is not running: sudo .venv/bin/python tools/gpbroker.py')
+        s.f=s.k.makefile('rwb'); s.out,s.inp=End(s,'out'),End(s,'in')
+    def call(s,op,**a):
+        s.f.write(json.dumps({'op':op,**a}).encode()+b'\n'); s.f.flush(); l=s.f.readline()
+        if not l: raise SystemExit('the broker has stopped')
+        r=json.loads(l)
+        if 'error' in r: raise OSError(r['errno'],r['error']) if r['errno'] else OSError(r['error'])
+        return r['result']
+    def close(s): s.f.close(); s.k.close()
+class End:
+    def __init__(s,c,which): s.c,s.which=c,which
+    def write(s,b,ms=3000): s.c.call('out',data=bytes(b).hex(),ms=ms)
+    def read(s,n,ms=3000): return bytes.fromhex(s.c.call('in',n=n,ms=ms))
+    def clear_halt(s): s.c.call('clear',which=s.which)
+if __name__=='__main__':
+    if os.geteuid(): raise SystemExit('run it with sudo')
+    signal.signal(signal.SIGTERM,signal.default_int_handler); serve(Usb())
