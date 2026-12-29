@@ -5,6 +5,7 @@ const BLOCKS: &[(u32, &str)] = &[
     (0xc001, "FLASHCTL"),
     (0xc002, "TIMER"),
     (0xc003, "WATCHDOG"),
+    (0xc004, "RTC"),
     (0xc005, "PMU"),
     (0xc007, "UART"),
     (0xc009, "SPI0"),

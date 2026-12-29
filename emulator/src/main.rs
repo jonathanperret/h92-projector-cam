@@ -4,6 +4,7 @@ use h92emu::debug;
 use h92emu::image;
 use h92emu::machine::{Machine, Stop};
 use h92emu::periph::adc::BUTTONS;
+use h92emu::periph::rtc;
 use h92emu::periph::sdc::Card;
 use std::path::PathBuf;
 
@@ -23,6 +24,7 @@ h92emu [options]
   --log MODE         register accesses as they come: off, new (default: not modelled or guessed, first time
                      each value is seen), all (modelled ones too)
   --summary MODE     table of register accesses at the end: off, unmodelled (default), all
+  --date DATE        date and time at power-on, YYYY-MM-DDTHH:MM[:SS] (default 2026-01-01T00:00)
   --power N          value of the power inputs, 0xD0000068 bits 2-0 (default 1; a guess, see README)
   --press N:B:T      hold button B (its code: 2, 8, 7, 1 or 12; 9 = power) from instruction N, for T; may be repeated
   --release-power N  let go of the power key at instruction N
@@ -67,6 +69,7 @@ fn main() {
     let mut breaks = vec![];
     let (mut log, mut summary) = ("new".to_string(), "unmodelled".to_string());
     let mut power = 1;
+    let mut clock = 0;
     let mut dumps = vec![];
     let (mut save, mut save_card) = (None, None);
     let mut presses = vec![];
@@ -101,6 +104,11 @@ fn main() {
             "--log" => log = val(),
             "--summary" => summary = val(),
             "--power" => power = hex(&val()) & 7,
+            "--date" => {
+                clock = rtc::parse_date(&val())
+                    .and_then(rtc::counter_seconds)
+                    .unwrap_or_else(|e| fail(&e))
+            }
             "--debug-print" => prints = true,
             "--tasks" => tasks = true,
             "--dump" => {
@@ -164,6 +172,7 @@ fn main() {
     m.bus.per.sdc.card = card_data.map(Card::new);
     m.bus.per.uart.echo = true;
     m.bus.per.sys.power = power;
+    m.bus.per.pmu.set_seconds(clock);
     m.bus.log.live = log != "off";
     m.bus.log.all = log == "all";
 

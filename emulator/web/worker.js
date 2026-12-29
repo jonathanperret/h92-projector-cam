@@ -20,7 +20,11 @@ const pace = () => { start = performance.now() / 1000; begun = h.h92_seconds(); 
 
 function power(state) {
   on = false;
-  if (state) on = h.h92_power_on() === 0; else h.h92_power_off();
+  if (state) {
+    // The camera's clock keeps local time, and has no time zone
+    h.h92_clock(Date.now() / 1000 - new Date().getTimezoneOffset() * 60);
+    on = h.h92_power_on() === 0;
+  } else h.h92_power_off();
   shown = 0;
   pace();
   log();
