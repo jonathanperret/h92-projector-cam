@@ -1,6 +1,7 @@
 # Putting the camera back together
 
-The [teardown photos](../photos/teardown-01-shells-split.jpg) in reverse. Yellow marks are screws,
+The [teardown photos](../photos/teardown-01-shells-split.jpg) in reverse, replaced by photos of the
+reassembly where there is one (pictures 2 and 4). Yellow marks are screws,
 blue marks are parts and plugs. The positions are *seen* in the photos; what is *inferred* says so.
 Pictures 1 to 7 are all turned the same way: lens up, battery socket on the left, USB socket on the
 right. No photo shows the rear part of the case, or the camera before its shells were split:
@@ -47,9 +48,9 @@ afterwards. The board is shown from below, so its USB socket is on the left.
 1. Lower the board, processor side up, over the four pegs E1 to E4. The USB-C socket goes to its
    opening in the shell. Do not pinch the loudspeaker's wires.
 2. Put the microphone back in its seat, by S2.
-3. Screw S1 to S4. The photo was taken with S4 already out; the loose screw below the battery
-   socket is probably that one (*inferred*).
-4. Leave E1 to E4 empty: they are for the projector unit.
+3. Screw S1 to S4. The photo was taken before the screws went in; S3 is under the red wires.
+4. Leave E1 to E4 empty: they are for the projector unit. The two small holes beside the wide notch
+   had no screws either.
 
 **Check that the camera's flat cable is fully in and its lid is down**: the projector unit covers its
 socket. The cable leaves on the side of the battery socket.
