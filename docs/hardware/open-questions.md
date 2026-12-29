@@ -14,32 +14,28 @@ it** (queues, flags): look at its page first.
 
 | Question | What is known | Test |
 |---|---|---|
-| Which button gives which code, and which value? | [keys](camera/keys.md) | RAM: return the ADC's result while the owner holds each button; twenty readings each |
+| Which button gives which code, and which value? | [keys](camera/keys.md); with none held, 508 to 518 | The owner holds each button in turn while [the adc example](examples.md#adc-buttons-and-battery) runs |
 | Do `IOC5`, `IOC6`, `IOC7` drive the backlight, the projector and an indicator light? | [board](camera/board.md#pins): `lcd`, `power`, `led`; what the firmware does with them fits | Owner: hold each button for 2 s in the home menu; which one starts the projector? Then the meter on `IOC6` (pin 53), projector off and on |
 | What turns on the fan? | Perhaps `IOC6`: no other pin changes with the projector | Owner: does the fan start with the projector, or run always? Bench: follow the trace from the connector. Before any test of the lamp |
 | Is the projector's panel on the screen's bus? | *inferred*: the firmware drives one panel ([screen](camera/screen.md#the-projector)) | Owner: does the projection show the screen's picture, does the screen stay lit, and is there text the right way round on the wall? Bench: compare the two connectors contact by contact with a meter; the same signals but one mean a shared bus and two chip selects |
-| How long does the watchdog leave, for each period? | [clocks-power](soc/clocks-power.md#watchdog) | Word: read `0xD0000028`. RAM: with interrupts off, loop without feeding it and time the restart; then again with bit 15 clear |
+| How long does the watchdog leave, for each period? | [clocks-power](soc/clocks-power.md#watchdog): it is on, period 5 | RAM: with interrupts off, loop without feeding it and time the restart; then again with bit 15 clear |
 
 ## Chip
 
 | Question | What is known | Test |
 |---|---|---|
-| Is the CPU at 144 MHz? | *run* | Word: read `0xD000005C`. RAM: count a loop against timer 3 |
-| How many cycles does an instruction take, with and without the cache? | the emulator takes 2 | RAM: the same loop, cache on, off, and through `0xA0000000` |
-| Does the cache pass writes on to memory at once? What must be done around DMA? | [clocks-power](soc/clocks-power.md#cache): it should, as `R_CACHE_CTRL` bit 2 is 0; *inferred* | RAM: write, copy by DMA, compare, with and without emptying the write buffer. Then read what DMA wrote, with and without forgetting the lines |
+| Must the write buffer be emptied before DMA? Does forgetting its lines make the cache see what DMA wrote? | [clocks-power](soc/clocks-power.md#cache) | RAM: [the dma example](examples.md#dma-a-copy-and-the-cache), started right after the last write; then with `R_CACHE_INVALID_LINE` before the normal read |
 | What replaces the BootROM by the SDRAM at address 0? | a *guess* | RAM: read `0xD0200000` to `+0x3FC` and `0xC0000100` to `+0x17C`; then look in the BootROM for the write |
-| Are timer sources 2 and 3 at the *SDK*'s rates? What does source B do? Are the counters 16 or 32 bits wide? | [timers](soc/timers.md) | RAM: a free timer (5 to 7) against timer 3, for each value |
-| Does starting a timer load its preload? | a *guess* | RAM: set the count and the preload apart, start, read at once |
+| What does timer source B do? Does the count go beyond 16 bits? | [timers](soc/timers.md) | RAM: a free timer (5 to 7) against timer 3, for each value of source B; then a preload of `0xFFF0`, to see whether it overflows at `0x10000` |
 | Do the time bases work as described? | *read* | RAM: start one with its interrupt off, watch bit 15 |
 | Which IRQ wins when several wait? | the emulator: the lowest | RAM: mask all, raise two timers' flags, read `0xD0100028` |
 | Source of IRQ `0x27` | [interrupts](soc/interrupts.md) | RAM: mask all, read the pending number while each part is used |
-| Do DMA channels 4 to 7 exist? | code for them; the data sheet says four | RAM: a small copy in memory on channel 4 |
 | Are +0x8, +0xC and +0x10 of a port what the *SDK* says? What does each attribute give? | [gpio](soc/gpio.md) | RAM and bench: on a pin that goes nowhere (to be found first), the eight settings, with a meter and a 10 kΩ resistor to each supply |
 | Which pins are the startup straps? | `IOA0` to `IOA7`, *inferred* | Bench: one data line of the screen pulled high through a resistor at power-up; look for `1b3f:8006` |
-| Layout of the real-time clock and its control bits | [clocks-power](soc/clocks-power.md#real-time-clock) | Word: read `0xC0040000`, `+0x4`, `+0x8`, twice, 70 s apart |
 | Do the power unit's registers survive a power-off? Without the battery? | *inferred* | RAM: read the signature after each |
-| What do bits 1 and 2 of `0xD0000068` mean? | a second power key (*SDK*), and the charger (*inferred*) | Word: read it with the power button held and not. USB off: a program that keeps the reading in RAM |
-| What are `0xC0150000`'s words? | the BootROM reads three | Word: read +0x4, +0x8, +0xC |
+| What do bits 1, 2 and 5 of `0xD0000068` mean? | a second power key (*SDK*), the charger (*inferred*), unknown; `0x24` with USB in and the button up | Word: read it with the power button held. USB off: a program that keeps the reading in RAM |
+| What is bit 15 of `R_SYSTEM_PLLEN`? | set on the camera, not in the emulator | Code first: who writes it. RAM: write it 0 and read it back, without a change of the other bits |
+| What do `0xC0150000`'s words mean? | [memory-map](soc/memory-map.md#peripherals): two are not 0 | Code first: what the BootROM does with them |
 | What are `0xD0800000` and `0xD0F00000`? | written by the firmware | Code first: the routines that write them. Then the camera, with the sensor on |
 | Does the image converter turn the picture, and what are its modes? | *inferred* | RAM: a small picture converted in each of the modes 0 to 6 |
 
@@ -48,7 +44,7 @@ it** (queues, flags): look at its page first.
 | Question | What is known | Test |
 |---|---|---|
 | Is external line 0 the panel's tearing-effect output, and at what rate? | the emulator: 60 Hz, a *guess* | RAM: count its flag in `0xD0100020` for a second |
-| How long does a picture take to send? | 91 a second with our drawing included | RAM: time bit 0 of `0xD05002C0` with no drawing |
+| What does a start do while a picture is being sent? | the emulator ignores it, a *guess* | RAM: start twice, 5 ms apart, and time bit 19 of `R_PPU_IRQ_STATUS` |
 | Is the pad `TX` the chip's serial output, at 115200 bauds? | [uart](soc/uart.md) | Bench: oscilloscope on the pad at power-up |
 | Which sensor is it? | perhaps H63P, I2C `0x80` | RAM: read its registers over I2C; then compare with a data sheet |
 | Which voltage does each battery step stand for? | [keys](camera/keys.md#battery) | Bench: meter on the battery while the ADC is read, at several charges |

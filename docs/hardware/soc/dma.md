@@ -29,8 +29,14 @@
 
 Interrupt line `0x38` for all channels.
 
+A copy in memory of 64 words on channel 3, control `0x22109`, was right (*seen*). The addresses were
+those of the SDRAM at `0x20000000`. **Mind the [cache](clocks-power.md#cache)**.
+
+**Example:** [dma](../examples.md#dma-a-copy-and-the-cache).
+
 The firmware has code for four more channels from +0x200, and resets them at start (*read*); the
-*SDK*'s chips have these eight, the data sheet knows four in all.
+*SDK*'s chips have these eight, the data sheet knows four in all. On the camera channel 4 does not
+run: no end, and nothing copied (*seen*); 5 to 7 were not tried.
 
 **In the emulator**: channels 0 to 3; a transfer is done at once, but for sound. That a channel left
 on goes on when its source is written is a *guess*.

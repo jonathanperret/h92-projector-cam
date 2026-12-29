@@ -9,17 +9,24 @@
 
 | n | Clock |
 |---|---|
-| `0x1D` | 144 MHz, which the stock firmware uses (*run*: it writes `0x171D`) |
+| `0x1D` | 144 MHz, which the stock firmware uses (*seen*: the register reads `0x971D`, and the speed fits three slower clocks) |
 | 2 | 22.5 MHz, for a request of 48 MHz or less |
 
+Bit 15 is set on the camera, but not in what the firmware writes in the emulator, `0x171D`: its
+meaning is not known.
+
 Bits 13:9 are a divider for the flash (*read*). To change the clock, the code waits until
-`R_SYSTEM_POWER_STATE` (+0x3C) is not 0, before and after (*read*).
+`R_SYSTEM_POWER_STATE` (+0x3C) is not 0, before and after (*read*). It read 2 on the camera, with
+the firmware running (*seen*).
+
+**Example:** [clock](../examples.md#clock-how-fast-is-the-cpu),
+[loop](../examples.md#loop-with-the-cache-and-without).
 
 ## Watchdog
 
 | Register | Name | Meaning | Known |
 |---|---|---|---|
-| `0xD0000000+0x28` | `R_SYSTEM_WATCHDOG_CTRL` | Bits 2:0 period, bit 15 on. The flash header sets `0x8005` | *read*, *SDK* |
+| `0xD0000000+0x28` | `R_SYSTEM_WATCHDOG_CTRL` | Bits 2:0 period, bit 15 on. The flash header sets `0x8005` | *read*, *SDK*; it reads `0x8005` with the firmware running: **the watchdog is on** (*seen*) |
 | `0xD0000000+0x2C` | `R_SYSTEM_WATCHDOG_CLEAR` | Write `0xA005` to feed it | *read*, *SDK* |
 
 The firmware writes `0xA005` again and again (289 times in 400 million instructions, *run*). It has
@@ -58,7 +65,7 @@ The firmware writes a table of 28 words from +0x80 to +0xEC, leaving out the zer
 
 | Offset | Name | Meaning |
 |---|---|---|
-| 0x0, 0x4, 0x8 | `R_RTC_SEC`, `R_RTC_MIN`, `R_RTC_HOUR` | Seconds, minutes, hours |
+| 0x0, 0x4, 0x8 | `R_RTC_SEC`, `R_RTC_MIN`, `R_RTC_HOUR` | Seconds, minutes, hours (*seen*: 01:11:41, then 01:11:46 after 5.0 s) |
 | 0x10, 0x14, 0x18 | `R_RTC_ALARM_SEC`, `_MIN`, `_HOUR` | Alarm (*SDK*) |
 | 0x50 | `R_RTC_CTRL` | Control; the firmware sets bits 15 and 9 |
 | 0x54 | `R_RTC_INT_STATUS` | Interrupt flags (*SDK*) |
@@ -66,6 +73,8 @@ The firmware writes a table of 28 words from +0x80 to +0xEC, leaving out the zer
 | 0x5C | `R_RTC_BUSY` | Bits 14, 13 and 15 are waited on after minutes, hours and seconds are written |
 
 Interrupt line `0x11`. The date is not here: it comes from the power unit's 48-bit counter.
+
+**Example:** [rtc](../examples.md#rtc-the-time-of-day).
 
 ## Power unit
 
@@ -97,6 +106,9 @@ two power keys; bit 2 *inferred*):
 | 0 | Power button held |
 | 1 | A second input, tested by the button code but absent from its table on this camera |
 | 2 | Charger or USB present |
+| 5 | Unknown |
+
+It read `0x24`, bits 5 and 2, with USB plugged in and the button not held (*seen*).
 
 ## Cache
 
@@ -112,14 +124,24 @@ two power keys; bit 2 *inferred*):
 | 0x18 | `R_CACHE_INVALID_BANK` | As +0x8, for a whole way |
 | 0x1C, 0x20 | `R_CACHE_INVALID_RANGE_SEZE`, `_ADDR` | The same for a range of addresses (*SDK*; spelt so) |
 
-As bit 2 of +0x0 is 0, the cache should pass every write on to memory (*inferred*). DMA does not go
-through it. So a program must empty the write buffer before DMA reads memory, and forget the lines
-that DMA has written, or use the address `0xA0000000` (*inferred*).
+A loop of two instructions, 1000 turns, took 4014 cycles with the cache and 68948 through
+`0xA0000000`, which bypasses it (*seen*).
+
+**Around DMA**, with +0x0 = 3 as the firmware leaves it:
+
+- What the CPU writes reaches the memory without a command (*seen*, with other memory accesses
+  between the writes and the DMA). This fits bit 2 = 0, no write back. Whether the write buffer must
+  be emptied when DMA starts at once is not known; doing it is the safe way (*inferred*).
+- **What DMA writes is not seen through the cache** if the old contents were in it (*seen*). Read it
+  through `0xA0000000`, which was *seen* to work, or forget the lines first (*inferred*).
+
+**Example:** [loop](../examples.md#loop-with-the-cache-and-without),
+[dma](../examples.md#dma-a-copy-and-the-cache).
 
 **In the emulator**: the clock is modelled, with 2 cycles for each instruction (a *guess*); +0x3C
-reads 1 (a *guess*); the power unit is a memory of zeros. The watchdog, the real-time clock and the
-cache are not modelled: a program that forgets the first or the last works there and may fail on the
-camera.
+reads 2 and bit 15 of +0x5C stays as written; the power unit is a memory of zeros. The watchdog, the
+real-time clock and the cache are not modelled: a program that forgets the first or the last works
+there and may fail on the camera.
 
 **Sources.** Firmware: `0x987DC` (clock), `0x15DF4` (clock change), `0x15284` (flash divider),
 `0x9853C`, `0x9855C`, `0x987C8` and `0x64AA0` (watchdog), `0x14340` (real-time clock), `0x13BF4`,

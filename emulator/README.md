@@ -163,7 +163,6 @@ described so.
 | Guess | Effect if wrong |
 |---|---|
 | A write of `0xD0200304` with bit 0 set puts the SDRAM at address 0 | Only the moment of the switch |
-| `0xD000003C` reads 1; the code waits for "not 0" | Would wait for ever at 0 |
 | Power unit registers all 0 at power-on, but for the counter | Start-up path |
 | Power unit register 0: bit 4, busy, always reads 0 | Little |
 | Writing register `0x15` moves `0x10`-`0x15` to the counter; reading `0x30` holds `0x31`-`0x35` | Little: this is the firmware's order |
@@ -172,14 +171,13 @@ described so.
 | Real-time clock: control bit 15 runs it; its seconds change together with the counter's | Up to 1 s between the time shown and the alarm |
 | Fuses, startup straps and every stored register read 0 at first | See the end-of-run table |
 | 2 clock cycles per instruction | All delays, and the speed that the page calls the camera's |
-| Rates of timer sources 2 and 3; starting a timer loads its preload | Delays |
 | Interrupts masked at reset; lowest number first | Order of handlers |
 | Flash ID `85 60 17`, from the P25D64SH data sheet; erase and program take no time | Little |
 | DMA, SPI, card and analogue conversions take no time | Races are hidden |
 | A DMA channel left enabled goes on with the next buffer when its source is written | Sound |
 | One sound sample is taken each time timer 4 overflows | Speed of the sound |
 | Card controller: status bit 9 is "no answer", as in the SDK of related chips | Little: the firmware treats the three error bits alike |
-| The panel gives a pulse on external interrupt line 0 at each refresh, 60 times a second; a picture takes 1/100 s to send | How often the screen can change |
+| The panel gives a pulse on external interrupt line 0 at each refresh, 60 times a second | How often the screen can change |
 | `IOC6` switches the projector, lamp included; its panel hangs on the screen's bus and shows the same picture, not mirrored | What the projection shows, and when |
 | `IOC5` is the screen's backlight | When the screen is dark |
 | Battery value 512, full | The battery icon |

@@ -20,13 +20,18 @@ themselves ([board](board.md#pins)), then hands it to the
 
 With the stock firmware having set up the panel, from code run in RAM (*seen*):
 
-1. Wait until bit 0 of `0xD0500000+0x2C0` is 0.
-2. Read the frame buffer's address in +0x1E0, and write the pixels there.
-3. Set bit 0 of +0x2C0.
+1. Read the frame buffer's address in `R_TV_FBI_ADDR`, `0xD0500000+0x1E0`, and write the pixels
+   there.
+2. With interrupts off, write 1 to bit 19 of `R_PPU_IRQ_STATUS`, +0x18C, to clear it.
+3. Set bit 0 of `R_TFT2_CTRL`, +0x2C0.
+4. Wait until bit 19 of +0x18C is 1: 16.04 ms. Bit 0 of +0x2C0 falls at once and tells nothing.
 
-[screen.s](../../../tools/ram/screen.s) does this, through the firmware's own routine for step 3, at
-91 frames per second. The picture stays until the next one. The set-up of the panel without the
-stock firmware is not written up yet.
+**Example:** [square](../examples.md#square-draw-on-the-screen).
+
+[screen.s](../../../tools/ram/screen.s) draws a whole picture. It waits for bit 0 of +0x2C0, so it
+does not know when a picture is sent: it started 91 a second, more than the 62 that can be. The
+picture stays until the next one. The set-up of the panel without the stock firmware is not written
+up yet.
 
 ## The projector
 

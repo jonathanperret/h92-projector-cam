@@ -34,6 +34,11 @@ A button held for 90 ticks of 10 ms sends its code with `0x4000` added, once (*r
 The firmware's steps, on the same scale: 435, 455, 465, 485 and 495. It shuts down when the value is
 below 415 (*read*). The voltage of each is not known.
 
+Twenty readings with no button held gave 508 to 518 (*seen*, plugged into USB, battery voltage not
+measured).
+
+**Example:** [adc](../examples.md#adc-buttons-and-battery).
+
 **In the emulator**: modelled. A button reads the middle of its range; the battery reads 512.
 
 **Sources.** Firmware: `0x203E0`, `0x63CA0`, `0x202E4` (the 1400), tables `0xB1290`, `0xB12A8` and

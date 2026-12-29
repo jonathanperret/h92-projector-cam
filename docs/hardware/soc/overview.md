@@ -5,14 +5,14 @@ board, marked `GPCV2247F -QVM31 MPGHE16.00 2623`.
 
 | | Data sheet | What we know | Page |
 |---|---|---|---|
-| CPU | ARM7TDMI, up to 144 MHz, floating-point co-processor | Runs ARM and Thumb code (*seen*: both the firmware and our ARM code). The stock firmware sets 144 MHz (*run*) | [clocks-power](clocks-power.md) |
+| CPU | ARM7TDMI, up to 144 MHz, floating-point co-processor | Runs ARM and Thumb code (*seen*: both the firmware and our ARM code). The stock firmware sets 144 MHz (*seen*) | [clocks-power](clocks-power.md) |
 | Cache | 16 KiB, code and data together | 4 ways of 4 KiB, lines of 16 bytes (*read*) | [clocks-power](clocks-power.md#cache) |
 | RAM | 64 Mbit DDR SDRAM in the package | 8 MiB at 0 | [memory-map](memory-map.md) |
 | On-chip RAM | 4 KiB | At `0xF8000000` | [memory-map](memory-map.md) |
 | Boot | | BootROM, from the flash or USB | [boot](boot.md) |
 | Pins | 38 | Registers known | [gpio](gpio.md) |
 | Timers | Eight, 32 bits, with PWM | Eight; the firmware uses 16 bits of them; PWM not found | [timers](timers.md) |
-| DMA | 4 channels | 4 used, the firmware has code for 8 | [dma](dma.md) |
+| DMA | 4 channels | 4 used; the firmware has code for 8, but channel 4 does not run (*seen*) | [dma](dma.md) |
 | ADC | 12 bits, 6 inputs, 100 thousand samples a second | One input used | [adc](adc.md) |
 | Serial | 2 UART, 2 I2C, SPI | One UART, one I2C, two SPI | [uart](uart.md), [i2c](i2c.md) |
 | Flash controller | SPI, 1, 2 or 4 bits | Known | [spi-flash](spi-flash.md) |
@@ -23,5 +23,5 @@ board, marked `GPCV2247F -QVM31 MPGHE16.00 2623`.
 | Sensor input | CSI parallel, MIPI CSI one lane, image signal processor to 720p | Not looked at | |
 | JPEG | Two codecs, 720p at 30 frames per second | Two blocks at `0xD0400000` and `0xD0700000` (*inferred*) | |
 | Rotation engine | 90, 180, 270 degrees, mirror, flip | Perhaps the image converter | [display](display.md#image-converter) |
-| Real-time clock | With its own supply | Registers known in part | [clocks-power](clocks-power.md#real-time-clock) |
+| Real-time clock | With its own supply | Runs (*seen*); registers known in part | [clocks-power](clocks-power.md#real-time-clock) |
 | Battery charger | Up to 200 mA | The board has another one | [board](../camera/board.md) |
