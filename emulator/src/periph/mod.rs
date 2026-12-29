@@ -2,12 +2,15 @@
 //! "GUESS" = not backed by anything we have; every guess is also in the README's list.
 
 pub mod adc;
+pub mod cdsp;
 pub mod codec;
 pub mod dac;
 pub mod display;
 pub mod dma;
 pub mod flash;
+pub mod i2c;
 pub mod intc;
+pub mod mic;
 pub mod names;
 pub mod pins;
 pub mod pmu;
@@ -51,12 +54,15 @@ pub struct Peripherals {
     pub conv: stubs::ImageConverter,
     pub sdc: sdc::Sdc,
     pub dac: dac::Dac,
+    pub mic: mic::Mic,
     pub adc: adc::Adc,
     pub display: display::Display,
     /// CODEC0 at 0xD0700000, CODEC1 at 0xD0400000: numbered as in the firmware
     pub codec: [codec::Codec; 2],
     pub scaler: [scaler::Scaler; 2],
-    /// A codec or a scaler is due to work on the memory, for the bus: bits 0 and 1 codecs, 2 and 3 scalers
+    pub i2c: i2c::I2c,
+    pub cdsp: cdsp::Cdsp,
+    /// Work on the memory is due, for the bus: bits 0 and 1 codecs, 2 and 3 scalers, 4 a frame of the camera
     pub picture_work: u32,
     pub usb: usb::Usb,
     pub dma_request: Vec<Dma>,
@@ -82,10 +88,13 @@ impl Peripherals {
             conv: Default::default(),
             sdc: Default::default(),
             dac: Default::default(),
+            mic: Default::default(),
             adc: Default::default(),
             display: Default::default(),
             codec: Default::default(),
             scaler: Default::default(),
+            i2c: Default::default(),
+            cdsp: Default::default(),
             picture_work: 0,
             usb: Default::default(),
             dma_request: Vec::new(),
@@ -114,6 +123,10 @@ impl Peripherals {
         for (i, s) in self.scaler.iter_mut().enumerate() {
             self.picture_work |= (s.advance(cycles) as u32) << (2 + i);
         }
+        self.picture_work |= (self.cdsp.advance(cycles, self.sys.cpu_hz()) as u32) << 4;
+        if let Some(ch) = self.mic.advance(cycles, self.latched(mic::PACE)) {
+            self.dma.buffer_done(ch);
+        }
         let samples = self.timer.overflows(dac::TIMER);
         if samples > 0 {
             if let Some(ch) = self.dac.advance(samples) {
@@ -141,12 +154,14 @@ impl Peripherals {
             0xc005 => self.pmu.read(o, old),
             0xc007 => self.uart.read(o, old),
             0xc009 => self.spi0.read(o, old),
+            0xc00b => self.i2c.read(o),
             0xc00d => self.adc.read(o),
             0xc024 => self.conv.read(o),
             0xc026 => self.sdc.read(o),
             0xd050 => self.display.read(o),
             0xd070 => self.codec[0].read(o),
             0xd040 => self.codec[1].read(o),
+            0xd080 => self.cdsp.read(o),
             0xd130 => self.scaler[0].read(o),
             0xd140 => self.scaler[1].read(o),
             0xd110 => self.usb.read(o, old),
@@ -189,12 +204,15 @@ impl Peripherals {
             0xc004 => self.rtc.write(o, v, mask),
             0xc005 => self.pmu.write(o, v),
             0xc007 => self.uart.write(o, v),
+            0xc00b => self.i2c.write(o, v),
             0xc00d => self.adc.write(o, v),
             0xc024 => self.conv.write(o, v),
             0xc026 => self.sdc.write(o, v),
             0xd050 => self.display.write(o, v),
             0xd070 => self.codec[0].write(o, v),
             0xd040 => self.codec[1].write(o, v),
+            0xd080 => self.cdsp.write(o, v),
+            0xd0f0 => self.cdsp.mipi_write(o, v),
             0xd130 => self.scaler[0].write(o, v),
             0xd140 => self.scaler[1].write(o, v),
             0xd110 => self.usb.write(o, v),
@@ -209,6 +227,7 @@ impl Peripherals {
         for ch in 0..4 {
             if !self.dma.running(ch) {
                 self.dac.stop(ch);
+                self.mic.stop(ch);
             }
             match self.dma.ready(ch) {
                 Some(dma::Start::Memory(d)) => {
@@ -231,6 +250,11 @@ impl Peripherals {
                     };
                     self.dma_request.push(d);
                     self.dma.done(ch);
+                }
+                Some(dma::Start::Peripheral(_, d)) if matches!(d.src, End::Memory(mic::DATA)) => {
+                    self.mic.take(ch, d.len / 2);
+                    self.dma_request.push(Dma { src: End::Mic, ..d });
+                    self.dma.begin(ch);
                 }
                 _ => {} // other requests have no peripheral behind them: the transfer never ends
             }
@@ -272,6 +296,12 @@ impl Peripherals {
         }
         if self.display.pending() {
             p |= 1 << 0x3b;
+        }
+        if self.i2c.pending() {
+            p |= 1 << 0x28;
+        }
+        if self.cdsp.pending() {
+            p |= 1 << 0x2c;
         }
         if self.adc.pending() {
             p |= 1 << 0x3d;

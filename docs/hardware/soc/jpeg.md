@@ -57,10 +57,11 @@ The Huffman tables, one word for each entry. By code length less one, 16 words e
 | `P_JPG_AC_LUM_` | 0x3200 | 0x3240 | 0x4000 |
 | `P_JPG_AC_CHROM_` | 0x3280 | 0x32C0 | 0x4400 |
 
-**In the emulator**: both directions are modelled; the firmware has not compressed there, as that
-needs the camera's sensor. Not modelled: compressing pixels given in parts, and bits 1:0 of
+**In the emulator**: both directions are modelled; the stock firmware takes photos and videos with
+it. Not modelled: compressing pixels given in parts, and bits 1:0 of
 `R_JPG_RESET`. *Guesses*: one pixel per CPU clock cycle; a stop is immediate; the block adds the end
-marker, `0xFFD9`, since the firmware adds none (*read*, `0x6728`).
+marker, `0xFFD9`, and counts it: the firmware adds none (*read*, `0x6728`), and its photos come out
+right (*run*).
 
 **Sources.** Firmware: `0x55CAC` to `0x57890`, handler `0x55FC8`, address by number `0x57860`, stop
 and reset `0x56124`.

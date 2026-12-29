@@ -1,4 +1,6 @@
-# Sound output
+# Sound
+
+## Output
 
 `0xC00E0000`. The firmware sends 16-bit samples by [DMA](dma.md), request `0x0A`, to +0x4, and sets
 [timer 4](timers.md) to the sample rate (*read*, *run*). One sample is taken each time timer 4
@@ -17,7 +19,16 @@ overflows (*inferred*). The *SDK* has this block at `0xC00D0000`, with the same 
 The chip's DAC gives a differential output, `AUDP` and `AUDN` (data sheet), to the amplifier on the
 [board](../camera/board.md).
 
-**In the emulator**: the samples are taken at timer 4's pace and played; the registers are not
-modelled.
+## Microphone
 
-**Sources.** Firmware: `0x19284` to `0x19824`, `0x63D04`, `0x63D74`, `0x63DD8`.
+`MIC`, `0xC0200000` (*read*). The samples, 16 bits, two in each word, are taken by [DMA](dma.md),
+request `0x0F`, from +0x14, into two buffers in turn. Bit 0 of +0x10 starts the converter. The pace
+is in `0xD0000000+0x70`: bit 10 on, bits 9:0 = clock / (64 x rate) - 1. The firmware records 16000
+samples a second (*run*).
+
+**In the emulator**: the sound samples are taken at timer 4's pace and played; the output's
+registers are not modelled. The microphone gives silence at the right pace. Without its samples the
+firmware waits 5 s at the end of a video, and stays in a half-stopped state (*run*).
+
+**Sources.** Firmware: `0x19284` to `0x19824`, `0x63D04`, `0x63D74`, `0x63DD8`; microphone
+`0x6380` to `0x6470`, `0x135B0` to `0x13780`, recorder's task `0x77F0`.

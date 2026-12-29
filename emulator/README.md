@@ -77,6 +77,7 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | [src/bus.rs](src/bus.rs) | Address map, memories, DMA copies, the last picture sent to the display |
 | [src/periph](src/periph/mod.rs) | One file per peripheral: what is modelled, and how it is known |
 | [src/jpeg.rs](src/jpeg.rs), [src/pixels.rs](src/pixels.rs) | JPEG compression and decompression, and pixel formats, for the [codec](src/periph/codec.rs) and the [scaler](src/periph/scaler.rs) |
+| [src/scene.rs](src/scene.rs) | What the image sensor sees |
 | [src/cardimage.rs](src/cardimage.rs) | Makes a FAT16 card image holding given files |
 | [src/machine.rs](src/machine.rs) | The two ways to start, the run loop, why it stopped |
 | [src/debug.rs](src/debug.rs) | Task list; the debug messages, which the camera itself discards |
@@ -93,12 +94,15 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | Memory card | *run*: FAT16 recognised, folders created |
 | Card update | *run* with the firmware's own updater: see [the tests](#tests) |
 | Sound | The samples are taken at the right pace; the page plays them. The output block is not modelled |
+| Microphone | Silence, at the right pace |
 | Date and time | *run*: right in the home menu, in Setting and past midnight; can be set in Setting. [More below](#date-and-time) |
 | Tool menu | *run*: Alarm clock rings and shows its window, Count down, Calendar and Stop watch work. Count down and Stop watch do not use the clocks |
 | Home menu | *run*: six icons, the selection moves and blinks. Album, Entertainment, Tool and Setting open and draw their screens |
-| Camera and Video | They start, then wait for the image sensor, which is not modelled: the screen keeps the menu |
+| Camera | *run*: live preview, photos of 1152x864 that other programs open, burst and self-timer (button 1), zoom (hold 8 or 7), colour and shape effects (short 8 or 7). The camera sees the [scene](#what-the-camera-sees) |
+| Video | *run*: preview, recording and stopping (button 12). The file is an AVI, 960x720 Motion JPEG at 30 pictures a second with a silent sound track. A new card has 512 MiB, since the app wants 400 MiB free; only the part in use takes memory |
+| Album | *run*: shows the photos and plays the videos taken here |
 | Backgrounds and photos | *run*: the JPEG codec and scaler 0. The screens of Tool, Entertainment and Setting have the right pictures. Album shows JPEG files put in the card's `PHOTO` folder as `PHO00001.JPG`: 640x480 to 2560x1440, sampling 4:4:4, 4:2:2 and 4:2:0, with and without restart markers. The player refuses 1000x750 before it starts the codec |
-| Compressing pictures | Modelled and tested on its own; the firmware has not used it here, since it needs the camera |
+| Compressing pictures | *run*: photos and videos |
 | USB in the BootROM | *run*: its disk mode and vendor commands, through [usbhost](src/bin/usbhost.rs). Bulk pipes only: the enumeration is skipped |
 | Projector | *run*: button 2 held for 0.9 s switches it on and off, by pin `IOC6`. It shows the same pictures as the screen: the firmware drives one panel only ([screen.md](../docs/hardware/camera/screen.md#the-projector)). The page darkens the panel that is not lit |
 | USB in the firmware, the projector's fan | Not modelled |
@@ -111,6 +115,14 @@ the camera the check passes: `0xB39C4` is 1 and `0xB36C0` is 128 (*seen*). The n
 the flash dump; [read_identity.py](../tools/read_identity.py) read them from the camera into
 `dumps/flash-identity.bin`, which the page and the command line load by themselves.
 How the check works: [docs/firmware.md](../docs/firmware.md#the-check-of-the-flash-chip).
+
+### What the camera sees
+
+By default a test picture: eight colour bars, a band with a white square that crosses it in 64
+pictures, a grey ramp, and a red corner at the top left. `--scene FILE` puts a picture in its place
+(binary PPM). The page also takes a picture file, or this computer's camera, which is on only from a
+click on its button until another choice; its pictures stay in the page. What does not fit the
+proportions that the firmware asks for is cut off evenly.
 
 ### Date and time
 
@@ -142,6 +154,8 @@ at `0xCCB50`.
   equals that file.
 - [tests/boot.rs](tests/boot.rs) also opens the calculator and checks the colours of its background.
   The JPEG code, the codec's registers and the scaler have their own tests, beside the code.
+- [tests/camera.rs](tests/camera.rs): Camera shows the test picture, takes a photo, and Album shows it
+  with the right colours; Video records and stops, the file has its pictures, and Album plays it.
 - [tests/clock.rs](tests/clock.rs): both clocks alone; the alarm clock tool, from setting an alarm
   to its sound.
 - [tests/examples.rs](tests/examples.rs): the [examples](../docs/hardware/examples.md) of the hardware
@@ -187,13 +201,18 @@ described so.
 | The JPEG codec and the scalers handle one pixel per clock cycle; the codec's stop is immediate | Little |
 | The codec ends the data it compresses with the end marker; colours use the full range, as in JPEG files | Photos taken, colours |
 | The scalers interpolate linearly | Sharpness of scaled pictures |
-| Pixel format 6 of the scalers: luminance of the whole buffer, then Cb and Cr in turn for each two lines | Camera and video |
-| The second output of a scaler (`+0x4C`) has the same pixels as the first | Camera and video |
+| Packed 4:2:0: Cb comes before Cr | Little: the blocks modelled here agree with each other |
+| A scaler's buffer filled in part at the end of a picture counts as full | Last strip of photos and videos |
+| 30 pictures a second from the sensor, their lines over 9/10 of that time | Pace of the preview and of videos |
+| All the image processor's interrupts for a picture come together, at its end | Little |
+| Whatever size the scaler asks for, it gets the middle of the scene in that shape | Field of view |
+| The image processor's colour matrix works on the final brightness values | Shades of the colour effects |
+| I2C transfers take no time | Little |
+| The microphone hears nothing | Sound of videos |
 | Internal RAM 64 KiB, vector RAM 4 KiB; `0x30000000` is the flash | Little |
 
 ## Next steps
 
 1. Press each button on the camera and see what it does in the home menu, to check
    [which code it sends](#the-cameras-back).
-2. A still picture as the image sensor, to go into Camera and take a photo: the image processor's
-   interrupts, and its pictures into `Scaler::picture`.
+2. Compare a photo and a video of the camera with those made here: size, pictures a second, colours.

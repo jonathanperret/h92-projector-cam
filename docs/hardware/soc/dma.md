@@ -23,6 +23,7 @@
 | `0x06` | SPI0, out | `0xC0090008` |
 | `0x07` | SPI0, in | `0xC0090010` |
 | `0x0A` | Sound output | `0xC00E0004` |
+| `0x0F` | Microphone | `0xC0200014` |
 | `0x18` | Card, both ways | `0xC0260000` out, `0xC0260004` in |
 
 **The *SDK*'s request numbers do not hold here**: SPI0 is `0x9` and `0xA` there, sound `0x1`.

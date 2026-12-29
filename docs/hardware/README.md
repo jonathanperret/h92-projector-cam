@@ -47,6 +47,7 @@ nothing to the flash without the owner's go-ahead.
 | [timers](soc/timers.md), [dma](soc/dma.md), [adc](soc/adc.md), [uart](soc/uart.md), [i2c](soc/i2c.md) | The small peripherals |
 | [spi-flash](soc/spi-flash.md), [sd](soc/sd.md), [usb](soc/usb.md) | Flash, memory card, USB |
 | [display](soc/display.md), [audio](soc/audio.md) | Picture and sound output |
+| [camera-input](soc/camera-input.md) | MIPI input, image processor, how photos and videos are made |
 | [jpeg](soc/jpeg.md), [scaler](soc/scaler.md) | JPEG codecs, picture scalers and their pixel formats |
 
 **The camera**: what is true of the H92. Another device with this chip has other parts and pins.

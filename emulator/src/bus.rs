@@ -1,8 +1,10 @@
 //! Address map, memories, and the way to the peripherals.
 use crate::cpu::Memory;
 use crate::log::{AccessLog, Model};
+use crate::periph::cdsp::Cdsp;
 use crate::periph::usb::{Copy, In};
 use crate::periph::{pins, Dma, End, Peripherals};
+use crate::scene::Scene;
 
 pub const SDRAM_SIZE: usize = 0x80_0000; // 8 MiB: from the flash header through the BootROM's 0x33D8 (read)
 pub const SRAM_SIZE: usize = 0x1_0000; // the first 4 KiB are RAM (seen); the rest up to 64 KiB is a guess
@@ -19,6 +21,8 @@ pub struct Bus {
     pub per: Peripherals,
     pub log: AccessLog,
     pub screen: Screen,
+    /// What the camera looks at
+    pub scene: Scene,
     /// Set by the machine before each instruction, for the log
     pub pc: u32,
     pub step: u64,
@@ -76,6 +80,7 @@ impl Bus {
             per,
             log: AccessLog::default(),
             screen: Screen::default(),
+            scene: Scene::default(),
             pc: 0,
             step: 0,
         }
@@ -265,6 +270,9 @@ impl Bus {
     #[cold]
     fn picture_work(&mut self) {
         let due = std::mem::take(&mut self.per.picture_work);
+        if due & 1 << 4 != 0 {
+            self.camera_frame();
+        }
         for i in 0..2 {
             // Taken out while it works, since it works on the bus
             if due & 1 << i != 0 {
@@ -276,6 +284,20 @@ impl Bus {
                 let mut s = std::mem::take(&mut self.per.scaler[i]);
                 s.work(self);
                 self.per.scaler[i] = s;
+            }
+        }
+    }
+
+    /// A frame starts: the image processor gives it to the scalers that wait for one.
+    /// GUESS: whatever size a scaler asks for, it gets the middle of the picture in that shape.
+    fn camera_frame(&mut self) {
+        let n = self.per.cdsp.frames;
+        for i in 0..2 {
+            if let Some((w, h)) = self.per.scaler[i].direct() {
+                let mut lines = self.scene.take(n, w, h, (w, h));
+                self.per.cdsp.colour(&mut lines);
+                let time = Cdsp::lines_time(self.per.sys.cpu_hz());
+                self.per.scaler[i].picture(lines, time);
             }
         }
     }
@@ -297,7 +319,8 @@ impl Bus {
             }
             End::Spi0 => data.copy_from_slice(&self.per.spi_take(d.len)),
             End::Sdc => data.copy_from_slice(&self.per.sdc.take(d.len)),
-            End::Dac(_) => {}
+            // Silence
+            End::Dac(_) | End::Mic => {}
         }
         match d.dst {
             End::Memory(t) => {
@@ -315,6 +338,7 @@ impl Bus {
             End::Spi0 => self.per.spi_give(&data),
             End::Sdc => self.per.sdc.give(&data),
             End::Dac(ch) => self.per.dac.play(ch, &data),
+            End::Mic => {}
         }
     }
 

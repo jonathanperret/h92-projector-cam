@@ -7,6 +7,7 @@ use h92emu::periph::adc::BUTTONS;
 use h92emu::periph::pins;
 use h92emu::periph::rtc;
 use h92emu::periph::sdc::Card;
+use h92emu::scene::{Picture, Scene};
 use std::path::PathBuf;
 
 const USAGE: &str = "\
@@ -17,7 +18,8 @@ h92emu [options]
   --start MODE       bootrom (default): from the reset vector
                      direct: SHORTCUT, the firmware copied to RAM and started at address 0
   --card FILE        put a card in the slot: the image of a whole card (default: no card)
-  --card-file FILE   put FILE in the root folder of a new 64 MiB card; may be repeated
+  --card-file FILE   put FILE in the root folder of a new 512 MiB card; may be repeated
+  --scene FILE       what the image sensor sees: a picture, binary PPM (default: a moving test picture)
   --limit N          stop after N instructions (default 200000000; 0 = none); k and M suffixes work
   --break ADDR       stop when the program counter reaches ADDR (hexadecimal); may be repeated
   --trace            print every instruction address, with registers
@@ -81,6 +83,7 @@ fn main() {
     let mut projection: Option<PathBuf> = None;
     let mut card = None;
     let mut card_files = vec![];
+    let mut scene = Scene::Test;
     let (mut prints, mut tasks) = (false, false);
 
     let mut args = std::env::args().skip(1);
@@ -125,6 +128,10 @@ fn main() {
             "--projection" => projection = Some(PathBuf::from(val())),
             "--card" => card = Some(PathBuf::from(val())),
             "--card-file" => card_files.push(PathBuf::from(val())),
+            "--scene" => {
+                let p = image::load(&PathBuf::from(val())).and_then(|d| Picture::from_ppm(&d));
+                scene = Scene::Still(p.unwrap_or_else(|e| fail(&format!("--scene: {e}"))));
+            }
             "--save-card" => save_card = Some(PathBuf::from(val())),
             "--save-flash" => save = Some(PathBuf::from(val())),
             "-h" | "--help" => {
@@ -175,6 +182,7 @@ fn main() {
             .unwrap_or_else(|e| fail(&e));
     }
     m.bus.per.sdc.card = card_data.map(Card::new);
+    m.bus.scene = scene;
     m.bus.per.uart.echo = true;
     m.bus.per.sys.power = power;
     m.bus.per.pmu.set_seconds(clock);
@@ -336,6 +344,12 @@ fn main() {
     }
     if let (Some(p), Some(c)) = (save_card, &m.bus.per.sdc.card) {
         save_copy(&p, card.as_ref(), &c.data);
+        // The rest of the card is zeros, which take no room on most disks
+        std::fs::File::options()
+            .write(true)
+            .open(&p)
+            .and_then(|f| f.set_len(c.size as u64))
+            .unwrap_or_else(|e| fail(&format!("{}: {e}", p.display())));
     }
 }
 

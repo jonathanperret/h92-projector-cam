@@ -35,12 +35,12 @@ it** (queues, flags): look at its page first.
 | Which bits of `R_RTC_CTRL` run the real-time clock? Does writing the time start a new second? | the firmware sets 15 and 9; the emulator needs 15 only, and keeps the second, both *guesses* ([clocks-power](soc/clocks-power.md#real-time-clock)) | RAM: with the time saved, clear one bit at a time and watch the seconds; write the seconds and time the next change against timer 3; then put the time back |
 | How do the bits of `R_EXTRTC_INT_STATUS` clear, and does an alarm already past ring? | a 0 clears, a 1 leaves it; it does not ring: *guesses* | RAM: with IRQ `0x23` masked, set an alarm 2 s ahead, write 1 then 0 to the bit; then an alarm 2 s ago |
 | Is the codec's description right? Does it add the end marker? | [jpeg](soc/jpeg.md): *read*, and a *guess* | RAM: compress a small picture on `CODEC1`, look at the last bytes, and decompress it again |
-| How do the scalers interpolate? What are pixel format 6 and the second output? | [scaler](soc/scaler.md): *guesses* | RAM: scale a small picture of known pixels on `SCALER1`, in each format and with both outputs |
+| How do the scalers interpolate? Does Cb come before Cr in packed 4:2:0? | [scaler](soc/scaler.md): *guesses* | RAM: scale a small picture of known pixels on `SCALER1`, in each format and with both outputs |
 | Do the power unit's registers survive a power-off? Without the battery? | *inferred* | RAM: read the signature after each |
 | What do bits 1, 2 and 5 of `0xD0000068` mean? | a second power key (*SDK*), the charger (*inferred*), unknown; `0x24` with USB in and the button up | Word: read it with the power button held. USB off: a program that keeps the reading in RAM |
 | What is bit 15 of `R_SYSTEM_PLLEN`? | set on the camera, not in the emulator | Code first: who writes it. RAM: write it 0 and read it back, without a change of the other bits |
 | What do `0xC0150000`'s words mean? | [memory-map](soc/memory-map.md#peripherals): two are not 0 | Code first: what the BootROM does with them |
-| What are `0xD0800000` and `0xD0F00000`? | written by the firmware | Code first: the routines that write them. Then the camera, with the sensor on |
+| How many pictures a second does the sensor give, and what do the image processor's other registers do? | [camera-input](soc/camera-input.md): 30 is a *guess* | A video made by the camera; then RAM, with the sensor on: count bit 4 of `0xD0800164` |
 | Does the image converter turn the picture, and what are its modes? | *inferred* | RAM: a small picture converted in each of the modes 0 to 6 |
 
 ## Camera
@@ -50,6 +50,6 @@ it** (queues, flags): look at its page first.
 | Is external line 0 the panel's tearing-effect output, and at what rate? | the emulator: 60 Hz, a *guess* | RAM: count its flag in `0xD0100020` for a second |
 | What does a start do while a picture is being sent? | the emulator ignores it, a *guess* | RAM: start twice, 5 ms apart, and time bit 19 of `R_PPU_IRQ_STATUS` |
 | Is the pad `TX` the chip's serial output, at 115200 bauds? | [uart](soc/uart.md) | Bench: oscilloscope on the pad at power-up |
-| Which sensor is it? | perhaps H63P, I2C `0x80` | RAM: read its registers over I2C; then compare with a data sheet |
+| Which sensor is it? | perhaps H63P, of the JX-H series, I2C `0x80` | RAM: read its registers over I2C; then compare with a data sheet |
 | Which voltage does each battery step stand for? | [keys](camera/keys.md#battery) | Bench: meter on the battery while the ADC is read, at several charges |
 | Which circuit is each converter on the board? | markings only | Bench: follow the traces, measure the outputs |

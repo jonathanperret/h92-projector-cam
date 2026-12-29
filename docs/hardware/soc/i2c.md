@@ -22,7 +22,10 @@ The clock setting is (CPU clock / (rate * 2000)) - 1, 12 bits at most, for a rat
 
 The stock firmware sends pairs, a register and its value (`0x12 0x40`, `0x48 0x85`…), to the device
 `0x80`: probably the [image sensor](../camera/board.md#image-sensor).
+The pairs are at `0xB1E24`. It reads each register back, but does nothing with the answer: no
+identification number is checked (*read*).
 
-**In the emulator**: not modelled; nothing answers.
+**In the emulator**: a sensor at `0x80` keeps what is written and gives it back. Transfers take no
+time, a *guess*. Interrupt line `0x28`.
 
 **Sources.** Firmware: `0x1BBCC` to `0x1C6E8`.

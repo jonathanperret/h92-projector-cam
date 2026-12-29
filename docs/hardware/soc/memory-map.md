@@ -24,7 +24,7 @@ that starts the SDRAM controller, a *guess*.
 
 "Model" is the state of the emulator: *yes*, *part*, *no* (a write is kept and read back), or *stub*
 (only what ends a wait). The names are the *SDK*'s, but for `FUSES`, `IMAGECONV`, `CODEC0`,
-`CODEC1` and `USB`, which are ours.
+`CODEC1`, `USB`, `MIC`, `CDSP` and `MIPI`, which are ours.
 
 | Base | Name | What | Model | Page |
 |---|---|---|---|---|
@@ -37,10 +37,11 @@ that starts the SDRAM controller, a *guess*.
 | `0xC0070000` | `UART1` | Serial port | part | [uart](uart.md) |
 | `0xC0090000` | `SPI0` | SPI, used by the BootROM for the flash | part | [spi-flash](spi-flash.md#spi0) |
 | `0xC00A0000` | `SPI1` | Second SPI: the BootROM's number 1 (*read*) | no | |
-| `0xC00B0000` | `I2C` | I2C master | no | [i2c](i2c.md) |
+| `0xC00B0000` | `I2C` | I2C master | part | [i2c](i2c.md) |
 | `0xC00D0000` | `ADC` | Analogue-to-digital converter | yes | [adc](adc.md) |
 | `0xC00E0000` | `DAC` | Sound output | part | [audio](audio.md) |
 | `0xC0150000` | `FUSES` | Words that the BootROM reads at +0x4, +0x8, +0xC; probably fuses (*inferred*). They read `0xD0804C`, `0x4C000002` and 0 (*seen*) | no | |
+| `0xC0200000` | `MIC` | Microphone's converter | part | [audio](audio.md#microphone) |
 | `0xC0240000` | `IMAGECONV` | Image converter | stub | [display](display.md#image-converter) |
 | `0xC0250000` | `SDC1` | Second card controller | no | [sd](sd.md) |
 | `0xC0260000` | `SDC0` | Card controller | yes | [sd](sd.md) |
@@ -50,12 +51,13 @@ that starts the SDRAM controller, a *guess*.
 | `0xD0300000` | `DMA` | DMA controller | yes | [dma](dma.md) |
 | `0xD0700000`, `0xD0400000` | `CODEC0`, `CODEC1` | JPEG codec, two copies, numbered as in the firmware's driver (*read*). The *SDK* has one, `JPG`, at `0xD0700000` | part | [jpeg](jpeg.md) |
 | `0xD0500000` | `PPU` | Display controller | part | [display](display.md) |
+| `0xD0800000` | `CDSP` | Image processor; the *SDK* has only a de-flicker filter there | part | [camera-input](camera-input.md) |
+| `0xD0F00000` | `MIPI` | Input from the image sensor | part | [camera-input](camera-input.md) |
 | `0xD1100000` | `USB` | USB device | part | [usb](usb.md) |
 | `0xD1300000`, `0xD1400000` | `SCALER0`, `SCALER1` | Picture scaler, two copies (*read*). The *SDK* has them at `0xD0600000` and `0xD1000000` | part | [scaler](scaler.md) |
 
 Written or read by the stock firmware or the BootROM, role unknown: `0xC01B0000` (`P_CONV420` in the
-*SDK*), `0xD0800000` (over 600 registers and tables; the *SDK* has only a de-flicker filter there),
-`0xD0F00000` (used just after `0xD0000000+0x0C`) (*run*).
+*SDK*) (*run*).
 
 **Sources.** Firmware: `0x17C58` (exception handlers), `0x17DB8` (cache). BootROM: `0x3B4C`
 (clock change), `0x359E` (fuses).

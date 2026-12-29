@@ -68,6 +68,18 @@
         folder. What the camera writes stays until this page is reloaded; the dumps on disk are never changed.</p>
       <input type="file" id="files" multiple hidden>
     </fieldset>
+    <fieldset>
+      <legend>What the camera sees</legend>
+      <div class="row">
+        <button id="scene-test">Test picture</button>
+        <button id="scene-file">Picture…</button>
+        <button id="scene-live">This computer’s camera</button>
+      </div>
+      <p class="note"><span id="scene">Test picture</span>. Pictures are used in this page only and sent nowhere. The
+        computer’s camera is on only from a click on its button until another choice.</p>
+      <video id="live" muted playsinline hidden></video>
+      <input type="file" id="picture" accept="image/*" hidden>
+    </fieldset>
     <h2>Firmware messages</h2>
     <pre id="log" tabindex="0"></pre>
   </section>

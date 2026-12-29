@@ -2,6 +2,7 @@
 //! `h92_power_on`, then `h92_run` again and again, and collects the picture, the log and the sound.
 use h92emu::machine::{Machine, Stop};
 use h92emu::periph::{adc::BUTTONS, pins, rtc, sdc::Card, CYCLES_PER_INSTRUCTION};
+use h92emu::scene::{Picture, Scene};
 use h92emu::{cardimage, debug};
 use std::cell::RefCell;
 
@@ -19,6 +20,7 @@ struct Web {
     identity: Vec<u8>,
     files: Vec<(String, Vec<u8>)>,
     card: Option<Vec<u8>>,
+    scene: Scene,
     machine: Option<Machine>,
     /// Seconds since power-on, at the camera's speed
     seconds: f64,
@@ -65,6 +67,7 @@ impl Web {
             }
         }
         m.bus.per.sdc.card = self.card.take().map(Card::new);
+        m.bus.scene = self.scene.clone();
         self.machine = Some(m);
         self.seconds = 0.0;
         self.power_key = false;
@@ -150,6 +153,35 @@ pub extern "C" fn h92_card_none() {
     with(|w| {
         w.power_off();
         w.card = None;
+    })
+}
+
+/// What the image sensor sees from now on: a picture of 4 bytes per pixel (R, G, B, not used), or with a width of 0
+/// the test picture. 0 when done; the log says why not.
+/// # Safety
+/// See `take`.
+#[no_mangle]
+pub unsafe extern "C" fn h92_scene(p: *mut u8, len: usize, width: usize, height: usize) -> u32 {
+    let d = unsafe { take(p, len) };
+    with(|w| {
+        let rgb = d
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|p| &p[..3])
+            .copied()
+            .collect();
+        let r = match width {
+            0 => Ok(Scene::Test),
+            _ => Picture::new(width, height, rgb).map(Scene::Still),
+        };
+        let r = r.map(|s| {
+            if let Some(m) = &mut w.machine {
+                m.bus.scene = s.clone();
+            }
+            w.scene = s;
+        });
+        report(w, r)
     })
 }
 

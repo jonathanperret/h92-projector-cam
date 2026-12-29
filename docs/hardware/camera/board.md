@@ -68,9 +68,12 @@ be cooled.
 Probably a sensor called H63P, by the version string `U80-H92-H63P-3030A-260730`: its last but one
 part, `3030A`, is the panel's NV3030A (*inferred*). It has the [I2C](../soc/i2c.md) address `0x80`
 (*run*; the role is *inferred*). We found no data sheet for it.
+Its settings look like those of the SOI (Silicon Optronics) JX-H series, 1280 x 720 (*inferred*).
+The firmware knows only this one: an event "csi flip" (`0xA00000`) only prints a message, and the
+routine that would mirror the picture, `0x2EE40`, has no caller (*read*).
 
-**In the emulator**: buttons, battery, card, flash, screen and projector. The sensor and the fan are
-not modelled.
+**In the emulator**: buttons, battery, card, flash, screen, projector and [sensor](../soc/camera-input.md).
+The fan is not modelled.
 
 **Sources.** Firmware: device table `0xB12D4` to `0xB1400`, its routines `0x20130` to `0x20778`,
 shutdown `0x239A4`, screen pins `0x76FFC` to `0x77270`.

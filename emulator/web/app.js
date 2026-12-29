@@ -50,7 +50,11 @@ const show = {
   image(m) {
     if (!m.image.length) return;
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([m.image]));
+    // Only the part of the card in use comes; zeros follow up to the end of its partition
+    const d = new DataView(m.image.buffer), zeros = new Uint8Array(1 << 20), parts = [m.image];
+    let rest = (d.getUint32(454, true) + d.getUint32(458, true)) * 512 - m.image.length;
+    for (; rest > 0; rest -= zeros.length) parts.push(zeros.subarray(0, rest));
+    a.href = URL.createObjectURL(new Blob(parts));
     a.download = "h92-card.img";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
@@ -128,6 +132,57 @@ $("files").onchange = async (e) => {
   if (!card.length) return;
   $("card").textContent = `Card with ${card.map((f) => f.name).join(", ")}`;
   worker.postMessage({ card });
+};
+
+// What the emulated sensor sees. Pictures go from here to the worker, and nowhere else.
+const MAX_WIDTH = 1280, LIVE_WIDTH = 640, LIVE_EVERY = 66;   // pixels, pixels, milliseconds
+const sketch = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+let choice = 0;   // counts the choices, so that a late answer to an old one is dropped
+function see(source, width, height, most) {
+  const k = Math.min(1, most / width);
+  const c = sketch.canvas;
+  c.width = Math.max(1, Math.round(width * k));
+  c.height = Math.max(1, Math.round(height * k));
+  sketch.drawImage(source, 0, 0, c.width, c.height);
+  const { data } = sketch.getImageData(0, 0, c.width, c.height);
+  worker.postMessage({ scene: { width: c.width, height: c.height, data: data.buffer } }, [data.buffer]);
+}
+function choose(name) {
+  $("scene").textContent = name;
+  $("live").srcObject?.getTracks().forEach((t) => t.stop());
+  $("live").srcObject = null;
+  return ++choice;
+}
+$("scene-test").onclick = () => { choose("Test picture"); worker.postMessage({ scene: null }); };
+$("scene-file").onclick = () => $("picture").click();
+$("picture").onchange = async (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  const mine = choose(f.name);
+  try {
+    const b = await createImageBitmap(f);
+    if (mine === choice) see(b, b.width, b.height, MAX_WIDTH);
+  } catch { $("scene").textContent = `${f.name} cannot be read as a picture`; }
+};
+$("scene-live").onclick = async () => {
+  const mine = choose("Waiting for this computer’s camera"), video = $("live");
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 } }, audio: false });
+    if (mine !== choice) return stream.getTracks().forEach((t) => t.stop());
+    video.srcObject = stream;
+    await video.play();
+    if (mine === choice) $("scene").textContent = "This computer’s camera";
+  } catch (e) {
+    if (mine === choice) choose(`This computer’s camera cannot be used (${e.message ?? e})`);
+    return;
+  }
+  const next = () => {
+    if (mine !== choice) return;
+    if (video.videoWidth) see(video, video.videoWidth, video.videoHeight, LIVE_WIDTH);
+    setTimeout(next, LIVE_EVERY);
+  };
+  next();
 };
 
 let first = null;

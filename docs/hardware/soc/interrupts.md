@@ -26,15 +26,18 @@ flag; read +0x28 again, until it is 0. Nothing is written to the controller.
 | `0x1F`, `0x20` | Scalers 1, 0 ([scaler](scaler.md)) |
 | `0x23` | External real-time clock ([clocks-power](clocks-power.md#power-unit)) |
 | `0x27` | Set up by the pin code; source unknown |
+| `0x28` | I2C ([i2c](i2c.md)) |
+| `0x2C` | Image processor ([camera-input](camera-input.md)) |
 | `0x2F` | ADC, automatic conversions |
+| `0x30`, `0x1B` | MIPI input, and a second one ([camera-input](camera-input.md)) |
 | `0x34`, `0x37` | JPEG codecs 1, 0 ([jpeg](jpeg.md)) |
 | `0x38` | DMA, all channels |
 | `0x3B` | Display: picture sent |
 | `0x3D` | ADC, one conversion |
 | `0x40` | Image converter |
 
-**In the emulator**: modelled, but for FIQ, `0x27` and `0x2F`. That the lowest number wins,
-and that everything is masked at reset, are *guesses*.
+**In the emulator**: modelled, but for FIQ, `0x1B`, `0x27`, `0x2F` and `0x30`. That the lowest number
+wins, and that everything is masked at reset, are *guesses*.
 
 **Sources.** Firmware: `0x1C880`, `0x1C8FC`, `0x1CA78`, `0x1CB10`, `0x1B520` to `0x1B740`, `0x16D98`
 (timers), `0x1300C` (ADC), `0x560E0` (codecs), `0x628C8` (scalers), `0x1430C` (`0x23`), `0x1B920`,

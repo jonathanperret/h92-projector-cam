@@ -385,7 +385,8 @@ impl Codec {
             }
         }
         e.flush();
-        // GUESS: the block adds the end marker. The firmware takes the length as it is and adds none (read, 0x6728).
+        // For photos the firmware writes a restart marker over the last byte of each strip but the last (read, 0x7BF10):
+        // the block adds the end marker, and counts it.
         e.output.extend([0xff, 0xd9]);
         e.output
     }
