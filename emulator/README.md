@@ -6,6 +6,9 @@ flash dump: logo, start-up sound, home menu, buttons, memory card, and the card 
 a copy of the [k27-print-cam](https://github.com/jonathanperret/k27-print-cam) emulator (same
 processor, same BootROM) and follows the same [coding rules](../CONTRIBUTING.md).
 
+The hardware itself is described in the [hardware reference](../docs/hardware/README.md), which is
+kept in sync with this emulator: change both together.
+
 Facts are marked *seen* (on the camera), *run* (what the firmware does in this emulator), *read* (in
 the code of a dump) or *inferred*. Guesses have [their own list](#guesses). Addresses are those of
 the stock firmware in memory (flash offset = address + `0x200`).
@@ -19,8 +22,9 @@ cd emulator
 ```
 
 The page shows the screen, the six buttons, the sound and the firmware's debug messages, and can put
-files on a card. It reloads itself when a file of [web](web) changes. The server listens on this
-computer only, since it hands the dumps to the page: do not publish them.
+files on a card. The camera's clock starts at this computer's local time. The page reloads itself
+when a file of [web](web) changes. The server listens on this computer only, since it hands the
+dumps to the page: do not publish them.
 
 ## Command line
 
@@ -31,6 +35,7 @@ cargo build --release
 target/release/h92emu --limit 400M --debug-print --log off --card-file some.bin --screen home.ppm
 target/release/h92emu --limit 400M --release-power 100M --press 320M:1:15M --debug-print --log off   # OK
 target/release/h92emu --break b80 --log new      # stop at the idle task, log registers as they are used
+target/release/h92emu --date 2027-02-17T13:58:50 --screen home.ppm    # default: 2026-01-01T00:00
 target/release/h92emu --help
 cargo test --release
 cargo test --release -- --ignored                # the whole card update, about 2 minutes
@@ -64,11 +69,12 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | Memory card | *run*: FAT16 recognised, folders created |
 | Card update | *run* with the firmware's own updater: see [the tests](#tests) |
 | Sound | The samples are taken at the right pace; the page plays them. The output block is not modelled |
+| Date and time | *run*: right in the home menu, in Setting and past midnight; can be set in Setting. [More below](#date-and-time) |
+| Tool menu | *run*: Alarm clock rings and shows its window, Count down, Calendar and Stop watch work. Count down and Stop watch do not use the clocks |
 | Home menu | *run*: six icons, the selection moves and blinks. Album, Entertainment, Tool and Setting open and draw their screens |
 | Camera and Video | They start, then wait for the image sensor, which is not modelled: the screen keeps the menu |
 | Backgrounds and photos | *run*: the JPEG codec and scaler 0. The screens of Tool, Entertainment and Setting have the right pictures. Album shows JPEG files put in the card's `PHOTO` folder as `PHO00001.JPG`: 640x480 to 2560x1440, sampling 4:4:4, 4:2:2 and 4:2:0, with and without restart markers. The player refuses 1000x750 before it starts the codec |
 | Compressing pictures | Modelled and tested on its own; the firmware has not used it here, since it needs the camera |
-| Clock | Not modelled: the date stays at 2026/01/01 00:00:00 |
 | USB in the BootROM | *run*: its disk mode and vendor commands, through [usbhost](src/bin/usbhost.rs). Bulk pipes only: the enumeration is skipped |
 | USB in the firmware, projector lamp | Not modelled |
 
@@ -81,6 +87,26 @@ the flash dump; [read_identity.py](../tools/read_identity.py) read them from the
 `dumps/flash-identity.bin`, which the page and the command line load by themselves.
 How the check works: [docs/firmware.md](../docs/firmware.md#the-check-of-the-flash-chip).
 
+### Date and time
+
+Two clocks: the [power unit's counter](src/periph/pmu.rs), which goes on while the camera is off,
+and the [real-time clock](src/periph/rtc.rs), which only gives the time of day and an interrupt each
+second. At start the firmware copies the first to the second (*read*, `0x14320`), then counts in RAM
+at `0xCCB50`.
+
+- The year is not in the clock but in the settings, in the flash; the counter holds the time since
+  that year began (*read*, `0x7ECC8`). The dump's year is 2026, and `--date` and the page count from
+  there. A year set in the camera's Setting menu and kept in the flash therefore shifts the next
+  `--date`; on the page, until it is loaded again.
+- The alarm rings on every day, whatever days are chosen (*run*: one for Monday rang on a
+  Wednesday). The firmware looks for the time of the alarm in registers `0xC0040010` to `18`, which
+  no code fills (*read*, `0x3BA30`, `0x1467C`), finds 0:00, and skips its test of the day. The
+  camera should do the same (*inferred*). It then sets the same alarm for the same moment, already
+  past (*read*, `0x64548`), so the next day it may not ring unless the camera was switched on again
+  (*inferred*).
+- In Alarm clock, codes 2 and 12 change the hour and the minute, 1 accepts each, 8 and 7 move, and 1
+  on "Next step" saves.
+
 ## Tests
 
 - [tests/boot.rs](tests/boot.rs): from the reset vector to the home menu, with and without a card; a
@@ -90,6 +116,8 @@ How the check works: [docs/firmware.md](../docs/firmware.md#the-check-of-the-fla
   [mkupdate.py](../tools/mkupdate.py), and the flash then equals that file.
 - [tests/boot.rs](tests/boot.rs) also opens the calculator and checks the colours of its background.
   The JPEG code, the codec's registers and the scaler have their own tests, beside the code.
+- [tests/clock.rs](tests/clock.rs): both clocks alone; the alarm clock tool, from setting an alarm to its
+  sound.
 - [tests/usb_unlock.rs](tests/usb_unlock.rs): the firmware's USB command code refuses memory reads
   as it is, and allows them with the one-byte patch. The routines that drive the USB hardware are
   replaced.
@@ -109,13 +137,17 @@ described so.
 |---|---|
 | A write of `0xD0200304` with bit 0 set puts the SDRAM at address 0 | Only the moment of the switch |
 | `0xD000003C` reads 1; the code waits for "not 0" | Would wait for ever at 0 |
-| Power unit registers all 0 at power-on | Start-up path; date and time |
+| Power unit registers all 0 at power-on, but for the counter | Start-up path |
+| Power unit register 0: bit 4, busy, always reads 0 | Little |
+| Writing register `0x15` moves `0x10`-`0x15` to the counter; reading `0x30` holds `0x31`-`0x35` | Little: this is the firmware's order |
+| Status register `0x40`: a 0 clears a bit, a 1 leaves it | A false alarm at start |
+| The alarm comes when the counter reaches it, if enabled then; one already past does not ring | When the alarm rings |
+| Real-time clock: control bit 15 runs it; its seconds change together with the counter's | Up to 1 s between the time shown and the alarm |
 | Fuses, startup straps and every stored register read 0 at first | See the end-of-run table |
 | 2 clock cycles per instruction | All delays, and the speed that the page calls the camera's |
 | Rates of timer sources 2 and 3; starting a timer loads its preload | Delays |
 | Interrupts masked at reset; lowest number first | Order of handlers |
 | Flash ID `85 60 17`, from the P25D64SH data sheet; erase and program take no time | Little |
-| The flash controller fetches data from any memory, the internal RAM too, and takes single bytes through `+0x14` | [Writing the flash from the BootROM](../docs/bootrom.md#writing-the-flash) |
 | DMA, SPI, card and analogue conversions take no time | Races are hidden |
 | A DMA channel left enabled goes on with the next buffer when its source is written | Sound |
 | One sound sample is taken each time timer 4 overflows | Speed of the sound |

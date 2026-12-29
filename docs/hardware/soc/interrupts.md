@@ -1,0 +1,36 @@
+# Interrupts
+
+`0xD0100000`: 64 IRQ lines, 1 to 64, and 4 FIQ lines. All *read*, and *run*.
+
+| Offset | Meaning |
+|---|---|
+| 20 | Three external lines: bits 2:0 enable, 5:3 which edge, 8:6 flags (write 1 to clear) |
+| 28 | Number of the IRQ to serve, 0 if none |
+| 2C | The same for FIQ |
+| 30 | Mask of IRQs 33 to 64: IRQ n is bit 64 − n; 1 = masked |
+| 34 | Mask of the FIQs |
+| 38 | Bit 0: everything masked |
+| 54 | Mask of IRQs 1 to 32: IRQ n is bit 32 − n |
+
+**To serve them**: read +28; call the handler of that line, which clears the peripheral's own flag;
+read +28 again, until it is 0. Nothing is written to the controller.
+
+## Lines
+
+| IRQ | Source |
+|---|---|
+| `0x11` | Real-time clock |
+| `0x15`, `0x16`, `0x26` | External lines 2, 1, 0. Line 0 is the panel's refresh ([display](display.md#timing)) |
+| `0x17`, `0x18`, `0x1C`, `0x32`, `0x29`, `0x2A`, `0x31`, `0x39` | Timers 7, 6, 5, 4, 3, 2, 1, 0 |
+| `0x27` | Set up by the pin code; source unknown |
+| `0x2F` | Set up with the ADC; source unknown |
+| `0x38` | DMA, all channels |
+| `0x3B` | Display: picture sent |
+| `0x3D` | ADC |
+| `0x40` | Image converter |
+
+**In the emulator**: modelled, but for FIQ, `0x11`, `0x27` and `0x2F`. That the lowest number wins,
+and that everything is masked at reset, are *guesses*.
+
+**Sources.** Firmware: `0x1C880`, `0x1C8FC`, `0x1CA78`, `0x1CB10`, `0x1B520` to `0x1B740`, `0x16D98`
+(timers), `0x1300C` (ADC), `0x1B920`, `0x139C8`, `0x14420`, `0x63E6C`.

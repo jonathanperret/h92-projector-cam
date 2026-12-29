@@ -12,6 +12,7 @@ pub mod i2c;
 pub mod intc;
 pub mod names;
 pub mod pmu;
+pub mod rtc;
 pub mod scaler;
 pub mod sdc;
 pub mod spi;
@@ -46,6 +47,7 @@ pub struct Peripherals {
     pub spifc: spifc::Spifc,
     pub spi0: spi::Spi0,
     pub pmu: pmu::Pmu,
+    pub rtc: rtc::Rtc,
     pub dma: dma::DmaCtl,
     pub conv: stubs::ImageConverter,
     pub sdc: sdc::Sdc,
@@ -78,6 +80,7 @@ impl Peripherals {
             spifc: Default::default(),
             spi0: Default::default(),
             pmu: Default::default(),
+            rtc: Default::default(),
             dma: Default::default(),
             conv: Default::default(),
             sdc: Default::default(),
@@ -105,6 +108,8 @@ impl Peripherals {
         let cycles = (step - self.last_step) * CYCLES_PER_INSTRUCTION;
         self.last_step = step;
         self.timer.advance(cycles, self.sys.cpu_hz());
+        self.rtc
+            .advance(self.pmu.advance(cycles, self.sys.cpu_hz()));
         if self.display.advance(cycles, self.sys.cpu_hz()) {
             self.intc.edge(0);
         }
@@ -138,6 +143,7 @@ impl Peripherals {
             0xc000 => sysctl::gpio_read(o, old),
             0xc001 => self.spifc.read(o, old),
             0xc002 => self.timer.read(o),
+            0xc004 => self.rtc.read(o),
             0xc005 => self.pmu.read(o, old),
             0xc007 => self.uart.read(o, old),
             0xc009 => self.spi0.read(o, old),
@@ -188,6 +194,7 @@ impl Peripherals {
             }
             0xc001 => self.spifc.write(&mut self.flash, o, v),
             0xc002 => self.timer.write(o, v, mask),
+            0xc004 => self.rtc.write(o, v, mask),
             0xc005 => self.pmu.write(o, v),
             0xc007 => self.uart.write(o, v),
             0xc00b => self.i2c.write(o, v),
@@ -265,6 +272,12 @@ impl Peripherals {
 
     fn pending(&self) -> u64 {
         let mut p = self.timer.pending() | self.intc.external();
+        if self.rtc.pending() {
+            p |= 1 << 0x11;
+        }
+        if self.pmu.pending() {
+            p |= 1 << 0x23;
+        }
         if self.dma.pending() {
             p |= 1 << 0x38;
         }

@@ -35,6 +35,8 @@ Sessions that share the camera take turns with
 
 ## Notes
 
+- [docs/hardware/README.md](docs/hardware/README.md): **hardware reference** for programmers: registers,
+  pins, screen, keys, and the open questions
 - [docs/origin.md](docs/origin.md): what the box and the shops say, and who may make it
 - [docs/usb-and-card.md](docs/usb-and-card.md): the USB device, and the files the camera writes to a card
 - [datasheets/GPCV2247FV10_ds.pdf](datasheets/GPCV2247FV10_ds.pdf): Generalplus GPCV2247F data sheet (v1.0; this camera's processor, *seen*, and the K27's)

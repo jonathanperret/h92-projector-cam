@@ -1,0 +1,103 @@
+# Hardware reference: the H92 projector camera and its chip, the GPCV2247F
+
+For programmers who want to write code for this camera. It answers "which address, which bit, which
+pin, in which order", and says for each answer how it is known.
+
+The camera is a small handheld: one chip with an ARM7TDMI at up to 144 MHz, 8 MiB of RAM and 8 MiB
+of flash, a 320 x 240 screen, a second connector for the projector's panel, a lamp and a fan, six
+buttons, an image sensor, a memory card, USB, a loudspeaker and a microphone. The chip's maker
+publishes a [data sheet](../../datasheets/GPCV2247FV10_ds.pdf) with the pins and the electrical
+values, but no description of the registers; we found none in public (searched on 2026-12-29).
+For related chips from the same maker, a software kit (SDK) is public, and one of its header files
+names the registers. Many are the same here, but not all: see
+[the SDK of related chips](#the-sdk-of-related-chips).
+
+**This is a start.** Much is still unknown, and little of the rest was checked on the camera.
+
+## Two rules for this reference
+
+1. **It is always kept in sync with the [emulator](../../emulator/README.md).** A hardware fact
+   learned or corrected goes into both in the same piece of work. If the emulator does not model it,
+   the page's line "In the emulator" says so. When the two disagree, one is wrong: settle it on the
+   camera.
+2. **Every unknown is to be checked on the camera itself.** That means everything not marked
+   *seen* below: *read*, *SDK*, *run* and *inferred* facts too. An emulator does what its author
+   believed, so a run there checks nothing about the hardware. Each unknown goes in
+   [open-questions.md](open-questions.md) with the test that would settle it; once tested, the
+   answer moves to its page, marked *seen*, and to the emulator.
+
+Tests on the camera follow [AGENTS.md](../../AGENTS.md): take a turn in the queue first, and write
+nothing to the flash without the owner's go-ahead.
+
+## What is where
+
+**The chip**: what should be true of any GPCV2247F.
+
+| Page | Subject |
+|---|---|
+| [overview](soc/overview.md) | Specifications, state of our knowledge of each part |
+| [memory-map](soc/memory-map.md) | Memories, and the address of each peripheral |
+| [boot](soc/boot.md) | BootROM, image header, startup straps |
+| [clocks-power](soc/clocks-power.md) | CPU clock, watchdog, SDRAM, real-time clock, power inputs, cache |
+| [interrupts](soc/interrupts.md) | Controller, list of the lines |
+| [gpio](soc/gpio.md) | Pins |
+| [timers](soc/timers.md), [dma](soc/dma.md), [adc](soc/adc.md), [uart](soc/uart.md), [i2c](soc/i2c.md) | The small peripherals |
+| [spi-flash](soc/spi-flash.md), [sd](soc/sd.md), [usb](soc/usb.md) | Flash, memory card, USB |
+| [display](soc/display.md), [audio](soc/audio.md) | Picture and sound output |
+
+**The camera**: what is true of the H92. Another device with this chip has other parts and pins.
+
+| Page | Subject |
+|---|---|
+| [board](camera/board.md) | Parts, connectors, **pin table** |
+| [screen](camera/screen.md) | Panel, frame buffer, how to draw; the projector |
+| [keys](camera/keys.md) | Buttons and battery voltage |
+| [flash](camera/flash.md) | The flash chip |
+
+[open-questions](open-questions.md): what is not known, and the test that would settle it.
+
+## How things are written
+
+- `0xD0500000+2C0` is the register at `0xD05002C0`: the peripheral's base, then the offset in
+  hexadecimal. Tables of one peripheral give the offset alone. Registers are 32 bits wide, in
+  memory, and little endian.
+- Bits are numbered from 0, the lowest; `14:10` is the field from bit 14 down to bit 10.
+- The names of the peripherals are ours, but for those of the data sheet, and are the ones that the
+  emulator's log prints ([names.rs](../../emulator/src/periph/names.rs)).
+- *BootROM*: the 32 KiB program in the chip. *Stock firmware*: what the camera was sold with.
+  Code addresses in "Sources" are in the stock firmware in RAM, or `ROM` and an offset.
+
+## How far to trust it
+
+| Word | Means |
+|---|---|
+| *seen* | Observed on the camera: its memory, its behaviour, its board |
+| *read* | Read in the code of the BootROM or the stock firmware. The values and the order are what that code uses; the meaning given to them is ours |
+| *data sheet* | Stated by the maker of the part; not checked here |
+| *SDK* | The maker's name or value in the [SDK of related chips](#the-sdk-of-related-chips). Not proof for this chip |
+| *run* | What the stock firmware does in the emulator. **Not a check of the hardware** |
+| *inferred* | It fits what is known; nobody has tried it |
+| *guess* | A value the emulator needs, with nothing behind it |
+
+This reference holds only what is known now. How it was found is in the research notes:
+[firmware.md](../firmware.md), [usb-and-card.md](../usb-and-card.md),
+[bootrom.md](../bootrom.md), [dumps](../../dumps/README.md).
+
+## The SDK of related chips
+
+Trees of the maker's software kit are public on GitHub, put there by users. Each has a header,
+`driver_l1/inc/drv_l1_sfr.h`, that names the registers, and the drivers:
+
+| Tree | Chip |
+|---|---|
+| [yilanjueding123/7801](https://github.com/yilanjueding123/7801) | GPCV4248 (2018) |
+| [yilanjueding123/3312-v002](https://github.com/yilanjueding123/3312-v002) | GPCV1248 (2017) |
+| [lionyhw/JHDH-8412_1247](https://github.com/lionyhw/JHDH-8412_1247) | GPCV1247 (2018) |
+| [freexyz/gpl32](https://github.com/freexyz/gpl32) | GPL326xx, GPL327xx (2016) |
+
+**Our chip is in none of them, and differs.** Compared with the registers that our firmware uses,
+the pins, timers, time bases, interrupts, watchdog, PLL, DMA, first SPI and display agree in address
+and in use, as far as we compared them. But `0xC0050000`, `0xC00D0000` and `0xC00E0000` are other
+peripherals there; the card controller is at `0xC00A0000`, not `0xC0260000`; `0xC0240000` and
+`0xD0F00000` are absent. So take a name from there only when the use in our firmware fits, and check
+it on the camera. The trees state no licence: link to them, and do not copy their files here.

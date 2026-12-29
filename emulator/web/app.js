@@ -26,7 +26,7 @@ const show = {
   },
   seconds: (m) => say(`On for ${m.seconds.toFixed(1)} s · ${Math.round(m.speed * 100)}% of the camera's speed`),
   sound(m) {
-    if (!audio) return;
+    if (!sounding()) return;   // dropped, so that the sound does not lag later
     const s = new Int16Array(m.sound.buffer), b = audio.createBuffer(1, s.length, RATE), to = b.getChannelData(0);
     for (let i = 0; i < s.length; i++) to[i] = s[i] / 32768;
     const from = audio.createBufferSource();
@@ -76,11 +76,37 @@ addEventListener("keyup", (e) => { const code = keyOf(e); if (code) button(code,
 addEventListener("blur", () => { for (const code of [...held]) button(code, false); });
 
 $("power").onclick = () => worker.postMessage({ power: !on });
+
+// Browsers let a page play sound only after a click or a key press on it.
+const sounding = () => $("sound").checked && audio?.state === "running";
+function soundChanged() {
+  $("sound-wait").hidden = !$("sound").checked || sounding();
+  worker.postMessage({ sound: sounding() });
+}
+function setSound() {
+  if ($("sound").checked) {
+    if (!audio) {
+      audio = new AudioContext();
+      audio.onstatechange = soundChanged;
+    }
+    audio.resume();
+  } else audio?.suspend();
+  soundChanged();
+}
 $("sound").onchange = (e) => {
-  audio ??= new AudioContext();
-  if (e.target.checked) audio.resume(); else audio.suspend();
-  worker.postMessage({ sound: e.target.checked });
+  try { localStorage.setItem("sound", e.target.checked ? "on" : "off"); } catch { /* not remembered */ }
+  setSound();
 };
+for (const type of ["pointerdown", "pointerup", "click", "keydown"]) {
+  addEventListener(type, (e) => {
+    // The switch itself is left to onchange, or switching off would first play a moment of sound
+    if (!$("sound").checked || sounding() || $("sound").parentElement.contains(e.target)) return;
+    setSound();
+  }, true);
+}
+try { $("sound").checked = localStorage.getItem("sound") !== "off"; } catch { /* on */ }
+setSound();
+
 $("card-empty").onclick = () => { $("card").textContent = "Empty card"; worker.postMessage({ card: [] }); };
 $("card-none").onclick = () => { $("card").textContent = "No card"; worker.postMessage({ card: null }); };
 $("card-save").onclick = () => worker.postMessage({ save: true });

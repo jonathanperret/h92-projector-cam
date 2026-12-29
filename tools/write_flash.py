@@ -3,7 +3,6 @@
     python3 tools/write_flash.py IMAGE --write    writes them. The broker must run with --allow-flash-write
     python3 tools/write_flash.py --try ADDRESS    in disk mode (1b3f:8301) or the BootROM: erases the BLANK sector at ADDRESS, writes 512 bytes
                                                   there, reads them back, erases it again. The broker must run with --allow-flash-write
-    --bytewise    give the data to the flash controller byte by byte, if it proves unable to fetch it from the internal RAM
 Every write to the flash needs the owner's go-ahead (AGENTS.md). The flash as it was is saved in build/ first.
 The header's sector is erased first and written last: if the work stops half-way, the BootROM finds no valid header and comes back to
 its USB mode by itself, so it can be done again. The code that runs on the camera is ram/flash.inc. How it works: docs/bootrom.md."""
@@ -22,7 +21,7 @@ def valid(img):
     w=struct.unpack_from('<6I',img); return w[0]==0x49495053 and w[5]==w[1]^w[0]
 class Flash:
     """The flash through our code in the camera's RAM. Use `opened`."""
-    def __init__(s,c,bytewise=False): s.c,s.program_op=c,0x12 if bytewise else 0x02
+    def __init__(s,c): s.c=c
     def ask(s,op,a=0,check=0):
         d=s.c.xfer(b'\xf1\xf1'+bytes([op])+a.to_bytes(3,'big')+check.to_bytes(4,'big')+bytes(4)+b'GP',12)
         if len(d)!=12: raise OSError('answer '+d.hex(' '))
@@ -33,7 +32,7 @@ class Flash:
     def program(s,a,b):
         if s.c.rom: s.c.write_block(BUFFER,b)
         else: run_ram.write(s.c,BUFFER,b); s.flush(BUFFER)
-        s.ask(s.program_op,a,checksum(b))
+        s.ask(0x12,a,checksum(b))     # not 02: the controller cannot fetch from the internal RAM, it writes zeros (seen)
     def flush(s,a):
         """Disk mode: makes the processor's cache forget 512 bytes, by reading other addresses that use the same lines."""
         for o in range(a&0xfff,(a&0xfff)+512,16):
@@ -53,7 +52,7 @@ class Flash:
             print(f'sector {a:#x} reads back wrong',flush=True)
         raise OSError(f'sector {a:#x} could not be written')
 @contextlib.contextmanager
-def opened(c,bytewise=False):
+def opened(c):
     """Our code in RAM with the pointer on it; both put back at the end. Checks the chip's numbers."""
     if c.rom:
         hook,stock,at=gpbroker.ROM_HOOK,gpbroker.ROM_STOCK,gpbroker.ROM_CODE.start
@@ -64,7 +63,7 @@ def opened(c,bytewise=False):
     else: load=run_ram.loaded(c,'flash_disk.bin')
     try:
         with load:
-            f=Flash(c,bytewise); ident,status=f.ask(0x9f); print(f'flash ID {ident.hex(" ")}, status {status:#04x}')
+            f=Flash(c); ident,status=f.ask(0x9f); print(f'flash ID {ident.hex(" ")}, status {status:#04x}')
             if ident!=ID or status&~2: raise SystemExit(f'expected ID {ID.hex(" ")} and no protection in the status: nothing written')
             yield f
     finally:
@@ -88,7 +87,7 @@ def attempt(f,a):
     print('PASS: 512 bytes written and read back, sector blank again')
 def main(args):
     from gpmem import Cam
-    bytewise='--bytewise' in args; write='--write' in args; trial='--try' in args; rest=[x for x in args if x not in('--bytewise','--write','--try')]
+    write='--write' in args; trial='--try' in args; rest=[x for x in args if x not in('--write','--try')]
     if len(rest)!=1 or trial and write or rest[0].startswith('-'): raise SystemExit(__doc__)
     if not trial:
         img=open(rest[0],'rb').read()
@@ -96,12 +95,12 @@ def main(args):
     c=Cam()
     try:
         if trial:
-            with opened(c,bytewise) as f: attempt(f,int(rest[0],0))
+            with opened(c) as f: attempt(f,int(rest[0],0))
             return
         if not c.rom: raise SystemExit('the camera is not in its BootROM (1b3f:8006): nothing written')
         old=Flash(c).read(0,SIZE); todo=compare(img,old)
         print(len(todo),'sectors of 4 KiB differ',' '.join(f'{a:#x}' for a in todo[:16])+(' ...' if len(todo)>16 else ''))
-        with opened(c,bytewise) as f:
+        with opened(c) as f:
             if not write or not todo: return
             os.makedirs(ROOT+'/build',exist_ok=True); p=ROOT+time.strftime('/build/flash-before-%Y%m%d-%H%M%S.bin')
             with open(p,'xb') as o: o.write(old)

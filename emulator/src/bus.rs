@@ -221,7 +221,12 @@ impl Bus {
             };
         }
         if let Some((from, len)) = self.per.spifc.write_from.take() {
-            let data = self.peek(from, len);
+            // From the internal RAM the controller gets zeros (seen: tools/write_flash.py's first trial)
+            let data = if from >> 24 == 0xf8 {
+                vec![0; len]
+            } else {
+                self.peek(from, len)
+            };
             self.per.spifc.finish_write(&mut self.per.flash, &data);
         }
         if a >> 16 == 0xd110 {

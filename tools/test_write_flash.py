@@ -56,7 +56,7 @@ def breaks(s,a,b,old):
 write_flash.Flash.write_sector=breaks; stops('cable pulled',full,'--write'); idle(); write_flash.Flash.write_sector=real
 half=u.contents(); assert half!=IMG and half[:SECTOR]==b'\xff'*SECTOR
 assert u.ask('boot')=='usb'; print('  half-way, the BootROM comes back to USB by itself')
-u.start(half); run(full,'--write','--bytewise'); idle(); assert u.contents()==IMG and u.stats()[2]==0
+u.start(half); run(full,'--write'); idle(); assert u.contents()==IMG and u.stats()[2]==0
 # 4. The trial on a blank sector, and its refusals
 u.start(bad); stops('not blank','--try','0x3000'); idle(); assert u.stats()[0]==0
 run('--try','0x7f0000'); idle(); assert u.contents()==bad and u.stats()[:2]==(2,2)
@@ -64,7 +64,7 @@ run('--try','0x7f0000'); idle(); assert u.contents()==bad and u.stats()[:2]==(2,
 cam=__import__('gpmem').Cam()
 with write_flash.opened(cam) as f:
     b=bytes(range(256))*2; cam.write_block(gpbroker.BUFFER,b)
-    for op,a,k in ((0x02,0x7f0000,write_flash.checksum(b)^1),(0x02,0x7f0100,write_flash.checksum(b)),(0x20,0x7f0200,0),(0x20,0x800000,0),(0x33,0,0)):
+    for op,a,k in ((0x12,0x7f0000,write_flash.checksum(b)^1),(0x12,0x7f0100,write_flash.checksum(b)),(0x20,0x7f0200,0),(0x20,0x800000,0),(0x33,0,0)):
         try: f.ask(op,a,k); raise AssertionError('accepted')
         except OSError as x: assert 'refused' in str(x),x
 cam.c.close(); idle(); assert u.contents()==bad; u.stop(); print('PASS')

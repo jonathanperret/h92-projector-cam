@@ -5,8 +5,8 @@
 @ Command block after F1 F1: operation, address (3 bytes), checksum (4 bytes), most significant byte first.
 @   9F  nothing but the answer below
 @   20  erase the 4 KiB sector at the address
-@   02  program 512 bytes from BUFFER at the address, a multiple of 512; the checksum is that of BUFFER
-@   12  the same, the bytes given one by one to the controller instead of fetched by it
+@   12  program 512 bytes from BUFFER at the address, a multiple of 512; the checksum is that of BUFFER
+@   02  the same, but the controller fetches the bytes: from the internal RAM it gets zeros (seen), so do not use it
 @ Answer, 12 bytes: result, JEDEC ID, flash status. Result: 0 done; 1 refused, nothing sent to the flash;
 @ 2 the controller did not answer; 3 the flash stayed busy.
 @

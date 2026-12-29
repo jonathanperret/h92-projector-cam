@@ -12,6 +12,11 @@ Start with [README.md](README.md), then [docs/next-steps.md](docs/next-steps.md)
 - Each fact in the notes says how it is known: *seen* on the camera, *read* in the code of a dump,
   read on a named web page, or *inferred*. Keep it so, and correct a note when it proves wrong.
   Check in the dumps or on the camera rather than from memory.
+- The [hardware reference](docs/hardware/README.md) holds what is known of the chip and the board.
+  **Keep it in sync with the emulator, always**: a hardware fact learned or corrected goes into both
+  in the same piece of work. **Check every unknown on the camera itself**: a run in the emulator
+  proves nothing about the hardware. List it in
+  [open-questions.md](docs/hardware/open-questions.md) with its test until that is done.
 - **One session at a time has the camera.** Before any USB contact with it, its card's disk
   included, take your turn with `tools/camqueue/camqueue.py`, and give it back after; no other tool
   checks. How: [tools/camqueue/README.md](tools/camqueue/README.md).
