@@ -12,22 +12,45 @@ loaded to `0x20000000` and mirrored at 0; an address in the code is its offset i
 
 ## The update from the SD card
 
-Once per power-on the firmware looks for **`C:\xno_upgrade.bin`** on the card (`C:` is the card).
-The presence check is at code `0x722bc`: it opens the file (`0x559b8`) and keeps the handle at
-`0xd1a2c`. When the handle is valid the updater at code `0x72518` runs (debug strings
-`upgrade start.`, `erease`, `write...`, `upgrade success.`/`upgrade fail.`):
+The file is **`C:\xno_upgrade.bin`**, in the card's root (`C:` is the card). All of this is *read*
+in the code; the updater was also run in an emulator (its own instructions, with the SPI transfers,
+files and display replaced by models), which gave the same results.
 
-- It writes the file to flash **from offset 0, in 4 KiB blocks**: erase, program, read back,
-  compare byte by byte, up to 3 tries per block (`cmp r6, #3`). The erase routine is chosen by the
-  flash's JEDEC ID (`cmp sb, #0x5e` / `#0xef` at `0x725b8`), read at `0x498c`.
-- **It checks nothing**: no size, header, model, version or checksum. The only comparisons in the
-  routine are the read-back verify and the loop counters (*read* at `0x72518`-`0x72800`).
-- Block count is `ceil(filelen / 0x1000)`; blocks past the file's end are left untouched (no extra
-  trailing erase, unlike the K27).
+**What starts it.** When the card has been mounted, the card task (code `0x24790`) checks the
+firmware's main state; in state 0 (start-up) or 2 it calls `0x722bc`, which opens the file and
+keeps the handle at `0xd1a2c`. If the file opens, an event sends the start-up code (`0x23e14`) to
+state 10, the updater at `0x72518`. No key press or confirmation is asked for. What state 2 does
+with that event is not read.
 
-So an update file is just our own dump with bytes changed, truncated to a 4 KiB boundary: blocks
-left out of the file keep their current, correct content. [tools/mkupdate.py](../tools/mkupdate.py)
-builds it.
+**What it checks.** Nothing about the file: no size, header, model, version, checksum or signature.
+The only test is a comparison of each block read back from flash with the block read from the file.
+
+**What it does**, in order:
+
+1. Reads the flash's JEDEC ID (`0x498c`, command `9Fh`) and keeps the manufacturer byte.
+2. If that byte is `0x5E` or `0xEF`, it erases 4 KiB sectors one at a time, as it goes. **For any
+   other maker it erases the whole chip first** (`0x725d0` -> `0x64a18` -> `0x1582c`, command
+   `60h`). This camera's flash is a Puya, whose manufacturer ID is `85h`
+   ([data sheet](../datasheets/P25D64SH_ds.pdf), 10.26; the ID has not been read from the chip), so
+   **here the whole 8 MiB are erased** (*inferred* from the two).
+3. Writes and verifies `ceil(length / 0x1000)` blocks of 4 KiB: blocks 1 to the last, then block 0
+   (the `SPII` header) at the very end. File offset = flash offset.
+4. If a block does not match, it starts again from step 2, for the whole file; 3 mismatches in all
+   end the update.
+5. On failure it prints `upgrade fail.` and erases sector 0, so there is no boot header left. On
+   success it prints `upgrade success.`. In both cases it then goes to state 1, the shutdown code
+   (`0x239a4`). It does not delete the file, so the update runs again at the next start.
+
+Consequences on this camera:
+
+- **The file must hold the whole flash image.** Whatever it leaves out is blank afterwards. A file
+  cut after the patched block (`0x11000` bytes) would leave 1475 of the 1492 used blocks blank,
+  with a valid header, and still report success.
+- Any file of that name is accepted, even an empty one, and destroys the firmware.
+- From the chip erase to the write of block 0, a loss of power leaves no boot header. The BootROM
+  should then come up over USB (*inferred* from the entry with the SO pin grounded).
+
+[tools/mkupdate.py](../tools/mkupdate.py) builds the file: our whole dump with one byte changed.
 
 ## Unlocking the USB memory commands (the K27 patch, here)
 

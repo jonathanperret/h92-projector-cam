@@ -11,9 +11,8 @@ Read over USB from the owner's camera in BootROM mode (`1b3f:8006`) on 2026-12-2
 *Seen* in `flash.bin`: it starts with the `SPII` header; its two halves differ, so the 8 MiB are
 not a 4 MiB image seen twice; the last 4 KiB block that holds data is at `0x5EE000`; the version
 string `U80-H92-H63P-3030A-260730` is at `0x2C8E0`; the string `C:\xno_upgrade.bin` is at
-`0x724F4`. That string is probably the name of the update file the firmware looks for on the
-card (*inferred* from the K27's `C:\gp_cardvr_upgrade.bin`; the code that uses it has not been
-read).
+`0x724F4`: the update file the firmware looks for on the card (*read*,
+[docs/firmware.md](../docs/firmware.md#the-update-from-the-sd-card)).
 
 ## Getting into the BootROM (seen)
 
