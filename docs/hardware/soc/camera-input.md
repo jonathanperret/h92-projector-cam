@@ -13,8 +13,15 @@ know a second input, on line `0x1B`.
 |---|---|
 | 0x0 | Bit 0 on |
 | 0x14 | Size of the picture: height + 2, and width. The firmware gives 1280 x 720 |
-| 0x40 | Interrupt enable |
+| 0x40 | Interrupt enable. The firmware only ever writes 0 |
 | 0x80 | Flags, write 1 to clear; `0x3F` clears them all |
+| 0xC0 | Flags waiting, read by the handler |
+
+**The firmware does not use the interrupt** (*read*). It lets line `0x30` through, but the routine
+that sets a bit of +0x40 (`0x1CD04`) and the one that gives the handler something to call
+(`0x1CCDC`) have no caller, and no word in the image points to them. The enable register stays 0
+and the handler's pointer, `0xBCB34`, too (*run*, in Camera and Video). The frames are counted with
+the image processor's flags, below.
 
 ## Image processor
 
@@ -48,7 +55,7 @@ the CPU (*run*).
 
 **In the emulator**: pictures of a test scene, a file or the computer's camera, 30 a second, a
 *guess*. All flags of a picture come together at its end, a *guess*. Of the image processor's work
-only the colour matrix is modelled; the pictures are taken to be right with the normal one.
+only the colour matrix is modelled, and MIPI raises no interrupt; the pictures are taken to be right with the normal one.
 
 **Sources.** Firmware: `0x1CBE4` to `0x1CEE0`, `0x50898`, `0x52014`, `0x31EA0` to `0x32384`,
 `0x34840`, `0x34890`, `0x79124`, `0x7A348`, `0x7BC80`.
