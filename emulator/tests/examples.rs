@@ -1,8 +1,10 @@
 //! The examples of ../docs/hardware/examples.md, ../tools/ram/examples/*.bin: the same programs that ../tools/examples.py
 //! runs on the camera. Reads the flash dump from ../dumps. The firmware's routine that sends the answer over USB is replaced.
 use h92emu::cpu::Event;
-use h92emu::image;
-use h92emu::machine::Machine;
+use h92emu::machine::{Machine, Stop};
+use h92emu::periph::rtc::{counter_seconds, parse_date};
+use h92emu::periph::CYCLES_PER_INSTRUCTION;
+use h92emu::{debug, image};
 
 const ST: u32 = 0xbbb6c;
 const CODE: u32 = 0x7f_e000;
@@ -121,12 +123,58 @@ fn dma() {
     assert_eq!(e.ask(3)[0], 0);
 }
 
+/// Beside the firmware, as on the camera: the clock runs only once the firmware has started it.
 #[test]
 fn rtc() {
-    let r = Example::new("rtc").ask(0);
-    println!("rtc: {r:x?}");
-    assert_eq!(r[0], 1);
-    assert!(r[1] < 24 && r[2] < 60 && r[3] < 60);
+    let load = |name| image::load(&image::dumps_dir().join(name)).unwrap();
+    let mut m = Machine::from_reset(load("bootrom.bin"), load("flash.bin"));
+    let start = parse_date("2026-12-30T01:11:41").and_then(counter_seconds);
+    m.bus.per.pmu.set_seconds(start.unwrap());
+    m.bus.per.sys.power = 1;
+    let mut home = false;
+    while !home {
+        let stop = m.run(1_000_000, &[], |m| {
+            home |= debug::debug_print(m).is_some_and(|t| t.contains("home : start"));
+        });
+        assert_eq!(stop, Stop::Limit);
+        assert!(m.cpu.steps < 400_000_000, "no home menu");
+    }
+    m.bus.per.sys.power = 0;
+    let first = ask_beside_firmware(&mut m);
+    let steps = 5 * m.bus.per.sys.cpu_hz() / CYCLES_PER_INSTRUCTION;
+    assert_eq!(m.run(steps, &[], |_| ()), Stop::Limit);
+    let second = ask_beside_firmware(&mut m);
+    println!("rtc: {first:x?}, 5 s later {second:x?}");
+    let seconds = |r: [u32; 7]| {
+        assert_eq!(r[0], 1);
+        assert!(r[1] < 24 && r[2] < 60 && r[3] < 60);
+        r[1] * 3600 + r[2] * 60 + r[3]
+    };
+    assert!((1..20).contains(&(seconds(first) - (3600 + 11 * 60 + 41))));
+    // As on the camera
+    assert_eq!(seconds(second) - seconds(first), 5);
+}
+
+/// Runs the rtc example with the firmware stopped, and gives everything back to the firmware.
+fn ask_beside_firmware(m: &mut Machine) -> [u32; 7] {
+    let saved: Vec<u32> = (0..15).map(|r| m.cpu.reg(r)).collect();
+    let (pc, cpsr) = (m.cpu.pc(), m.cpu.cpsr());
+    let ram = m.bus.sdram.clone();
+    m.cpu.set_cpsr(cpsr & !0x20 | 0xc0);
+    let code = image::dumps_dir().join("../tools/ram/examples/rtc.bin");
+    m.bus.poke(CODE, &image::load(&code).unwrap());
+    let mut e = Example {
+        m: std::mem::replace(m, Machine::from_reset(vec![], vec![0; 16])),
+    };
+    let answer = e.ask(0);
+    *m = e.m;
+    m.bus.sdram = ram;
+    for (r, v) in saved.into_iter().enumerate() {
+        m.cpu.set_reg(r, v);
+    }
+    m.cpu.set_pc_bx(pc | (cpsr >> 5 & 1));
+    m.cpu.set_cpsr(cpsr);
+    answer
 }
 
 #[test]

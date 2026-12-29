@@ -20,7 +20,7 @@ Camera: night of 2026-12-29 to 30, stock firmware with the USB patch, disk mode,
 | [loop](#loop-with-the-cache-and-without) | 4010 cycles both ways: it has no cache | **4014 cycles with the cache, 68948 without** |
 | [adc](#adc-buttons-and-battery) | 512, a guess | 508 to 518 in twenty readings, no button held |
 | [dma](#dma-a-copy-and-the-cache) | Copy right; nothing stale: it has no cache | Copy right; **all 64 words read wrong through the cache**. Channel 4 does not run |
-| [rtc](#rtc-the-time-of-day) | 0:00:00: no clock in it yet | 01:11:41, then 01:11:46 after 5.0 s |
+| [rtc](#rtc-the-time-of-day) | Beside the firmware, switched on at 01:11:41: 01:11:43, then 01:11:48 after 5.0 s | 01:11:41, then 01:11:46 after 5.0 s |
 | [square](#square-draw-on-the-screen) | The same, corrected after the camera | Square drawn and put back; a picture takes 16.0 ms to send. Nobody was watching the screen: the pixels were read back |
 
 ## To run them
@@ -162,6 +162,9 @@ again:  ldr     r3, [r4]
 ```
 
 The seconds are read twice, so that a change between two reads is noticed.
+
+The clock runs because the firmware started it: `R_RTC_CTRL` is then `0x8200` in the emulator, and
+`R_RTC_BUSY` is 0. In the emulator without the firmware the example reads 0:00:00 every time.
 
 ## square: draw on the screen
 
