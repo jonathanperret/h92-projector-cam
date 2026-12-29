@@ -32,13 +32,13 @@ Screws counted: 4 for the board, 4 for the projector unit, 6 for the tray, 2 for
 
 The microphone's wires are soldered.
 
-## 1. Loudspeaker
+## 1. Loudspeaker cable
 
 ![Loudspeaker and the underside of the board](../photos/reassembly/1-speaker.jpg)
 
-1. Lay the loudspeaker in its place in the shell, inside the foam ring.
-2. **Plug its cable into the socket 喇叭 on the underside of the board.** It cannot be reached once
-   the board is in. The board is shown from below, so its USB socket is on the left.
+The loudspeaker was never taken out of the shell: only its cable was unplugged. **Plug the cable into
+the socket 喇叭 on the underside of the board**, before the board goes in: it cannot be reached
+afterwards. The board is shown from below, so its USB socket is on the left.
 
 ## 2. Board
 
