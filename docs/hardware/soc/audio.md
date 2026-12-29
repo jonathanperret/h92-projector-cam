@@ -26,8 +26,14 @@ request `0x0F`, from +0x14, into two buffers in turn. Bit 0 of +0x10 starts the 
 is in `0xD0000000+0x70`: bit 10 on, bits 9:0 = clock / (64 x rate) - 1. The firmware records 16000
 samples a second (*run*).
 
+**The recorder** (*read*, `0x77F0`) takes buffers of 16000 samples and hands on full ones only. At the
+end of a video the firmware first clears its "recording" flag (`0x5CCC`), then waits for the buffer
+that is being filled, and drops it since the flag is off (`0x7914`). So the sound of a video is a
+whole number of seconds, up to 1 s shorter than the picture, and a video under 1 s has none (*run*:
+3 s of sound for 3.6 s of picture).
+
 **In the emulator**: the sound samples are taken at timer 4's pace and played; the output's
-registers are not modelled. The microphone gives silence at the right pace. Without its samples the
+registers are not modelled. The microphone gives a tone of 1000 Hz at the right pace. Without its samples the
 firmware waits 5 s at the end of a video, and stays in a half-stopped state (*run*).
 
 **Sources.** Firmware: `0x19284` to `0x19824`, `0x63D04`, `0x63D74`, `0x63DD8`; microphone

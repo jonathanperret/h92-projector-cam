@@ -78,7 +78,7 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | [src/periph](src/periph/mod.rs) | One file per peripheral: what is modelled, and how it is known |
 | [src/jpeg.rs](src/jpeg.rs), [src/pixels.rs](src/pixels.rs) | JPEG compression and decompression, and pixel formats, for the [codec](src/periph/codec.rs) and the [scaler](src/periph/scaler.rs) |
 | [src/scene.rs](src/scene.rs) | What the image sensor sees |
-| [src/cardimage.rs](src/cardimage.rs) | Makes a FAT16 card image holding given files |
+| [src/cardimage.rs](src/cardimage.rs) | Makes a FAT16 card image holding given files, in folders too |
 | [src/machine.rs](src/machine.rs) | The two ways to start, the run loop, why it stopped |
 | [src/debug.rs](src/debug.rs) | Task list; the debug messages, which the camera itself discards |
 | [src/main.rs](src/main.rs) | Command line |
@@ -94,14 +94,14 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | Memory card | *run*: FAT16 recognised, folders created |
 | Card update | *run* with the firmware's own updater: see [the tests](#tests) |
 | Sound | The samples are taken at the right pace; the page plays them. The output block is not modelled |
-| Microphone | Silence, at the right pace |
+| Microphone | *run*: a steady tone of 1000 Hz at the right pace, so that sound can be followed into the files and back. A video's sound [ends with a whole second](../docs/hardware/soc/audio.md#microphone) |
 | Date and time | *run*: right in the home menu, in Setting and past midnight; can be set in Setting. [More below](#date-and-time) |
 | Tool menu | *run*: Alarm clock rings and shows its window, Count down, Calendar and Stop watch work. Count down and Stop watch do not use the clocks |
 | Home menu | *run*: six icons, the selection moves and blinks. Album, Entertainment, Tool and Setting open and draw their screens |
-| Camera | *run*: live preview, photos of 1152x864 that other programs open, burst and self-timer (button 1), zoom (hold 8 or 7), colour and shape effects (short 8 or 7). The camera sees the [scene](#what-the-camera-sees) |
-| Video | *run*: preview, recording and stopping (button 12). The file is an AVI, 960x720 Motion JPEG at 30 pictures a second with a silent sound track. A new card has 512 MiB, since the app wants 400 MiB free; only the part in use takes memory |
-| Album | *run*: shows the photos and plays the videos taken here |
-| Backgrounds and photos | *run*: the JPEG codec and scaler 0. The screens of Tool, Entertainment and Setting have the right pictures. Album shows JPEG files put in the card's `PHOTO` folder as `PHO00001.JPG`: 640x480 to 2560x1440, sampling 4:4:4, 4:2:2 and 4:2:0, with and without restart markers. The player refuses 1000x750 before it starts the codec |
+| Camera | *run*: live preview, photos of 1152x864 that other programs open, bursts of 3 and 5, self-timers of 3, 5 and 10 s, and one of 5 s with a burst (button 1), zoom (hold 8 or 7), colour and shape effects (short 8 or 7). The camera sees the [scene](#what-the-camera-sees) |
+| Video | *run*: preview, recording and stopping (button 12). The file is an AVI, 960x720 Motion JPEG at 30 pictures a second, with sound. A new card has 512 MiB, since the app wants 400 MiB free; only the part in use takes memory. With less, or in Camera with less than 3 MiB, "Memory card full !" |
+| Album | *run*: shows the photos and plays the videos taken here, with pause (1) and volume (12); favourites (1) and deletion (hold 1); a slide show after 20 s without a button (*read*, `0x28240`); button 12 in My photos chooses eight photos and makes a video of them with music, which My Creations plays. [What it does by itself](#oddities-of-the-firmware) |
+| Backgrounds and photos | *run*: the JPEG codec and scaler 0. The screens of Tool, Entertainment and Setting have the right pictures. Album also shows JPEG files put in the card's `PHOTO` folder as `PHO00001.JPG`, with [limits of its own](#photos-from-elsewhere) |
 | Compressing pictures | *run*: photos and videos |
 | USB in the BootROM | *run*: its disk mode and vendor commands, through [usbhost](src/bin/usbhost.rs). Bulk pipes only: the enumeration is skipped |
 | Projector | *run*: button 2 held for 0.9 s switches it on and off, by pin `IOC6`. It shows the same pictures as the screen: the firmware drives one panel only ([screen.md](../docs/hardware/camera/screen.md#the-projector)). The page darkens the panel that is not lit |
@@ -123,6 +123,53 @@ pictures, a grey ramp, and a red corner at the top left. `--scene FILE` puts a p
 (binary PPM). The page also takes a picture file, or this computer's camera, which is on only from a
 click on its button until another choice; its pictures stay in the page. What does not fit the
 proportions that the firmware asks for is cut off evenly.
+
+### Photos from elsewhere
+
+Album lists only names like the camera's own: `PHOTO/PHO00000.JPG` for photos, `VIDEO/MOV00000.AVI`
+for videos, always with five digits (*read*, `0x43D34`; *run*: `holiday at sea.jpg` and `ABC.JPG`
+are passed over). The page and `--card-file` therefore put JPEG and AVI files there under such
+names. What Album then does with a JPEG file (*run*):
+
+| File | Result |
+|---|---|
+| Width a multiple of 16, from 16 to 8000 pixels, any height; sampling 4:4:4, 4:2:2 or 4:2:0, with or without restart markers | Shown. From 3000 pixels across, the codec gets the file in parts of 32 KiB |
+| Any other width, such as 1000x750 | Refused: the firmware tests the width's low four bits before it starts the codec (*read*, `0x66558`) |
+| Grey, CMYK or progressive JPEG; not a JPEG; empty | Refused (*run*) |
+
+For a refused file the counter moves on, but the picture shown before stays on the screen: the
+firmware only prints `player : image decode fail.` to its debug output (*read*, `0x291EC`). A
+program that makes photos for the camera must therefore give them a width that is a multiple of 16.
+
+An AVI file from ffmpeg (Motion JPEG 640x480, 25 pictures a second, 16-bit sound) plays, but its
+thumbnail is black: the reader for thumbnails (`0x66928`, `0x8C4E8`) knows fewer kinds of block than
+the player, and prints `parse fail.-2` (*run*).
+
+### Card images
+
+`--save-card` and the page's "Save card image" write a FAT16 disk image that ends after the part of
+the card in use: a few MiB, not 512. The partition table and the file system still say 512 MiB.
+macOS mounts such an image, with all its files, but read-only and with no free space shown (*run*,
+`hdiutil attach -readonly`). `--card`, and the page's "Card with files…" when given one `.img`
+file, take it back: what lies beyond its end reads as zeros. The camera itself should accept a card
+of 512 MiB or more that the image was copied to (*inferred*, not tried).
+
+### Oddities of the firmware
+
+Seen in the emulator, and explained by the firmware's code; the camera should do the same
+(*inferred*).
+
+- A video's sound stops up to 1 s before its pictures; a video of less than 1 s has none
+  ([why](../docs/hardware/soc/audio.md#microphone)).
+- Pure magenta turns black in the slide show: its transitions use RGB565 `0xF81F` as their
+  transparent colour (*read*, `0x2CDDC`).
+- A favourite whose photo was deleted stays in My favorites: the counter counts it, the picture
+  before it stays on the screen.
+- Without a card, taking a photo prints `sdc pulled in`, then `sdc mount error 1` and
+  `sdc pulled out`: while a file is being written the firmware does not ask the card but reads an
+  error flag, `0xC6D78`, which is 0 (*read*, `0x245C4`, `0x55570`). The photo is stored all the
+  same.
+- `sdc free space` is printed in KiB with the unit MB (*run*).
 
 ### Date and time
 
@@ -190,7 +237,7 @@ described so.
 | Interrupts masked at reset; lowest number first | Order of handlers |
 | Flash ID `85 60 17`, from the P25D64SH data sheet; erase and program take no time | Little |
 | DMA, SPI, card and analogue conversions take no time | Races are hidden |
-| A DMA channel left enabled goes on with the next buffer when its source is written | Sound |
+| A DMA channel left enabled goes on with the next buffer when its count is written, the last of the three registers that the firmware writes | Sound |
 | One sound sample is taken each time timer 4 overflows | Speed of the sound |
 | Card controller: status bit 9 is "no answer", as in the SDK of related chips | Little: the firmware treats the three error bits alike |
 | The panel gives a pulse on external interrupt line 0 at each refresh, 60 times a second | How often the screen can change |
@@ -208,7 +255,7 @@ described so.
 | Whatever size the scaler asks for, it gets the middle of the scene in that shape | Field of view |
 | The image processor's colour matrix works on the final brightness values | Shades of the colour effects |
 | I2C transfers take no time | Little |
-| The microphone hears nothing | Sound of videos |
+| The microphone's samples are signed; a tone at a quarter of full scale | Loudness of videos |
 | Internal RAM 64 KiB, vector RAM 4 KiB; `0x30000000` is the flash | Little |
 
 ## Next steps

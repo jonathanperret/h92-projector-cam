@@ -9,7 +9,8 @@
 //! +0x12C4 R_JPG_HSIZE, +0x12CC R_JPG_VSIZE; +0x12D8 R_JPG_EXTENDED_HSIZE, +0x12E0 R_JPG_EXTENDED_VSIZE: the same rounded
 //!    up to whole MCUs, read only
 //! +0x2380 +0x2384 +0x2388 R_JPG_Y_FRAME_ADDR, _U_, _V_: pictures, Y or packed pixels, Cb, Cr
-//! +0x238C R_JPG_READ_CTRL: length of an input part; bit 23 says that the input comes in parts
+//! +0x238C R_JPG_READ_CTRL: bits 23-0 length of an input part; bit 31 says that the input comes in parts, and the
+//!    firmware always sets bit 30 with it
 //! +0x2390 to +0x239C R_JPG_CLIP_START_X, _START_Y, _WIDTH, _HEIGHT: part of the picture to put out
 //! +0x23C0 R_JPG_CTRL: bit 0 compress, bit 1 decompress, bit 3 only a part of the picture, bits 9-4 sampling, bit 7
 //!    pixels in GP420, format 6 of the scalers (see pixels.rs), bits 13 and 26 decoded pixels as YUYV, bit 14 pixels to
@@ -33,7 +34,8 @@ const DECOMPRESS: u32 = 1 << 1;
 const CLIP: u32 = 1 << 3;
 const PACKED_420: u32 = 1 << 7;
 const YUYV_OUT: u32 = 1 << 13 | 1 << 26;
-const IN_PARTS: u32 = 1 << 23;
+const IN_PARTS: u32 = 1 << 31;
+const PART_LENGTH: u32 = 0xff_ffff;
 
 const COMPRESSED: u32 = 1 << 0;
 const DECOMPRESSED: u32 = 1 << 1;
@@ -104,7 +106,7 @@ impl Codec {
             0x23dc => return Some((self.reg(0x23dc) & !0x10, Model::Guess)),
             0x23e4 => self.status,
             0..0x4800 => {
-                let known = matches!(o, 0x23c0 | 0x23d4 | 0x23e0 | 0x23f4);
+                let known = matches!(o, 0x238c | 0x23c0 | 0x23d4 | 0x23e0 | 0x23f4);
                 let m = if known {
                     Model::Modelled
                 } else {
@@ -253,10 +255,10 @@ impl Codec {
                             let max = self.reg(0x23c4) as usize & 0x3ff_ffff;
                             d.decoder.input.push(&bus.peek(self.reg(0x23cc), max));
                             d.decoder.input.last = true;
-                        } else if part & 0x7f_ffff == 0 {
+                        } else if part & PART_LENGTH == 0 {
                             d.decoder.input.last = true;
                         } else if !self.part_taken {
-                            let len = part as usize & 0x3f_ffff;
+                            let len = (part & PART_LENGTH) as usize;
                             d.decoder.input.push(&bus.peek(self.reg(0x23cc), len));
                             self.part_taken = true;
                         } else {
@@ -472,7 +474,7 @@ mod tests {
         c.write(0x23c0, 0);
         c.write(0x2380, RING);
         c.write(0x23d4, 9);
-        c.write(0x238c, 0xc0_0000 | 64);
+        c.write(0x238c, 0xc000_0000 | 64);
         c.write(0x23c0, YUYV_OUT | 0x10 | DECOMPRESS);
         let (mut used, mut got) = (0, Vec::new());
         let half = 16 * 2 * W;
@@ -488,7 +490,7 @@ mod tests {
             if s & PART_USED != 0 {
                 used += 64;
                 c.write(0x23cc, DATA + used);
-                c.write(0x238c, 0xc0_0000 | len.saturating_sub(used).min(64));
+                c.write(0x238c, 0xc000_0000 | len.saturating_sub(used).min(64));
             }
             c.write(0x23e4, s);
         }

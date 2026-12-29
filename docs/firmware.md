@@ -89,11 +89,12 @@ A name that starts with `S` is opened in `C:\STICKER\`, any other in `C:\PHOTO\`
 **Use**, with a card in:
 
 - The photo player (`0x27fbc`) shows one of two star icons, for a photo in the list or not. Key code
-  `0x2001` adds the photo to the list or removes it. Which button sends that code is not known.
+  `0x2001` adds the photo to the list or removes it. In the emulator button 1 does it (*run*).
 - My favorites (`0x3f7c0`) shows the photos in the list. Its Delete removes the record, not the
   photo.
 - Deleting a photo in the photo player does not touch the list, so its record stays, and My
-  favorites then fails to open that photo.
+  favorites then fails to open that photo: it counts it, and leaves the picture before it on the
+  screen (*run*, in the emulator).
 
 | Code | What |
 |---|---|

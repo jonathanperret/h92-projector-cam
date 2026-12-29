@@ -14,7 +14,7 @@ firmware's driver; decompression is also *run*, with pictures that come out righ
 | 0x12C4, 0x12CC | `R_JPG_HSIZE`, `R_JPG_VSIZE` | Width, height, 13 bits |
 | 0x12D8, 0x12E0 | `R_JPG_EXTENDED_HSIZE`, `_VSIZE` | The same rounded up to whole MCUs; read only |
 | 0x2380, 0x2384, 0x2388 | `R_JPG_Y_FRAME_ADDR`, `_U_`, `_V_` | Pictures: Y or packed pixels, Cb, Cr |
-| 0x238C | `R_JPG_READ_CTRL` | Length of an input part. Bit 23: the input comes in parts; bit 22 is set too with each later part. The *SDK* has bits 31 and 30 for these |
+| 0x238C | `R_JPG_READ_CTRL` | 23:0 length of an input part; 31 the input comes in parts. The firmware always sets 30 with it (`0x56B60`, `0x57480`); in the *SDK* it marks a later part. It gives photos of 3000 pixels or more across in parts of 32 KiB (*run*) |
 | 0x2390 to 0x239C | `R_JPG_CLIP_START_X`, `_START_Y`, `_WIDTH`, `_HEIGHT` | Part of the picture to put out |
 | 0x23C0 | `R_JPG_CTRL` | Control, below |
 | 0x23C4 | `R_JPG_VLC_TOTAL_LEN` | Greatest length of the compressed data, 26 bits |
