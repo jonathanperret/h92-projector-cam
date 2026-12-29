@@ -73,6 +73,7 @@ menu's six icons fit (*run*). It looks like a protection against copied flash ch
 the camera the check passes: `0xB39C4` is 1 and `0xB36C0` is 128 (*seen*). The numbers are not in
 the flash dump; [read_identity.py](../tools/read_identity.py) read them from the camera into
 `dumps/flash-identity.bin`, which the page and the command line load by themselves.
+How the check works: [docs/firmware.md](../docs/firmware.md#the-check-of-the-flash-chip).
 
 ## Tests
 

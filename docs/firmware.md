@@ -68,6 +68,41 @@ Consequences on this camera:
 
 [tools/mkupdate.py](../tools/mkupdate.py) builds the file: our whole dump with one byte changed.
 
+## The check of the flash chip
+
+At start, `0x71250` checks that the flash chip was prepared by the manufacturer (*read*). The chip
+has two areas outside its 8 MiB ([data sheet](../datasheets/P25D64SH_ds.pdf), pages 37 to 39 and
+44): a read-only unique number of 16 bytes, and three security registers of 1024 bytes, which the
+maker of the product can write. The registers hold the unique number, encrypted:
+
+1. The key is the sum, byte by byte, of the 16 bytes at `0xA84DE` and those at `0xA84EE`. It does
+   not depend on the chip.
+2. The unique number is read and, for a Puya chip, its bytes are reversed (`0x8AB28`): U.
+3. The place of the encrypted number comes from U: register `0x49 * U[6] mod 3` (0 is the first),
+   offset `0x25 * U[5]`, low byte, at most `0xF0`.
+4. The 16 bytes there go through the substitution table at `0xB50A4`, then are decrypted with
+   AES-128 (`0x8A908`). The result must be U.
+5. If not, two more places are tried: the next register (after the third, the first), r, at offset
+   `(r + 13) * previous offset`, low byte, at most `0xF0`. There, one bit of each byte is inverted
+   first: bit `(0x47 * r + k + 13) mod 8`, where k is 1, then 2.
+
+When the check passes, `0xB39C4` is 1. When it fails, the camera still starts, but the home menu
+shows only two of its six icons ([emulator/README.md](../emulator/README.md)).
+
+- On the owner's chip all three places hold the right value (*computed* from
+  `dumps/flash-identity.bin` with the steps above). The other bytes of the first 256 look random;
+  they may be there to hide the places (*inferred*).
+- Neither the unique number nor the registers' contents are in `flash.bin` (searched), so the same
+  image probably goes on every camera of this version (*inferred*; only one was read).
+- **A replacement flash chip can be made valid**, since AES uses the same key both ways. In the
+  emulator, the stock firmware accepted an invented unique number with registers computed for it,
+  only the first place filled, and refused that number with the registers of the owner's chip
+  (*run*). Not tried on a real chip.
+- Chips whose manufacturer code is not `0x85` (Puya) take other paths in `0x8AB28`, which knows
+  `0x68`, `0x5E`, `0xEF`, `0x0B` and `0x0E`; the steps above were not tried for them.
+- The card updater does not touch the registers. They are not locked on the owner's chip (*seen*:
+  [dumps/README.md](../dumps/README.md)), so an erase command (`44H`) would wipe them.
+
 ## Unlocking the USB memory commands (the K27 patch, here)
 
 In disk mode (`1b3f:8301`) the firmware answers USB vendor commands through a dispatcher
