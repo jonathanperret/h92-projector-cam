@@ -1,0 +1,118 @@
+# Emulator
+
+An interpreter in Rust for the camera's processor (Generalplus GPCV2247F), with as much of the chip
+as the home menu needs. It runs the BootROM from its reset vector, then the stock firmware from the
+flash dump: logo, start-up sound, home menu, buttons, memory card, and the card updater. It began as
+a copy of the [k27-print-cam](https://github.com/jonathanperret/k27-print-cam) emulator (same
+processor, same BootROM) and follows the same [coding rules](../CONTRIBUTING.md).
+
+Facts are marked *seen* (on the camera), *run* (what the firmware does in this emulator), *read* (in
+the code of a dump) or *inferred*. Guesses have [their own list](#guesses). Addresses are those of
+the stock firmware in memory (flash offset = address + `0x200`).
+
+## The web page
+
+```
+cd emulator
+./build-web.sh           # once, and after a change in Rust; needs: rustup target add wasm32-unknown-unknown
+./serve.py               # http://127.0.0.1:8692/
+```
+
+The page shows the screen, the six buttons, the sound and the firmware's debug messages, and can put
+files on a card. It reloads itself when a file of [web](web) changes. The server listens on this
+computer only, since it hands the dumps to the page: do not publish them.
+
+## Command line
+
+Needs a Rust toolchain; no other crate. The dumps are read from [../dumps](../dumps), never changed.
+
+```
+cargo build --release
+target/release/h92emu --limit 400M --debug-print --log off --card-file some.bin --screen home.ppm
+target/release/h92emu --limit 400M --release-power 100M --press 320M:1:15M --debug-print --log off   # OK
+target/release/h92emu --break b80 --log new      # stop at the idle task, log registers as they are used
+target/release/h92emu --help
+cargo test --release
+cargo test --release -- --ignored                # the whole card update, about 2 minutes
+```
+
+Serial output goes to standard output, the rest to standard error. At the end comes a table of the
+accesses to registers that are guessed or not modelled. A changed flash or card is kept only with
+`--save-flash` or `--save-card`.
+
+## Parts
+
+| File | Contents |
+|---|---|
+| [src/cpu](src/cpu/mod.rs) | ARM and Thumb interpreter (ARMv4T), modes, exceptions; knows nothing of the camera |
+| [src/bus.rs](src/bus.rs) | Address map, memories, DMA copies, the last picture sent to the display |
+| [src/periph](src/periph/mod.rs) | One file per peripheral: what is modelled, and how it is known |
+| [src/cardimage.rs](src/cardimage.rs) | Makes a FAT16 card image holding given files |
+| [src/machine.rs](src/machine.rs) | The two ways to start, the run loop, why it stopped |
+| [src/debug.rs](src/debug.rs) | Task list; the debug messages, which the camera itself discards |
+| [src/main.rs](src/main.rs) | Command line |
+| [web-core](web-core/src/lib.rs), [web](web), [serve.py](serve.py) | The web page: WebAssembly module, page, local server |
+
+## What runs, and what does not
+
+| | State |
+|---|---|
+| Start-up to the home menu | *run*, with and without a card, 3 s of the camera's time |
+| Buttons | *run*: five on one analogue input, codes 2, 8, 7, 1 and 12, and the power key, code 9. In the home menu 7 goes back, 8 goes forward, 1 opens, 12 opens the camera. Which physical button sends which code is not known |
+| Memory card | *run*: FAT16 recognised, folders created |
+| Card update | *run* with the firmware's own updater: see [the tests](#tests) |
+| Sound | The samples are taken at the right pace; the page plays them. The output block is not modelled |
+| Home menu | *run*: six icons, the selection moves and blinks. Album, Entertainment, Tool and Setting open and draw their screens |
+| Camera and Video | They start, then wait for the image sensor, which is not modelled: the screen keeps the menu |
+| JPEG codec, USB, projector lamp | Not modelled |
+
+**The flash chip's numbers.** At start, `0x71250` derives a value from the chip's unique number
+(command `0x4B`) and compares it with its security registers (command `0x48`) (*read*). When they do
+not match, `0x6EE00` limits the screen to 8 drawn objects instead of 128, and only two of the home
+menu's six icons fit (*run*). It looks like a protection against copied flash chips (*inferred*). On
+the camera the check passes: `0xB39C4` is 1 and `0xB36C0` is 128 (*seen*). The numbers are not in
+the flash dump; [read_identity.py](../tools/read_identity.py) read them from the camera into
+`dumps/flash-identity.bin`, which the page and the command line load by themselves.
+
+## Tests
+
+- [tests/boot.rs](tests/boot.rs): from the reset vector to the home menu, with and without a card; a
+  button opens the camera; the flash is not changed; the home menu shows its six icons. The stock
+  updater takes a 64 KiB `xno_upgrade.bin`: it erases the whole chip and leaves the rest blank.
+  Ignored by default because it is slow: it writes the whole file of
+  [mkupdate.py](../tools/mkupdate.py), and the flash then equals that file.
+- [tests/usb_unlock.rs](tests/usb_unlock.rs): the firmware's USB command code refuses memory reads
+  as it is, and allows them with the one-byte patch. The routines that drive the USB hardware are
+  replaced.
+- [tests/unicorn.rs](tests/unicorn.rs): 10000 random instructions compared with Unicorn's ARMv4T
+  model ([tools/gen_vectors.py](tools/gen_vectors.py)); [tests/cpu.rs](tests/cpu.rs): by hand, what
+  that cannot show.
+
+## Guesses
+
+Nothing on the camera or in the dumps settles these. In the code they are marked `GUESS`, or
+described so.
+
+| Guess | Effect if wrong |
+|---|---|
+| A write of `0xD0200304` with bit 0 set puts the SDRAM at address 0 | Only the moment of the switch |
+| `0xD000003C` reads 1; the code waits for "not 0" | Would wait for ever at 0 |
+| Power unit registers all 0 at power-on | Start-up path; date and time |
+| Fuses, startup straps and every stored register read 0 at first | See the end-of-run table |
+| 2 clock cycles per instruction | All delays, and the speed that the page calls the camera's |
+| Rates of timer sources 2 and 3; starting a timer loads its preload | Delays |
+| Interrupts masked at reset; lowest number first | Order of handlers |
+| Flash ID `85 60 17`, from the P25D64SH data sheet; erase and program take no time | Little |
+| DMA, SPI, card and analogue conversions take no time | Races are hidden |
+| A DMA channel left enabled goes on with the next buffer when its source is written | Sound |
+| One sound sample is taken each time timer 4 overflows | Speed of the sound |
+| Card controller: status bit 4 is "no answer" | Little: the firmware treats the three error bits alike |
+| The panel gives a pulse on external interrupt line 0 at each refresh, 60 times a second; a picture takes 1/100 s to send | How often the screen can change |
+| Battery value 512, full | The battery icon |
+| The picture on the display is the image converter's source | The screen shown |
+| Internal RAM 64 KiB, vector RAM 4 KiB; `0x30000000` is the flash | Little |
+
+## Next steps
+
+1. Press each button on the camera and see what it does in the home menu, to name the codes.
+2. A still picture as the image sensor, then the JPEG codec, to go into Camera and take a photo.

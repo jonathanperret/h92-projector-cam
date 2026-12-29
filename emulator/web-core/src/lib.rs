@@ -1,0 +1,245 @@
+//! The emulator for a web page. The page (web/worker.js) copies files into buffers from `h92_alloc`, calls
+//! `h92_power_on`, then `h92_run` again and again, and collects the picture, the log and the sound.
+use h92emu::machine::{Machine, Stop};
+use h92emu::periph::{adc::BUTTONS, sdc::Card, CYCLES_PER_INSTRUCTION};
+use h92emu::{cardimage, debug};
+use std::cell::RefCell;
+
+/// The power key's code in the firmware; it has its own input
+const POWER_KEY: u32 = 9;
+/// How long the power key stays down when the camera is switched on, in seconds of the camera
+const POWER_ON_PRESS: f64 = 1.0;
+/// Log text kept if the page does not collect it
+const LOG_KEPT: usize = 1 << 18;
+
+#[derive(Default)]
+struct Web {
+    rom: Vec<u8>,
+    flash: Vec<u8>,
+    identity: Vec<u8>,
+    files: Vec<(String, Vec<u8>)>,
+    card: Option<Vec<u8>>,
+    machine: Option<Machine>,
+    /// Seconds since power-on, at the camera's speed
+    seconds: f64,
+    power_key: bool,
+    /// Results for the page to read
+    log: String,
+    picture: Vec<u8>,
+    sound: Vec<i16>,
+}
+
+thread_local!(static WEB: RefCell<Web> = RefCell::default());
+
+fn with<T>(f: impl FnOnce(&mut Web) -> T) -> T {
+    WEB.with_borrow_mut(f)
+}
+
+impl Web {
+    /// Switched off: what the camera wrote to its flash and card stays.
+    fn power_off(&mut self) {
+        if let Some(m) = self.machine.take() {
+            self.flash = m.bus.per.flash.data;
+            self.card = m.bus.per.sdc.card.map(|c| c.data);
+        }
+    }
+
+    fn power_on(&mut self) -> Result<(), String> {
+        self.power_off();
+        if self.rom.len() != h92emu::image::ROM_SIZE
+            || self.flash.len() != h92emu::image::FLASH_SIZE
+        {
+            return Err("the BootROM or the flash dump is missing, or has another size".into());
+        }
+        let mut m = Machine::from_reset(self.rom.clone(), std::mem::take(&mut self.flash));
+        if !self.identity.is_empty() {
+            m.bus.per.flash.set_identity(&self.identity)?;
+        }
+        m.bus.per.sdc.card = self.card.take().map(Card::new);
+        self.machine = Some(m);
+        self.seconds = 0.0;
+        self.power_key = false;
+        Ok(())
+    }
+
+    /// Runs for `time` seconds of the camera.
+    fn run(&mut self, time: f64) -> Option<Stop> {
+        let end = self.seconds + time;
+        let m = self.machine.as_mut()?;
+        while self.seconds < end {
+            m.bus.per.sys.power = (self.power_key || self.seconds < POWER_ON_PRESS) as u32;
+            let hz = m.bus.per.sys.cpu_hz() as f64;
+            let before = m.cpu.steps;
+            let log = &mut self.log;
+            let stop = m.run(100_000, &[], |m| {
+                if let Some(t) = debug::debug_print(m) {
+                    log.push_str(&t);
+                }
+            });
+            self.seconds += ((m.cpu.steps - before) * CYCLES_PER_INSTRUCTION) as f64 / hz;
+            if stop != Stop::Limit {
+                return Some(stop);
+            }
+        }
+        if self.log.len() > LOG_KEPT {
+            self.log = "[log not collected in time: dropped]\n".into();
+        }
+        None
+    }
+}
+
+/// A buffer for the page to fill; the call that uses it frees it.
+#[no_mangle]
+pub extern "C" fn h92_alloc(len: usize) -> *mut u8 {
+    Box::into_raw(vec![0u8; len].into_boxed_slice()).cast()
+}
+
+/// # Safety
+/// `p` and `len` must be those of an `h92_alloc` not yet used.
+unsafe fn take(p: *mut u8, len: usize) -> Vec<u8> {
+    unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(p, len)) }.into_vec()
+}
+
+/// Gives a dump: 0 BootROM, 1 flash, 2 flash identity (see `Flash::set_identity`), 3 card image.
+/// # Safety
+/// See `take`.
+#[no_mangle]
+pub unsafe extern "C" fn h92_load(kind: u32, p: *mut u8, len: usize) {
+    let d = unsafe { take(p, len) };
+    with(|w| match kind {
+        0 => w.rom = d,
+        1 => w.flash = d,
+        2 => w.identity = d,
+        _ => w.card = Some(d),
+    })
+}
+
+/// Adds a file for the next `h92_card_new`.
+/// # Safety
+/// See `take`.
+#[no_mangle]
+pub unsafe extern "C" fn h92_card_file(name: *mut u8, name_len: usize, p: *mut u8, len: usize) {
+    let (name, d) = unsafe { (take(name, name_len), take(p, len)) };
+    let name = String::from_utf8_lossy(&name).into_owned();
+    with(|w| w.files.push((name, d)))
+}
+
+/// Switches off, then puts in a freshly formatted card with the files given. 0 when done; the log says why not.
+#[no_mangle]
+pub extern "C" fn h92_card_new() -> u32 {
+    with(|w| {
+        w.power_off();
+        let files = std::mem::take(&mut w.files);
+        let r = cardimage::with_files(&files).map(|c| w.card = Some(c));
+        report(w, r)
+    })
+}
+
+/// Switches off, then takes the card out.
+#[no_mangle]
+pub extern "C" fn h92_card_none() {
+    with(|w| {
+        w.power_off();
+        w.card = None;
+    })
+}
+
+fn report(w: &mut Web, r: Result<(), String>) -> u32 {
+    if let Err(e) = &r {
+        w.log += &format!("[{e}]\n");
+    }
+    r.is_err() as u32
+}
+
+/// 0 when done; the log says why not.
+#[no_mangle]
+pub extern "C" fn h92_power_on() -> u32 {
+    with(|w| {
+        let r = w.power_on();
+        report(w, r)
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn h92_power_off() {
+    with(Web::power_off)
+}
+
+/// Runs for `time` seconds of the camera. 0 when it can go on; the log says why not.
+#[no_mangle]
+pub extern "C" fn h92_run(time: f64) -> u32 {
+    with(|w| {
+        let r = w
+            .run(time)
+            .map_or(Ok(()), |s| Err(format!("stopped: {s:x?}")));
+        report(w, r)
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn h92_seconds() -> f64 {
+    with(|w| w.seconds)
+}
+
+/// Holds a button, by the firmware's code, or lets go of it.
+#[no_mangle]
+pub extern "C" fn h92_button(code: u32, down: u32) {
+    with(|w| {
+        if code == POWER_KEY {
+            w.power_key = down != 0;
+            return;
+        }
+        let i = BUTTONS.iter().position(|b| *b == code);
+        if let Some(m) = &mut w.machine {
+            let held = &mut m.bus.per.adc.button;
+            if down != 0 {
+                *held = i;
+            } else if *held == i {
+                *held = None;
+            }
+        }
+    })
+}
+
+/// How many pictures went to the display since power-on
+#[no_mangle]
+pub extern "C" fn h92_pictures() -> u32 {
+    with(|w| w.machine.as_ref().map_or(0, |m| m.bus.screen.count as u32))
+}
+
+/// Prepares one result and gives its address; `h92_len` gives its length in bytes. It is good until the next call.
+/// 0 picture (R, G, B, A), 1 log since the last time, 2 sound since the last time (16 bits), 3 card image.
+#[no_mangle]
+pub extern "C" fn h92_get(what: u32) -> *const u8 {
+    with(|w| match (what, &mut w.machine) {
+        (0, Some(m)) => {
+            w.picture = m.bus.screen.rgba();
+            w.picture.as_ptr()
+        }
+        (1, _) => {
+            w.picture = std::mem::take(&mut w.log).into_bytes();
+            w.picture.as_ptr()
+        }
+        (2, Some(m)) => {
+            w.sound = m.bus.per.dac.samples.drain(..).collect();
+            w.sound.as_ptr().cast()
+        }
+        (3, Some(m)) => match &m.bus.per.sdc.card {
+            Some(c) => c.data.as_ptr(),
+            None => std::ptr::null(),
+        },
+        (3, None) => w.card.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()),
+        _ => std::ptr::null(),
+    })
+}
+
+/// The length of the last result of that kind
+#[no_mangle]
+pub extern "C" fn h92_len(what: u32) -> usize {
+    with(|w| match (what, &w.machine) {
+        (0 | 1, _) => w.picture.len(),
+        (2, _) => w.sound.len() * 2,
+        (_, Some(m)) => m.bus.per.sdc.card.as_ref().map_or(0, |c| c.data.len()),
+        (_, None) => w.card.as_ref().map_or(0, Vec::len),
+    })
+}

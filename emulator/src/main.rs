@@ -1,0 +1,416 @@
+use h92emu::cardimage;
+use h92emu::cpu::mode_name;
+use h92emu::debug;
+use h92emu::image;
+use h92emu::machine::{Machine, Stop};
+use h92emu::periph::adc::BUTTONS;
+use h92emu::periph::sdc::Card;
+use std::path::PathBuf;
+
+const USAGE: &str = "\
+h92emu [options]
+  --flash FILE       flash image (default: dumps/flash.bin)
+  --rom FILE         BootROM image (default: dumps/bootrom.bin)
+  --patch usb-unlock apply the patch of tools/mkupdate.py to the copy in memory
+  --start MODE       bootrom (default): from the reset vector
+                     direct: SHORTCUT, the firmware copied to RAM and started at address 0
+  --card FILE        put a card in the slot: the image of a whole card (default: no card)
+  --card-file FILE   put FILE in the root folder of a new 64 MiB card; may be repeated
+  --limit N          stop after N instructions (default 200000000; 0 = none); k and M suffixes work
+  --break ADDR       stop when the program counter reaches ADDR (hexadecimal); may be repeated
+  --trace            print every instruction address, with registers
+  --trace-from ADDR  the same, from the first time ADDR is reached
+  --log MODE         register accesses as they come: off, new (default: not modelled or guessed, first time
+                     each value is seen), all (modelled ones too)
+  --summary MODE     table of register accesses at the end: off, unmodelled (default), all
+  --power N          value of the power inputs, 0xD0000068 bits 2-0 (default 1; a guess, see README)
+  --press N:B:T      hold button B (its code: 2, 8, 7, 1 or 12; 9 = power) from instruction N, for T; may be repeated
+  --release-power N  let go of the power key at instruction N
+  --screen FILE      write the last picture sent to the display to FILE (PPM)
+  --debug-print      show the texts given to the firmware's debug print, which this build of it discards
+  --tasks            at the end, list the firmware's uC/OS-II tasks and what they wait for
+  --dump ADDR LEN    print LEN bytes (hexadecimal numbers) of memory at the end; may be repeated
+  --save-flash FILE  write the flash as the run left it to FILE (never to the image that was loaded)
+  --save-card FILE   the same for the card
+What the code sends to the serial port goes to standard output, everything else to standard error.";
+
+/// The power key's code in the firmware (table at 0xB1288); it is on its own input
+const POWER_KEY: u32 = 9;
+
+fn fail(m: &str) -> ! {
+    eprintln!("{m}");
+    std::process::exit(2)
+}
+
+fn hex(s: &str) -> u32 {
+    u32::from_str_radix(s.trim_start_matches("0x"), 16)
+        .unwrap_or_else(|_| fail(&format!("not a hexadecimal number: {s}")))
+}
+
+fn count(s: &str) -> u64 {
+    let (n, k) = match s.as_bytes().last() {
+        Some(b'k') => (&s[..s.len() - 1], 1000),
+        Some(b'M') => (&s[..s.len() - 1], 1_000_000),
+        _ => (s, 1),
+    };
+    n.parse::<u64>()
+        .unwrap_or_else(|_| fail(&format!("not a number: {s}")))
+        * k
+}
+
+fn main() {
+    let mut flash = image::dumps_dir().join("flash.bin");
+    let mut rom = image::dumps_dir().join("bootrom.bin");
+    let (mut direct, mut patch, mut trace) = (false, false, false);
+    let mut trace_from = None;
+    let mut limit = 200_000_000;
+    let mut breaks = vec![];
+    let (mut log, mut summary) = ("new".to_string(), "unmodelled".to_string());
+    let mut power = 1;
+    let mut dumps = vec![];
+    let (mut save, mut save_card) = (None, None);
+    let mut presses = vec![];
+    let mut release = u64::MAX;
+    let mut screen: Option<PathBuf> = None;
+    let mut card = None;
+    let mut card_files = vec![];
+    let (mut prints, mut tasks) = (false, false);
+
+    let mut args = std::env::args().skip(1);
+    while let Some(a) = args.next() {
+        let mut val = || {
+            args.next()
+                .unwrap_or_else(|| fail(&format!("{a} needs a value\n\n{USAGE}")))
+        };
+        match a.as_str() {
+            "--flash" => flash = PathBuf::from(val()),
+            "--rom" => rom = PathBuf::from(val()),
+            "--patch" => match val().as_str() {
+                "usb-unlock" => patch = true,
+                p => fail(&format!("unknown patch {p}")),
+            },
+            "--start" => match val().as_str() {
+                "bootrom" => direct = false,
+                "direct" => direct = true,
+                m => fail(&format!("unknown start mode {m}")),
+            },
+            "--limit" => limit = count(&val()),
+            "--break" => breaks.push(hex(&val())),
+            "--trace" => trace = true,
+            "--trace-from" => trace_from = Some(hex(&val())),
+            "--log" => log = val(),
+            "--summary" => summary = val(),
+            "--power" => power = hex(&val()) & 7,
+            "--debug-print" => prints = true,
+            "--tasks" => tasks = true,
+            "--dump" => {
+                let at = hex(&val());
+                dumps.push((at, hex(&val()) as usize));
+            }
+            "--press" => presses.push(press(&val())),
+            "--release-power" => release = count(&val()),
+            "--screen" => screen = Some(PathBuf::from(val())),
+            "--card" => card = Some(PathBuf::from(val())),
+            "--card-file" => card_files.push(PathBuf::from(val())),
+            "--save-card" => save_card = Some(PathBuf::from(val())),
+            "--save-flash" => save = Some(PathBuf::from(val())),
+            "-h" | "--help" => {
+                println!("{USAGE}");
+                return;
+            }
+            _ => fail(&format!("unknown option {a}\n\n{USAGE}")),
+        }
+    }
+    if !["off", "new", "all"].contains(&log.as_str())
+        || !["off", "unmodelled", "all"].contains(&summary.as_str())
+    {
+        fail(USAGE)
+    }
+
+    let mut flash_data = image::load(&flash).unwrap_or_else(|e| fail(&e));
+    let rom = image::load(&rom).unwrap_or_else(|e| fail(&e));
+    if rom.len() != image::ROM_SIZE
+        || flash_data.len() > image::FLASH_SIZE
+        || flash_data.len() < image::FW_OFFSET + image::FW_SIZE
+    {
+        fail("the images do not have the expected sizes: 32 KiB BootROM, flash of at most 8 MiB");
+    }
+    flash_data.resize(image::FLASH_SIZE, 0xff); // a card update file is shorter than the chip
+    if patch {
+        image::patch_usb_unlock(&mut flash_data).unwrap_or_else(|e| fail(&e));
+    }
+
+    let mut m = if direct {
+        eprintln!("SHORTCUT: firmware copied to RAM and started at 0, without the BootROM.");
+        Machine::direct(rom, flash_data)
+    } else {
+        Machine::from_reset(rom, flash_data)
+    };
+    if card.is_some() && !card_files.is_empty() {
+        fail("--card and --card-file exclude each other");
+    }
+    let card_data = match &card {
+        Some(p) => Some(image::load(p).unwrap_or_else(|e| fail(&e))),
+        None if card_files.is_empty() => None,
+        None => Some(new_card(&card_files).unwrap_or_else(|e| fail(&e))),
+    };
+    if let Ok(d) = std::fs::read(image::dumps_dir().join("flash-identity.bin")) {
+        m.bus
+            .per
+            .flash
+            .set_identity(&d)
+            .unwrap_or_else(|e| fail(&e));
+    }
+    m.bus.per.sdc.card = card_data.map(Card::new);
+    m.bus.per.uart.echo = true;
+    m.bus.per.sys.power = power;
+    m.bus.log.live = log != "off";
+    m.bus.log.all = log == "all";
+
+    let limit = if limit == 0 { u64::MAX } else { limit };
+    let mut next_change = 0;
+    let t = std::time::Instant::now();
+    let stop = m.run(limit, &breaks, |m| {
+        if m.cpu.steps >= next_change {
+            next_change = set_buttons(m, &presses, power, release);
+        }
+        if trace_from == Some(m.cpu.pc()) {
+            trace = true;
+        }
+        if prints {
+            if let Some(t) = debug::debug_print(m) {
+                eprintln!(
+                    "[{:>10}] print from {:x}: {}",
+                    m.cpu.steps,
+                    m.cpu.reg(14),
+                    t.trim_end()
+                );
+            }
+        }
+        if trace {
+            print_state(m);
+        }
+    });
+    let dt = t.elapsed().as_secs_f64();
+
+    eprintln!("\n--- stopped: {}", describe(&stop));
+    eprintln!(
+        "{} instructions in {dt:.2} s ({:.0} M/s)",
+        m.cpu.steps,
+        m.cpu.steps as f64 / dt / 1e6
+    );
+    print_state(&m);
+    let sp = m.cpu.reg(13);
+    eprint!("stack:");
+    for i in 0..12 {
+        eprint!(" {:08x}", m.bus.peek32(sp.wrapping_add(i * 4)));
+    }
+    eprintln!();
+    let names = [
+        "reset",
+        "undefined",
+        "swi",
+        "prefetch",
+        "data",
+        "-",
+        "irq",
+        "fiq",
+    ];
+    let ex: Vec<String> = names
+        .iter()
+        .zip(m.cpu.taken)
+        .filter(|(_, n)| *n > 0)
+        .map(|(k, n)| format!("{k} {n}"))
+        .collect();
+    eprintln!(
+        "exceptions taken: {}",
+        if ex.is_empty() {
+            "none".into()
+        } else {
+            ex.join(", ")
+        }
+    );
+    if !m.bus.per.flash.unknown.is_empty() {
+        eprintln!(
+            "flash commands without a model: {:02x?}",
+            m.bus.per.flash.unknown
+        );
+    }
+    eprintln!(
+        "flash: {} erases, {} page programs",
+        m.bus.per.flash.erases, m.bus.per.flash.programs
+    );
+    let sdc = &m.bus.per.sdc;
+    if sdc.card.is_some() {
+        eprintln!(
+            "card: {} bytes read, {} written",
+            sdc.bytes_read, sdc.bytes_written
+        );
+        if !sdc.unknown.is_empty() {
+            eprintln!(
+                "card commands without a model (number, after CMD55): {:?}",
+                sdc.unknown
+            );
+        }
+    }
+    if matches!(stop, Stop::Limit) {
+        eprintln!("last instructions, by address (times among the last 4096):");
+        let r = m.recent();
+        for c in r.chunks(8).take(12) {
+            eprintln!(
+                "  {}",
+                c.iter()
+                    .map(|(a, n)| format!("{a:x}({n})"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
+        }
+        eprintln!(
+            "last new register access: at instruction {}",
+            m.bus.log.last_new
+        );
+    } else {
+        eprintln!(
+            "came from: {}",
+            m.last_pcs(16)
+                .iter()
+                .map(|a| format!("{a:x}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
+    }
+    if tasks {
+        eprintln!("tasks, by priority:\n{}", debug::tasks(&mut m));
+    }
+    if summary != "off" {
+        eprintln!("\n{}", m.bus.log.summary(summary == "unmodelled"));
+    }
+    for (a, n) in dumps {
+        let d = m.bus.peek(a, n);
+        for (i, l) in d.chunks(16).enumerate() {
+            let h: String = l.iter().map(|b| format!("{b:02x} ")).collect();
+            let t: String = l
+                .iter()
+                .map(|b| {
+                    if (32..127).contains(b) {
+                        *b as char
+                    } else {
+                        '.'
+                    }
+                })
+                .collect();
+            eprintln!("{:08x}  {h:<48} {t}", a as usize + i * 16);
+        }
+    }
+    if let Some(p) = screen {
+        let s = &m.bus.screen;
+        let mut out = format!("P6 {} {} 255\n", s.width, s.height).into_bytes();
+        out.extend(s.rgba().chunks(4).flat_map(|p| [p[0], p[1], p[2]]));
+        save_copy(&p, None, &out);
+    }
+    if let Some(p) = save {
+        save_copy(&p, Some(&flash), &m.bus.per.flash.data);
+    }
+    if let (Some(p), Some(c)) = (save_card, &m.bus.per.sdc.card) {
+        save_copy(&p, card.as_ref(), &c.data);
+    }
+}
+
+/// A button held: its code, and the instructions at which it goes down and up
+struct Press {
+    code: u32,
+    from: u64,
+    to: u64,
+}
+
+fn press(s: &str) -> Press {
+    let p: Vec<&str> = s.split(':').collect();
+    let [from, code, time] = p[..] else {
+        fail("--press wants N:B:T")
+    };
+    let code = count(code) as u32;
+    if code != POWER_KEY && !BUTTONS.contains(&code) {
+        fail(&format!("--press: no button {code}"));
+    }
+    let from = count(from);
+    Press {
+        code,
+        from,
+        to: from + count(time),
+    }
+}
+
+/// Puts the buttons as they should be now; gives the instruction of the next change.
+fn set_buttons(m: &mut Machine, presses: &[Press], power: u32, release: u64) -> u64 {
+    let now = m.cpu.steps;
+    let held = |p: &&Press| (p.from..p.to).contains(&now);
+    let code = presses.iter().find(held).map(|p| p.code);
+    m.bus.per.adc.button = BUTTONS.iter().position(|b| Some(*b) == code);
+    m.bus.per.sys.power = if now >= release { power & !1 } else { power };
+    if code == Some(POWER_KEY) {
+        m.bus.per.sys.power |= 1;
+    }
+    presses
+        .iter()
+        .flat_map(|p| [p.from, p.to])
+        .chain([release])
+        .filter(|t| *t > now)
+        .min()
+        .unwrap_or(u64::MAX)
+}
+
+fn save_copy(to: &PathBuf, loaded: Option<&PathBuf>, data: &[u8]) {
+    let same = loaded
+        .and_then(|l| l.canonicalize().ok())
+        .is_some_and(|l| to.canonicalize().is_ok_and(|t| t == l));
+    if same {
+        fail(&format!(
+            "{}: refusing to overwrite the image that was loaded",
+            to.display()
+        ));
+    }
+    std::fs::write(to, data).unwrap_or_else(|e| fail(&format!("{}: {e}", to.display())));
+}
+
+fn new_card(paths: &[PathBuf]) -> Result<Vec<u8>, String> {
+    let mut files = vec![];
+    for p in paths {
+        let name = p.file_name().ok_or("--card-file: not a file")?;
+        files.push((name.to_string_lossy().into_owned(), image::load(p)?));
+    }
+    cardimage::with_files(&files)
+}
+
+fn describe(s: &Stop) -> String {
+    match s {
+        Stop::Limit => "instruction limit".into(),
+        Stop::Breakpoint(a) => format!("breakpoint at {a:08x}"),
+        Stop::Lost(a) => format!("program counter outside the memories, {a:08x}"),
+        Stop::Undefined(a, op) => format!("undefined instruction {op:08x} at {a:08x}"),
+        Stop::Unpredictable(a, op) => {
+            format!("instruction {op:08x} at {a:08x}, whose result is not defined")
+        }
+        Stop::DeadLoop(a) => format!("endless loop at {a:08x} with interrupts masked"),
+    }
+}
+
+fn print_state(m: &Machine) {
+    let c = &m.cpu;
+    let mut s = format!(
+        "pc={:08x} {}{}",
+        c.pc(),
+        mode_name(c.cpsr()),
+        if c.thumb() { " T" } else { "  " }
+    );
+    for (i, f) in ["n", "z", "c", "v"].iter().enumerate() {
+        s += &if c.cpsr() >> (31 - i) & 1 != 0 {
+            f.to_uppercase()
+        } else {
+            f.to_string()
+        };
+    }
+    for i in 0..15 {
+        s += &format!(" r{i}={:x}", c.reg(i));
+    }
+    eprintln!("{s}");
+}

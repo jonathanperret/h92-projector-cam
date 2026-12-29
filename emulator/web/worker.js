@@ -1,0 +1,95 @@
+// Runs the emulator at the camera's speed, or as fast as this computer can if that is slower.
+let h, on = false, shown = 0, sounding = false;
+const SLICE = 0.01;        // seconds of the camera
+let start = 0, begun = 0;  // wall clock and camera time that belong together
+
+const give = (bytes) => {
+  const p = h.h92_alloc(bytes.length);
+  new Uint8Array(h.memory.buffer, p, bytes.length).set(bytes);
+  return [p, bytes.length];
+};
+const get = (what) => {
+  const p = h.h92_get(what);
+  return new Uint8Array(h.memory.buffer, p, h.h92_len(what)).slice();
+};
+const log = () => {
+  const d = get(1);
+  if (d.length) postMessage({ log: new TextDecoder().decode(d) });
+};
+const pace = () => { start = performance.now() / 1000; begun = h.h92_seconds(); };
+
+function power(state) {
+  on = false;
+  if (state) on = h.h92_power_on() === 0; else h.h92_power_off();
+  shown = 0;
+  pace();
+  log();
+  postMessage({ on });
+}
+
+const actions = {
+  power: (m) => power(m.power),
+  button: (m) => h.h92_button(m.button, m.down ? 1 : 0),
+  sound: (m) => { sounding = m.sound; },
+  card(m) {
+    let failed = 0;
+    if (m.card) {
+      for (const f of m.card) h.h92_card_file(...give(new TextEncoder().encode(f.name)), ...give(new Uint8Array(f.data)));
+      failed = h.h92_card_new();
+    } else h.h92_card_none();
+    log();
+    if (failed) { on = false; postMessage({ on }); } else power(true);
+  },
+  save() { postMessage({ image: get(3) }); },
+};
+onmessage = ({ data }) => { for (const k in actions) if (k in data) return actions[k](data); };
+
+let reported = 0, last = 0;
+function loop() {
+  if (!on) return void setTimeout(loop, 50);
+  const until = performance.now() + 12;
+  let due = performance.now() / 1000 - start;
+  if (due - (h.h92_seconds() - begun) > 0.2) { pace(); due = SLICE; }   // too slow: do not try to catch up
+  while (h.h92_seconds() - begun < due && performance.now() < until) {
+    if (h.h92_run(SLICE)) { on = false; log(); postMessage({ on, stopped: true }); break; }
+  }
+  const n = h.h92_pictures();
+  if (n !== shown) {
+    shown = n;
+    const picture = get(0);
+    if (picture.length === 320 * 240 * 4) postMessage({ picture }, [picture.buffer]);
+  }
+  log();
+  const sound = get(2);
+  if (sounding && sound.length) postMessage({ sound }, [sound.buffer]);
+  const now = performance.now();
+  if (now - reported > 500) {
+    const s = h.h92_seconds();
+    postMessage({ seconds: s, speed: Math.max(0, (s - last) / ((now - reported) / 1000)) });
+    reported = now;
+    last = s;
+  }
+  setTimeout(loop, 1);
+}
+
+async function file(name) {
+  const r = await fetch(name);
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`${name}: ${r.status}`);
+  return new Uint8Array(await r.arrayBuffer());
+}
+try {
+  const [wasm, rom, flash, identity] = await Promise.all(
+    ["h92.wasm", "dumps/bootrom.bin", "dumps/flash.bin", "dumps/flash-identity.bin"].map(file));
+  if (!wasm) throw new Error("web/h92.wasm is missing: run emulator/build-web.sh");
+  if (!rom || !flash) throw new Error("dumps/bootrom.bin or dumps/flash.bin is missing");
+  h = (await WebAssembly.instantiate(wasm)).instance.exports;
+  h.h92_load(0, ...give(rom));
+  h.h92_load(1, ...give(flash));
+  if (identity) h.h92_load(2, ...give(identity));
+  h.h92_card_new();
+  power(true);
+  loop();
+} catch (e) {
+  postMessage({ error: String(e.message ?? e) });
+}

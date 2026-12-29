@@ -1,0 +1,29 @@
+#!/bin/bash
+# Refuses a commit that touches Rust code failing rustfmt or clippy, in any crate of the repository.
+# Enable once per clone (its worktrees share the setting): git config core.hooksPath .githooks
+# The checks read the working tree, not the staged content.
+set -u
+PATH="$PATH:$HOME/.cargo/bin"
+
+# The nearest directory with a Cargo.toml, for each staged file that matters to cargo.
+crates=$(
+  git -c core.quotePath=false diff --cached --name-only --no-renames |
+    grep -E '(\.rs|(^|/)(Cargo\.(toml|lock)|\.?(rustfmt|clippy)\.toml))$' |
+    while IFS= read -r file; do
+      dir=$(dirname "$file")
+      while [ ! -f "$dir/Cargo.toml" ] && [ "$dir" != . ]; do dir=$(dirname "$dir"); done
+      if [ -f "$dir/Cargo.toml" ]; then printf '%s\n' "$dir"; fi
+    done | sort -u
+)
+[ -n "$crates" ] || exit 0
+
+# Git sets these for the hook; they must not reach git commands run by build scripts or tests.
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
+
+status=0
+while IFS= read -r crate; do
+  (cd "$crate" && cargo fmt --check </dev/null) || { echo "pre-commit: rustfmt failed in $crate" >&2; status=1; }
+  (cd "$crate" && cargo clippy --quiet --all-targets -- -D warnings </dev/null) ||
+    { echo "pre-commit: clippy failed in $crate" >&2; status=1; }
+done <<<"$crates"
+exit $status

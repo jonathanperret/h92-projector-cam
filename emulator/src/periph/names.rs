@@ -1,0 +1,33 @@
+//! Names for the log. They are ours, from what the code does with the registers; the maker's are not known.
+
+const BLOCKS: &[(u32, &str)] = &[
+    (0xc000, "PINS"),
+    (0xc001, "FLASHCTL"),
+    (0xc002, "TIMER"),
+    (0xc003, "WATCHDOG"),
+    (0xc005, "PMU"),
+    (0xc007, "UART"),
+    (0xc009, "SPI0"),
+    (0xc00a, "SPI1"),
+    (0xc00d, "ADC"),
+    (0xc00e, "DAC"),
+    (0xc015, "FUSES"),
+    (0xc024, "IMAGECONV"),
+    (0xc025, "SDC1"),
+    (0xc026, "SDC0"),
+    (0xd000, "CLOCK"),
+    (0xd010, "INTC"),
+    (0xd020, "SDRAM"),
+    (0xd030, "DMA"),
+    (0xd040, "CODEC0"),
+    (0xd050, "DISPLAY"),
+    (0xd070, "CODEC1"),
+    (0xd110, "USB"),
+    (0xf850, "SCRATCH"),
+    (0xff00, "CACHE"),
+];
+
+pub fn name(a: u32) -> Option<String> {
+    let b = BLOCKS.iter().find(|b| b.0 == a >> 16)?;
+    Some(format!("{}+{:x}", b.1, a & 0xffff))
+}

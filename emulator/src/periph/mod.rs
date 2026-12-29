@@ -1,0 +1,248 @@
+//! Peripherals. Each module says what its behaviour is based on. "Read" = read in the code of a dump,
+//! "GUESS" = not backed by anything we have; every guess is also in the README's list.
+
+pub mod adc;
+pub mod dac;
+pub mod display;
+pub mod dma;
+pub mod flash;
+pub mod intc;
+pub mod names;
+pub mod pmu;
+pub mod sdc;
+pub mod spi;
+pub mod spifc;
+pub mod stubs;
+pub mod sysctl;
+pub mod timer;
+pub mod uart;
+
+use crate::log::Model;
+pub use dma::{Dma, End};
+pub use names::name;
+use std::collections::HashMap;
+
+/// CPU clock cycles per instruction. GUESS: about the average of an ARM7TDMI; wait states and any cache are not
+/// known. It only sets how fast the timers run against the code.
+pub const CYCLES_PER_INSTRUCTION: u64 = 2;
+
+/// The card controller's DMA request and its data register (read, 0x1AB14 to 0x1AB64)
+const SDC_REQUEST: u32 = 0x18;
+const SDC_DATA_IN: u32 = 0xc026_0004;
+
+pub struct Peripherals {
+    /// Last value written to each register that has no model
+    latch: HashMap<u32, u32>,
+    pub flash: flash::Flash,
+    pub sys: sysctl::SysCtl,
+    pub timer: timer::Timers,
+    pub intc: intc::IntC,
+    pub uart: uart::Uart,
+    pub spifc: spifc::Spifc,
+    pub spi0: spi::Spi0,
+    pub pmu: pmu::Pmu,
+    pub dma: dma::DmaCtl,
+    pub conv: stubs::ImageConverter,
+    pub sdc: sdc::Sdc,
+    pub dac: dac::Dac,
+    pub adc: adc::Adc,
+    pub display: display::Display,
+    pub dma_request: Vec<Dma>,
+    /// Set by a write that changes what is at address 0
+    pub remap: Option<bool>,
+    last_step: u64,
+}
+
+impl Peripherals {
+    pub fn new(flash: Vec<u8>) -> Self {
+        Peripherals {
+            latch: HashMap::new(),
+            flash: flash::Flash::new(flash),
+            sys: Default::default(),
+            timer: Default::default(),
+            intc: Default::default(),
+            uart: Default::default(),
+            spifc: Default::default(),
+            spi0: Default::default(),
+            pmu: Default::default(),
+            dma: Default::default(),
+            conv: Default::default(),
+            sdc: Default::default(),
+            dac: Default::default(),
+            adc: Default::default(),
+            display: Default::default(),
+            dma_request: Vec::new(),
+            remap: None,
+            last_step: 0,
+        }
+    }
+
+    pub fn latched(&self, a: u32) -> u32 {
+        self.latch.get(&a).copied().unwrap_or(0)
+    }
+
+    /// Advance the timers to instruction number `step`.
+    pub fn tick(&mut self, step: u64) {
+        let cycles = (step - self.last_step) * CYCLES_PER_INSTRUCTION;
+        self.last_step = step;
+        self.timer.advance(cycles, self.sys.cpu_hz());
+        if self.display.advance(cycles, self.sys.cpu_hz()) {
+            self.intc.edge(0);
+        }
+        let samples = self.timer.overflows(dac::TIMER);
+        if samples > 0 {
+            if let Some(ch) = self.dac.advance(samples) {
+                self.dma.buffer_done(ch);
+            }
+        }
+    }
+
+    pub fn read(&mut self, a: u32, step: u64) -> (u32, Model) {
+        self.tick(step);
+        let old = self.latched(a);
+        let o = a & 0xffff;
+        let v = match a >> 16 {
+            0xd000 => self.sys.read(o, old),
+            0xd010 => {
+                let p = self.pending();
+                self.intc.read(o, old, p)
+            }
+            0xd020 => sysctl::sdram_read(o, old),
+            0xd030 => self.dma.read(o, old),
+            0xc000 => sysctl::gpio_read(o, old),
+            0xc001 => self.spifc.read(o, old),
+            0xc002 => self.timer.read(o),
+            0xc005 => self.pmu.read(o, old),
+            0xc007 => self.uart.read(o, old),
+            0xc009 => self.spi0.read(o, old),
+            0xc00d => self.adc.read(o),
+            0xc024 => self.conv.read(o),
+            0xc026 => self.sdc.read(o),
+            0xd050 => self.display.read(o),
+            0xd040 | 0xd070 => stubs::codec_read(o, old),
+            _ => None,
+        };
+        v.unwrap_or((old, Model::Unmodelled))
+    }
+
+    /// `v` is the whole register, `mask` the bits that this access writes.
+    pub fn write(&mut self, a: u32, v: u32, mask: u32, step: u64) -> Model {
+        self.tick(step);
+        let old = self.latched(a);
+        self.latch.insert(a, v);
+        let o = a & 0xffff;
+        match a >> 16 {
+            0xd000 => self.sys.write(o, v),
+            0xd010 => self.intc.write(o, v),
+            0xd020 => {
+                if o == 0x304 && v & 1 != 0 {
+                    // GUESS. No write in the boot code is recognisably a remap: 0x46BC simply jumps to 0. That the
+                    // start of the SDRAM controller is what replaces the BootROM at 0 is the simplest reading.
+                    // Interrupts are masked in between, so the exact moment does not matter to this boot.
+                    self.remap = Some(true);
+                    return Model::Guess;
+                }
+                sysctl::sdram_write(o)
+            }
+            0xd030 => {
+                let m = self.dma.write(o, v);
+                self.start_dma();
+                m
+            }
+            0xc000 => {
+                self.spi0
+                    .chip_select(&mut self.flash, &self.latch, a, old, v);
+                Model::Unmodelled
+            }
+            0xc001 => self.spifc.write(&mut self.flash, o, v),
+            0xc002 => self.timer.write(o, v, mask),
+            0xc005 => self.pmu.write(o, v),
+            0xc007 => self.uart.write(o, v),
+            0xc00d => self.adc.write(o, v),
+            0xc024 => self.conv.write(o, v),
+            0xc026 => self.sdc.write(o, v),
+            0xd050 => self.display.write(o, v),
+            0xf850 => Model::Modelled, // scratch address: the BootROM writes there to wait; nothing reads it
+            _ => Model::Unmodelled,
+        }
+    }
+
+    fn start_dma(&mut self) {
+        let mut rx = None;
+        let mut tx = None;
+        for ch in 0..4 {
+            if !self.dma.running(ch) {
+                self.dac.stop(ch);
+            }
+            match self.dma.ready(ch) {
+                Some(dma::Start::Memory(d)) => {
+                    self.dma_request.push(d);
+                    self.dma.done(ch);
+                }
+                Some(dma::Start::Peripheral(7, d)) => rx = Some((ch, d)),
+                Some(dma::Start::Peripheral(6, d)) => tx = Some((ch, d)),
+                Some(dma::Start::Peripheral(dac::REQUEST, d)) => {
+                    self.dma_request.push(Dma {
+                        dst: End::Dac(ch),
+                        ..d
+                    });
+                    self.dma.begin(ch);
+                }
+                Some(dma::Start::Peripheral(SDC_REQUEST, d)) => {
+                    let d = match d.src {
+                        End::Memory(SDC_DATA_IN) => Dma { src: End::Sdc, ..d },
+                        _ => Dma { dst: End::Sdc, ..d },
+                    };
+                    self.dma_request.push(d);
+                    self.dma.done(ch);
+                }
+                _ => {} // other requests have no peripheral behind them: the transfer never ends
+            }
+        }
+        // SPI0 is full duplex: it runs once both sides are set up, as the BootROM does it.
+        if let (Some((r, rd)), Some((t, td))) = (rx, tx) {
+            self.spi0.expect_rx = rd.len;
+            self.dma_request.push(Dma {
+                src: End::Spi0,
+                dst: rd.dst,
+                len: rd.len,
+            });
+            self.dma_request.push(Dma {
+                src: td.src,
+                dst: End::Spi0,
+                len: td.len,
+            }); // popped first
+            self.dma.done(r);
+            self.dma.done(t);
+        }
+    }
+    pub fn spi_give(&mut self, d: &[u8]) {
+        self.spi0.transfer(&mut self.flash, &self.latch, d);
+    }
+    pub fn spi_take(&mut self, n: usize) -> Vec<u8> {
+        self.spi0.take(n)
+    }
+
+    fn pending(&self) -> u64 {
+        let mut p = self.timer.pending() | self.intc.external();
+        if self.dma.pending() {
+            p |= 1 << 0x38;
+        }
+        if self.display.pending() {
+            p |= 1 << 0x3b;
+        }
+        if self.adc.pending() {
+            p |= 1 << 0x3d;
+        }
+        if self.conv.pending() {
+            p |= 1; // IRQ 64
+        }
+        p
+    }
+    pub fn irq(&self) -> bool {
+        self.intc.irq(self.pending()) != 0
+    }
+    pub fn fiq(&self) -> bool {
+        false // no FIQ source is modelled
+    }
+}

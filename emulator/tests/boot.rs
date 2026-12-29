@@ -1,0 +1,148 @@
+//! Boot from the dumps in ../dumps. The addresses are those of this firmware; see README.md for what they are.
+use h92emu::image;
+use h92emu::machine::{Machine, Stop};
+use h92emu::periph::adc::BUTTONS;
+use h92emu::periph::sdc::Card;
+use h92emu::{cardimage, debug};
+
+const IDLE: u32 = 0xb80;
+
+fn dumps() -> (Vec<u8>, Vec<u8>) {
+    let d = image::dumps_dir();
+    (
+        image::load(&d.join("bootrom.bin")).unwrap(),
+        image::load(&d.join("flash.bin")).unwrap(),
+    )
+}
+
+/// Runs until the firmware prints `text`; gives everything it printed.
+fn runs_to(m: &mut Machine, text: &str, limit: u64) -> String {
+    let mut out = String::new();
+    while !out.contains(text) {
+        let stop = m.run(1_000_000, &[], |m| {
+            if let Some(t) = debug::debug_print(m) {
+                out += &t;
+            }
+        });
+        assert_eq!(stop, Stop::Limit, "{out}");
+        assert!(m.cpu.steps < limit, "no {text:?} in:\n{out}");
+    }
+    println!("{text:?} by instruction {}", m.cpu.steps);
+    out
+}
+
+fn with_card(flash: Vec<u8>, files: &[(String, Vec<u8>)]) -> Machine {
+    let mut m = Machine::from_reset(dumps().0, flash);
+    m.bus.per.sdc.card = Some(Card::new(cardimage::with_files(files).unwrap()));
+    m
+}
+
+/// The home screen is drawn, and the button of code 1 opens the camera; nothing faults later.
+fn home_works(m: &mut Machine) {
+    m.bus.per.sys.power = 0;
+    assert_eq!(m.run(60_000_000, &[], |_| ()), Stop::Limit);
+    let s = &m.bus.screen;
+    assert_eq!((s.width, s.height), (320, 240));
+    assert!(s.pixels.iter().any(|b| *b != 0), "the screen is black");
+    m.bus.per.adc.button = BUTTONS.iter().position(|b| *b == 1);
+    assert_eq!(m.run(15_000_000, &[], |_| ()), Stop::Limit);
+    // The firmware acts when the button is let go
+    m.bus.per.adc.button = None;
+    let limit = m.cpu.steps + 20_000_000;
+    runs_to(m, "app start camera", limit);
+    assert_eq!(m.run(400_000_000, &[], |_| ()), Stop::Limit);
+    // All the tasks still come to wait
+    assert_eq!(m.run(100_000_000, &[IDLE], |_| ()), Stop::Breakpoint(IDLE));
+}
+
+/// With the numbers of the camera's flash chip its check passes, as on the camera (seen: 128 and 1). Each press moves
+/// the selection and gives a new picture; after the sixth they come again.
+#[test]
+fn home_menu_has_six_icons() {
+    let id = image::load(&image::dumps_dir().join("flash-identity.bin")).unwrap();
+    let mut m = with_card(dumps().1, &[]);
+    m.bus.per.flash.set_identity(&id).unwrap();
+    runs_to(&mut m, "home : start", 400_000_000);
+    assert_eq!((m.bus.peek32(0xb36c0), m.bus.peek32(0xb39c4)), (128, 1));
+    m.bus.per.sys.power = 0;
+    assert_eq!(m.run(60_000_000, &[], |_| ()), Stop::Limit);
+    let mut seen = std::collections::HashSet::new();
+    for press in 0..12 {
+        m.bus.per.adc.button = BUTTONS.iter().position(|b| *b == 8);
+        assert_eq!(m.run(12_000_000, &[], |_| ()), Stop::Limit);
+        m.bus.per.adc.button = None;
+        assert_eq!(m.run(12_000_000, &[], |_| ()), Stop::Limit);
+        seen.insert(m.bus.screen.pixels.clone());
+        // The selected icon blinks: one more picture can show none selected
+        let expected = (press + 1).min(6);
+        assert!((expected..=7).contains(&seen.len()), "press {press}");
+    }
+}
+
+#[test]
+fn without_a_card() {
+    let (rom, flash) = dumps();
+    let before = flash.clone();
+    let mut m = Machine::from_reset(rom, flash);
+    // The BootROM copies the firmware and jumps to it
+    while !m.bus.sdram_at_0 {
+        assert_eq!(m.run(1, &[], |_| ()), Stop::Limit);
+        assert!(m.cpu.steps < 1_000_000);
+    }
+    assert_eq!(m.run(1_000_000, &[0], |_| ()), Stop::Breakpoint(0));
+    println!("firmware entered after {} instructions", m.cpu.steps);
+    assert!(
+        m.bus.sdram[..image::FW_SIZE] == before[image::FW_OFFSET..][..image::FW_SIZE],
+        "copy differs"
+    );
+    runs_to(&mut m, "home : start", 400_000_000);
+    home_works(&mut m);
+    assert!(m.bus.per.flash.data == before, "the flash changed");
+}
+
+#[test]
+fn with_an_empty_card() {
+    let (_, flash) = dumps();
+    let mut m = with_card(flash.clone(), &[]);
+    let out = runs_to(&mut m, "home : start", 400_000_000);
+    assert!(out.contains("sdc normal"), "{out}");
+    home_works(&mut m);
+    assert!(m.bus.per.flash.data == flash, "the flash changed");
+}
+
+/// The updater writes a file of any length: it erases the whole chip first, then writes what there is.
+#[test]
+fn updater_takes_a_short_file() {
+    let (_, flash) = dumps();
+    let len = 0x1_0000;
+    let file = ("xno_upgrade.bin".into(), flash[..len].to_vec());
+    let mut m = with_card(flash.clone(), &[file]);
+    runs_to(&mut m, "upgrade start", 400_000_000);
+    assert_eq!(m.run(500_000_000, &[], |_| ()), Stop::Limit);
+    let now = &m.bus.per.flash.data;
+    println!("{} erases", m.bus.per.flash.erases);
+    assert!(now[..len] == flash[..len], "the file was not written");
+    assert!(
+        now[len..].iter().all(|b| *b == 0xff),
+        "the rest is not blank"
+    );
+}
+
+/// The whole file of ../tools/mkupdate.py. Slow: cargo test --release -- --ignored
+#[test]
+#[ignore]
+fn updater_writes_the_unlock_patch() {
+    let (_, flash) = dumps();
+    let mut patched = flash.clone();
+    image::patch_usb_unlock(&mut patched).unwrap();
+    let mut m = with_card(flash, &[("xno_upgrade.bin".into(), patched.clone())]);
+    runs_to(&mut m, "upgrade start", 400_000_000);
+    while m.bus.per.flash.data != patched {
+        assert_eq!(m.run(100_000_000, &[], |_| ()), Stop::Limit);
+        assert!(m.cpu.steps < 12_000_000_000, "not finished");
+    }
+    println!(
+        "written by instruction {}, {} erases, {} pages",
+        m.cpu.steps, m.bus.per.flash.erases, m.bus.per.flash.programs
+    );
+}

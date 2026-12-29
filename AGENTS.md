@@ -17,5 +17,7 @@ Start with [README.md](README.md), then [docs/next-steps.md](docs/next-steps.md)
   checks. How: [tools/camqueue/README.md](tools/camqueue/README.md).
 - The camera is on the owner's bench: ask them to press, plug or open things, on the queue's page
   too (`camqueue.py ask`).
+- Follow [CONTRIBUTING.md](CONTRIBUTING.md) when changing anything, and check that its pre-commit
+  hook is enabled before you commit.
 - Write in neutral, standard technical terms. Lines are at most 100 columns, but for tables and
   links.

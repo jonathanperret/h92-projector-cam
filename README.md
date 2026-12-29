@@ -40,4 +40,6 @@ Sessions that share the camera take turns with
 - [datasheets/GPCV2247FV10_ds.pdf](datasheets/GPCV2247FV10_ds.pdf): Generalplus GPCV2247F data sheet (v1.0; this camera's processor, *seen*, and the K27's)
 - [dumps/README.md](dumps/README.md): the flash and BootROM dumps, and how the BootROM was entered
 - [docs/firmware.md](docs/firmware.md): the stock firmware, the card updater, and the one-byte USB unlock patch
+- [emulator/README.md](emulator/README.md): an emulator that runs the stock firmware to its home
+  menu, with a web page (`emulator/serve.py`)
 - [docs/next-steps.md](docs/next-steps.md): open questions and what to do next

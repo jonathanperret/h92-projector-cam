@@ -4,4 +4,6 @@ __pycache__/
 .DS_Store
 build/
 .claude/worktrees/
+target/
 /run/
+emulator/web/h92.wasm

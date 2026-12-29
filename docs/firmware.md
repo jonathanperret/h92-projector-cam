@@ -75,5 +75,6 @@ sets it to 2 (`F0FF` sets 2 only in the BootROM, not here), so the memory comman
 `0x2E730`/`0x2E930` patch does. The memory read/write commands (and so running our own code from
 RAM) become reachable over USB after the handshake, as on the K27.
 
-Not yet done here (done on the K27): confirming the patch in an emulator, and writing flash from
-the BootROM for recovery. See [next-steps.md](next-steps.md).
+The [emulator](../emulator/README.md) confirms the patch: the command code then reads and writes
+memory after the handshake. Not yet done here (done on the K27): writing flash from the BootROM for
+recovery. See [next-steps.md](next-steps.md).

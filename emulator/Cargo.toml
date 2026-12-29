@@ -1,0 +1,21 @@
+[workspace]
+members = ["web-core"]
+
+[package]
+name = "h92emu"
+version = "0.1.0"
+edition = "2021"
+description = "Emulator for the H92 projector camera (Generalplus GPCV2247F)"
+publish = false
+
+[dependencies]
+
+[lints.clippy]
+all = "deny"
+
+[profile.release]
+debug = true
+
+# The tests boot whole images: an unoptimised interpreter makes them slow.
+[profile.test]
+opt-level = 2

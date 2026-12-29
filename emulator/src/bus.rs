@@ -1,0 +1,328 @@
+//! Address map, memories, and the way to the peripherals.
+use crate::cpu::Memory;
+use crate::log::{AccessLog, Model};
+use crate::periph::{Dma, End, Peripherals};
+
+pub const SDRAM_SIZE: usize = 0x80_0000; // 8 MiB: from the flash header through the BootROM's 0x33D8 (read)
+pub const SRAM_SIZE: usize = 0x1_0000; // the first 4 KiB are RAM (seen); the rest up to 64 KiB is a guess
+pub const VECRAM_SIZE: usize = 0x1000; // size is a guess
+
+pub struct Bus {
+    pub rom: Vec<u8>,
+    pub sdram: Vec<u8>,
+    pub sram: Vec<u8>,
+    /// 0xF8400000: exception vectors and three status bytes of the BootROM
+    pub vecram: Vec<u8>,
+    /// What is at address 0: the BootROM at reset, the SDRAM later
+    pub sdram_at_0: bool,
+    pub per: Peripherals,
+    pub log: AccessLog,
+    pub screen: Screen,
+    /// Set by the machine before each instruction, for the log
+    pub pc: u32,
+    pub step: u64,
+}
+
+/// The last picture that went to the display, RGB565
+#[derive(Default)]
+pub struct Screen {
+    pub width: usize,
+    pub height: usize,
+    pub pixels: Vec<u8>,
+    /// How many pictures there have been
+    pub count: u64,
+}
+
+impl Screen {
+    pub fn rgba(&self) -> Vec<u8> {
+        let wide = |v: u16, bits: u32| (v as u32 * 255 / ((1 << bits) - 1)) as u8;
+        self.pixels
+            .as_chunks()
+            .0
+            .iter()
+            .flat_map(|p| {
+                let v = u16::from_le_bytes(*p);
+                [wide(v >> 11, 5), wide(v >> 5 & 63, 6), wide(v & 31, 5), 255]
+            })
+            .collect()
+    }
+}
+
+enum Place {
+    Rom(usize),
+    Flash(usize),
+    Sdram(usize),
+    Sram(usize),
+    Vec(usize),
+    Reg,
+    None,
+}
+
+impl Bus {
+    pub fn new(rom: Vec<u8>, flash: Vec<u8>) -> Self {
+        let per = Peripherals::new(flash);
+        Bus {
+            rom,
+            sdram: vec![0; SDRAM_SIZE],
+            sram: vec![0; SRAM_SIZE],
+            vecram: vec![0; VECRAM_SIZE],
+            sdram_at_0: false,
+            per,
+            log: AccessLog::default(),
+            screen: Screen::default(),
+            pc: 0,
+            step: 0,
+        }
+    }
+
+    #[inline(always)]
+    fn place(&self, a: u32) -> Place {
+        let o = a as usize;
+        match a >> 24 {
+            0x00..=0x0f => {
+                if self.sdram_at_0 {
+                    if o < SDRAM_SIZE {
+                        Place::Sdram(o)
+                    } else {
+                        Place::None
+                    }
+                } else if o < 0x10000 {
+                    Place::Rom(o & 0x7fff)
+                } else {
+                    Place::None
+                }
+            }
+            // 0xA0000000 shows the same contents as 0x20000000 (seen, first 4 KiB)
+            0x20 | 0xa0 => {
+                let o = o & 0xff_ffff;
+                if o < SDRAM_SIZE {
+                    Place::Sdram(o)
+                } else {
+                    Place::None
+                }
+            }
+            // Seen at 0xB0000000; the header's source address 0x30000200 is the same flash (inferred, as for 0x20/0xA0)
+            0x30 | 0xb0 => {
+                let o = o & 0xff_ffff;
+                if o < self.per.flash.data.len() {
+                    Place::Flash(o)
+                } else {
+                    Place::None
+                }
+            }
+            0xc0..=0xdf | 0xff => Place::Reg,
+            0xf0 if o & 0xff_ffff < 0x10000 => Place::Rom(o & 0x7fff),
+            0xf8 => match a & 0xff_ffff {
+                x if (x as usize) < SRAM_SIZE => Place::Sram(x as usize),
+                x @ 0x40_0000.. if ((x - 0x40_0000) as usize) < VECRAM_SIZE => {
+                    Place::Vec((x - 0x40_0000) as usize)
+                }
+                x if x & !3 == 0x50_0000 => Place::Reg,
+                _ => Place::None,
+            },
+            _ => Place::None,
+        }
+    }
+
+    fn slice(&mut self, a: u32) -> Option<(&mut [u8], bool)> {
+        Some(match self.place(a) {
+            Place::Sdram(o) => (&mut self.sdram[o..], true),
+            Place::Sram(o) => (&mut self.sram[o..], true),
+            Place::Vec(o) => (&mut self.vecram[o..], true),
+            Place::Rom(o) => (&mut self.rom[o..], false),
+            Place::Flash(o) => (&mut self.per.flash.data[o..], false),
+            _ => return None,
+        })
+    }
+
+    #[inline(always)]
+    fn read(&mut self, a: u32, n: usize) -> u32 {
+        let get = |m: &[u8], o: usize| -> u32 {
+            let mut v = 0;
+            for (i, b) in m[o..o + n].iter().enumerate() {
+                v |= (*b as u32) << (8 * i);
+            }
+            v
+        };
+        match self.place(a) {
+            Place::Sdram(o) => get(&self.sdram, o),
+            Place::Rom(o) => get(&self.rom, o),
+            Place::Sram(o) => get(&self.sram, o),
+            Place::Vec(o) => get(&self.vecram, o),
+            Place::Flash(o) => get(&self.per.flash.data, o),
+            Place::Reg => self.reg_read(a, n),
+            Place::None => {
+                self.log
+                    .add(self.step, self.pc, a, n as u8, false, 0, Model::Unmapped);
+                0
+            }
+        }
+    }
+
+    #[inline(always)]
+    fn write(&mut self, a: u32, n: usize, v: u32) {
+        let b = v.to_le_bytes();
+        match self.place(a) {
+            Place::Sdram(o) => self.sdram[o..o + n].copy_from_slice(&b[..n]),
+            Place::Sram(o) => self.sram[o..o + n].copy_from_slice(&b[..n]),
+            Place::Vec(o) => self.vecram[o..o + n].copy_from_slice(&b[..n]),
+            Place::Reg => self.reg_write(a, n, v),
+            // Writes to the ROM and to the flash window have no known effect: logged, not done.
+            _ => self
+                .log
+                .add(self.step, self.pc, a, n as u8, true, v, Model::Unmapped),
+        }
+    }
+
+    #[cold]
+    fn reg_read(&mut self, a: u32, n: usize) -> u32 {
+        let sh = (a & 3) * 8;
+        let (w, model) = self.per.read(a & !3, self.step);
+        let v = if n == 4 {
+            w
+        } else {
+            w >> sh & ((1u32 << (8 * n)) - 1)
+        };
+        self.log
+            .add(self.step, self.pc, a, n as u8, false, v, model);
+        v
+    }
+
+    #[cold]
+    fn reg_write(&mut self, a: u32, n: usize, v: u32) {
+        let sh = (a & 3) * 8;
+        // Lanes not written keep the value last written: registers are taken as 32 bits wide.
+        let mask = if n == 4 {
+            !0
+        } else {
+            ((1u32 << (8 * n)) - 1) << sh
+        };
+        let w = self.per.latched(a & !3) & !mask | v << sh & mask;
+        let model = self.per.write(a & !3, w, mask, self.step);
+        self.log.add(self.step, self.pc, a, n as u8, true, v, model);
+        if let Some(r) = self.per.remap.take() {
+            self.sdram_at_0 = r;
+        }
+        while let Some(d) = self.per.dma_request.pop() {
+            self.dma(d);
+        }
+        if let Some((from, w, h)) = self.per.conv.started.take() {
+            let (width, height) = (w as usize, h as usize);
+            self.screen = Screen {
+                width,
+                height,
+                pixels: self.peek(from, 2 * width * height),
+                count: self.screen.count + 1,
+            };
+        }
+        if let Some((from, len)) = self.per.spifc.write_from.take() {
+            let data = self.peek(from, len);
+            self.per.spifc.finish_write(&mut self.per.flash, &data);
+        }
+    }
+
+    /// Transfers are done at once, when they are started.
+    fn dma(&mut self, d: Dma) {
+        let mut data = vec![0u8; d.len];
+        match d.src {
+            End::Memory(s) => {
+                for (i, b) in data.iter_mut().enumerate() {
+                    let a = s.wrapping_add(i as u32);
+                    match self.slice(a) {
+                        Some((m, _)) => *b = m[0],
+                        None => self
+                            .log
+                            .add(self.step, self.pc, a, 1, false, 0, Model::Unmapped),
+                    }
+                }
+            }
+            End::Spi0 => data.copy_from_slice(&self.per.spi_take(d.len)),
+            End::Sdc => data.copy_from_slice(&self.per.sdc.take(d.len)),
+            End::Dac(_) => {}
+        }
+        match d.dst {
+            End::Memory(t) => {
+                for (i, b) in data.iter().enumerate() {
+                    let a = t.wrapping_add(i as u32);
+                    match self.slice(a) {
+                        Some((m, true)) => m[0] = *b,
+                        _ => {
+                            self.log
+                                .add(self.step, self.pc, a, 1, true, *b as u32, Model::Unmapped)
+                        }
+                    }
+                }
+            }
+            End::Spi0 => self.per.spi_give(&data),
+            End::Sdc => self.per.sdc.give(&data),
+            End::Dac(ch) => self.per.dac.play(ch, &data),
+        }
+    }
+
+    /// Read memory without side effects or logging, for the tests and the command line.
+    pub fn peek32(&mut self, a: u32) -> u32 {
+        let mut v = 0;
+        for i in 0..4 {
+            v |= (self
+                .slice(a.wrapping_add(i))
+                .map(|(m, _)| m[0])
+                .unwrap_or(0) as u32)
+                << (8 * i);
+        }
+        v
+    }
+    pub fn peek(&mut self, a: u32, n: usize) -> Vec<u8> {
+        (0..n)
+            .map(|i| {
+                self.slice(a.wrapping_add(i as u32))
+                    .map(|(m, _)| m[0])
+                    .unwrap_or(0)
+            })
+            .collect()
+    }
+    pub fn poke(&mut self, a: u32, d: &[u8]) {
+        for (i, b) in d.iter().enumerate() {
+            if let Some((m, true)) = self.slice(a.wrapping_add(i as u32)) {
+                m[0] = *b;
+            }
+        }
+    }
+    pub fn poke32(&mut self, a: u32, v: u32) {
+        self.poke(a, &v.to_le_bytes())
+    }
+}
+
+impl Memory for Bus {
+    #[inline(always)]
+    fn fetch32(&mut self, a: u32) -> u32 {
+        self.read(a, 4)
+    }
+    #[inline(always)]
+    fn fetch16(&mut self, a: u32) -> u16 {
+        self.read(a, 2) as u16
+    }
+    #[inline(always)]
+    fn read8(&mut self, a: u32) -> u8 {
+        self.read(a, 1) as u8
+    }
+    #[inline(always)]
+    fn read16(&mut self, a: u32) -> u16 {
+        self.read(a, 2) as u16
+    }
+    #[inline(always)]
+    fn read32(&mut self, a: u32) -> u32 {
+        self.read(a, 4)
+    }
+    #[inline(always)]
+    fn write8(&mut self, a: u32, v: u8) {
+        self.write(a, 1, v as u32)
+    }
+    #[inline(always)]
+    fn write16(&mut self, a: u32, v: u16) {
+        self.write(a, 2, v as u32)
+    }
+    #[inline(always)]
+    fn write32(&mut self, a: u32, v: u32) {
+        self.write(a, 4, v)
+    }
+}

@@ -1,0 +1,15 @@
+[package]
+name = "h92web"
+version = "0.1.0"
+edition = "2021"
+description = "The emulator for a web page: plain C ABI exports, no wasm-bindgen"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+h92emu = { path = ".." }
+
+[lints.clippy]
+all = "deny"
