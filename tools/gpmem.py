@@ -1,6 +1,6 @@
-"""Read the camera's memory in disk mode (1b3f:8301) through the broker, with the K27's vendor commands. Only reads.
+"""Read the camera's memory through the broker, with the K27's vendor commands. As a program it only reads.
     python3 tools/gpmem.py OUT ADDR LEN          one 32-bit word at a time (FD28)
-    python3 tools/gpmem.py OUT ADDR LEN CHUNK    blocks of CHUNK bytes, a multiple of 512 (FF28)
+    python3 tools/gpmem.py OUT ADDR LEN CHUNK    blocks of CHUNK bytes, a multiple of 512 (FF28): BootROM only
 OUT `-` prints a hex dump instead of writing a file."""
 import os,struct,sys
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
@@ -30,6 +30,17 @@ class Cam:
         d=s.xfer(b'\xfd\x28'+struct.pack('>I',a).ljust(12,b'\0')+b'GP',4)
         if len(d)!=4: raise OSError(f'{len(d)} of 4 bytes at {a:#x}')
         return d[::-1]    # on the K27: sent most significant byte first; given back here in memory order
+    def read(s,a,n):
+        if a%4 or n%4: raise ValueError('address and length: multiples of 4')
+        return b''.join(s.word(a+i) for i in range(0,n,4))
+    def write_word(s,a,b):
+        """b: 4 bytes in memory order. Disk mode, patched firmware; the broker passes only a few addresses."""
+        if a%4 or len(b)!=4: raise ValueError('one aligned word')
+        s.tag+=1
+        s.c.out.write(struct.pack('<4sIIBBB',b'USBC',s.tag,4,0,0,16)+b'\xfd\x2a'+struct.pack('>I',a).ljust(12,b'\0')+b'GP')
+        s.c.out.write(b[::-1])
+        r=s.c.inp.read(512)
+        if len(r)!=13 or r[:8]!=b'USBS'+struct.pack('<I',s.tag) or r[12]: raise OSError('status '+r.hex(' '))
     def block(s,a,n):
         d=s.xfer(b'\xff\x28'+struct.pack('>IBH',a,3,n//512).ljust(12,b'\0')+b'GP',n)
         if len(d)!=n: raise OSError(f'{len(d)} of {n} bytes at {a:#x}')

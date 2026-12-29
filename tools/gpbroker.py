@@ -3,18 +3,34 @@ scripts. Ctrl-C stops it. Taken from the K27 print camera's broker, with a list 
     sudo .venv/bin/python tools/gpbroker.py
 One client at a time, one JSON object a line on the socket gpbroker.sock (only for the user who ran sudo). The camera is looked up at
 each `open`, so it can be unplugged and restarted; it is given back to macOS when the client goes away.
-Passed: only command blocks whose data, if any, goes from the camera to the computer, and only for the commands in SCSI and VENDOR.
-Nothing else can be sent: no data to the camera, no write to the card, no write to memory or registers, no jump."""
+Passed: the commands in SCSI and VENDOR, whose data, if any, goes from the camera to the computer; and, in disk mode only, FD2A, which
+writes one 32-bit word of RAM, for the few words in `writable`, followed by its 4 bytes. Nothing else can be sent: no write to the card,
+none to registers or the flash controller, no jump command. (Code put in RAM and called through HOOK can do anything: read it first.)"""
 import json,os,plistlib,signal,socket,subprocess,sys,time
 SOCK=os.environ.get('GPBROKER_SOCK') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),'gpbroker.sock')
 VID=0x1b3f
 PIDS=(0x8301,0x8006)    # the card as a disk; the BootROM's download mode
 SCSI={0x00:'test unit ready',0x03:'request sense',0x12:'inquiry',0x1a:'mode sense(6)',0x25:'read capacity(10)',0x28:'read(10)'}
-# Vendor commands we let through. None has a data-OUT stage, so none can carry a write to the camera; FD2A/FF2A/FFFF stay out.
+# Vendor commands we let through as they are. None has a data-OUT stage. FD2A is checked apart; FF2A and FFFF stay out.
 VENDOR={b'\xf0\xf0':'handshake',b'\xf0\x01':'F001',b'\xf0\x10':'F010 (may drop the USB link)',b'\xf0\xff':'F0FF',
-        b'\xfd\x28':'read a 32-bit word',b'\xff\x28':'read memory'}
+        b'\xfd\x28':'read a 32-bit word',b'\xff\x28':'read memory',
+        b'\xf1\xf1':'not a stock command: answered by our own code, tools/ram/*.s'}
+SPARE=0x14                      # reserved exception vector, never run: for tools/test_ram_write.py
+HOOK,STOCK=0xBBBC4,0x10700      # pointer to the vendor command dispatcher, and its stock value
+CODE=range(0x7FE000,0x7FF000)   # near the top of the heap, for our own code: tools/run_ram.py checks that it is free
+def writable(a): return a%4==0 and (a in(SPARE,HOOK) or a in CODE)
+def check_word(a,d):
+    """The 4 bytes that follow FD2A, most significant first."""
+    if len(d)!=4: raise ValueError('FD2A takes 4 bytes of data')
+    v=int.from_bytes(d,'big')
+    if a==HOOK and v not in(STOCK,CODE.start): raise ValueError(f'the pointer may only be {STOCK:#x} or {CODE.start:#x}, not {v:#x}')
 def check(p):
+    """Raises for a command block that may not pass. Returns the address if it is FD2A, else None."""
     if len(p)!=31 or p[:4]!=b'USBC': raise ValueError('the broker passes only 31-byte command blocks: no data-out stage')
+    if p[15:17]==b'\xfd\x2a':
+        a=int.from_bytes(p[17:21],'big')
+        if p[8:15]!=bytes([4,0,0,0,0,0,16]) or not writable(a): raise ValueError(f'the broker does not pass FD2A for {a:#x}')
+        return a
     if p[12] not in(0x00,0x80): raise ValueError('flags must be 0x00 (no data) or 0x80 (data from the camera); never data-out')
     if p[12]==0x80 and p[8:12]==b'\0\0\0\0': raise ValueError('data-in flag set but transfer length 0')
     if p[12]==0x00 and p[8:12]!=b'\0\0\0\0': raise ValueError('no-data flag but transfer length non-zero')
@@ -31,7 +47,7 @@ def disks():
     for n in plistlib.loads(x) if x else []: walk(n,False)
     return sorted(found)
 class Usb:
-    def __init__(s): s.dev=None
+    def __init__(s): s.dev=None; s.word=None     # word: the address of an FD2A whose data is to follow
     def open(s):
         import usb.core,usb.util,usb.backend.libusb1 as L
         s.close(); be=L.get_backend(find_library=lambda _:'/opt/homebrew/lib/libusb-1.0.dylib')
@@ -41,7 +57,7 @@ class Usb:
         if i is None: raise OSError(f'{d.idVendor:04x}:{d.idProduct:04x} is not a disk now: put its card in, then switch it on and plug it in')
         for k in disks():
             if subprocess.run(['diskutil','unmountDisk',k]).returncode: raise OSError(f'{k} could not be unmounted')
-        s.dev,s.n=d,i.bInterfaceNumber
+        s.dev,s.n,s.word,s.rom=d,i.bInterfaceNumber,None,d.idProduct==0x8006
         try:
             try: d.detach_kernel_driver(s.n); time.sleep(1.5)
             except usb.core.USBError as x: print('detaching:',x)
@@ -65,7 +81,12 @@ def answer(u,q):
     if op=='close': return u.close()
     if op not in('out','in','clear'): raise ValueError('unknown op')
     if u.dev is None: raise OSError('the camera is not open')
-    if op=='out': p=bytes.fromhex(q['data']); check(p); return u.out(p,ms)
+    if op=='out':
+        p=bytes.fromhex(q['data']); a,u.word=u.word,None
+        if a is not None: check_word(a,p); print(time.strftime('%T'),f'write {a:#x} = {p.hex()}',flush=True); return u.out(p,ms)
+        w=check(p)
+        if w is not None and u.rom: raise ValueError('FD2A is passed in disk mode only')
+        r=u.out(p,ms); u.word=w; return r
     if op=='in': return u.read(min(int(q['n']),1<<20),ms).hex()
     return u.clear(q['which'])
 def serve(u,path=SOCK):

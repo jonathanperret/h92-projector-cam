@@ -71,13 +71,14 @@ this camera behaves the same so far.
 asking for 16, 64 or 512 bytes in the handshake's IN transfer gives back only its 2 bytes and a
 stall, status 0. The reply is a fixed size, not sized from the host's length.
 
-Still to try over USB, read-only: whether `F0FF` opens the lock here as it does in the K27's
-BootROM ([tools/probe_unlock.py](../tools/probe_unlock.py)). If no USB command opens it, a flash
-backup needs the BootROM's download mode — a power-on key combination (not yet tried) or a reset
-contact with the case open, as on the K27 (`1b3f:8006`) — or a hardware attack on the flash.
+`F0FF` does not open the lock (*read*). **Since 2026-12-29 the owner's camera runs a patched
+firmware** in which the handshake opens it, and `FD28` reads RAM (*seen*):
+[firmware.md](firmware.md#unlocking-the-usb-memory-commands-the-k27-patch-here). The refusals above
+are those of the stock firmware.
 
 Because the IDs are the same, the K27's tools take this camera for a K27. This project has its
-own broker, [tools/gpbroker.py](../tools/gpbroker.py), which passes only commands that read.
+own broker, [tools/gpbroker.py](../tools/gpbroker.py), which passes only
+commands that read, and word writes to a few RAM addresses.
 
 ## What the camera writes to a card
 

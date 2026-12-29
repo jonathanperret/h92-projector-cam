@@ -5,29 +5,34 @@ the flash is backed up through the BootROM ([dumps/README.md](../dumps/README.md
 firmware is read far enough to unlock USB memory access ([firmware.md](firmware.md)); steps 4 to 7
 below are done or no longer needed.
 
-## Unlock USB memory access (planned, not yet flashed)
+## USB memory access (unlocked on 2026-12-29)
 
-The one-byte patch and the card updater are understood ([firmware.md](firmware.md)). To apply it:
+The camera runs the stock firmware with the one-byte patch, flashed from the card
+([firmware.md](firmware.md#unlocking-the-usb-memory-commands-the-k27-patch-here)). After the
+handshake, `FD28` reads any 32-bit word of RAM: `python3 tools/gpmem.py ram.bin ADDR LEN`, without
+a chunk size. The block read `FF28` does not work in this firmware (*seen*), and `FF2A` probably
+does not either (*inferred*). `FD2A` writes a word, and our own code runs from RAM
+([firmware.md](firmware.md#running-our-own-code-from-ram)) and draws on the screen
+([firmware.md](firmware.md#the-screen)).
 
-1. `python3 tools/mkupdate.py xno_upgrade.bin` builds the card file from our dump (the
-   whole 8 MiB, one byte changed; this touches no card and no camera).
-2. **With the owner's explicit go-ahead** (AGENTS.md): put `xno_upgrade.bin` in the card's root,
-   read it back to confirm it wrote, put the card in the camera and power on. The screen shows
-   `erease...`, `write...`, then `upgrade success.` or `upgrade fail.`; after that take
-   the card out (or delete the file) so it does not flash again at the next power-on or on USB
-   plug-in.
-3. Check the unlock over USB: after the `F0F0` handshake in disk mode (`1b3f:8301`), `FD28` should
-   read a RAM word (it returns NOT READY on the stock firmware). The broker already passes `FD28`.
+To flash another image (each time **with the owner's explicit go-ahead**, AGENTS.md):
 
-Risk to weigh first: on this camera's Puya flash the updater erases the whole chip, then writes the
-file, and the `SPII` header last ([firmware.md](firmware.md#the-update-from-the-sd-card)). The file
-must therefore be the whole image. If power is lost at any time before the end, or 3 blocks fail
-their verify, the camera should start only into the BootROM (`1b3f:8006`), and we cannot yet *write*
-flash from the BootROM to repair it (the broker passes only reads; `FF2A` write-memory is untried).
-So a failed update is not repairable today. The K27 did this same update twice without trouble.
+1. `python3 tools/mkupdate.py xno_upgrade.bin` builds the patched card file from our dump; the dump
+   itself, under that name, is the stock one. The file must be the whole 8 MiB.
+2. Copy it to the card's root under another name, compare it after a remount, then rename it to
+   `xno_upgrade.bin`.
+3. Power on from the battery with the card in and USB unplugged: with a computer connected the
+   update is normally skipped ([firmware.md](firmware.md#the-update-from-the-sd-card)). The screen
+   shows `erease...`, `write...`, then `upgrade success.` or `upgrade fail.`.
+4. Delete the file from the card, or the camera flashes itself again at the next start on battery.
 
-Then (as on the K27): confirm the patch in an emulator before flashing; add a BootROM flash-write
-path for recovery; read/write RAM and run our own code over USB.
+Risk to weigh each time: on this camera's Puya flash the updater erases the whole chip, then writes
+the file, and the `SPII` header last. If power is lost before the end, or 3 blocks fail their
+verify, the camera should start only into the BootROM (`1b3f:8006`), and we cannot yet *write* flash
+from the BootROM to repair it (in the BootROM the broker passes only reads; `FF2A` is untried).
+So a failed update is not repairable today.
+
+Then (as on the K27): add a BootROM flash-write path for recovery.
 
 So far the "about" screen has been read ([origin.md](origin.md#what-the-camera-says)) and the
 camera has been plugged into a computer, with and without a card ([usb-and-card.md](usb-and-card.md)). In
@@ -76,5 +81,3 @@ the order that costs least:
 ## Open questions
 
 - How does the projector work: a second LCD lit from behind, or the same picture as the screen?
-- What opens the memory-read lock? The handshake sets the K27's lock to 1 and memory commands
-  need 2; on this camera `F0FF` and `F001` do not set it, and `FD28`/`FF28` return NOT READY.

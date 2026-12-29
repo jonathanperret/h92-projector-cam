@@ -1,0 +1,71 @@
+"""Tests run_ram.py and screen.py against the firmware's own USB command code in an emulator, and the broker's rules. No camera.
+    uv run --with unicorn python tools/test_run_ram.py [OUT]     OUT: the picture drawn, 240 x 320 RGB565"""
+import os,struct,sys
+from unicorn import *
+from unicorn.arm_const import *
+import gpbroker,run_ram,screen
+D=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),'dumps')
+ST,LUNS,CSW,END=0xbbb6c,0x310000,0x300000,0x3f0000
+def session(img):
+    u=Uc(UC_ARCH_ARM,UC_MODE_ARM); u.mem_map(0,0x800000); u.mem_map(0xD1100000,0x1000); u.mem_map(0xD0500000,0x1000); u.mem_map(0xFF000000,0x1000)
+    u.mem_write(0,img[0x200:0x200+struct.unpack_from('<I',img,0x10)[0]])
+    u.mem_write(ST,bytes(0x5c)); w=lambda a,v:u.mem_write(a,struct.pack('<I',v)); rd=lambda a:struct.unpack('<I',u.mem_read(a,4))[0]
+    w(ST+4,LUNS); w(ST+8,CSW); w(ST+0x58,run_ram.STOCK); sent=[]; inbox=[]
+    def hook(u,a,n,_):
+        if a==0x5cfd0: sent.append(bytes(u.mem_read(u.reg_read(UC_ARM_REG_R0),u.reg_read(UC_ARM_REG_R1))))      # send
+        elif a==0x5d160: u.mem_write(u.reg_read(UC_ARM_REG_R0),inbox.pop(0))                                   # receive
+        elif a not in(0x5d4c0,0x10cb8,0x5d458,0x5d3ec): return                                                 # USB hardware
+        u.reg_write(UC_ARM_REG_PC,u.reg_read(UC_ARM_REG_LR))
+    u.hook_add(UC_HOOK_CODE,hook)
+    def call(f,r0):
+        u.reg_write(UC_ARM_REG_SP,0x3e0000); u.reg_write(UC_ARM_REG_LR,END); u.reg_write(UC_ARM_REG_R0,r0); u.emu_start(f,END,count=5000000)
+        assert u.reg_read(UC_ARM_REG_PC)==END
+    def cmd(cbw,data=None):
+        """cbw: as the broker passes it. Its command goes through the pointer at ST+0x58 (0xf300)."""
+        sent.clear(); u.mem_write(ST+0x30,cbw); w(ST+0x18,struct.unpack_from('<I',cbw,8)[0]); call(0xf300,0)
+        if data: inbox.append(data); call(0x1003c,0x26)
+        return list(sent)
+    return cmd,rd,w
+def cbw(op,body,n,out=False): return struct.pack('<4sIIBBB',b'USBC',7,n,0 if out else 0x80,0,16)+op+body.ljust(12,b'\0')+b'GP'
+def refused(f,*a):
+    try: f(*a)
+    except ValueError: return True
+img=bytearray(open(os.path.join(D,'flash.bin'),'rb').read()); assert img[0x10994]==1; img[0x10994]=2
+cmd,rd,w=session(bytes(img)); R=bytes(range(1,8)); assert cmd(cbw(b'\xf0\xf0',R,2))==[(sum(R)^0x4750).to_bytes(2,'big')]
+class Cam:
+    writes=[]
+    def read(s,a,n):
+        if a==0xff000000: return bytes(4)
+        r=b''
+        for i in range(0,n,4): p=cbw(b'\xfd\x28',struct.pack('>I',a+i),4); assert gpbroker.check(p) is None; r+=cmd(p)[0][::-1]
+        return r
+    def write_word(s,a,b):
+        p=cbw(b'\xfd\x2a',struct.pack('>I',a),4,True); assert gpbroker.check(p)==a; gpbroker.check_word(a,b[::-1])
+        r=cmd(p,b[::-1]); assert r[-1][:4]==b'USBS' and r[-1][12]==0,r; s.writes.append(a)
+    def xfer(s,cdb,n): p=cbw(cdb[:2],cdb[2:14],n); assert gpbroker.check(p) is None; return cmd(p)[0]
+# the heap list as seen on the camera in disk mode, made of three blocks
+w(run_ram.HEAP,0x12cea0); w(run_ram.HEAP+4,0x12cea0); w(run_ram.HEAP+8,0x800000)
+for a,n,e in((0x12cea0,0x2a8708,0x2a8704),(0x2a8708,0x7ffff8,0x2b070c),(0x7ffff8,0,0x66666666)): w(a,n); w(a+4,e)
+c=Cam(); run_ram.run(c,look=True,wait=0); assert not c.writes,'--look wrote something'
+run_ram.run(c,wait=0); assert rd(run_ram.HOOK)==run_ram.STOCK and all(a==run_ram.HOOK or a in gpbroker.CODE for a in c.writes)
+print('PASS: wrote only the code and the pointer, and put the pointer back')
+FB=0x12cfc0; c.writes.clear(); w(screen.FRAME,FB); w(0xd05002c0,0x20d4); w(FB-4,0x5a5a5a5a); w(FB+screen.SIZE,0x5a5a5a5a)
+screen.show(c,0,wait=0)
+assert rd(FB-4)==rd(FB+screen.SIZE)==0x5a5a5a5a,'drew outside the frame buffer'
+assert rd(0xd05002c0)==0x20d5,'the frame was not sent to the panel'
+assert rd(run_ram.HOOK)==run_ram.STOCK and all(a==run_ram.HOOK or a in gpbroker.CODE for a in c.writes)
+fb=b''.join(struct.pack('<I',rd(FB+i)) for i in range(0,screen.SIZE,4)); px=lambda x,y:struct.unpack_from('<H',fb,2*(x*240+239-y))[0]
+assert [px(x,30) for x in(0,79,80,160,319)]==[0xf800,0xf800,0x07e0,0x001f,0xffff]
+if len(sys.argv)>1: open(sys.argv[1],'wb').write(fb)
+print('PASS: screen')
+wr=lambda a,n=4:cbw(b'\xfd\x2a',struct.pack('>I',a),n,True)
+for a in(0,0x10794,0x15,0x7fdffc,0x7ff000,0xbbbc8,0xc0000000,0xd1100000,0xb0000000): assert refused(gpbroker.check,wr(a)),hex(a)
+assert refused(gpbroker.check,wr(0x14,8)) and refused(gpbroker.check,cbw(b'\xff\x2a',b'',512,True)) and refused(gpbroker.check,cbw(b'\xff\xff',b'',4))
+assert refused(gpbroker.check,cbw(b'\x2a\0',b'',512,True)) and refused(gpbroker.check_word,gpbroker.HOOK,bytes(4)) and refused(gpbroker.check_word,0x14,b'12345')
+class U:    # the broker's own order of things: the data only right after its command, and never in the BootROM
+    dev=1; word=None; rom=False; got=[]
+    def out(s,p,ms): s.got.append(p)
+u=U(); send=lambda p:gpbroker.answer(u,{'op':'out','data':p.hex()})
+assert refused(send,b'1234'); send(wr(0x14)); send(b'1234'); assert refused(send,b'1234'); assert u.got==[wr(0x14),b'1234']
+u.rom=True; assert refused(send,wr(0x14)) and len(u.got)==2
+print('PASS: the broker refuses everything else')

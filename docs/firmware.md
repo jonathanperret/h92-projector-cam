@@ -16,11 +16,27 @@ The file is **`C:\xno_upgrade.bin`**, in the card's root (`C:` is the card). All
 in the code; the updater was also run in an emulator (its own instructions, with the SPI transfers,
 files and display replaced by models), which gave the same results.
 
-**What starts it.** When the card has been mounted, the card task (code `0x24790`) checks the
-firmware's main state; in state 0 (start-up) or 2 it calls `0x722bc`, which opens the file and
-keeps the handle at `0xd1a2c`. If the file opens, an event sends the start-up code (`0x23e14`) to
-state 10, the updater at `0x72518`. No key press or confirmation is asked for. What state 2 does
-with that event is not read.
+**What starts it.** When it has mounted a newly detected card, the card task (code `0x24790`) checks
+the firmware's main state, once; in state 0 (start-up) or 2 (main screen) it calls `0x722bc`, which
+opens the file and keeps the handle at `0xd1a2c`. If the file opens, an event sends the start-up
+code (`0x23e14`) or the main screen (`0x20c80`) to state 10, the updater at `0x72518`. No key press
+or confirmation is asked for.
+
+**With USB plugged in**, the update does not start at power-on: it appears to start only when the
+camera is started without USB (*seen* by the owner). The code has no explicit test for this. It is
+a race (*read*; not timed) that USB normally wins (*inferred*):
+
+- The card task (`0x245bc`, the lowest priority of the tasks involved) waits more than 10 timer
+  ticks after it detects the card, mounts it, creates its folders, sets up the file lists and gets
+  the free space, and only then checks the state.
+- The USB check (`0x230c4`) also waits more than 10 ticks, then starts the USB controller and looks
+  for a computer. When one answers, the start-up code (`0x23d10`) or the main screen (`0x21400`)
+  goes to state 9, USB mode, where the card task does not look for the file.
+- There is no second try: unplugging USB in that mode leads to state 1, the shutdown (`0x2a964`).
+- With a charger and no computer, state 9 comes only after about 200 more ticks, so the card task
+  has more time to come first. Not tried.
+
+So start on battery, without USB, to update; and do not count on USB to prevent an update.
 
 **What it checks.** Nothing about the file: no size, header, model, version, checksum or signature.
 The only test is a comparison of each block read back from flash with the block read from the file.
@@ -68,13 +84,73 @@ The lock is a word at `[struct 0xbbb6c + 0x10]`. The handshake success path at c
 `mov r0, #1 ; str r0, [r6, #0x10]` — it sets the lock to **1**. The four memory commands require
 **2** (`ldr r1, [r6, #0x10] ; cmp r1, #2 ; bne ...` at `0x107c8`). Nothing in the stock firmware
 sets it to 2 (`F0FF` sets 2 only in the BootROM, not here), so the memory commands stay locked —
-*seen* on the camera: `FD28`/`FF28` return NOT READY.
+*seen* on the camera with the stock firmware: `FD28`/`FF28` return NOT READY.
 
 **One-byte patch**: code `0x10794`, `mov r0, #1` -> `mov r0, #2`. In the file that is **offset
 `0x10994`, `0x01` -> `0x02`**. The handshake then opens the lock, exactly as the K27's
-`0x2E730`/`0x2E930` patch does. The memory read/write commands (and so running our own code from
-RAM) become reachable over USB after the handshake, as on the K27.
+`0x2E730`/`0x2E930` patch does. The memory commands become reachable over USB after the
+handshake, as on the K27, but only the word commands are of use (below).
+
+**On the camera since 2026-12-29**, flashed with the card updater: first the stock image, then the
+patched one, and the camera started after each. The owner saw the second update succeed
+([the screen during an update](../photos/update-write-onscreen.jpg)). *Seen* over USB in disk mode,
+after the handshake:
+
+| Command | Result |
+|---|---|
+| `FD28` | Works. The word at `0x10794` is `02 00 a0 e3`, the patched instruction; the same at `0x20010794`, so RAM shows at both addresses |
+| `FF28` | Accepted, but no data comes and the read times out: 512 bytes and 4 KiB, at `0x10600` and `0x10000` and the same plus `0x20000000`. `FD28` works again afterwards |
+| `FD2A` | Works: the word at `0x14` (a reserved exception vector, never run) was written, read back and restored ([tools/test_ram_write.py](../tools/test_ram_write.py)) |
+| `FF2A` | Not tried; the broker does not pass it |
+
+**Why `FF28` gives nothing**: its handler (`0x10490`) only stores the address and the count and sets
+a request word, `[0xbbb6c + 0x28]`, to 3. The function that would send the data (`0x1010c`) acts on
+requests 3 and 4, but no branch to it and no pointer to it was found in the image (*read*), so it
+seems never to run (*inferred*). `FF2A` (`0x104e4`, request 4) depends on the same function: do not
+count on it either. `FD28` sends its word in the handler itself (`0x10538`), and `FD2A` (`0x105b0`)
+installs its own receive function (`0x1003c`), so neither has this problem.
 
 The [emulator](../emulator/README.md) confirms the patch: the command code then reads and writes
 memory after the handshake. Not yet done here (done on the K27): writing flash from the BootROM for
 recovery. See [next-steps.md](next-steps.md).
+
+## Running our own code from RAM
+
+*Seen* on the camera on 2026-12-29, in disk mode with the patch: [tools/run_ram.py](../tools/run_ram.py)
+loaded [hello.s](../tools/ram/hello.s) (196 bytes) at `0x7FE000`, called it three times with the
+right results, and put the pointer and the memory back. The method is the K27's.
+
+- The disk code (`0xf300`) sends commands from `0xF0` up to the pointer at `0xBBBC4` (stock value
+  `0x10700`), with the command's first two bytes in `r0` (*read*). `hello.s` takes the unused
+  command `F1F1` and passes the others on; `FD28` and `FD2A` went on working (*seen*).
+- It runs in supervisor mode with interrupts enabled (`cpsr` = `0x60000013`), `sp` = `0xBC610`
+  (*seen*): in a task, not in an interrupt handler (*inferred*).
+- Free memory: the heap is a linked list from `0x12CEA0` to `0x800000`, its first block and bounds
+  at `0xB52AC`. In disk mode the largest gap was `0x2B0710` to `0x7FFFF8` (*seen*).
+- Cache control `0xFF000000` reads 3 (*seen*). As on the K27, the tool reads other addresses that
+  share the code's cache lines before it runs it; whether that is needed is not known.
+- The broker passes `FD2A` only for `0x14`, the pointer (two values) and the 4 KiB at `0x7FE000`.
+
+[tools/test_run_ram.py](../tools/test_run_ram.py) tests the loader, the screen program and the
+broker's rules against the firmware's own command code in an emulator, without the cache.
+
+## The screen
+
+[tools/screen.py](../tools/screen.py) draws with our own code,
+[screen.s](../tools/ram/screen.s), in disk mode with the patch: 91 frames per second (*seen* on
+2026-12-29, from the computer's side). The picture shows on the panel, upright (*seen*,
+[photo](../photos/hello-h92-onscreen.jpg)).
+
+- The frame buffer's address is in register `0xD05001E0` (*read*: `0x63ef8` writes it): `0x12CFC0`
+  in disk mode (*seen*).
+- It is 240 x 320, 16 bits a pixel, with the picture turned a quarter turn: the pixel (x, y) of the
+  320 x 240 screen is at `x * 240 + 239 - y` (*seen*: read so, the firmware's picture is its USB
+  logo, upright).
+- The pixels are RGB565: `0xF800`, `0x07E0` and `0x001F` show as red, green and blue (*seen*, same
+  photo). White looks light blue there, which may only be the photo's white balance (*inferred*).
+- The firmware sends a frame by setting bit 0 of `0xD05002C0` with `0x15f4c` (*read*); the bit was
+  back at 0 after our frames (*seen*).
+- At the end of a frame, the handler `0x77960` takes the next one from a queue. The word at
+  `0xD1A5C` is 0 when the firmware is not sending; the handler then gives no buffer back (*read*),
+  so our frames do not disturb its queue. `screen.py` checks that word first.
+- Our last picture stays until the firmware draws again.
