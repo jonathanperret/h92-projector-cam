@@ -238,6 +238,33 @@ impl Bus {
         }
     }
 
+    /// Advances the peripherals to instruction number `step`, and does the memory work that has come due.
+    #[inline(always)]
+    pub fn tick(&mut self, step: u64) {
+        self.per.tick(step);
+        if self.per.picture_work != 0 {
+            self.picture_work();
+        }
+    }
+
+    #[cold]
+    fn picture_work(&mut self) {
+        let due = std::mem::take(&mut self.per.picture_work);
+        for i in 0..2 {
+            // Taken out while it works, since it works on the bus
+            if due & 1 << i != 0 {
+                let mut c = std::mem::take(&mut self.per.codec[i]);
+                c.work(self);
+                self.per.codec[i] = c;
+            }
+            if due & 4 << i != 0 {
+                let mut s = std::mem::take(&mut self.per.scaler[i]);
+                s.work(self);
+                self.per.scaler[i] = s;
+            }
+        }
+    }
+
     /// Transfers are done at once, when they are started.
     fn dma(&mut self, d: Dma) {
         let mut data = vec![0u8; d.len];
@@ -289,18 +316,26 @@ impl Bus {
         v
     }
     pub fn peek(&mut self, a: u32, n: usize) -> Vec<u8> {
-        (0..n)
-            .map(|i| {
-                self.slice(a.wrapping_add(i as u32))
-                    .map(|(m, _)| m[0])
-                    .unwrap_or(0)
-            })
-            .collect()
+        let mut out = Vec::with_capacity(n);
+        while out.len() < n {
+            let left = n - out.len();
+            match self.slice(a.wrapping_add(out.len() as u32)) {
+                Some((m, _)) => out.extend_from_slice(&m[..left.min(m.len())]),
+                None => out.push(0),
+            }
+        }
+        out
     }
     pub fn poke(&mut self, a: u32, d: &[u8]) {
-        for (i, b) in d.iter().enumerate() {
-            if let Some((m, true)) = self.slice(a.wrapping_add(i as u32)) {
-                m[0] = *b;
+        let mut done = 0;
+        while done < d.len() {
+            match self.slice(a.wrapping_add(done as u32)) {
+                Some((m, true)) => {
+                    let n = m.len().min(d.len() - done);
+                    m[..n].copy_from_slice(&d[done..done + n]);
+                    done += n;
+                }
+                _ => done += 1,
             }
         }
     }

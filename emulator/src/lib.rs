@@ -8,6 +8,8 @@ pub mod cardimage;
 pub mod cpu;
 pub mod debug;
 pub mod image;
+pub mod jpeg;
 pub mod log;
 pub mod machine;
 pub mod periph;
+pub mod pixels;

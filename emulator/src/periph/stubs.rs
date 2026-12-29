@@ -49,10 +49,3 @@ impl ImageConverter {
         self.done && self.ctrl & 1 << 9 != 0
     }
 }
-
-/// 0xD0400000 and 0xD0700000: two copies of one block, the picture or video codec (inferred).
-/// +0x23DC bit 4: a reset; the firmware writes it and waits for it to fall (read, 0x56154).
-/// GUESS: it falls at once.
-pub fn codec_read(o: u32, old: u32) -> Option<(u32, Model)> {
-    (o == 0x23dc).then_some((old & !0x10, Model::Guess))
-}
