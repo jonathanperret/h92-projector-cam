@@ -57,10 +57,10 @@ The internal RAM (*read* in the reset code, `0x118` to `0x1AC`, unless said):
 | `0xF8000640` to `0xF80009FF` | Not used in USB mode (*run*: a pattern there survives the commands we use). Our code goes here |
 | up to `0xF8000F84` | Stacks. In use down to `0xF8000E9C` at most with our code (*run*) |
 
-**Each `INQUIRY` moves the command buffer 36 bytes on**: its handler (`0xBB2`) adds the length sent to
-the pointer at `0xF8000178`, and nothing takes it back (*read*). macOS sends four when the camera is
-plugged in, which puts the buffer at `0xF8000690`, inside the memory we use (*seen*): commands then
-overwrite our code. The tool first sets the pointer back to `0xF8000600`.
+**Each `INQUIRY` moves the command buffer 36 bytes on**: its handler (`0xBB2`) adds the length sent
+to the pointer at `0xF8000178`, and nothing takes it back (*read*). macOS sends four when the camera
+is plugged in, which puts the buffer at `0xF8000690`, inside the memory we use (*seen*): commands
+then overwrite our code. The tool first sets the pointer back to `0xF8000600`.
 
 ## Commands
 
@@ -91,6 +91,7 @@ K27's notes).
 **State on 2026-12-30:** from the camera's BootROM, one blank sector (`0x7F0000`) was erased,
 programmed, read back and erased again; the rest of the flash was unchanged (*seen*). Rewriting many
 sectors, the header's included, has only been done in the emulator (*run*).
+
 [write_flash.py](../tools/write_flash.py) makes the flash equal to an image, so a camera that no
 longer starts can be repaired without opening it if its header is blank, or with the needle.
 
@@ -120,7 +121,6 @@ What the trials showed, in disk mode first (*seen*):
 - Given one by one through the controller's `+0x14`, the bytes are programmed correctly. The
   firmware contains code for this (`0x154F0`), but no use of it was found (*read*). The tool always
   works this way.
-
 - In the BootROM's USB mode, commands reach the flash with no other preparation, and `FF2A` works.
   USB ran at full speed there (64-byte packets); the 8 MiB were read in less than 20 s.
 
