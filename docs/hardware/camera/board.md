@@ -16,25 +16,29 @@ One board, marked `XNO-P84-H92-MAIN 20241214 V05` (*seen*:
 | Regulator | `662K` | 3.3 V |
 | Two converters, with inductors marked `2R2` | | Supplies |
 | Converter with an inductor marked `3R3` and diodes `SS54` | | Supply of the projector's lamp, perhaps |
+| Two resistors beside the lamp's connector | `R750` | 0.75 Ω each if read right; perhaps they set or measure the lamp's current |
 | Battery | 3.7 V, 2500 mAh, 9.25 Wh | |
 | Loudspeaker | 8 Ω, 1 W | |
 | Pad `TX` beside the processor | | Probably the [serial port](../soc/uart.md)'s output |
 
 ## Connectors
 
-*Seen*. The printed names are in Chinese; the translations are ours.
+*Seen* ([photo with the names](../../../photos/board-in-lower-shell.jpg), the cables of the screens, fan
+and lamp unplugged). Most printed names are in Chinese; the translations are ours. "Left" and
+"right" are for the board held as in that photo, the image sensor's connector at the top.
 
 | Printed | What |
 |---|---|
-| 主屏 | Main screen, flat cable, 22 contacts |
-| 投影屏 | **Projector's screen**, flat cable, 22 contacts |
-| 投影灯 | Projector's lamp |
-| 风扇 | Fan |
+| 主屏 | Main screen, flat cable, 22 contacts, number 1 at the right |
+| 投影屏 | **Projector's screen**, flat cable, 22 contacts, number 22 at the right |
+| 投影灯 | Projector's lamp, 2 contacts, + at the left |
+| 风扇 | Fan, 2 contacts, + at the left |
 | 摄像头 | Image sensor, flat cable, 20 contacts |
 | 电池 | Battery |
 | 喇叭 | Loudspeaker |
-| `KEY1`, `KEY2` | Buttons |
-| `MIC` | Microphone |
+| `KEY1` | Buttons, 7 contacts |
+| `KEY2` | Buttons, 3 contacts |
+| `MIC` | Microphone, on two pads, + at the right |
 
 There are also a USB-C socket, a card socket and a push button beside the USB socket.
 
