@@ -1,7 +1,7 @@
 # Putting the camera back together
 
 The [teardown photos](../photos/teardown-01-shells-split.jpg) in reverse, replaced by photos of the
-reassembly where there is one (pictures 2 and 4). Yellow marks are screws,
+reassembly where there is one (pictures 2 to 4). Yellow marks are screws,
 blue marks are parts and plugs. The positions are *seen* in the photos; what is *inferred* says so.
 Pictures 1 to 7 are all turned the same way: lens up, battery socket on the left, USB socket on the
 right. No photo shows the rear part of the case, or the camera before its shells were split:
@@ -89,9 +89,12 @@ socket. The cable leaves on the side of the battery socket.
 1. Blow the dust off the glass and the lenses, and do not touch them.
 2. Set the unit on the board, lens to the front. Bring the camera's cable out between the unit and
    the shell, on the battery side. Keep the wires and flat cables from under the unit.
-3. Screw E1 to E4, through the unit into the pegs. What looks like another
-   screw beside E4 is its reflection in the wall. E2 and E3 are deep between the lens plates: move
-   the camera's cable aside to reach E4.
+3. Screw E1 to E4, through the unit into the pegs. E2 and E3 are between
+   the lens plates; move the camera's cable aside to reach E4. What look like two more screws on the
+   right are reflections in the wall.
+
+In the photo the outer lens is off (it goes back in [step 8](#8-outer-lens-and-a-try-before-closing)),
+and the lamp is not plugged in yet.
 
 ## 4. Plugs
 
@@ -101,7 +104,7 @@ The photo shows the board alone, to make the sockets visible. In this order; for
 the flat cables, see [the ZIF sockets](#flat-cables-the-zif-sockets):
 
 1. **Lamp** (投影灯): the thick red and black wires from the heat sink. The projector unit partly
-   covers this socket ([photo](../photos/engine-in-lower-shell.jpg)).
+   covers this socket (picture 3).
 2. **Fan** (风扇): its socket ends up under the next cable. The fan itself is fixed in step 7.
 3. **Projector panel** (投影屏): the flat cable from the projector unit.
 4. **Main screen** (主屏): the flat cable of the 2" screen;
