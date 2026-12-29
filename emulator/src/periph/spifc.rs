@@ -19,7 +19,8 @@ pub struct Spifc {
     rx: VecDeque<u8>,
     /// Bytes waiting to be fetched from memory for a write: (address, length)
     pub write_from: Option<(u32, usize)>,
-    /// Bytes still to come through +0x14. GUESS: the firmware has the code for it (0x154F0) but never uses it.
+    /// Bytes still to come through +0x14. The firmware has code for it (0x154F0) but no use of
+    /// it was found; ours works on the camera (seen).
     pub to_come: usize,
 }
 
@@ -52,7 +53,7 @@ impl Spifc {
                     self.to_come -= 1;
                     f.select(self.to_come > 0);
                 }
-                Model::Guess
+                Model::Modelled
             }
             4 => {
                 self.run(f);
