@@ -58,6 +58,8 @@ def opened(c):
         hook,stock,at=gpbroker.ROM_HOOK,gpbroker.ROM_STOCK,gpbroker.ROM_CODE.start
         code=open(os.path.join(run_ram.DIR,'flash_rom.bin'),'rb').read(); assert len(code)<=len(gpbroker.ROM_CODE)
         assert run_ram.word(c,hook)==stock,'the command pointer is not the stock one: switch the camera off and on'
+        # Each INQUIRY moves the BootROM's command buffer 36 bytes on, into our code after a few; macOS sends four (seen)
+        c.write_word(gpbroker.ROM_REPLY,struct.pack('<I',gpbroker.ROM_REPLY_AT))
         run_ram.write(c,at,code); assert c.read(at,len(code))==code,'code read back wrong'
         load=contextlib.nullcontext(); c.write_word(hook,struct.pack('<I',at))
     else: load=run_ram.loaded(c,'flash_disk.bin')

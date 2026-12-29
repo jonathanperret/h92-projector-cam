@@ -23,11 +23,12 @@ CODE=range(0x7FE000,0x7FF000)   # near the top of the heap, for our own code: to
 # The same in the BootROM, whose RAM is the chip's internal one: docs/bootrom.md
 ROM_HOOK,ROM_STOCK=0xF80001BC,0xF0001731
 ROM_CODE=range(0xF8000640,0xF8000A00)
+ROM_REPLY,ROM_REPLY_AT=0xF8000178,0xF8000600     # pointer to the command buffer, and its value at start: each inquiry moves it on
 BUFFER=0xF8000400               # 512 bytes for the flash; in disk mode too, where the firmware does not use the internal RAM
 WRITES={0x02,0x12,0x20}         # operations of tools/ram/flash.inc that change the flash
 def writable(a,rom=False):
     if a%4: return False
-    return a==ROM_HOOK or a in ROM_CODE if rom else a in(SPARE,HOOK) or a in CODE or a in range(BUFFER,BUFFER+512)
+    return a in(ROM_HOOK,ROM_REPLY) or a in ROM_CODE if rom else a in(SPARE,HOOK) or a in CODE or a in range(BUFFER,BUFFER+512)
 def check_word(a,d,rom=False):
     """What follows FD2A, 4 bytes, most significant first; or FF2A, 512 bytes."""
     if rom and a==BUFFER:
@@ -36,6 +37,7 @@ def check_word(a,d,rom=False):
     if len(d)!=4: raise ValueError('FD2A takes 4 bytes of data')
     v=int.from_bytes(d,'big')
     if a==ROM_HOOK and v not in(ROM_STOCK,ROM_CODE.start): raise ValueError(f'the pointer may only be {ROM_STOCK:#x} or {ROM_CODE.start:#x}, not {v:#x}')
+    if a==ROM_REPLY and v!=ROM_REPLY_AT: raise ValueError(f'the buffer may only go back to {ROM_REPLY_AT:#x}, not {v:#x}')
     if a==HOOK and v not in(STOCK,CODE.start): raise ValueError(f'the pointer may only be {STOCK:#x} or {CODE.start:#x}, not {v:#x}')
 def check(p,rom=False,flash=False):
     """Raises for a command block that may not pass. Returns the address if data is to follow (FD2A, FF2A), else None."""
