@@ -140,8 +140,9 @@ With no button held the value is the battery's, 510 on average, above the firmwa
 
 What the cache does (`R_CACHE_CTRL` = 3, as the firmware sets it):
 
-- **Source**: written through the cache just before, and DMA copied the new values. What the CPU
-  writes reaches the RAM by itself.
+- **Source**: written through the cache just before, and DMA copied the new values, with no command
+  to the cache. The program makes other memory accesses before the copy starts, so this does not
+  show that a write is in the RAM at once: it may wait a little in the write buffer.
 - **Destination**: read before the copy, so it was in the cache, and **a normal read after the copy
   gave the old contents**, all 64 words. Read what DMA wrote through `0xA0000000`, or invalidate its
   cache lines first.
