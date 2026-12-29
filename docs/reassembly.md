@@ -1,0 +1,116 @@
+# Putting the camera back together
+
+The [teardown photos](../photos/teardown-01-shells-split.jpg) in reverse. Yellow marks are screws,
+blue marks are parts and plugs. The positions are *seen* in the photos; what is *inferred* says so.
+Pictures 1 to 7 are all turned the same way: lens up, battery socket on the left, USB socket on the
+right. No photo shows the rear part of the case, or the camera before its shells were split:
+[what is missing](#what-the-photos-do-not-show).
+
+Screws counted: 4 for the board, 4 for the projector unit, 6 for the tray, 2 for the battery strap,
+2 for the fan. Lengths were not noted: keep each group apart, and do not force a screw.
+
+## Before you start
+
+- Unplug USB **and the battery**, and take away the wire used on the flash's pin.
+- Take the card out, and make sure that it holds no `xno_upgrade.bin`: with that file the camera
+  flashes itself again at the next start on battery ([next steps](next-steps.md)).
+- The three flat-cable sockets are printed 下接翻盖: flip-up lid, contacts facing the board. Lift
+  the black lid, push the cable in straight, press the lid down.
+
+## 1. Loudspeaker
+
+![Loudspeaker and the underside of the board](../photos/reassembly/1-speaker.jpg)
+
+Lay the loudspeaker in its place in the shell, inside the foam ring. Plug it into the socket 喇叭 on
+the underside of the board (shown from below, so its USB socket is on the left): it cannot be reached once the board is in.
+
+## 2. Board
+
+![The board in the shell](../photos/reassembly/2-board.jpg)
+
+1. Lower the board, processor side up, over the four pegs E1 to E4. The USB-C socket goes to its
+   opening in the shell. Do not pinch the loudspeaker's wires.
+2. Put the microphone back in its seat, by S2.
+3. Screw S1 to S4. The photo was taken with S4 already out; the loose screw below the battery
+   socket is probably that one (*inferred*).
+4. Leave E1 to E4 empty: they are for the projector unit.
+
+The camera's flat cable stays plugged in, and leaves on the side of the battery socket.
+
+## 3. Projector unit
+
+![The projector unit in the shell](../photos/reassembly/3-engine.jpg)
+
+1. Blow the dust off the glass and the lenses, and do not touch them.
+2. Set the unit on the board, lens to the front. Bring the camera's cable out between the unit and
+   the shell, on the battery side. Keep the wires and flat cables from under the unit.
+3. Screw E1 to E4, through the unit into the pegs. The photo shows one more screw just above E4;
+   what it is for is not known.
+
+## 4. Plugs
+
+![The sockets of the board](../photos/reassembly/4-connectors.jpg)
+
+The photo shows the board alone, to make the sockets visible. In this order:
+
+1. **Lamp** (投影灯): the thick red and black wires from the heat sink.
+2. **Fan** (风扇): its socket ends up under the next cable. The fan itself is fixed in step 7.
+3. **Projector panel** (投影屏): the flat cable from the projector unit.
+4. **Main screen** (主屏): the flat cable of the 2" screen;
+   [this photo](../photos/hello-h92-onscreen.jpg) shows which way round. Let the screen lie behind
+   the shell.
+5. `KEY1` (red wires) and `KEY2` (black wires), if they came off the board.
+
+Not the battery yet. The two flat-cable sockets for the screens both have 22 contacts: do not swap
+the cables.
+
+## 5. Tray
+
+![The tray on the projector unit](../photos/reassembly/5-tray.jpg)
+
+Check the glass for dust once more: the tray closes the optics. Put it on, and screw T1 to T6.
+
+## 6. Battery
+
+![The battery under its strap](../photos/reassembly/6-battery.jpg)
+
+1. Lay the battery in the tray, wires towards the fan and out on the side of the battery socket.
+2. Put the strap across it, from B1 beside the lens to B2, and screw both. The strap must hold the
+   battery without pressing into it.
+
+F1 and F2 are the holes for the fan's two screws.
+
+## 7. Fan and battery plug
+
+![The fan, the battery and the cables](../photos/reassembly/7-fan.jpg)
+
+1. Set the fan over the heat sink, its wires leaving at the corner by F1, and screw F1 and F2. The
+   two other corners had no screw.
+2. Arrange the cables as in the photo, clear of the fan's blades.
+3. Plug in the battery (电池), last. The board prints `-` and `+` beside the socket: check that the
+   black wire is at `-` and the red at `+`.
+
+## 8. Try it before closing
+
+Start the camera, and check the screen, the buttons, the sound and the camera's picture. Then switch
+the projector on for a few seconds only, and **check that the fan turns**. If it does not, switch
+off and look at its plug: the lamp is meant to be cooled. Switch the camera off before going on.
+
+## 9. Closing the case
+
+![The two shells and the front ring](../photos/reassembly/8-close.jpg)
+
+1. Fit the screen and plug `KEY1` and `KEY2` into the button boards in the rear part.
+2. Seat the camera in its holder at the front of the other shell, facing forward.
+3. Bring the shells together, with no wire in the seam, until their clips meet.
+4. Put the blue ring back over the lens. The slots in the shells' front edge suggest that it is
+   pushed on and turned (*inferred*).
+
+## What the photos do not show
+
+- The rear part of the case: how the screen and the two button boards are held in it, how it fits on
+  the shells, and its screws.
+- The screws that hold the two shells together, if any. The front corners of the shell have two
+  holes that could take some (*inferred*).
+
+Photograph these while closing the case, to complete this page.
