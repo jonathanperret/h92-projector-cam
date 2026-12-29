@@ -66,35 +66,50 @@ The firmware writes a table of 28 words from +0x80 to +0xEC, leaving out the zer
 | Offset | Name | Meaning |
 |---|---|---|
 | 0x0, 0x4, 0x8 | `R_RTC_SEC`, `R_RTC_MIN`, `R_RTC_HOUR` | Seconds, minutes, hours (*seen*: 01:11:41, then 01:11:46 after 5.0 s) |
-| 0x10, 0x14, 0x18 | `R_RTC_ALARM_SEC`, `_MIN`, `_HOUR` | Alarm (*SDK*) |
-| 0x50 | `R_RTC_CTRL` | Control; the firmware sets bits 15 and 9 |
-| 0x54 | `R_RTC_INT_STATUS` | Interrupt flags (*SDK*) |
-| 0x58 | `R_RTC_INT_CTRL` | Which events interrupt; the firmware sets `0xE` |
-| 0x5C | `R_RTC_BUSY` | Bits 14, 13 and 15 are waited on after minutes, hours and seconds are written |
+| 0x10, 0x14, 0x18 | `R_RTC_ALARM_SEC`, `_MIN`, `_HOUR` | Alarm (*SDK*); no code of the firmware fills them (*read*) |
+| 0x50 | `R_RTC_CTRL` | Bit 15 clock on, 9 hours, minutes and seconds on, 10 alarm, 8 periodic interrupt (*SDK*). The firmware writes 0, then sets 15, then 9 |
+| 0x54 | `R_RTC_INT_STATUS` | Interrupt flags, write 1 to clear: bits 1, 2, 3 = a new second, minute, hour. In the *SDK* also 0 half a second, 4 day, 8 periodic, 10 alarm; the firmware has handlers for them, and never turns them on |
+| 0x58 | `R_RTC_INT_CTRL` | Interrupt enable, same bits; the firmware sets `0xE` |
+| 0x5C | `R_RTC_BUSY` | Bits 14, 13 and 15 are waited on, until 0, after minutes, hours and seconds are written |
 
-Interrupt line `0x11`. The date is not here: it comes from the power unit's 48-bit counter.
+Interrupt line `0x11`. The time of day only: at start the firmware copies it from the counter of the
+[power unit](#power-unit), then counts the days in RAM (*read*).
 
 **Example:** [rtc](../examples.md#rtc-the-time-of-day).
 
 ## Power unit
 
-`0xC0050000` is a window on 8-bit registers which keep their value when the camera is off
-(*inferred*: the BootROM keeps a signature there). The *SDK* has a like window, `R_RTC_IDPWR_CTRL`,
-but at `0xC0090000` and with the registers in another order, so its names are not used here.
+`0xC0050000`, `EXT_RTC`, is a window on 8-bit registers, among them a clock that goes on while the
+camera is off (*inferred*: the BootROM keeps a signature there, and the firmware its time). It is
+the *SDK*'s external real-time clock, with the same registers in the same order, but at `0xC0090000`
+there; its names are in the driver, `drv_l1_rtc.h`. All *read*, but for what is marked:
 
-| Offset | Meaning |
-|---|---|
-| 0x4 | Number of the register |
-| 0x8 | Value to write |
-| 0xC | Command: set bit 0 to write, `0x2` to read |
-| 0x10 | Bit 0: done |
-| 0x14 | Value read |
-
-| Register | Content | Known |
+| Offset | Name | Meaning |
 |---|---|---|
-| `0x02`, `0x04`, `0x05`, `0x06` | Signature `0xA5`, `0x12`, `0x34`, `0x56`; if absent, the BootROM takes this for a first start | *read* |
-| `0x30`–`0x35` | Time, 48 bits, lowest byte first | *read* |
-| `0x00`, `0x03`, `0x60` | Written by the firmware, role unknown | *read* |
+| 0x0 | `R_EXT_RTC_CTRL` | The BootROM and the firmware set bit 0: clock of the block on (*SDK*) |
+| 0x4 | `R_EXT_RTC_ADDR` | Number of the register |
+| 0x8 | `R_EXT_RTC_WR_DATA` | Value to write |
+| 0xC | `R_EXT_RTC_REQ` | Command: set bit 0 to write, `0x2` to read |
+| 0x10 | `R_EXT_RTC_READY` | Bit 0: done |
+| 0x14 | `R_EXT_RTC_RD_DATA` | Value read |
+| 0x2C | | The firmware writes `0x20`; depends on the CPU clock in the *SDK* |
+
+| Register | Name | Content |
+|---|---|---|
+| `0x00` | `R_EXTRTC_CTRL` | Bit 4: busy; the firmware waits for 0 after writing here and to `0x10`–`0x15`, `0x40`, `0x50`, `0x60`, `0x62`–`0x66` and `0x68`. It writes `0x15` at start: count up, clock on (*SDK*) |
+| `0x02` | `R_EXTRTC_RELIABLE` | The firmware writes `0x15` if it finds another value |
+| `0x02`, `0x04`, `0x05`, `0x06` | | If all four are 0, the BootROM takes this for a first start and writes the signature `0xA5`, `0x12`, `0x34`, `0x56` |
+| `0x03` | `R_EXTRTC_LVR` | Written by the firmware; the name suggests a low-voltage reset (*inferred*) |
+| `0x10`–`0x15` | `R_EXTRTC_LOAD_TIME0` to `5` | New value of the counter, lowest byte first |
+| `0x21`–`0x25` | `R_EXTRTC_ALARM0` to `4` | Alarm: bits 47:8 of the counter's value, lowest byte first |
+| `0x30`–`0x35` | `R_EXTRTC_TIME0` to `5` | The counter, 48 bits, 32768 a second, lowest byte first |
+| `0x40` | `R_EXTRTC_INT_STATUS` | Bit 1 alarm; 0 second and 2 wake-up (*SDK*). The handler writes 0 to clear |
+| `0x50` | `R_EXTRTC_INT_ENABLE` | Same bits |
+| `0x60` | `R_EXTRTC_PWM_CTRL` | Written by the firmware; two PWM outputs in the *SDK*, with periods and preloads at `0x62` to `0x69` |
+
+Interrupt line `0x23`. The counter holds the time since the start of the year that the firmware
+keeps in its settings, in the flash: [the emulator's
+notes](../../../emulator/README.md#date-and-time).
 
 ## Power inputs
 
@@ -139,11 +154,16 @@ A loop of two instructions, 1000 turns, took 4014 cycles with the cache and 6894
 [dma](../examples.md#dma-a-copy-and-the-cache).
 
 **In the emulator**: the clock is modelled, with 2 cycles for each instruction (a *guess*); +0x3C
-reads 2 and bit 15 of +0x5C stays as written; the power unit is a memory of zeros. The watchdog, the
-real-time clock and the cache are not modelled: a program that forgets the first or the last works
-there and may fail on the camera.
+reads 2 and bit 15 of +0x5C stays as written. The real-time clock and the power unit keep the time
+and raise their interrupts; the alarm of the first is not modelled, that of the second is.
+*Guesses*: bit 15 of `R_RTC_CTRL` alone runs the real-time clock; both clocks change second
+together; neither is ever busy; writing register `0x15` loads the counter, and reading `0x30` holds
+the other five bytes; a 0 clears a bit of `0x40` and a 1 leaves it; an alarm already past does not
+ring. The other registers of the power unit are a memory, zeros at power-on. The watchdog and the
+cache are not modelled: a program that forgets them works there and may fail on the camera.
 
 **Sources.** Firmware: `0x987DC` (clock), `0x15DF4` (clock change), `0x15284` (flash divider),
-`0x9853C`, `0x9855C`, `0x987C8` and `0x64AA0` (watchdog), `0x14340` (real-time clock), `0x13BF4`,
-`0x13E34` and `0x13C44` (power unit), `0x64A44` to `0x64A78` (power inputs), `0x17D64` to `0x17F58`
-(cache). BootROM: `0x24D4`, `0x3B4C`, `0x3C30`, `0x2672`, `0x26B8`.
+`0x9853C`, `0x9855C`, `0x987C8` and `0x64AA0` (watchdog), `0x14320`, `0x13AD8` and `0x146EC`
+(real-time clock), `0x13BF4`, `0x13E34`, `0x13C44`, `0x14278`, `0x14438`, `0x140B0` and `0x13F44`
+(power unit), `0x64A44` to `0x64A78` (power inputs), `0x17D64` to `0x17F58` (cache). BootROM:
+`0x24D4`, `0x3B4C`, `0x3C30`, `0x2672`, `0x26B8`.

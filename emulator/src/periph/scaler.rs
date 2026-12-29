@@ -1,12 +1,16 @@
-//! 0xD1300000 and 0xD1400000: two copies of a picture scaler. Read in the firmware's driver, 0x6247C to 0x62E60, and
-//! its interrupt handler, 0x97DD4.
+//! SCALER0, 0xD1300000, and SCALER1, 0xD1400000: two copies of a picture scaler. Read in the firmware's driver,
+//! 0x6247C to 0x62E60, and its interrupt handler, 0x97DD4.
+//! The names are the maker's for related chips, whose scalers have the same registers up to +0x24, but with other bits in
+//! the first; from +0x28 on they differ. The same facts are in docs/hardware/soc/scaler.md.
 //!
-//! +0x00 bit 0 start, bit 1 go on with the next input part, bit 2 reset, bit 3 start the output again, bits 6-4 input
-//!    format, bits 10-8 output format (see pixels.rs)
-//! +0x04 colour outside the picture (Y, Cb, Cr), used if bit 31 is set
-//! +0x08 bits 12-0 output width - 1, bits 28-16 where the picture starts in the line; +0x0C output height - 1
-//! +0x10 +0x14 input pixels per output pixel, 16.16; +0x18 +0x1C where the input starts, 16.16
-//! +0x20 +0x24 input width - 1 and height - 1
+//! +0x00 R_SCALER_CTRL: bit 0 start, bit 1 go on with the next input part, bit 2 reset, bit 3 start the output again,
+//!    bits 6-4 input format, bits 10-8 output format (see pixels.rs)
+//! +0x04 R_SCALER_OUT_BOND_COLOR: colour outside the picture (Y, Cb, Cr), used if bit 31 is set
+//! +0x08 R_SCALER_OUT_WIDTH: bits 12-0 output width - 1, bits 28-16 where the picture starts in the line
+//! +0x0C R_SCALER_OUT_HEIGHT: output height - 1
+//! +0x10 +0x14 R_SCALER_X_FACTOR, _Y_FACTOR: input pixels per output pixel, 16.16
+//! +0x18 +0x1C R_SCALER_X_START, _Y_START: where the input starts, 16.16
+//! +0x20 +0x24 R_SCALER_IN_WIDTH, _IN_HEIGHT: input width - 1 and height - 1
 //! +0x28 +0x2C output addresses, used in turn if +0x30 bit 15 is set, for +0x30 bits 12-0 lines each
 //! +0x30 bits 18-16 lines in an input part: 0 all, else 8, 16, 32 ... 256
 //! +0x48 input address

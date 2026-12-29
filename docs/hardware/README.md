@@ -47,6 +47,7 @@ nothing to the flash without the owner's go-ahead.
 | [timers](soc/timers.md), [dma](soc/dma.md), [adc](soc/adc.md), [uart](soc/uart.md), [i2c](soc/i2c.md) | The small peripherals |
 | [spi-flash](soc/spi-flash.md), [sd](soc/sd.md), [usb](soc/usb.md) | Flash, memory card, USB |
 | [display](soc/display.md), [audio](soc/audio.md) | Picture and sound output |
+| [jpeg](soc/jpeg.md), [scaler](soc/scaler.md) | JPEG codecs, picture scalers and their pixel formats |
 
 **The camera**: what is true of the H92. Another device with this chip has other parts and pins.
 
@@ -111,9 +112,9 @@ Trees of the maker's software kit are public on GitHub, put there by users. Each
 
 | | |
 |---|---|
-| Same address, same use | Pins, flash controller, timers, time bases, real-time clock, serial port 1, I2C, system (clock, watchdog, power keys), interrupts, DMA, display, cache |
-| Same registers at another address | ADC (`0xC00C0000` there), sound output (`0xC00D0000`), SPI (`0xC0080000`, `0xC0090000`), memory card (`0xC00A0000`) |
-| Different | Set-up of the SDRAM, DMA request numbers, power unit (`0xC0050000`), some registers of the display |
+| Same address, same use | Pins, flash controller, timers, time bases, real-time clock, serial port 1, I2C, system (clock, watchdog, power keys), interrupts, DMA, display, cache, JPEG codec (one there, `0xD0700000`) |
+| Same registers at another address | ADC (`0xC00C0000` there), sound output (`0xC00D0000`), SPI (`0xC0080000`, `0xC0090000`), memory card (`0xC00A0000`), external real-time clock (`0xC0090000`) |
+| Different | Set-up of the SDRAM, DMA request numbers, some registers of the display, the scalers from +0x28 on |
 | Absent there | Image converter (`0xC0240000`), USB at `0xD1100000`, `0xD0F00000` |
 
 So take a name or a bit from there only when the use in our firmware fits, and check it on the

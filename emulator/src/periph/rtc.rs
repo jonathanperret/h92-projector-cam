@@ -1,15 +1,17 @@
-//! Real-time clock, 0xC0040000, IRQ 0x11. Read in the firmware: set-up at 0x14320, handler at 0x13AD8, start of its
+//! RTC, the real-time clock, 0xC0040000, IRQ 0x11. Read in the firmware: set-up at 0x14320, handler at 0x13AD8, start of its
 //! interrupts at 0x146EC. It has the time of day only: the firmware counts the days in RAM, and at start takes the
-//! time from the counter of the power unit ([`super::pmu`]), which goes on while the camera is off.
+//! time from the counter of EXT_RTC ([`super::pmu`]), which goes on while the camera is off.
 //!
-//! +0x00 seconds, +0x04 minutes, +0x08 hours; +0x10, +0x14, +0x18 the same for an alarm
-//! +0x50 control: bit 15 run (GUESS: set once, before the time is written)
-//! +0x54 status, write 1 to clear: bits 1, 2 and 3 = a new second, minute, hour (read: what the handlers count)
-//! +0x58 interrupt enable, same bits
-//! +0x5C busy: bits 15, 14 and 13 while seconds, minutes, hours are written; always ready here
+//! The names are the maker's for related chips; the same facts are in docs/hardware/soc/clocks-power.md.
 //!
-//! Not modelled, for the firmware never turns them on (read: no caller): the alarm (control and status bit 10), a
-//! periodic interrupt (bit 8), what control bit 4 starts, and status bits 0 and 4.
+//! +0x00 R_RTC_SEC, +0x04 R_RTC_MIN, +0x08 R_RTC_HOUR; +0x10, +0x14, +0x18 R_RTC_ALARM_SEC, _MIN, _HOUR
+//! +0x50 R_RTC_CTRL: bit 15 run (GUESS: set once, before the time is written)
+//! +0x54 R_RTC_INT_STATUS, write 1 to clear: bits 1, 2 and 3 = a new second, minute, hour (read: what the handlers count)
+//! +0x58 R_RTC_INT_CTRL: interrupt enable, same bits
+//! +0x5C R_RTC_BUSY: bits 15, 14 and 13 while seconds, minutes, hours are written; always ready here
+//!
+//! Not modelled, for the firmware never turns them on (read: no caller): the alarm (control and status bit 10), the
+//! periodic interrupt (bit 8), and status bits 0 and 4: half a second and a day in the maker's code for related chips.
 use crate::log::Model;
 
 const RUN: u32 = 1 << 15;
@@ -26,7 +28,7 @@ pub struct Rtc {
 }
 
 impl Rtc {
-    /// `seconds` go by on the power unit's counter.
+    /// `seconds` go by on the counter of EXT_RTC.
     /// GUESS: the two clocks change second together. If instead a write of the time started a new second, this clock
     /// would be up to 1 s late after a start, and the alarm (set on the counter) would ring at 00:59:59 for 01:00.
     pub fn advance(&mut self, seconds: u64) {
@@ -83,7 +85,7 @@ const EPOCH: i64 = 1_767_225_600;
 /// The firmware packs the days in 12 bits (read, 0x70EF8)
 const MAX_DAYS: i64 = 1 << 12;
 
-/// The power unit's counter, in seconds, for a local date and time given in seconds since 1970.
+/// The counter of EXT_RTC, in seconds, for a local date and time given in seconds since 1970.
 pub fn counter_seconds(local: i64) -> Result<u64, String> {
     let s = local - EPOCH;
     if !(0..MAX_DAYS * 86400).contains(&s) {

@@ -53,7 +53,7 @@ pub struct Peripherals {
     pub dac: dac::Dac,
     pub adc: adc::Adc,
     pub display: display::Display,
-    /// Numbered as in the firmware: 0 at 0xD0700000, 1 at 0xD0400000
+    /// CODEC0 at 0xD0700000, CODEC1 at 0xD0400000: numbered as in the firmware
     pub codec: [codec::Codec; 2],
     pub scaler: [scaler::Scaler; 2],
     /// A codec or a scaler is due to work on the memory, for the bus: bits 0 and 1 codecs, 2 and 3 scalers
@@ -283,7 +283,7 @@ impl Peripherals {
             p |= (self.scaler[i].pending() as u64) << irq;
         }
         if self.conv.pending() {
-            p |= 1; // IRQ 64
+            p |= 1; // IRQ 0x40
         }
         p
     }

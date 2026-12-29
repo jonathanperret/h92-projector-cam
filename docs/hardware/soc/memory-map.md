@@ -23,7 +23,7 @@ that starts the SDRAM controller, a *guess*.
 ## Peripherals
 
 "Model" is the state of the emulator: *yes*, *part*, *no* (a write is kept and read back), or *stub*
-(only what ends a wait). The names are the *SDK*'s, but for `PMU`, `FUSES`, `IMAGECONV`, `CODEC0`,
+(only what ends a wait). The names are the *SDK*'s, but for `FUSES`, `IMAGECONV`, `CODEC0`,
 `CODEC1` and `USB`, which are ours.
 
 | Base | Name | What | Model | Page |
@@ -32,8 +32,8 @@ that starts the SDRAM controller, a *guess*.
 | `0xC0010000` | `SPIFC` | Flash controller | yes | [spi-flash](spi-flash.md) |
 | `0xC0020000` | `TIMER` | Eight timers | yes | [timers](timers.md) |
 | `0xC0030000` | `TIMEBASE` | Three periodic interrupts, *SDK* | no | [timers](timers.md#time-bases) |
-| `0xC0040000` | `RTC` | Clock in hours, minutes, seconds | no | [clocks-power](clocks-power.md#real-time-clock) |
-| `0xC0050000` | `PMU` | Window on 8-bit registers that keep their value | yes | [clocks-power](clocks-power.md#power-unit) |
+| `0xC0040000` | `RTC` | Clock in hours, minutes, seconds | part | [clocks-power](clocks-power.md#real-time-clock) |
+| `0xC0050000` | `EXT_RTC` | Window on 8-bit registers that keep their value, and on the clock that runs while the camera is off | yes | [clocks-power](clocks-power.md#power-unit) |
 | `0xC0070000` | `UART1` | Serial port | part | [uart](uart.md) |
 | `0xC0090000` | `SPI0` | SPI, used by the BootROM for the flash | part | [spi-flash](spi-flash.md#spi0) |
 | `0xC00A0000` | `SPI1` | Second SPI: the BootROM's number 1 (*read*) | no | |
@@ -48,13 +48,14 @@ that starts the SDRAM controller, a *guess*.
 | `0xD0100000` | `INT` | Interrupt controller | yes | [interrupts](interrupts.md) |
 | `0xD0200000` | `MEM` | SDRAM controller | stub | [clocks-power](clocks-power.md#sdram) |
 | `0xD0300000` | `DMA` | DMA controller | yes | [dma](dma.md) |
-| `0xD0400000`, `0xD0700000` | `CODEC0`, `CODEC1` | Two copies of one block: JPEG codec (*inferred*). The *SDK* has `JPG` at `0xD0700000` | stub | |
+| `0xD0700000`, `0xD0400000` | `CODEC0`, `CODEC1` | JPEG codec, two copies, numbered as in the firmware's driver (*read*). The *SDK* has one, `JPG`, at `0xD0700000` | part | [jpeg](jpeg.md) |
 | `0xD0500000` | `PPU` | Display controller | part | [display](display.md) |
 | `0xD1100000` | `USB` | USB device | part | [usb](usb.md) |
+| `0xD1300000`, `0xD1400000` | `SCALER0`, `SCALER1` | Picture scaler, two copies (*read*). The *SDK* has them at `0xD0600000` and `0xD1000000` | part | [scaler](scaler.md) |
 
 Written or read by the stock firmware or the BootROM, role unknown: `0xC01B0000` (`P_CONV420` in the
 *SDK*), `0xD0800000` (over 600 registers and tables; the *SDK* has only a de-flicker filter there),
-`0xD0F00000` (used just after `0xD0000000+0x0C`), `0xD1300000`, `0xD1400000` (*run*).
+`0xD0F00000` (used just after `0xD0000000+0x0C`) (*run*).
 
 **Sources.** Firmware: `0x17C58` (exception handlers), `0x17DB8` (cache). BootROM: `0x3B4C`
 (clock change), `0x359E` (fuses).

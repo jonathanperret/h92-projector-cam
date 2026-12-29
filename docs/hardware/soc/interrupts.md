@@ -23,15 +23,19 @@ flag; read +0x28 again, until it is 0. Nothing is written to the controller.
 | `0x11` | Real-time clock |
 | `0x15`, `0x16`, `0x26` | External lines 2, 1, 0. Line 0 is the panel's refresh ([display](display.md#timing)) |
 | `0x17`, `0x18`, `0x1C`, `0x32`, `0x29`, `0x2A`, `0x31`, `0x39` | Timers 7, 6, 5, 4, 3, 2, 1, 0 |
+| `0x1F`, `0x20` | Scalers 1, 0 ([scaler](scaler.md)) |
+| `0x23` | External real-time clock ([clocks-power](clocks-power.md#power-unit)) |
 | `0x27` | Set up by the pin code; source unknown |
 | `0x2F` | ADC, automatic conversions |
+| `0x34`, `0x37` | JPEG codecs 1, 0 ([jpeg](jpeg.md)) |
 | `0x38` | DMA, all channels |
 | `0x3B` | Display: picture sent |
 | `0x3D` | ADC, one conversion |
 | `0x40` | Image converter |
 
-**In the emulator**: modelled, but for FIQ, `0x11`, `0x27` and `0x2F`. That the lowest number wins,
+**In the emulator**: modelled, but for FIQ, `0x27` and `0x2F`. That the lowest number wins,
 and that everything is masked at reset, are *guesses*.
 
 **Sources.** Firmware: `0x1C880`, `0x1C8FC`, `0x1CA78`, `0x1CB10`, `0x1B520` to `0x1B740`, `0x16D98`
-(timers), `0x1300C` (ADC), `0x1B920`, `0x139C8`, `0x14420`, `0x63E6C`.
+(timers), `0x1300C` (ADC), `0x560E0` (codecs), `0x628C8` (scalers), `0x1430C` (`0x23`), `0x1B920`,
+`0x139C8`, `0x14420`, `0x63E6C`.

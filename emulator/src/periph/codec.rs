@@ -1,22 +1,27 @@
-//! 0xD0700000 and 0xD0400000: two copies of a JPEG codec. Read in the firmware's driver, 0x55CAC to 0x57890, and its
-//! interrupt handler, 0x55FC8. The firmware does the headers; the block does the compressed data.
+//! CODEC0, 0xD0700000, and CODEC1, 0xD0400000: two copies of a JPEG codec, numbered as in the firmware (0x57860). Read
+//! in the firmware's driver, 0x55CAC to 0x57890, and its interrupt handler, 0x55FC8. The firmware does the headers; the
+//! block does the compressed data. The register names are the maker's for related chips, which have one such block, JPG,
+//! at 0xD0700000. The same facts are in docs/hardware/soc/jpeg.md.
 //!
-//! +0x000 +0x100 quantiser tables, luminance and chrominance: 64 words in row order, divisors as in the file
-//! +0x1220 MCUs between restarts, 0 for none. To compress, +0x1238 must also be 7; to decompress the firmware leaves
-//!    that at 0, for files with restarts too (*run*)
-//! +0x12C4 +0x12CC width and height; +0x12D8 +0x12E0 the same rounded up to whole MCUs, read only
-//! +0x2380 +0x2384 +0x2388 pictures: Y or packed pixels, Cb, Cr
-//! +0x238C length of an input part; bit 23 says that the input comes in parts
-//! +0x2390 to +0x239C part of the picture to put out: x, y, width, height
-//! +0x23C0 bit 0 compress, bit 1 decompress, bit 3 only a part of the picture, bits 9-4 sampling, bit 7 pixels in
-//!    format 6 of the scalers (see pixels.rs), bits 13 and 26 decoded pixels as YUYV, bit 14 pixels to compress as YUYV.
-//!    The start bits stay set when the work is over: the driver takes the interrupt flags only while one of them is set
-//! +0x23C4 longest compressed data, +0x23CC their address
-//! +0x23D4 0, or 9, 1, 3, 5, 7: decoded pixels go to a ring of two halves of 16, 32, 64, 128 or 256 lines
-//! +0x23DC bit 4 reset, falls at once (GUESS)
-//! +0x23E0 interrupt enable, +0x23E4 status, write 1 to clear: 0 compressed, 1 decompressed, 2 a half is full (none for
-//!    the last), 3 an input part is used up, 6 the buffer for compressed data is full
-//! +0x23F4 length of the compressed data
+//! +0x0000 P_JPG_QUANT_LUM, +0x0100 P_JPG_QUANT_CHROM: 64 words in row order, divisors as in the file
+//! +0x1220 R_JPG_RESTART_MCU_NUM: MCUs between restarts, 0 for none. To compress, +0x1238, R_JPG_PROGRESSIVE, must also
+//!    be 7; to decompress the firmware leaves that at 0, for files with restarts too (*run*)
+//! +0x12C4 R_JPG_HSIZE, +0x12CC R_JPG_VSIZE; +0x12D8 R_JPG_EXTENDED_HSIZE, +0x12E0 R_JPG_EXTENDED_VSIZE: the same rounded
+//!    up to whole MCUs, read only
+//! +0x2380 +0x2384 +0x2388 R_JPG_Y_FRAME_ADDR, _U_, _V_: pictures, Y or packed pixels, Cb, Cr
+//! +0x238C R_JPG_READ_CTRL: length of an input part; bit 23 says that the input comes in parts
+//! +0x2390 to +0x239C R_JPG_CLIP_START_X, _START_Y, _WIDTH, _HEIGHT: part of the picture to put out
+//! +0x23C0 R_JPG_CTRL: bit 0 compress, bit 1 decompress, bit 3 only a part of the picture, bits 9-4 sampling, bit 7
+//!    pixels in GP420, format 6 of the scalers (see pixels.rs), bits 13 and 26 decoded pixels as YUYV, bit 14 pixels to
+//!    compress as YUYV. The start bits stay set when the work is over: the driver takes the interrupt flags only while
+//!    one of them is set
+//! +0x23C4 R_JPG_VLC_TOTAL_LEN: longest compressed data, +0x23CC R_JPG_VLC_ADDR: their address
+//! +0x23D4 R_JPG_RING_FIFO: 0, or 9, 1, 3, 5, 7: decoded pixels go to a ring of two halves of 16, 32, 64, 128 or 256 lines
+//! +0x23DC R_JPG_RESET: bit 4 stop, falls at once (GUESS)
+//! +0x23E0 R_JPG_INT_CTRL: interrupt enable, +0x23E4 R_JPG_INT_FLAG: status, write 1 to clear: 0 compressed, 1
+//!    decompressed, 2 a half is full (none for the last), 3 an input part is used up, 6 the buffer for compressed data
+//!    is full
+//! +0x23F4 R_JPG_ENCODE_VLC_CNT: length of the compressed data
 //! +0x3000 +0x4000 Huffman tables, see `tables`
 use crate::bus::Bus;
 use crate::jpeg::{Decoder, Encoder, Huffman, Mcu, NeedInput, Sampling, Tables};

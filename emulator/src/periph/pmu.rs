@@ -1,15 +1,18 @@
-//! 0xC0050000: a window on the 8-bit registers of another block (power and clock-keeping, inferred from the BootROM
-//! keeping a signature there and the firmware keeping its time there). IRQ 0x23.
-//! Read in the BootROM (0x2672 read, 0x26B8 write) and the firmware (0x13BF4, 0x13E34):
-//! +4 number, +8 value to write, +0xC command (1 write, 2 read), +0x10 bit 0 = done, +0x14 value read.
+//! EXT_RTC, 0xC0050000: a window on the 8-bit registers of another block, which keeps the time while the camera is off
+//! (inferred from the BootROM keeping a signature there and the firmware its time). IRQ 0x23.
+//! Read in the BootROM (0x2672 read, 0x26B8 write) and the firmware (0x13BF4, 0x13E34). The names are those of the
+//! maker's driver for related chips (drv_l1_rtc.h, .c), which does the same at 0xC0090000: the "external" clock.
+//! +0x04 R_EXT_RTC_ADDR, +0x08 R_EXT_RTC_WR_DATA, +0x0C R_EXT_RTC_REQ (1 write, 2 read), +0x10 R_EXT_RTC_READY: bit 0 =
+//! done, +0x14 R_EXT_RTC_RD_DATA.
 //!
-//! The registers behind it, read in the firmware:
-//! 0x00 bit 4 = busy; the firmware waits for 0 after most writes (0x13EFC)
-//! 0x10-0x15 new value of the counter, lowest byte first (0x14438)
-//! 0x20-0x25 alarm: the counter value that sets status bit 1 (0x140B0; it leaves out 0x20)
-//! 0x30-0x35 the counter: 48 bits, 32768 a second (0x13C44)
-//! 0x40 status, 0x50 interrupt enable: bit 1 alarm; bits 0 and 2 have handlers too, their causes are not known
-//!      (handler 0x13F44)
+//! The registers behind it, read in the firmware; the same facts are in docs/hardware/soc/clocks-power.md:
+//! 0x00 R_EXTRTC_CTRL: bit 4 = busy; the firmware waits for 0 after most writes (0x13EFC)
+//! 0x10-0x15 R_EXTRTC_LOAD_TIME0 to 5: new value of the counter, lowest byte first (0x14438)
+//! 0x21-0x25 R_EXTRTC_ALARM0 to 4: bits 47-8 of the counter value that sets status bit 1 (0x140B0). 0x20, taken here as
+//!      bits 7-0, is never written
+//! 0x30-0x35 R_EXTRTC_TIME0 to 5: the counter, 48 bits, 32768 a second (0x13C44)
+//! 0x40 R_EXTRTC_INT_STATUS, 0x50 R_EXTRTC_INT_ENABLE: bit 1 alarm; bits 0 and 2 have handlers too (0x13F44): a second and
+//!      a wake-up in the maker's driver, not modelled
 use crate::log::Model;
 
 const BUSY: u8 = 1 << 4;

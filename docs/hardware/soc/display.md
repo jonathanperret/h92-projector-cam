@@ -64,8 +64,9 @@ firmware, the last stage before the display.
 | 0x18 | Bit 0 done; write 1 to clear |
 | 0x20 | Written with the source; role unknown |
 
-The source is the screen upright, 320 x 240, and the frame buffer holds it turned, so this is
-probably the data sheet's rotation engine, and the mode the angle (*inferred*). Interrupt `0x40`.
+The source, RGB565 (*run*), is the screen upright, 320 x 240, and the frame buffer holds it turned,
+so this is probably the data sheet's rotation engine, and the mode the angle (*inferred*). Interrupt
+`0x40`.
 
 **In the emulator**: the picture shown is the *source* of the image converter; nothing is written to
 its destination, so a program that draws straight into the frame buffer shows nothing there. A
