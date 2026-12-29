@@ -148,7 +148,6 @@ described so.
 | Rates of timer sources 2 and 3; starting a timer loads its preload | Delays |
 | Interrupts masked at reset; lowest number first | Order of handlers |
 | Flash ID `85 60 17`, from the P25D64SH data sheet; erase and program take no time | Little |
-| The flash controller fetches data from any memory, the internal RAM too, and takes single bytes through `+0x14` | [Writing the flash from the BootROM](../docs/bootrom.md#writing-the-flash) |
 | DMA, SPI, card and analogue conversions take no time | Races are hidden |
 | A DMA channel left enabled goes on with the next buffer when its source is written | Sound |
 | One sound sample is taken each time timer 4 overflows | Speed of the sound |

@@ -195,7 +195,10 @@ fn flash_written_from_ram() {
     let mut written = before.clone();
     written[AT..AT + 512].copy_from_slice(&data);
     assert!(ask(0x02, AT, sum ^ 1) == (1, before.clone()));
-    assert!(ask(0x02, AT, sum) == (0, written.clone()));
+    // The controller cannot fetch from the internal RAM: it writes zeros, as the camera did
+    let mut zeros = before.clone();
+    zeros[AT..AT + 512].fill(0);
+    assert!(ask(0x02, AT, sum) == (0, zeros));
     assert!(ask(0x20, AT, 0) == (0, before.clone()));
     assert!(ask(0x12, AT, sum) == (0, written));
     assert!(ask(0x20, AT, 0) == (0, before));

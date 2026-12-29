@@ -42,7 +42,7 @@ stayed for as long as USB was plugged in, 16 minutes at least (*seen on the K27*
 | Address | What |
 |---|---|
 | `0xF0000000` | BootROM, also at 0 |
-| `0xF8000000` | Internal RAM, at least 4 KiB (*seen on the K27*) |
+| `0xF8000000` | Internal RAM: 4 KiB, from "4KB SRAM for local data buffer" in the [data sheet](../datasheets/GPCV2247FV10_ds.pdf) (*inferred* to be this one) |
 | `0xB0000000` | The flash, read as memory, with no preparation (*seen*: our dump) |
 | `0x20000000`, `0xA0000000` | Main RAM, not set up in this mode |
 | `0xC0000000`, `0xD0000000` and up | Registers |
@@ -83,7 +83,9 @@ K27's notes).
 
 ## Writing the flash
 
-**State: works in the emulator, with the BootROM's own code; not yet tried on a camera.**
+**State on 2026-12-29:** in disk mode, with the working firmware, one blank sector was erased,
+programmed, read back and erased again (*seen*). From the BootROM it works in the emulator, with the
+BootROM's own code (*run*); not yet tried there on a camera.
 [write_flash.py](../tools/write_flash.py) makes the flash equal to an image, so a camera that no
 longer starts can be repaired without opening it if its header is blank, or with the needle.
 
@@ -104,18 +106,19 @@ BootROM finds no header and comes back to USB, and the tool can be run again (*r
 The broker refuses the operations that change the flash unless it is started with
 `--allow-flash-write`: start it so only with the owner's go-ahead.
 
-To find out on the camera, because the emulator cannot tell:
+What the trials in disk mode showed (*seen*, sector `0x7F0000`):
 
-- **Can the flash controller fetch its data from the internal RAM?** The firmware only ever gives it
-  main RAM. If not, `--bytewise` hands it the bytes one by one, by code that the firmware contains
-  (`0x154F0`) but, as far as we have seen, does not use.
-- **Are the flash's pins connected to the controller for commands in this mode?** Reading through
-  `0xB0000000` works, so they should be (*inferred*). The tool checks the chip's ID first and stops
-  if it is wrong.
-- **The chip's ID** is expected to be `85 60 17`, from the data sheet.
+- The chip's ID is `85 60 17`, as in its data sheet, and its status is 0: nothing is protected.
+- **The flash controller cannot fetch its data from the internal RAM**: it programmed 512 zeros,
+  while the buffer held the right bytes. The firmware only ever gives it main RAM, which is not set
+  up in the BootROM.
+- Given one by one through the controller's `+0x14`, the bytes are programmed correctly. The
+  firmware contains code for this (`0x154F0`), but no use of it was found (*read*). The tool always
+  works this way.
 
-`write_flash.py --try 0x7F0000` answers the first question on one blank sector, also in disk mode
-with the working firmware, where a mistake can be repaired from the card.
+Still to find out: whether commands reach the flash in the BootROM's USB mode. Reading through
+`0xB0000000` works there, so they should (*inferred*). The tool checks the chip's ID first and stops
+if it is wrong. `write_flash.py --try 0x7F0000` makes the same trial there.
 
 `python3 tools/test_write_flash.py` runs the tool and the broker's rules against the emulated
 BootROM: lost header, blank flash, an interruption, refusals. The stock firmware then starts.
