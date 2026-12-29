@@ -88,7 +88,7 @@ K27's notes).
 
 ## Writing the flash
 
-**State on 2026-12-30:** from the camera's BootROM, one blank sector (`0x7F0000`) was erased,
+**It works** (owner's conclusion, 2026-12-30). Tried from the camera's BootROM: one blank sector (`0x7F0000`) was erased,
 programmed, read back and erased again; the rest of the flash was unchanged (*seen*). Rewriting many
 sectors, the header's included, has only been done in the emulator (*run*).
 

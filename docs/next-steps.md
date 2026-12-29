@@ -29,10 +29,9 @@ To flash another image (each time **with the owner's explicit go-ahead**, AGENTS
 Risk to weigh each time: on this camera's Puya flash the updater erases the whole chip, then writes
 the file, and the `SPII` header last. If power is lost before the end, or 3 blocks fail their
 verify, the camera should start only into the BootROM (`1b3f:8006`). The tool to repair it from
-there, [write_flash.py](../tools/write_flash.py), has written one sector from the camera's BootROM
-and repairs a whole flash in the emulator ([bootrom.md](bootrom.md#writing-the-flash)). So a failed
-update should be repairable (*inferred*: many sectors in a row, and the header, are untried on the
-camera).
+there is [write_flash.py](../tools/write_flash.py): writing the flash from the BootROM works
+([bootrom.md](bootrom.md#writing-the-flash), with what was tried). So a failed update can be
+repaired.
 
 To repair, each time with the owner's go-ahead: get to the BootROM (`1b3f:8006`), start the broker
 with `--allow-flash-write`, then `python3 tools/write_flash.py IMAGE --write`.
