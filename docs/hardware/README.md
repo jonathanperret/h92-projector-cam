@@ -58,9 +58,11 @@ nothing to the flash without the owner's go-ahead.
 
 ## How things are written
 
-- `0xD0500000+2C0` is the register at `0xD05002C0`: the peripheral's base, then the offset in
-  hexadecimal. Tables of one peripheral give the offset alone. Registers are 32 bits wide, in
-  memory, and little endian.
+- **Every hexadecimal number has the prefix `0x`**, offsets in tables too; a number without it is
+  decimal. The only exceptions are USB IDs, in their usual form (`1b3f:8006`), and names or
+  markings of parts (GPCV2247F, `4056E`).
+- `0xD0500000+0x2C0` is the register at `0xD05002C0`: the peripheral's base, then the offset. Tables
+  of one peripheral give the offset alone. Registers are 32 bits wide, in memory, and little endian.
 - Bits are numbered from 0, the lowest; `14:10` is the field from bit 14 down to bit 10.
 - **Names come from existing documentation whenever there is one**, spelt as there: the data sheet,
   the messages of the BootROM, then the [SDK of related chips](#the-sdk-of-related-chips). A name is

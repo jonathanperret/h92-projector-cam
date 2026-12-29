@@ -5,11 +5,11 @@ board. Its controller: [spi-flash](../soc/spi-flash.md).
 
 | | | Known |
 |---|---|---|
-| ID, command `9F` | `85 60 17` | *seen* |
-| Unique number, command `4B` | 16 bytes after 4 dummy bytes | *seen* |
-| Security registers, command `48` | Three of 1024 bytes, at `0x1000`, `0x2000`, `0x3000`; hold data in their first 256 bytes, not locked | *seen* |
-| Status registers, commands `05` and `35` | Both 0 | *seen* |
-| Erase and write | Pages of 256 bytes, sectors of 4 KiB, whole chip by `60` | *data sheet*, *read* |
+| ID, command `0x9F` | `0x85 0x60 0x17` | *seen* |
+| Unique number, command `0x4B` | 16 bytes after 4 dummy bytes | *seen* |
+| Security registers, command `0x48` | Three of 1024 bytes, at `0x1000`, `0x2000`, `0x3000`; hold data in their first 256 bytes, not locked | *seen* |
+| Status registers, commands `0x05` and `0x35` | Both 0 | *seen* |
+| Erase and write | Pages of 256 bytes, sectors of 4 KiB, whole chip by `0x60` | *data sheet*, *read* |
 
 **What it must hold for the camera to start**: the [image header](../soc/boot.md#image-header) and
 the image. The stock firmware also compares the security registers with the unique number, and

@@ -18,7 +18,8 @@ Start with [README.md](README.md), then [docs/next-steps.md](docs/next-steps.md)
   proves nothing about the hardware. List it in
   [open-questions.md](docs/hardware/open-questions.md) with its test until that is done.
 - Name registers as existing documentation does (data sheet, the vendor's SDK) whenever it has a name;
-  [how](docs/hardware/README.md#how-things-are-written). Ours only otherwise.
+  [how](docs/hardware/README.md#how-things-are-written). Ours only otherwise. Write hexadecimal
+  numbers with `0x`, always.
 - **One session at a time has the camera.** Before any USB contact with it, its card's disk
   included, take your turn with `tools/camqueue/camqueue.py`, and give it back after; no other tool
   checks. How: [tools/camqueue/README.md](tools/camqueue/README.md).

@@ -4,17 +4,17 @@
 
 | Offset | Name | Meaning |
 |---|---|---|
-| 0, 4 | `R_INT_IRQFLAG`, `R_INT_FIQFLAG` | Not used by our code |
-| 20 | `R_INT_KECON` | Three external lines: bits 2:0 enable, 5:3 which edge, 8:6 flags (write 1 to clear) |
-| 28 | `R_INT_IRQNUM` | Number of the IRQ to serve, 0 if none |
-| 2C | `R_INT_FIQNUM` | The same for FIQ |
-| 30 | `R_INT_IRQMASK` | Mask of IRQs 33 to 64: IRQ n is bit 64 − n; 1 = masked |
-| 34 | `R_INT_FIQMASK` | Mask of the FIQs |
-| 38 | `R_INT_GMASK` | Bit 0: everything masked |
-| 54 | | Mask of IRQs 1 to 32: IRQ n is bit 32 − n. Not in the *SDK* |
+| 0x0, 0x4 | `R_INT_IRQFLAG`, `R_INT_FIQFLAG` | Not used by our code |
+| 0x20 | `R_INT_KECON` | Three external lines: bits 2:0 enable, 5:3 which edge, 8:6 flags (write 1 to clear) |
+| 0x28 | `R_INT_IRQNUM` | Number of the IRQ to serve, 0 if none |
+| 0x2C | `R_INT_FIQNUM` | The same for FIQ |
+| 0x30 | `R_INT_IRQMASK` | Mask of IRQs 33 to 64: IRQ n is bit 64 − n; 1 = masked |
+| 0x34 | `R_INT_FIQMASK` | Mask of the FIQs |
+| 0x38 | `R_INT_GMASK` | Bit 0: everything masked |
+| 0x54 | | Mask of IRQs 1 to 32: IRQ n is bit 32 − n. Not in the *SDK* |
 
-**To serve them**: read +28; call the handler of that line, which clears the peripheral's own flag;
-read +28 again, until it is 0. Nothing is written to the controller.
+**To serve them**: read +0x28; call the handler of that line, which clears the peripheral's own
+flag; read +0x28 again, until it is 0. Nothing is written to the controller.
 
 ## Lines
 

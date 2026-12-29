@@ -180,7 +180,7 @@ fn main() {
         if prints {
             if let Some(t) = debug::debug_print(m) {
                 eprintln!(
-                    "[{:>10}] print from {:x}: {}",
+                    "[{:>10}] print from 0x{:x}: {}",
                     m.cpu.steps,
                     m.cpu.reg(14),
                     t.trim_end()
@@ -203,7 +203,7 @@ fn main() {
     let sp = m.cpu.reg(13);
     eprint!("stack:");
     for i in 0..12 {
-        eprint!(" {:08x}", m.bus.peek32(sp.wrapping_add(i * 4)));
+        eprint!(" 0x{:08x}", m.bus.peek32(sp.wrapping_add(i * 4)));
     }
     eprintln!();
     let names = [
@@ -260,7 +260,7 @@ fn main() {
             eprintln!(
                 "  {}",
                 c.iter()
-                    .map(|(a, n)| format!("{a:x}({n})"))
+                    .map(|(a, n)| format!("0x{a:x}({n})"))
                     .collect::<Vec<_>>()
                     .join(" ")
             );
@@ -274,7 +274,7 @@ fn main() {
             "came from: {}",
             m.last_pcs(16)
                 .iter()
-                .map(|a| format!("{a:x}"))
+                .map(|a| format!("0x{a:x}"))
                 .collect::<Vec<_>>()
                 .join(" ")
         );
@@ -384,20 +384,20 @@ fn new_card(paths: &[PathBuf]) -> Result<Vec<u8>, String> {
 fn describe(s: &Stop) -> String {
     match s {
         Stop::Limit => "instruction limit".into(),
-        Stop::Breakpoint(a) => format!("breakpoint at {a:08x}"),
-        Stop::Lost(a) => format!("program counter outside the memories, {a:08x}"),
-        Stop::Undefined(a, op) => format!("undefined instruction {op:08x} at {a:08x}"),
+        Stop::Breakpoint(a) => format!("breakpoint at 0x{a:08x}"),
+        Stop::Lost(a) => format!("program counter outside the memories, 0x{a:08x}"),
+        Stop::Undefined(a, op) => format!("undefined instruction 0x{op:08x} at 0x{a:08x}"),
         Stop::Unpredictable(a, op) => {
-            format!("instruction {op:08x} at {a:08x}, whose result is not defined")
+            format!("instruction 0x{op:08x} at 0x{a:08x}, whose result is not defined")
         }
-        Stop::DeadLoop(a) => format!("endless loop at {a:08x} with interrupts masked"),
+        Stop::DeadLoop(a) => format!("endless loop at 0x{a:08x} with interrupts masked"),
     }
 }
 
 fn print_state(m: &Machine) {
     let c = &m.cpu;
     let mut s = format!(
-        "pc={:08x} {}{}",
+        "pc=0x{:08x} {}{}",
         c.pc(),
         mode_name(c.cpsr()),
         if c.thumb() { " T" } else { "  " }
@@ -410,7 +410,7 @@ fn print_state(m: &Machine) {
         };
     }
     for i in 0..15 {
-        s += &format!(" r{i}={:x}", c.reg(i));
+        s += &format!(" r{i}=0x{:x}", c.reg(i));
     }
     eprintln!("{s}");
 }

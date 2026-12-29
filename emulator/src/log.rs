@@ -79,7 +79,7 @@ impl AccessLog {
         self.last_new = step;
         if self.live && (self.all || model != Model::Modelled) {
             eprintln!(
-                "[{step:>10}] pc={pc:08x} {} {addr:08x}/{} {value:0w$x} {}{}",
+                "[{step:>10}] pc=0x{pc:08x} {} 0x{addr:08x}/{} 0x{value:0w$x} {}{}",
                 if write { "W" } else { "R" },
                 size * 8,
                 model.tag(),
@@ -93,14 +93,14 @@ impl AccessLog {
 
     /// One line per register, address and program counter.
     pub fn summary(&self, unmodelled_only: bool) -> String {
-        let mut s = String::from("address   rw size        count  pc        values                                  model\n");
+        let mut s = String::from("address     rw size       count  pc          values                                  model\n");
         for ((addr, write, pc, size, model), e) in &self.entries {
             if unmodelled_only && *model == Model::Modelled {
                 continue;
             }
-            let v: Vec<String> = e.values.iter().map(|v| format!("{v:x}")).collect();
+            let v: Vec<String> = e.values.iter().map(|v| format!("0x{v:x}")).collect();
             s += &format!(
-                "{addr:08x}  {}  {:<3} {:>12}  {pc:08x}  {:<38}  {}{}\n",
+                "0x{addr:08x}  {}  {:<3} {:>12}  0x{pc:08x}  {:<38}  {}{}\n",
                 if *write { "W" } else { "R" },
                 size * 8,
                 e.count,

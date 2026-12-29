@@ -18,17 +18,17 @@ What the BootROM's bulk transfers use (*read*, *run*):
 
 | Offset | Meaning |
 |---|---|
-| 0 | DMA: 23:0 length, 28 from the host to memory, 29 empties the buffer, 30 that is done, 31 start |
-| 4 | DMA address, a multiple of 4; the BootROM uses DMA only for multiples of 512 bytes |
-| 80 | Bit 18: reset, 0 when done |
-| 84, 88 | Enable and status; bit 25: DMA from the host done |
-| 330 | Bulk pipes: 3 received packet taken, 4 packet to send complete, 8 send on, 9 receive on |
-| 370 | Data, 4 bytes at a time |
-| 398 | Which of the 4 bytes count, a bit each |
-| 39C, 3A0 | Length received, low and high bytes |
-| 3B8 | Bit 1: full speed |
-| 3BC | Bit 1 stalls the pipe to the host |
-| 400, 404 | Status (write 1 to clear) and enable: 0 bus reset, 6 packet sent, 7 packet received, 15 DMA to the host done, 18 configured |
+| 0x0 | DMA: 23:0 length, 28 from the host to memory, 29 empties the buffer, 30 that is done, 31 start |
+| 0x4 | DMA address, a multiple of 4; the BootROM uses DMA only for multiples of 512 bytes |
+| 0x80 | Bit 18: reset, 0 when done |
+| 0x84, 0x88 | Enable and status; bit 25: DMA from the host done |
+| 0x330 | Bulk pipes: 3 received packet taken, 4 packet to send complete, 8 send on, 9 receive on |
+| 0x370 | Data, 4 bytes at a time |
+| 0x398 | Which of the 4 bytes count, a bit each |
+| 0x39C, 0x3A0 | Length received, low and high bytes |
+| 0x3B8 | Bit 1: full speed |
+| 0x3BC | Bit 1 stalls the pipe to the host |
+| 0x400, 0x404 | Status (write 1 to clear) and enable: 0 bus reset, 6 packet sent, 7 packet received, 15 DMA to the host done, 18 configured |
 
 The control pipe, and so the enumeration, is not written up.
 

@@ -33,7 +33,7 @@ Needs a Rust toolchain; no other crate. The dumps are read from [../dumps](../du
 cargo build --release
 target/release/h92emu --limit 400M --debug-print --log off --card-file some.bin --screen home.ppm
 target/release/h92emu --limit 400M --release-power 100M --press 320M:1:15M --debug-print --log off   # OK
-target/release/h92emu --break b80 --log new      # stop at the idle task, log registers as they are used
+target/release/h92emu --break 0xb80 --log new    # stop at the idle task, log registers as they are used
 target/release/h92emu --help
 cargo test --release
 cargo test --release -- --ignored                # the whole card update, about 2 minutes

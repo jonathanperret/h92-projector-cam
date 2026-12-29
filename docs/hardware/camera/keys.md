@@ -18,8 +18,8 @@ With v the result, 0 to 4095:
 | to 2000 | 1 |
 | to 2500 | 12 |
 
-The power button is bit 0 of `0xD0000000+68`, code 9. The firmware takes a button after three equal
-readings.
+The power button is bit 0 of `0xD0000000+0x68`, code 9. The firmware takes a button after three
+equal readings.
 
 **Which button gives which code is not known**, nor the exact value of each. In the home menu 7 goes
 back, 8 forward, 1 opens, 12 opens the camera (*run*).

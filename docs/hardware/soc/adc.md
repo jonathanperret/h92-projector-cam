@@ -6,23 +6,23 @@ to 5 are `IOC0` to `IOC4`. The *SDK* has this block at `0xC00C0000`, with the sa
 
 | Offset | Name | Meaning |
 |---|---|---|
-| 0 | `R_ADC_SETUP` | 15 on (`ADC_ADBEN`); 10:8 and 6:4 two fields that the firmware has routines for: 6:4 is an input number for automatic conversions (*SDK*) |
-| 4 | `R_ADC_MADC_CTRL` | One conversion asked for by the program: 2:0 input; 4 and 5 error flags, write 1 to clear; 6 start; 7 ready; 14 interrupt enable; 15 interrupt flag (write 1 to clear) |
-| 8 | `R_ADC_MADC_DATA` | Its result, in bits 15:4 |
-| C | `R_ADC_ASADC_CTRL` | Automatic conversions, at a timer's pace: 3:0 number of results waiting, 7:4 queue level, 14 interrupt enable, 15 interrupt flag |
-| 10 | `R_ADC_ASADC_DATA` | Their results, a queue; interrupt `0x2F` |
-| 14 | `R_ADC_TP_CTRL` | Touch panel (*SDK*); not used |
-| 18 | `R_ADC_USELINEIN` | One bit for each input, set for those in use |
-| 1C | `R_ADC_SH_WAIT` | Set to `807` at start; sampling time (*inferred* from the name) |
+| 0x0 | `R_ADC_SETUP` | 15 on (`ADC_ADBEN`); 10:8 and 6:4 two fields that the firmware has routines for: 6:4 is an input number for automatic conversions (*SDK*) |
+| 0x4 | `R_ADC_MADC_CTRL` | One conversion asked for by the program: 2:0 input; 4 and 5 error flags, write 1 to clear; 6 start; 7 ready; 14 interrupt enable; 15 interrupt flag (write 1 to clear) |
+| 0x8 | `R_ADC_MADC_DATA` | Its result, in bits 15:4 |
+| 0xC | `R_ADC_ASADC_CTRL` | Automatic conversions, at a timer's pace: 3:0 number of results waiting, 7:4 queue level, 14 interrupt enable, 15 interrupt flag |
+| 0x10 | `R_ADC_ASADC_DATA` | Their results, a queue; interrupt `0x2F` |
+| 0x14 | `R_ADC_TP_CTRL` | Touch panel (*SDK*); not used |
+| 0x18 | `R_ADC_USELINEIN` | One bit for each input, set for those in use |
+| 0x1C | `R_ADC_SH_WAIT` | Set to `0x807` at start; sampling time (*inferred* from the name) |
 
-**One reading** (*read*, *run*): write bits 15, 5 and 4 of +4, which clears the flags, then bit 14,
-then bit 6. On interrupt `0x3D`, if bits 5:4 are 0 (no error) and bit 7 is 1, write bit 15 back,
-then read +8 and shift it right by 4.
+**One reading** (*read*, *run*): write bits 15, 5 and 4 of +0x4, which clears the flags, then bit
+14, then bit 6. On interrupt `0x3D`, if bits 5:4 are 0 (no error) and bit 7 is 1, write bit 15 back,
+then read +0x8 and shift it right by 4.
 
 The camera's buttons and battery are on input 0: [keys](../camera/keys.md).
 
-Registers from +40 are set with the sound input: `R_MIC_SETUP` and the like in the *SDK*. Not looked
-at.
+Registers from +0x40 are set with the sound input: `R_MIC_SETUP` and the like in the *SDK*. Not
+looked at.
 
 **In the emulator**: modelled, for input 0; conversions take no time.
 

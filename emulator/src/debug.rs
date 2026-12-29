@@ -83,7 +83,7 @@ pub fn tasks(m: &mut Machine) -> String {
             0x20 => "waits for flags",
             _ => "?",
         };
-        let mut calls = vec![format!("{:x}", m.bus.peek32(sp + 15 * 4))];
+        let mut calls = vec![format!("0x{:x}", m.bus.peek32(sp + 15 * 4))];
         for i in 16..200 {
             let w = m.bus.peek32(sp + 4 * i);
             if w & 3 == 0
@@ -91,11 +91,11 @@ pub fn tasks(m: &mut Machine) -> String {
                 && m.bus.peek32(w - 4) >> 24 == 0xeb
                 && calls.len() < 8
             {
-                calls.push(format!("{w:x}"));
+                calls.push(format!("0x{w:x}"));
             }
         }
         out += &format!(
-            "  {prio:>2} {what:<22} event {:<7x} ticks {ticks:<5} at {}\n",
+            "  {prio:>2} {what:<22} event {:<#9x} ticks {ticks:<5} at {}\n",
             m.bus.peek32(t + 0x1c),
             calls.join(" < ")
         );

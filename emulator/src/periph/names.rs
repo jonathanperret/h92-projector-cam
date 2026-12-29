@@ -32,5 +32,5 @@ const BLOCKS: &[(u32, &str)] = &[
 
 pub fn name(a: u32) -> Option<String> {
     let b = BLOCKS.iter().find(|b| b.0 == a >> 16)?;
-    Some(format!("{}+{:x}", b.1, a & 0xffff))
+    Some(format!("{}+0x{:x}", b.1, a & 0xffff))
 }

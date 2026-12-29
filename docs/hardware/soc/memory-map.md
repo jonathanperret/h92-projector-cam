@@ -13,7 +13,7 @@
 | `0xF0000000` | 32 KiB | BootROM | *seen* |
 | `0xF7000000` | | Cache tags, one MiB apart for each of 4 ways | *read* |
 | `0xF8000000` | 4 KiB | On-chip RAM (data sheet: 4 KiB). The emulator gives it 64 KiB, a *guess* | *seen*, 4 KiB |
-| `0xF8400000` | | Addresses of the exception handlers, from +0 to +14 | *read* |
+| `0xF8400000` | | Addresses of the exception handlers, from +0x0 to +0x14 | *read* |
 | `0xF8500000` | 4 | Written to pass the time during clock changes | *read* |
 | `0xFF000000` | | Cache control | *read* |
 
@@ -40,7 +40,7 @@ that starts the SDRAM controller, a *guess*.
 | `0xC00B0000` | `I2C` | I2C master | no | [i2c](i2c.md) |
 | `0xC00D0000` | `ADC` | Analogue-to-digital converter | yes | [adc](adc.md) |
 | `0xC00E0000` | `DAC` | Sound output | part | [audio](audio.md) |
-| `0xC0150000` | `FUSES` | Words that the BootROM reads at +4, +8, +C; probably fuses (*inferred*) | no | |
+| `0xC0150000` | `FUSES` | Words that the BootROM reads at +0x4, +0x8, +0xC; probably fuses (*inferred*) | no | |
 | `0xC0240000` | `IMAGECONV` | Image converter | stub | [display](display.md#image-converter) |
 | `0xC0250000` | `SDC1` | Second card controller | no | [sd](sd.md) |
 | `0xC0260000` | `SDC0` | Card controller | yes | [sd](sd.md) |
@@ -54,7 +54,7 @@ that starts the SDRAM controller, a *guess*.
 
 Written or read by the stock firmware or the BootROM, role unknown: `0xC01B0000` (`P_CONV420` in the
 *SDK*), `0xD0800000` (over 600 registers and tables; the *SDK* has only a de-flicker filter there),
-`0xD0F00000` (used just after `0xD0000000+0C`), `0xD1300000`, `0xD1400000` (*run*).
+`0xD0F00000` (used just after `0xD0000000+0x0C`), `0xD1300000`, `0xD1400000` (*run*).
 
 **Sources.** Firmware: `0x17C58` (exception handlers), `0x17DB8` (cache). BootROM: `0x3B4C`
 (clock change), `0x359E` (fuses).
