@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.sock
+.DS_Store
+build/
+.claude/worktrees/

@@ -1,0 +1,17 @@
+# H92 projector camera: rules for every session
+
+Start with [README.md](README.md), then [docs/next-steps.md](docs/next-steps.md).
+
+- **Nothing is written to the camera's flash without the owner's explicit go-ahead, each time.**
+  Until the stock firmware's updater is understood, that includes giving the camera a card with a
+  file in its root folder that the firmware could take for an update.
+- [vision-print-cam](https://github.com/jonathanperret/vision-print-cam) and
+  [k27-print-cam](https://github.com/jonathanperret/k27-print-cam) are similar projects on two
+  print cameras, with their own processors: a source of ideas for methods, tools and Rust code.
+  Nothing known about those cameras is assumed to hold for this one.
+- Each fact in the notes says how it is known: *seen* on the camera, *read* in the code of a dump,
+  read on a named web page, or *inferred*. Keep it so, and correct a note when it proves wrong.
+  Check in the dumps or on the camera rather than from memory.
+- The camera is on the owner's bench: ask them to press, plug or open things.
+- Write in neutral, standard technical terms. Lines are at most 100 columns, but for tables and
+  links.
