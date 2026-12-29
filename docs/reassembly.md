@@ -17,12 +17,28 @@ Screws counted: 4 for the board, 4 for the projector unit, 6 for the tray, 2 for
 - The three flat-cable sockets are printed 下接翻盖: flip-up lid, contacts facing the board. Lift
   the black lid, push the cable in straight, press the lid down.
 
+## Cables, in order
+
+| | Cable | Socket | Step |
+|---|---|---|---|
+| 1 | **Loudspeaker** | 喇叭, under the board | 1, before the board goes in |
+| 2 | Camera, flat | 摄像头 | 2: still plugged in; check it before the projector unit covers it |
+| 3 | Lamp | 投影灯 | 4 |
+| 4 | Fan | 风扇 | 4, before the projector panel's cable |
+| 5 | Projector panel, flat | 投影屏 | 4 |
+| 6 | Main screen, flat | 主屏 | 4 |
+| 7 | Buttons, red and black wires | `KEY1`, `KEY2` | 4 at the board, 9 at the button boards |
+| 8 | **Battery** | 电池 | 7, last |
+
+The microphone's wires are soldered.
+
 ## 1. Loudspeaker
 
 ![Loudspeaker and the underside of the board](../photos/reassembly/1-speaker.jpg)
 
-Lay the loudspeaker in its place in the shell, inside the foam ring. Plug it into the socket 喇叭 on
-the underside of the board (shown from below, so its USB socket is on the left): it cannot be reached once the board is in.
+1. Lay the loudspeaker in its place in the shell, inside the foam ring.
+2. **Plug its cable into the socket 喇叭 on the underside of the board.** It cannot be reached once
+   the board is in. The board is shown from below, so its USB socket is on the left.
 
 ## 2. Board
 
@@ -35,7 +51,8 @@ the underside of the board (shown from below, so its USB socket is on the left):
    socket is probably that one (*inferred*).
 4. Leave E1 to E4 empty: they are for the projector unit.
 
-The camera's flat cable stays plugged in, and leaves on the side of the battery socket.
+**Check that the camera's flat cable is fully in and its lid is down**: the projector unit covers its
+socket. The cable leaves on the side of the battery socket.
 
 ## 3. Projector unit
 
@@ -87,7 +104,7 @@ F1 and F2 are the holes for the fan's two screws.
 1. Set the fan over the heat sink, its wires leaving at the corner by F1, and screw F1 and F2. The
    two other corners had no screw.
 2. Arrange the cables as in the photo, clear of the fan's blades.
-3. Plug in the battery (电池), last. The board prints `-` and `+` beside the socket: check that the
+3. **Plug in the battery** (电池), last. The board prints `-` and `+` beside the socket: check that the
    black wire is at `-` and the red at `+`.
 
 ## 8. Try it before closing
