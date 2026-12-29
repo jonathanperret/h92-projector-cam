@@ -34,4 +34,5 @@ that read, and no data towards the camera.
 
 - [docs/origin.md](docs/origin.md): what the box and the shops say, and who may make it
 - [docs/usb-and-card.md](docs/usb-and-card.md): the USB device, and the files the camera writes to a card
+- [datasheets/GPCV2247FV10_ds.pdf](datasheets/GPCV2247FV10_ds.pdf): Generalplus GPCV2247F data sheet (v1.0, the K27's processor; this camera's is unconfirmed but behaves the same over USB)
 - [docs/next-steps.md](docs/next-steps.md): open questions and what to do next

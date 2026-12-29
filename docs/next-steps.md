@@ -26,14 +26,18 @@ the order that costs least:
      download directly for some values (bit 3 set → USB MSDC; bits 3+4 → ISP mode; bits 0+2 →
      ICE mode). The bits are active-high (set → that mode), matching the older GPL162004A, whose
      BootROM "goes to USB when a pin is high at reset": the trap pin wants to be pulled *high*,
-     not grounded. **The trap sits on the LCD (screen) data bus.** On the sibling GPCV2159A
-     (same family, datasheet readable) IOTRAP is pin 33 / ball P6 / GPIO `IOD3`, labelled
-     "LCD Data 0/IOTRAP"; LCD Data 0–7 are `IOD3`–`IOD10`. The GPCV2247F's own datasheet is gated
-     behind a download check and was not read, so its exact pin is unconfirmed, and the K27 reads
-     four trap bits (`0x1D`), likely several low LCD-data lines. So the place to probe is the
-     screen's parallel data lines, pulled high at power-up, watching for `1b3f:8006`. The Charmera
-     toolkit, on the same GPCV2247F, found no BootROM entry at all — so the flash-DO method above
-     is the sure path, and the IOTRAP strap is only a lead.
+     not grounded. **The trap sits on the LCD (screen) data bus.** The GPCV2247F datasheet
+     ([datasheets/GPCV2247FV10_ds.pdf](../datasheets/GPCV2247FV10_ds.pdf), the K27's chip; this
+     camera's is unconfirmed but behaves identically over USB) shows "IO Trap Latch at rising
+     edge of SYSTEM RESETB" in its power sequence, and its signal table puts the TFT data bus on
+     `IOA0`–`IOA7` = **TFT D0–D7 = QFN64 pins 31–38**. That table does not label which is the
+     trap, but the sibling GPCV2159A labels its "LCD Data 0" pin "LCD Data 0/IOTRAP", so the
+     trap is on the data bus. The four trap bits `0x1D` are bits 0, 2, 3, 4, which likely map to
+     TFT D0, D2, D3, D4 (`IOA0`, `IOA2`, `IOA3`, `IOA4` = pins 31, 33, 34, 35) — *inferred*, not
+     stated — with the USB-MSDC bit (3) on TFT D3 (`IOA3`, pin 34). So probe the screen's data
+     lines, pulled high at power-up, watching for `1b3f:8006`. The Charmera toolkit, on the same
+     GPCV2247F, found no BootROM entry at all — so the flash-DO method above is the sure path, and
+     the IOTRAP strap is only a lead.
 6. **Open the case**: read the markings of the processor and the flash chip and the text printed
    on the board, photograph both sides. Find DO/GND on the flash, and the IOTRAP strap pads, for
    the step above.
