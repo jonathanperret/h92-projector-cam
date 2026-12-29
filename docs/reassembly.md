@@ -1,7 +1,7 @@
 # Putting the camera back together
 
 The [teardown photos](../photos/teardown-01-shells-split.jpg) in reverse, replaced by photos of the
-reassembly where there is one (pictures 2 to 6). Yellow marks are screws,
+reassembly where there is one (pictures 2 to 7). Yellow marks are screws,
 blue marks are parts and plugs. The positions are *seen* in the photos; what is *inferred* says so.
 Pictures 1 to 7 are all turned the same way: lens up, battery socket on the left, USB socket on the
 right. No photo shows the rear part of the case, or the camera before its shells were split:
@@ -140,10 +140,10 @@ B1 and B2 are the posts for the battery's strap, in the next step.
 
 ## 7. Battery
 
-![The battery under its strap](../photos/reassembly/7-battery.jpg)
+![The battery in the tray](../photos/reassembly/7-battery.jpg)
 
 1. Move the camera's cable out of the tray. Lay the battery in it, wires towards the fan and out on
-   the side of the battery socket. (The photo was taken without the fan.)
+   the side of the battery socket. The photo was taken before the strap went on.
    A weak adhesive holds the battery to the tray (*seen* by the owner): place it right the first
    time, then press it down gently with a flat hand. To take it off again, peel it slowly, without
    bending the battery or prying with metal.
@@ -155,6 +155,8 @@ B1 and B2 are the posts for the battery's strap, in the next step.
 3. Arrange the cables as in the photo, clear of the fan's blades.
 4. **Battery** (电池), last. The board prints `-` and `+` beside the socket: check that the black wire
    is at `-` and the red at `+`.
+5. Check now that the camera starts, with the power button: bottom left, seen from the rear. Leave the
+   projector off until step 8.
 
 ## 8. Outer lens, and a try before closing
 
