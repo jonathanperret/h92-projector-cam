@@ -51,14 +51,20 @@ came with the rises of `IOC12`, its edge bit being 1. Line 2 gave no flag in eit
 had to be chosen in the pin registers, and the projector may be off.
 
 The flag is set with the interrupt masked in the controller too (*seen*), so a program can wait for
-it in a loop. That line 1 then raises IRQ `0x16` is *read* in the stock firmware, which has the same
-routine for the three lines but uses line 0 only; it has not been tried.
+it in a loop. **Line 1 raises IRQ `0x16`** (*seen*): a routine of our own was called once for each of
+13 rises of `IOC13`, with the pin still at 1, and line 0 went on beside it.
 
 **Beside the stock firmware**, its routine for line 0 writes back the whole register, and so clears
 the flags of the other lines too (*read*, `0x1B520`). To wait for the flag of line 1, mask IRQ
 `0x26` meanwhile. When clearing a flag, write 0 to the two others.
 
-**Example:** [lines](../examples.md#lines-the-external-interrupt-lines).
+For an interrupt, use that same routine, which serves all three lines: put its address in the
+handler table for IRQ `0x16` (`0xBCA70`), and that of your routine, called for line 1, at `0xBCA10`.
+Both are 0 beside the stock firmware (*seen*). It goes by the flags alone, so it may call yours for
+a line that is switched off (*read*, *run*).
+
+**Examples:** [lines](../examples.md#lines-the-external-interrupt-lines),
+[handler](../examples.md#handler-an-interrupt-at-each-projector-refresh).
 
 **In the emulator**: line 0 only; lines 1 and 2 never get an edge.
 

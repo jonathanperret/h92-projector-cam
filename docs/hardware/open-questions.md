@@ -24,7 +24,7 @@ What a game needs first ([coverage](coverage.md#what-an-app-needs)).
 | Question | What is known | Test |
 |---|---|---|
 | Do the values of the keys move with the battery? | [keys](camera/keys.md#two-keys-at-once): measured on USB only | RAM: each key held once with the battery low, [key_pairs.py](../../tools/key_pairs.py) for the pairs |
-| Does external line 1 raise IRQ `0x16`? Which pin feeds line 2? | Line 1's flag follows `IOC13`; line 2 stayed silent ([interrupts](soc/interrupts.md#external-lines)) | RAM: a handler of our own for `0x16`, with the stock firmware's put back after. Line 2: no safe test known |
+| Which pin feeds external line 2? | It stayed silent while `IOC12` and `IOC13` changed ([interrupts](soc/interrupts.md#external-lines)) | No safe test known: drive no pin whose use is unknown |
 
 ## Chip
 

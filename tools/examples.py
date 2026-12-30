@@ -1,6 +1,6 @@
 """Runs the examples of docs/hardware/examples.md (ram/examples/) from the camera's RAM and prints what they find. Disk mode, patched firmware, broker running.
     python3 tools/examples.py [NAME ...]     clock timer loop adc dma rtc square turn refresh lines sprite invalidate; all of them if none is named
-                                             sensor, projector, backlight, alternate and tone run only if named
+                                             sensor, projector, backlight, alternate, tone and handler run only if named
                                              cache and cost likewise; replace too, which has not run on the camera yet
     python3 tools/examples.py --look         only reads: the state of the camera and where the code would go
 The code and the pointer are put back (see run_ram.py). Does not touch the flash."""
@@ -156,6 +156,12 @@ def lines(c,at):
         assert r[0]==1 and n[0]>5 and on==(before[0]&0xf|6|(0x30 if arg==1 else 0)),'not as expected'
         found+=n[1:]
     print('lines 1 and 2 stay silent' if not any(found) else 'line 1 follows IOC13, as seen before' if found[0] and found[2] and not found[1] and not found[3] else 'not as seen before')
+def handler(c,at):
+    regs=lambda:[run_ram.word(c,a)&m for a,m in {0xd0100020:0x2f,0xd0100030:1<<26,0xd0100054:3<<10,0xbca10:~0,0xbca70:~0}.items()]
+    before=regs(); r=ask(c,1); now=regs(); assert now==before,'not put back: '+' '.join(map(hex,now))
+    assert r[0] in(1,2),'nothing done: '+(COMMON|{0x11:'the lines, their interrupts or the stock firmware\'s tables are not as expected'}).get(r[0],hex(r[0]))
+    print(f'{r[1]} interrupts of line 1 in {r[5]*UNIT*1e3:.1f} ms, {r[2]} with IOC13 at 1, {r[4]} not in interrupt mode; {r[3]} rises of IOC13 seen; R_INT_KECON {r[6]:#x}')
+    assert r[0]==1 and abs(r[1]-r[3])<=1 and r[2]==r[1]>5,'not one interrupt for each rise'
 # Compared after tone, without the flags: the sound output, the volume, timer 4, the mask of the DMA's interrupt, the table of DMA channels taken
 SOUND={0xc00e0000:0x7fff,0xc00e0020:0x7fff,0xc00e002c:~0,0xc0020080:0x7fff,0xc0020088:~0,0xd0100030:1<<8,0xbc9b4:~0}
 def tone(c,at):
@@ -211,7 +217,7 @@ def cost(c,at):
         r=ask(c,arg); assert r[0]==1,'result '+hex(r[0]); base=base or r
         print(f'{name}: {r[1]} cycles, then {r[2]}; {(r[1]-base[1])/64:.2f} and {(r[2]-base[2])/64:.2f} each')
 ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square,turn=turn,refresh=refresh,lines=lines,sprite=sprite,invalidate=invalidate)
-NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate,tone=tone,cache=cache,replace=replace,cost=cost)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment, or make a sound
+NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate,tone=tone,handler=handler,cache=cache,replace=replace,cost=cost)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment, or make a sound
 def run(c,names,wait=1,look=False):
     failed=[]
     for n in names:
