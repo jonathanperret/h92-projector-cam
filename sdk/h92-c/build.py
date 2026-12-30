@@ -12,16 +12,17 @@ CLANG=os.environ.get('CLANG','clang')
 FLAGS=['--target=armv4t-none-eabi','-mcpu=arm7tdmi','-std=gnu23','-O2','-g','-ffunction-sections','-fdata-sections',
        '-nostdlibinc','-I'+HERE+'/include']
 WARNINGS=['-Wall','-Wextra']
+# What a cargo around this one has set is not for the SDK, which has its own toolchain
+ENV={k:v for k,v in os.environ.items() if not k.startswith(('CARGO','RUSTUP_TOOLCHAIN')) and k!='RUSTC'}
 
 def library(features=()):
     """Builds the library; its path."""
-    env={k:v for k,v in os.environ.items() if not k.startswith(('CARGO','RUSTUP_TOOLCHAIN'))}
-    subprocess.run(['cargo','build','--release','--quiet','-p','h92-c']+['--features='+f for f in features],cwd=SDK,env=env,check=True)
+    subprocess.run(['cargo','build','--release','--quiet','-p','h92-c']+['--features='+f for f in features],cwd=SDK,env=ENV,check=True)
     return SDK+'/target/armv4t-none-eabi/release/libh92_c.a'
 
 def linker():
     """The linker that comes with the Rust toolchain."""
-    ask=lambda *a:subprocess.run(['rustc',*a],cwd=SDK,check=True,capture_output=True,text=True).stdout
+    ask=lambda *a:subprocess.run(['rustc',*a],cwd=SDK,env=ENV,check=True,capture_output=True,text=True).stdout
     host=next(l.split()[1] for l in ask('-vV').splitlines() if l.startswith('host:'))
     return ask('--print','sysroot').strip()+'/lib/rustlib/'+host+'/bin/rust-lld'
 
@@ -36,16 +37,16 @@ def compile(source,obj,flags):
     open(obj+'.cmd','w').write(said); return True
 
 def build(sources,out,flags=(),features=(),work=None):
-    """`sources` are paths, or pairs of a path and flags for it alone. False if something did not compile."""
-    work=work or os.path.dirname(out); os.makedirs(work,exist_ok=True)
+    """`sources` are paths, or pairs of a path and flags for it alone. False if something did not compile or link."""
+    work=work or os.path.dirname(out)
+    for d in (work,os.path.dirname(out)): os.makedirs(d,exist_ok=True)
     pairs=[(s,()) if isinstance(s,str) else s for s in sources]
     objects=[work+'/'+os.path.basename(s)+'.o' for s,_ in pairs]
     if len(set(objects))<len(objects): sys.exit('build.py: two source files have the same name')
     lib=library(features)
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
         if not all(list(pool.map(lambda j:compile(j[0][0],j[1],[*flags,*j[0][1]]),zip(pairs,objects)))): return False
-    subprocess.run([linker(),'-flavor','gnu','--gc-sections','-T',SDK+'/h92/link.x','-Map',work+'/app.map','-o',out,*objects,lib],check=True)
-    return True
+    return not subprocess.run([linker(),'-flavor','gnu','--gc-sections','-T',SDK+'/h92/link.x','-Map',work+'/app.map','-o',out,*objects,lib]).returncode
 
 def main(a):
     if not a or a[0] in ('-h','--help'): sys.exit(__doc__)

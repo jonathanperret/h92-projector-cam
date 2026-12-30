@@ -43,6 +43,7 @@ To run it on the camera, the camera needs the
 | Crate | What it holds | Described in |
 |---|---|---|
 | [h92](h92) | The camera: start-up, screen, keys, projector, and what else is on its board | [hardware/camera](../docs/hardware/camera) |
+| [h92-c](h92-c) | The camera for programs in C | [h92.h](h92-c/include/h92.h) |
 | [gpcv2247f](gpcv2247f) | The chip: one module for each peripheral | [hardware/soc](../docs/hardware/soc) |
 
 The drivers fit the usual crates: the screen is a `DrawTarget` of
@@ -51,6 +52,20 @@ The drivers fit the usual crates: the screen is a `DrawTarget` of
 
 A picture held in rows (`screen::Rows`) goes to the screen with `h.screen.show_rows`, turned by the
 chip in 2.7 ms ([example](h92/examples/rows.rs)).
+
+## In C
+
+[h92-c](h92-c) is the same for programs in C: a header, [h92.h](h92-c/include/h92.h), the common
+functions of the C library, and a script that builds and runs.
+
+```sh
+python3 h92-c/build.py h92-c/examples/hello.c                 # makes target/c/hello/hello.elf
+python3 h92-c/build.py h92-c/examples/hello.c --run           # and runs it in the emulator
+python3 h92-c/build.py h92-c/examples/hello.c --run --camera  # or on the camera
+```
+
+It needs clang beside rustup; on a Mac, the one of Xcode's command line tools will do. Its
+[README](h92-c/README.md) says more.
 
 ## For those who change the SDK
 
@@ -66,4 +81,4 @@ chip in 2.7 ms ([example](h92/examples/rows.rs)).
 - What does not touch registers has unit tests. They run on the computer, from the repository's main
   folder, where this folder's cargo settings do not apply:
   `cargo test --manifest-path sdk/Cargo.toml --target-dir sdk/target/host --lib`
-- [tests](tests) builds example apps and runs them in the emulator: `cd sdk/tests && cargo test`.
+- [tests](tests) builds example apps, in Rust and in C, and runs them in the emulator: `cd sdk/tests && cargo test`.
