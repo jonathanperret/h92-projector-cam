@@ -210,6 +210,8 @@ fn panic(info: &PanicInfo) -> ! {
     let style = MonoTextStyle::new(&FONT_6X13, Rgb565::WHITE);
     let text = core::str::from_utf8(&text.bytes[..text.len]).unwrap_or("?");
     let _ = Text::new(text, Point::new(10, 20), style).draw(&mut h.screen);
+    // The panel's refresh comes as an interrupt, and those are off
+    h.screen.set_in_step(false);
     let _ = h.screen.show();
     loop {
         system::feed_watchdog();
