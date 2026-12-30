@@ -59,6 +59,7 @@ What a game needs first ([coverage](coverage.md#what-an-app-needs)).
 | Question | What is known | Test |
 |---|---|---|
 | What does a start do while a picture is being sent? | the emulator ignores it, a *guess* | RAM: start twice, 5 ms apart, and time bit 19 of `R_PPU_IRQ_STATUS` |
+| Is the kept result of the flash chip's check 0, so that no sound is dropped? | `0xB39C4` and `0xB36C0` say that the check passes (*seen*), so it should be ([notes](../notes/firmware.md#what-a-failed-check-does), *inferred*) | Word: `0xB35BC`, with the stock firmware running |
 | Is the pad `TX` the chip's serial output, at 115200 bauds? | [uart](soc/uart.md) | Bench: oscilloscope on the pad at power-up |
 | Does the Frequency setting change anything? | the stock firmware's code says no ([notes](../notes/firmware.md#the-frequency-setting)) | Owner: in Video, film a lamp that flickers with the mains, once with each choice, and compare the bands |
 | Which bits awaken the image sensor? | [board](camera/board.md#image-sensor): `0x2900`, `0x4800` and `0x19` in three registers, together (*seen*) | RAM, after a restart without opening Camera: the same with one bit less at a time; a restart after each success |
