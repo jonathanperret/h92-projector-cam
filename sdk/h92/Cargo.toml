@@ -12,6 +12,8 @@ test = false
 [features]
 # No sound for certain: see ../README.md
 mute = ["gpcv2247f/mute"]
+# `flash::Writer`: only for programs that must change the flash
+flash-write = ["gpcv2247f/flash-write"]
 
 [dependencies]
 fat = { path = "../fat" }

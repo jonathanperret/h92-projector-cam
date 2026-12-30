@@ -244,7 +244,8 @@ pub unsafe extern "C" fn h92_file_close(file: *mut File) -> c_int {
 
 #[no_mangle]
 pub unsafe extern "C" fn h92_flash(size: *mut usize) -> *const u8 {
-    let flash = camera().flash.contents();
+    let camera = camera();
+    let flash = camera.flash.contents();
     if !size.is_null() {
         // SAFETY: the caller's variable
         unsafe { size.write(flash.len()) }

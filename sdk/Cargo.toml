@@ -3,6 +3,7 @@ members = [
     "boot",
     "fat",
     "firmware",
+    "flash-write-test",
     "gpcv2247f",
     "h92",
     "h92-c",
