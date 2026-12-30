@@ -223,6 +223,8 @@ impl Bus {
     fn reg_read(&mut self, a: u32, n: usize) -> u32 {
         let sh = (a & 3) * 8;
         let (w, model) = self.per.read(a & !3, self.step);
+        // Before the program can see that it is done
+        self.convert();
         let v = if n == 4 {
             w
         } else {
@@ -253,10 +255,6 @@ impl Bus {
         }
         while let Some(d) = self.per.dma_request.pop() {
             self.dma(d);
-        }
-        if let Some(c) = self.per.conv.started.take() {
-            let source = self.peek(c.from, 2 * c.width * c.height);
-            self.poke(c.to, &c.turned(&source));
         }
         if std::mem::take(&mut self.per.panel.changed) {
             self.show();
@@ -337,9 +335,18 @@ impl Bus {
         }
     }
 
+    /// Writes the result of the image converter, if it has just ended.
+    fn convert(&mut self) {
+        if let Some(c) = self.per.conv.ended.take() {
+            let source = self.peek(c.from, 2 * c.width * c.height);
+            self.poke(c.to, &c.convert(&source));
+        }
+    }
+
     #[cold]
     fn memory_work(&mut self) {
         let due = std::mem::take(&mut self.per.memory_work);
+        self.convert();
         if due & 1 << 6 != 0 && self.per.display.begun {
             self.send_picture();
         }

@@ -22,8 +22,8 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [dma](#dma-a-copy-and-the-cache) | Copy right; nothing stale: it has no cache | Copy right; **all 64 words read wrong through the cache**. Channel 4 does not run |
 | [rtc](#rtc-the-time-of-day) | Beside the stock firmware, switched on at 01:11:41: 01:11:43, then 01:11:48 after 5.0 s | 01:11:41, then 01:11:46 after 5.0 s |
 | [square](#square-draw-on-the-screen) | The same, corrected after the camera | The square blinks in the middle of the screen, inverting the USB logo behind it; a picture takes 16.0 ms to send |
-| [turn](#turn-a-picture-turned) | Its sequence only: the converter writes nothing there yet | All seven modes right, each pixel compared; 1792 to 2048 cycles for 32 x 16 pixels |
-| [refresh](#refresh-the-panels-pace) | 60 Hz, a guess; a second start is ignored | **49.76 Hz**, every 20.10 ms; a second start 4.98 ms after the first is ignored, the picture takes 16.03 ms |
+| [turn](#turn-a-picture-turned) | The same, corrected after the camera; 1792 to 2560 cycles | All seven modes right, each pixel compared; 1792 to 2048 cycles for 32 x 16 pixels |
+| [refresh](#refresh-the-panels-pace) | The same, corrected after the camera | **49.76 Hz**, every 20.10 ms; a second start 4.98 ms after the first is ignored, the picture takes 16.03 ms |
 | [tone](#tone-a-sound) | 8000 samples, each as computed, at 16000 a second | 16000.1 samples a second; everything put back. **Not listened to yet** |
 | [sprite](#sprite-a-small-picture-into-a-larger-one) | Its sequence only: rectangles are not modelled yet | **Rectangle, transparent colour and fill all right**, each of 864 pixels compared; 10752 to 13568 cycles for 512 pixels |
 | [forget](#forget-see-what-dma-wrote) | Nothing stale: it has no cache | With nothing done, 64 words of 64 read wrong, 996 of 1024, 3728 of 4096; **none after each of the three commands** |

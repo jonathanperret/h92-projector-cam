@@ -181,6 +181,9 @@ fn forget() {
 fn home_menu() -> Machine {
     let load = |name| image::load(&image::dumps_dir().join(name)).unwrap();
     let mut m = Machine::from_reset(load("bootrom.bin"), load("flash.bin"));
+    // Or the time that the start takes depends on a random number (see boot.rs, with_an_empty_card)
+    let id = load("flash-identity.bin");
+    m.bus.per.flash.set_identity(&id).unwrap();
     let start = parse_date("2026-12-30T01:11:41").and_then(counter_seconds);
     m.bus.per.pmu.set_seconds(start.unwrap());
     m.bus.per.sys.power = 1;
@@ -784,10 +787,15 @@ fn projector_beside_firmware() {
     }
 }
 
-/// The image converter: the program's sequence, and that it puts the registers back.
+/// The image converter: each pixel in the seven modes, as tools/examples.py compares them, and that the program puts the
+/// registers back.
 #[test]
 fn turn() {
+    const W: u32 = 32;
+    const H: u32 = 16;
+    type From = fn(u32, u32) -> (u32, u32);
     let mut e = Example::new("turn");
+    e.m.bus.per.write(TIMERD_CTRL, 0x2061, !0, e.m.cpu.steps);
     let regs = [0x00, 0x04, 0x08, 0x0c, 0x10, 0x20].map(|o| 0xc024_0000 + o);
     for (i, a) in regs.iter().enumerate() {
         let v = 0x1000 * (i as u32 + 1);
@@ -797,6 +805,33 @@ fn turn() {
         let r = e.ask(0x1_2800 | mode);
         assert_eq!((r[0], r[1], r[2]), (1, 0x70_0000, 0x70_4000));
         assert_eq!((r[4], r[5]), (0x5000, 0x1_2800 | mode));
+        assert_eq!(r[6], 0x600f);
+        // Width of the result, and where its pixel (x, y) comes from
+        let (w, from): (u32, From) = match mode {
+            0 => (H, |x, y| (y, H - 1 - x)),
+            1 => (W, |x, y| (W - 1 - x, H - 1 - y)),
+            2 => (H, |x, y| (W - 1 - y, x)),
+            3 => (W, |x, y| (W - 1 - x, y)),
+            4 => (W, |x, y| (x, H - 1 - y)),
+            5 => (H, |x, y| (y, x)),
+            _ => (H, |x, y| (W - 1 - y, H - 1 - x)),
+        };
+        let mut want: Vec<u16> = (0..W * H)
+            .map(|i| from(i % w, i / w))
+            .map(|(x, y)| (0x100 + y * W + x) as u16)
+            .collect();
+        want.extend([0xffff; 64]);
+        let got = e.m.bus.peek(r[2], 2 * want.len());
+        let got: Vec<u16> = got
+            .as_chunks()
+            .0
+            .iter()
+            .map(|p| u16::from_le_bytes(*p))
+            .collect();
+        assert_eq!(got, want, "mode {mode}");
+        // 1792 to 2048 on the camera; the emulator goes by the time of a whole screen, a little longer for each pixel
+        println!("turn, mode {mode}: {} cycles", r[3] * 256);
+        assert!((1500..2900).contains(&(r[3] * 256)));
         for (i, a) in regs.iter().enumerate() {
             assert_eq!(e.reg(*a), 0x1000 * (i as u32 + 1));
         }
@@ -833,8 +868,7 @@ const SENDING: u32 = 0xd_1a5c;
 /// Units of the examples' times, 256 cycles, in a second
 const UNITS: f64 = 144e6 / 256.0;
 
-/// Beside the stock firmware. The rate, and that a start during a picture is ignored, are the emulator's guesses: this
-/// shows only that the program measures them, and puts everything back.
+/// Beside the stock firmware: the times are those seen on the camera, and the program puts everything back.
 #[test]
 fn refresh() {
     let mut c = disk_mode("refresh");
@@ -864,9 +898,9 @@ fn refresh() {
         "refresh: {r:x?}, {close} of {edges} edges, {hz:.2} Hz, {ms} ms, watchdog fed {fed} times"
     );
     assert_eq!((r[0], edges), (1, 25));
-    assert!((hz - 60.0).abs() < 0.05 && close >= 12 && fed >= 6 && ms < 600);
+    assert!((hz - 49.76).abs() < 0.05 && close >= 12 && fed >= 6 && ms < 600);
     let (short, long) = (r[3] & 0xffff, r[3] >> 16);
-    assert!(short <= long && short.abs_diff(9375) < 32 && long.abs_diff(9375) < 32);
+    assert!(short <= long && short.abs_diff(11305) < 32 && long.abs_diff(11305) < 32);
     assert_eq!(regs(m), before);
     assert_eq!(written_by_program(m), [KECON, IRQMASK]);
 

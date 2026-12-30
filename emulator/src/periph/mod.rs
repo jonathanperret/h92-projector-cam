@@ -136,6 +136,7 @@ impl Peripherals {
             self.intc.edge(0);
         }
         self.memory_work |= (self.display.begun as u32) << 6;
+        self.memory_work |= (self.conv.advance(cycles) as u32) << 7;
         for (i, c) in self.codec.iter_mut().enumerate() {
             self.memory_work |= (c.advance(cycles) as u32) << i;
         }
@@ -175,7 +176,7 @@ impl Peripherals {
             0xc00d => self.adc.read(o),
             0xc024 => self.conv.read(o),
             0xc026 => self.sdc.read(o),
-            0xd050 => self.display.read(o),
+            0xd050 => self.display.read(o, old),
             0xd070 => self.codec[0].read(o),
             0xd040 => self.codec[1].read(o),
             0xd080 => self.cdsp.read(o),
