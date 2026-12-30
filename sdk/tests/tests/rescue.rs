@@ -573,3 +573,30 @@ fn the_link_of_our_firmware() {
     c.run(SECOND / 5);
     untouched(c, &flash);
 }
+
+/// The trial before the installation, `image.py trial`: the rescue program from the flash, beside the stock firmware, which it does not
+/// write over, and which it brings back.
+#[test]
+fn a_trial_beside_the_stock_firmware() {
+    let mut stock = dump("flash.bin");
+    h92emu::image::patch_usb_unlock(&mut stock).unwrap();
+    let (old, new) = (target("../unlocked.bin"), target("../rescue-trial.bin"));
+    std::fs::write(&old, stock).unwrap();
+    let rescue_elf = built("rescue", "--bin", "rescue");
+    let [helper, old, to] = [&rescue_elf, &old, &new].map(|f| f.to_str().unwrap());
+    flash::tool(&["trial", "--rescue", helper, "--flash", old, to]).unwrap();
+    let flash = std::fs::read(new).unwrap();
+    let c = &mut switched_on(flash.clone(), Some(CHECK_MARK), true);
+    assert_eq!(seen(c, 3.0), [RESCUE]);
+    c.m.power_key(false);
+    c.m.hold(None);
+    let text = rescue(c, &["status"]);
+    assert!(text.contains("whole in the flash") && text.contains("not laid out for our firmware"));
+    assert!(refused(c, &["write", &update()]).contains("nothing was written"));
+    c.m.bus.per.sdc.card = Some(h92emu::periph::sdc::Card::new(
+        h92emu::cardimage::with_files(&[]).unwrap(),
+    ));
+    rescue(c, &["disk"]);
+    assert_eq!(next(c).id(), (0x1b3f, 0x8301));
+    untouched(c, &flash);
+}

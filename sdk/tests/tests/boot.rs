@@ -460,3 +460,33 @@ fn an_image_keeps_our_settings() {
     );
     assert!(again == flash);
 }
+
+/// The step before the installation: the stock firmware as it was, but through the first stage, and the way to the rescue program.
+#[test]
+fn a_trial_beside_the_stock_firmware() {
+    let (flash, stock) = (made("trial", None), dump("flash.bin"));
+    for (i, (new, old)) in flash.chunks(0x1000).zip(stock.chunks(0x1000)).enumerate() {
+        assert!(new == old || i == 0 || i * 0x1000 >= RESCUE, "sector {i:#x}");
+    }
+    assert!(flash[0x60..RESCUE] == stock[0x60..RESCUE]);
+    for key in [None, Some(PROJECTOR)] {
+        let m = switch_on(flash.clone(), key);
+        assert_eq!(runs(&m, "trial"), Runs::Stock);
+        assert_eq!(m.bus.per.flash.erases, 0);
+    }
+    assert_eq!(goes(flash.clone(), Some(CHECK_MARK), true, true).0, Goes::Rescue);
+    assert_eq!(
+        goes(without_rescue(flash.clone()), Some(CHECK_MARK), true, true).0,
+        Goes::BootRom
+    );
+    // Without the converter the stock firmware still starts
+    assert_eq!(goes(flash, Some(CHECK_MARK), true, false).0, Goes::Version);
+    // Photos taken without a card reach the place of the rescue program at last
+    let mut full = stock;
+    full[0x7E_0000] = 0;
+    let file = target("../full.bin");
+    std::fs::write(&file, full).unwrap();
+    let out = target("../trial-refused.bin");
+    let why = flash::tool(&["trial", "--flash", file.to_str().unwrap(), out.to_str().unwrap()]);
+    assert!(why.unwrap_err().contains("not blank"));
+}

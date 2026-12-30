@@ -116,8 +116,8 @@ The first sector, with the header, goes first and is written last (*run*):
    and compared once more.
 3. The first sector but for its first word, and that word at the very end, alone.
 
-So at each moment before the last there is no header, or no whole one: the BootROM comes back to USB,
-and the tool can be run again. Until 2026-12-30 the tool did not check that first erase. Had it
+So at each moment before the last there is no header, or no whole one: the BootROM comes back to
+USB, and the tool can be run again. Until 2026-12-30 the tool did not check that first erase. Had it
 failed, the old header would have stayed in front of a program half replaced, which only the needle
 repairs.
 

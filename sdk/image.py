@@ -12,6 +12,10 @@
     python3 sdk/image.py rehearse-flash OUT.elf [--flash FLASH.bin]
         for tools/run_app.py too, before the installation: the first stage reads and checks a program in the flash as it will later. What is there
         is still the stock firmware: that starts
+    python3 sdk/image.py trial OUT.bin --flash FLASH.bin [--rescue RESCUE.elf]
+        the step before the installation: an image too, in which the stock firmware stays whole and starts as before, but through our first
+        stage, with the rescue program beside it. It shows on the camera that both work after a reset, while there is still a firmware
+        that is known to work. Nothing can be written through the rescue program then
 FLASH.bin is what the camera's flash holds now, as tools/write_flash.py saves it in build/ (default: dumps/flash.bin, of one camera). The image
 takes from it the first day that the clock counts from, so that the date stays right, and the settings of our firmware, if it is there already. FIRMWARE.elf: cargo build --release -p firmware. The first
 stage (boot/) and the rescue program (rescue/, if --rescue names no other) are built if need be.
@@ -103,6 +107,16 @@ def flash_rehearsal(flash):
     if len(flash)!=SIZE or flash[:4]!=b'SPII' or u32(flash,4)!=0x30000000+STOCK_CODE: fail('this flash does not start the stock firmware')
     n=u32(flash,0x10); at=PLACE+SECTOR
     return app({PLACE:stage((RAM+at,0,0),True),at:record(1,WINDOW+STOCK_CODE,flash[STOCK_CODE:STOCK_CODE+n])})
+def trial(helper,flash):
+    if len(flash)!=SIZE or flash[:4]!=b'SPII' or u32(flash,4)!=0x30000000+STOCK_CODE: fail('this flash does not start the stock firmware')
+    if any(b!=0xFF for b in flash[RESCUE:STAGE+SECTOR]): fail(f'the flash is not blank from {RESCUE:#x} on: photos taken without a card?')
+    # The record of the stock firmware lies behind the first stage, in its sector. Another name: the rescue program must not take this for the
+    # layout of our firmware, and write over the stock one
+    at=STAGE+SECTOR-0x100; s=stage((at,0,RESCUE)).replace(b'H92 first stage',b'H92 trial stage')
+    if len(s)>SECTOR-0x100 or b'H92 trial stage' not in s: fail('the first stage leaves no room for the record')
+    img=bytearray(flash); n=u32(flash,0x10); h=header(SECTOR)
+    for a,d in ((0,h),(RESCUE,slot(0,RESCUE,helper,b'H92R')),(STAGE,s),(at,record(1,STOCK_CODE,flash[STOCK_CODE:STOCK_CODE+n]))): img[a:a+len(d)]=d
+    return img
 def settings(flash):
     """The first day of the clock, from the settings in the flash, stock or ours."""
     at=u32(flash,0x1EC) if len(flash)==SIZE and flash[:4]==b'SPII' else SIZE
@@ -118,17 +132,20 @@ def image(ours,helper,one,flash):
     return img
 def main():
     p=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('what',choices=('image','update','rehearse','rehearse-flash')); p.add_argument('files',nargs='+')
+    p.add_argument('what',choices=('image','update','rehearse','rehearse-flash','trial')); p.add_argument('files',nargs='+')
     p.add_argument('--flash',default=TOP+'/dumps/flash.bin'); p.add_argument('--one',action='store_true')
     p.add_argument('--rescue'); p.add_argument('--damaged-rescue',action='store_true')
     a=p.parse_args()
-    if len(a.files)!=(1 if a.what=='rehearse-flash' else 2): p.error('which files?')
+    if len(a.files)!=(1 if a.what in('rehearse-flash','trial') else 2): p.error('which files?')
     out=a.files[-1]
     if os.path.basename(out).lower()=='xno_upgrade.bin': fail('on a card, the stock firmware writes a file of this name to the flash without a question')
     def old():
         try: return open(a.flash,'rb').read()
         except OSError as x: fail(str(x))
     if a.what=='rehearse-flash': b=flash_rehearsal(old()); said='the first stage, which starts the stock firmware from the flash'
+    elif a.what=='trial':
+        f=old(); b=trial(rescue(a.rescue),f); n=sum(b[i:i+SECTOR]!=f[i:i+SECTOR] for i in range(0,SIZE,SECTOR))
+        said=f'the stock firmware, started through our first stage, and the rescue program; {n} sectors of 4 KiB differ from {a.flash}'
     else:
         ours,entry=flat(a.files[0],{'FROM_FLASH':[a.what!='rehearse']})
         if entry: fail('our firmware must start at address 0')

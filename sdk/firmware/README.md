@@ -347,7 +347,12 @@ that is not running: run the version that is known to be good when starting one.
    `1b3f:8006`. **Do not install this firmware before the first of the two has worked on the
    camera.** Until the second has worked too, a fault of the rescue program costs opening the case.
 
-The header and the start from the flash itself are the parts that no rehearsal reaches.
+The header and the start from the flash itself are the parts that no rehearsal reaches. For these
+there is a trial that writes little and keeps the stock firmware: `image.py trial` makes an image in
+which the stock firmware starts as before, but through the first stage, with the rescue program
+beside it. The check mark then leads to the rescue program, which writes nothing there. Whatever
+fails behind the first stage, the stock firmware is still there. Install only after it has worked.
+All the steps, with their commands: [first-installation.md](../../docs/notes/first-installation.md).
 
 ### Apps
 
