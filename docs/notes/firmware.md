@@ -112,6 +112,41 @@ initialize the "modified" word, which is on the stack, and its callers do not ei
 
 The file is only read as names and flags; nothing in it is run, and the updater does not use it.
 
+## The Frequency setting
+
+Setting, Frequency offers 50 Hz and 60 Hz, but 60 Hz never reaches the image sensor's driver: a
+fault of the stock firmware, which has a 60 Hz mode. Looked into on 2026-12-30, in the dump and in
+the emulator, not on the camera.
+
+What happens to the choice (*read*):
+
+1. The menu's record, at code `0xB1738`, stores it as setting `0x13`, with the number of its label:
+   `0x24` for 50 Hz, `0x25` for 60 Hz (*run*: the first and the second line of the list).
+2. `0x23EF0` turns the label into its place in the list, 0 or 1.
+3. `0x24204` gives that place to `0x647D4`, which compares it with 60 (`cmp r0, #0x3c`). It is never
+   equal, so `0x647D4` passes on 0, which stands for 50 Hz.
+4. `0x129F0` calls the driver's routine, `0x2EABC`, with 50.
+
+`0x647D4` has one other direct caller, `0x647F4`, in the start of the sensor, with a fixed 50; it is
+itself the only direct caller of `0x129F0`. No other code was found that asks for setting `0x13` by
+its number.
+
+The driver's routine knows both values (*read*). For 60 it takes the table at `0xA5F78` instead of
+`0xA5354`, and other limits. They are presumably those of the automatic exposure, against flicker
+under lamps on the mains (*inferred*).
+
+**A fix**, tried in the emulator only: `cmp r0, #1` in `0x647D4`, one byte, `0x3C` to `0x01` at
+`0x649D4` in `flash.bin`. The fixed 50 of the start still gives 50 Hz. With 60 Hz chosen, then
+Camera opened (*run*):
+
+| | Table, at `0xBD268` | Words at `0xBD288` to `0xBD294` |
+|---|---|---|
+| Stock firmware | `0xA5354`, as with 50 Hz | `0x67`, `0xA2`, `0xCA`, `0xCF`, as with 50 Hz |
+| With the fix | `0xA5F78` | `0x64`, `0xA0`, `0xD2`, `0xD7` |
+
+Not tried: whether the fixed setting is applied again after a power-off. The test on the camera is
+in the [open questions](../hardware/open-questions.md#camera).
+
 ## The check of the flash chip
 
 At start, `0x71250` checks that the flash chip was prepared by the manufacturer (*read*). The chip

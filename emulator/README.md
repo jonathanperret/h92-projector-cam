@@ -208,7 +208,7 @@ Seen in the emulator, and explained by the stock firmware's code; the camera sho
   flag, `0xC6D78`, which is 0 (*read*, `0x245C4`, `0x55570`). The photo is stored all the same.
 - Frequency has no effect: the menu passes on the place in its list, 0 or 1, where `0x647D4`
   compares with 60, so it always chooses 50 Hz (*read*, `0x24204`; *run*: the image sensor gets the
-  same settings either way).
+  same settings either way). [More](../docs/notes/firmware.md#the-frequency-setting)
 - With Cyclic Record on and too little space, button 12 does nothing: the stock firmware looks for
   an old video to delete, and says nothing when there is none (*read*, `0x27CC4`, `0x27D1C`; *run*).
 - `sdc free space` is printed in KiB with the unit MB (*run*).
