@@ -12,6 +12,9 @@ resistors on its CC pins. Not checked on the board
 ([open question](../hardware/open-questions.md#camera)). Whether a USB-C charger was tried is not
 recorded. For users: [usb.md](../usb.md).
 
+The owner also reports (2026-12-30) that the short USB-A to USB-C cable supplied with the camera is
+power-only: it cannot be used to connect to a computer.
+
 ## What the camera is over USB
 
 | State | USB ID | What it is | How known |

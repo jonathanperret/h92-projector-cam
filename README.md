@@ -10,7 +10,8 @@ camera: a source of ideas for methods, tools and Rust code.
 ![The box](photos/box.jpg)
 
 ⚠️ **To plug it into a computer or a charger, use a USB-A to USB-C cable.** A USB-C to USB-C cable
-does not work: [why, and what to do](docs/usb.md).
+does not work, and the short cable that comes with the camera only charges it: it carries no data.
+[Why, and what to do](docs/usb.md).
 
 ## Guides
 

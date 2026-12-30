@@ -43,7 +43,8 @@ the order that costs least:
 1. **Photograph the camera and its labels**: front, back, the label underneath, the box's label
    and small print. They may give a model number, a battery capacity and an importer.
 2. **Capture a frame from the webcam** (no card; its descriptors are in
-   [usb-and-card.md](usb-and-card.md)). It needs a USB-A to USB-C cable.
+   [usb-and-card.md](usb-and-card.md)). It needs a USB-A to USB-C cable
+   that carries data, not the one supplied ([usb.md](../usb.md)).
 3. **Record a video, a sound and whatever else fills the card's folders**, and look at the files
    (photos: done). `SYSTEM/forva.bat` is the list of favourite photos
    ([firmware.md](firmware.md#systemforvabat-the-list-of-favourite-photos)); to confirm it, mark one
