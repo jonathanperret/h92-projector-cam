@@ -238,16 +238,17 @@ forks. The forks take the three small pins on the edge of the outer lens, so tha
 sleeve sets the focus.
 
 11. If the outer lens is on the projector unit, unscrew it: it goes on together with the ring.
-    Clean the lens and the camera.
+    Clean both that lens and the small camera module above it.
 12. Lay the lens in the ring, the same way up as in the picture below, with its three pins in the
     three forks.
 
 ![The outer lens inside the blue ring, between the forks](../photos/reassembly/9-ring-lens.jpg)
 
-13. Hold the ring against the front of the camera. It fits only one way round: the camera window,
-    at its narrow end, goes over the camera.
+13. Hold the ring against the front of the case. It fits only one way round: the camera window,
+    at its narrow end, goes over the camera module.
 14. Snap the ring on. **The inner sleeve may need to be turned slightly, so that the threads of
     the lens mate with those of the camera**: if the ring does not go all the way on, do not force
-    it, but turn the sleeve a little and press again. Do not press on the camera.
+    it, but turn the sleeve a little and press again. Do not press on the camera
+    module.
 15. Turn the sleeve gently both ways: the lens must turn with it, and move in and out. If it does
     not, take the ring off and start again from step 12.
