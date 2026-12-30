@@ -8,7 +8,8 @@ use h92::program::Icon;
 use h92::screen::Frame;
 use h92::Micros;
 
-use crate::photo::Effect;
+use crate::photo::{Effect, Size};
+use versions::Flash;
 
 pub trait Board {
     /// Time since the start
@@ -33,6 +34,7 @@ pub trait Board {
     fn lens(&mut self) -> &mut dyn Lens;
     fn recorder(&mut self) -> &mut dyn Recorder;
     fn speaker(&mut self) -> &mut dyn Speaker;
+    fn flash(&mut self) -> &mut dyn Flash;
     /// Starts an app in the place of this firmware, which starts again when the app ends: [`Board::returned`] is then
     /// `state`. Comes back from here only if the app cannot start.
     fn start_app(&mut self, path: &str, state: u32);
@@ -41,6 +43,9 @@ pub trait Board {
     fn date(&mut self) -> Option<DateTime>;
     /// Whether the clock has taken it
     fn set_date(&mut self, date: DateTime) -> bool;
+    /// Starts the rescue program that the flash holds, or if it is damaged the USB mode of the chip's BootROM: with either a computer can
+    /// repair the flash. Does not return.
+    fn repair(&mut self);
     /// Shows the card to a computer as a disk, until the computer ejects it or a key is pressed: returns only then. False
     /// if USB cannot do it now.
     fn lend_card(&mut self) -> bool;
@@ -54,10 +59,10 @@ pub enum Cable {
     Computer,
 }
 
-/// The image sensor, and photos on the screen. `zoom` is a place in [`crate::photo::ZOOMS`].
+/// The image sensor, and photos on the screen. `zoom` is a place in [`Size::zooms`], of the size it was opened with.
 pub trait Lens {
     /// Switches the sensor on, in 0.2 s; whether that works.
-    fn open(&mut self) -> bool;
+    fn open(&mut self, size: Size) -> bool;
     fn close(&mut self);
     /// Waits for the next live picture, and puts it in [`Board::frame`]. False if none comes.
     fn live(&mut self, zoom: usize, effect: Effect) -> bool;
@@ -67,7 +72,7 @@ pub trait Lens {
     fn view(&mut self, file: &[u8]) -> bool;
 }
 
-/// Films with sound, from the open [`Lens`] to the card.
+/// Films with sound, from the open [`Lens`] to the card, in its size.
 pub trait Recorder {
     /// Makes the file: [`FileError::Exists`] if there is one of this name.
     fn start(&mut self, path: &str) -> Result<(), FileError>;

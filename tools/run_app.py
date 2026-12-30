@@ -1,6 +1,7 @@
 """Runs an app of ours, an ELF file from the Rust SDK (sdk/), on the camera, in the place of what runs there until the next restart.
-Two ways, by what the camera shows on USB:
-- the SDK's own loader (usb_loader.py), or an app or firmware of the SDK with the link (needs pyusb) or a serial port, which then makes way for the loader:
+Three ways, by what the camera shows on USB:
+- the link, of the rescue program or of an app or firmware of the SDK (usb_link.py, with the Python of .venv): nothing else is needed;
+- the SDK's own loader (usb_loader.py), or an app or firmware of the SDK whose serial port is on, which then makes way for the loader:
   nothing else is needed;
 - the stock firmware's disk mode, patched, with the broker running (gpbroker.py): what follows is about it.
     python3 tools/run_app.py APP.elf             load, check, start
@@ -11,7 +12,7 @@ moves it to address 0 and jumps to it. Until then, any failure puts the pointer 
 gap stays there. Once the app runs, the camera is on USB as the app's own device, with the link: `usb_link.py leave` ends it. Does not touch the flash: the stock firmware
 is back after the camera has been off, for which the Reset button does too."""
 import struct,sys,time,zlib
-import run_ram,usb_loader
+import run_ram,usb_link,usb_loader
 from gpbroker import CODE,HOOK
 MOST=0x500000           # the file's bytes end below: the same as in ram/load.s, emulator/src/elf.rs and sdk/h92/link.x
 SDRAM=0x800000
@@ -47,9 +48,6 @@ def section(b,name):
     except struct.error: return None
     for s in h:
         if s[1]!=8 and b[h[names][4]+s[0]:].split(b'\0',1)[0]==name: return b[s[4]:s[4]+s[5]]    # 8: not in the file
-def silent(b):
-    """For sdk/image.py alone: is this the first stage's rehearsal, whose section .h92.sound says `mute`?"""
-    return (section(b,b'.h92.sound') or b'').rstrip(b'\0')==b'mute'
 def blocks(segments):
     """What to send: {offset: 8 bytes}. Between the segments nothing is sent, and zeros fill up a block that a segment shares."""
     r={}
@@ -113,6 +111,17 @@ def main(args):
     try: b=open(files[0],'rb').read(); segments,entry=parse(b)
     except (OSError,NotAnApp) as x: sys.exit(f'{files[0]}: {x}')
     if section(b,b'.h92.link')!=b'link': sys.exit(f'{files[0]}: built before every app had the USB link: only its keys or the Reset button could end it. Build it again')
+    link=usb_link.present()
+    if link:
+        l=usb_link.Link()
+        try: room=struct.unpack_from('<I',l.get(usb_link.IMAGE,12),4)[0]
+        except usb_link.Refused: room=None      # an app from before the link took apps
+        if look: print(f'the link is there, room for {room or 0:#x} bytes; nothing sent'); return
+        if room is not None:
+            try: l.start(usb_loader.flat(segments),entry)
+            except (RuntimeError,OSError) as x: sys.exit(f'the app was not started: {x}')
+            print('the app starts'); return
+        print('asks the program that runs for the loader'); l.put(usb_link.LEAVE,value=1); usb_loader.wait()
     if port:=usb_loader.reach(look): return usb_loader.run(port,segments,entry,look)
     from gpmem import Cam
     c=Cam(); run(c,segments,entry,look); c.c.close()

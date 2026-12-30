@@ -94,12 +94,26 @@ number. With 1, as for the strap, it stays in USB whatever the flash holds. With
 header was found, it goes on looking for a header until a computer has reset the bus, and starts
 what it finds (*read*, `0x3792` to `0x37E4`, `0x3A54`, `0x3A76`; *run*).
 
-Before the call: interrupts and watchdog off, cache off, the stack pointer at `0xF8000F84`, the
-USB controller [as at power-on](usb.md#download-mode-from-a-program), and the timer started by the
-function `0xF00024C1`. The SDRAM may stay at address 0. The BootROM's variables in the internal
-RAM, `0xF8000000` to `0xF80009FF`, must be as its start left them: programs may use `0xF8000640`
-to `0xF80009FF` only (*run*; [the use of that
-memory](../../notes/bootrom.md#memory-in-this-mode)).
+**A program that only did this got nothing on USB** (*seen*, twice, one of them after a cold start):
+interrupts, watchdog and cache off, the transceiver switched on, the timer started by the function
+`0xF00024C1`, the stack pointer at `0xF8000F84`, then the call. The variables were not the cause:
+after a cold start, with the stock firmware's disk running, the internal RAM held the BootROM's
+first values unchanged in `0xF8000000` to `0xF80000E7`, its last message at `0xF80000E8`, and zeros to
+`0xF80009FF` (*seen*). The function `0x3646` sets the rest up, such as the pointer to the command
+dispatcher at `0xF80001BC`, 0 until then (*read*).
+
+The BootROM has three waits without a limit on the way (*read*), at which it may have stopped
+(*inferred*):
+
+- for the end of the USB controller's reset (`0x3166`), right after the transceiver is on, where the
+  stock firmware waits 10 ms;
+- for the queue of the controller's DMA to be empty (`0x3142`);
+- for room in the serial port, at each character that it prints (`0x350`).
+
+A program can see to all of it before the call: write what the BootROM's start writes (`0x64` to
+`0xE8`, `0x118` to `0x1AC`: peripherals off, variables, stacks), feed the serial port or switch it
+off, wait 20 ms after the transceiver is on, and reset the USB controller itself (*run*; the SDK's
+[bootrom.rs](../../../sdk/gpcv2247f/src/bootrom.rs)). The SDRAM may stay at address 0 (*run*).
 
 **In the emulator**: the BootROM runs from its reset vector, its USB download mode too, with the
 enumeration skipped. The straps read 0.

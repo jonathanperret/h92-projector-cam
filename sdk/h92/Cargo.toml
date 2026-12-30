@@ -10,14 +10,14 @@ bench = false
 test = false
 
 [features]
-# Without effect: `firmware` still names it
-mute = []
 # `flash::Writer`: only for programs that must change the flash
 flash-write = ["gpcv2247f/flash-write"]
 
 [dependencies]
 fat = { path = "../fat" }
 gpcv2247f = { path = "../gpcv2247f" }
+usb-link = { path = "../usb-link" }
+versions = { path = "../versions" }
 critical-section.workspace = true
 embedded-hal.workspace = true
 embedded-graphics.workspace = true

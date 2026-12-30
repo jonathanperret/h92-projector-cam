@@ -1,9 +1,9 @@
-//! What the user chooses, and the text file that keeps it: `SYSTEM/H92.CFG`, a line `name=value` for each choice.
+//! What the user chooses, and the text that keeps it, a line `name=value` for each choice: [`crate::store`]. A version of the
+//! firmware passes over the names and values that it does not know.
 use crate::text::Texts;
 use alloc::format;
 use alloc::string::{String, ToString};
 
-pub const FILE: &str = "SYSTEM/H92.CFG";
 pub const VOLUME_MAX: u8 = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,14 +18,15 @@ pub enum Item {
     Language,
 }
 
-/// Name in the file, its values there, and which of them is the first.
+/// Name in the text, its values there, and which of them is the first.
 struct Choice {
     name: &'static str,
     values: &'static [&'static str],
     default: u8,
 }
 
-/// In the order of [`Item`]. The values and defaults are the stock firmware's, but for the volume's default.
+/// In the order of [`Item`]. The sizes are those of [`crate::photo::Size`]. The other values and defaults are the stock
+/// firmware's, but for the volume's default.
 const CHOICES: [Choice; Item::ALL.len()] = [
     Choice {
         name: "volume",
@@ -34,12 +35,12 @@ const CHOICES: [Choice; Item::ALL.len()] = [
     },
     Choice {
         name: "photo",
-        values: &["1M", "3M", "5M", "8M", "10M", "12M", "20M", "40M", "48M"],
+        values: &["960x720", "1280x720"],
         default: 0,
     },
     Choice {
         name: "video",
-        values: &["720P", "1080P"],
+        values: &["960x720", "1280x720"],
         default: 0,
     },
     Choice {
@@ -87,6 +88,7 @@ impl Item {
             Item::Loop if v == "0" => t.no.to_string(),
             Item::ScreenOff | Item::AutoOff if v == "0" => t.off.to_string(),
             Item::Loop | Item::ScreenOff | Item::AutoOff => format!("{v} min"),
+            Item::PhotoSize | Item::VideoSize => v.replace('x', "×"),
             Item::Language => Texts::of(value).own_name.to_string(),
             _ => v.to_string(),
         }
@@ -123,7 +125,7 @@ impl Settings {
             .map(|(c, v)| format!("{}={}\r\n", c.name, c.values[v as usize]))
             .collect()
     }
-    /// What the file says; the defaults for what it does not say, or says wrongly.
+    /// What the text says; the defaults for what it does not say, or says wrongly.
     pub fn from_file(content: &[u8]) -> Settings {
         let mut s = Settings::default();
         let text = core::str::from_utf8(content).unwrap_or("");
@@ -145,16 +147,37 @@ mod tests {
     fn there_and_back() {
         let mut s = Settings::default();
         s.set(Item::Volume, 0);
-        s.set(Item::PhotoSize, 8);
+        s.set(Item::PhotoSize, 1);
         s.set(Item::Language, 1);
         assert_eq!(Settings::from_file(s.to_file().as_bytes()), s);
-        assert!(s.to_file().contains("photo=48M\r\n"));
+        assert!(s.to_file().contains("photo=1280x720\r\n"));
     }
     #[test]
     fn a_damaged_file_gives_defaults() {
-        let s = Settings::from_file(b"volume=99\nnonsense\nphoto = 5M\n=\nauto-off=");
-        assert_eq!((s.get(Item::Volume), s.get(Item::PhotoSize)), (5, 2));
+        let s = Settings::from_file(b"volume=99\nnonsense\nphoto = 1280x720\n=\nauto-off=");
+        assert_eq!((s.get(Item::Volume), s.get(Item::PhotoSize)), (5, 1));
         assert_eq!(Settings::from_file(&[0xff, 0xfe]), Settings::default());
+    }
+    /// Files of former versions name sizes that are no longer there
+    #[test]
+    fn sizes_that_are_gone() {
+        for old in ["1M", "5M", "48M"] {
+            let s =
+                Settings::from_file(format!("volume=7\r\nphoto={old}\r\nvideo=1080P\r\nlanguage=fr\r\n").as_bytes());
+            assert_eq!((s.get(Item::PhotoSize), s.get(Item::VideoSize)), (0, 0));
+            assert_eq!((s.get(Item::Volume), s.get(Item::Language)), (7, 1));
+        }
+    }
+    #[test]
+    fn sizes() {
+        use crate::photo::{label, Size};
+        for item in [Item::PhotoSize, Item::VideoSize] {
+            for v in 0..item.count() {
+                let size = label(Size::of(v).pixels());
+                assert_eq!(item.label(v, Settings::default().texts()), size);
+            }
+            assert_eq!(item.count() as usize, Size::ALL.len());
+        }
     }
     #[test]
     fn minutes() {

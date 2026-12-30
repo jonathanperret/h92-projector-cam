@@ -3,7 +3,8 @@
 //!
 //! - **Endpoints have fixed numbers.** One bulk endpoint goes to the computer (1) and one comes from it (2), and three
 //!   interrupt ones go to the computer (6, 4, 3: at most 8, 32 and 64 bytes). There is no interrupt endpoint from the
-//!   computer. Isochronous ones are not supported here.
+//!   computer. The isochronous one for sound (7, at most 256 bytes) is supported, that for
+//!   video (5) is not.
 //! - **The two bulk endpoints share one queue**, so they take turns: 2 listens but while a packet waits on 1, which can
 //!   only be written once what came on 2 has been read. A class must therefore read what comes, whatever it has to say.
 //! - The controller answers most standard requests itself. The driver tells `usb_device` of a new configuration as if
@@ -49,6 +50,7 @@ const ALWAYS: u32 = RESET | SETUP | SUSPEND | RESUME | CONFIGURED;
 // RSTANDARD_REQ_IF
 const REQUESTS: u32 = 0x303;
 const STALL_CLEARED: u32 = 1 << 1;
+const INTERFACE_SET: u32 = 1 << 9;
 // REP0_CTRL
 const DIRECTION_IN: u32 = 1;
 const SETUP_THERE: u32 = 3 << 1;
@@ -71,6 +73,10 @@ const TRANSCEIVER_OFF: u32 = 0x8100;
 const DMA_LENGTH_WRITABLE: u32 = 1 << 27;
 const DMA_EMPTY: u32 = 1 << 29;
 const DMA_EMPTY_DONE: u32 = 1 << 30;
+// REP7CTL. In RDLCIF_UDLC, a packet of endpoint 7 was sent
+const SOUND_ON: u32 = 9;
+const SOUND_EMPTY: u32 = 1 << 7;
+const SOUND_SENT: u32 = 1 << 23;
 // REP12_CTRL, the bulk endpoints
 const STOP: u32 = 1;
 const FLUSH: u32 = 1 << 2;
@@ -92,6 +98,9 @@ const CONTROL_SIZE: usize = 64;
 pub const LARGE: usize = 4096;
 /// What `usb_device` can receive with a request
 const SMALL_REQUEST: usize = 128;
+/// The isochronous endpoint for sound, and its queue
+const SOUND: u8 = 7;
+const SOUND_SIZE: usize = 256;
 /// How long the computer must see nothing to notice that the device has changed: a hub looks every 100 ms or so
 const UNPLUGGED: Micros = Micros::from_millis(250);
 
@@ -177,6 +186,13 @@ pub fn disconnect() {
     if R_SYSTEM_MIPI_CTRL.read() & TRANSCEIVER_OFF == TRANSCEIVER_OFF {
         return;
     }
+    let_go();
+    let now = Instant::now().as_micros();
+    critical_section::with(|cs| UNPLUGGED_AT.borrow(cs).set(now));
+}
+
+/// What [`disconnect`] does, whatever the state, and without the time.
+pub(crate) fn let_go() {
     RUDLC_SET1.set(DISCONNECT_TOO);
     RUDLC_SET0.set(SOFT_DISCONNECT);
     RUDCCS_UDC.set(DISCONNECT);
@@ -191,13 +207,12 @@ pub fn disconnect() {
     let _ = reset_controller();
     RUDLC_SET0.set(SOFT_DISCONNECT);
     R_SYSTEM_MIPI_CTRL.set(TRANSCEIVER_OFF);
-    let now = Instant::now().as_micros();
-    critical_section::with(|cs| UNPLUGGED_AT.borrow(cs).set(now));
 }
 
 /// After [`disconnect`], for the BootROM: it takes for granted that two switches are as at power-on. The computer still sees
 /// nothing.
-pub fn leave_to_bootrom() {
+#[cfg_attr(not(target_os = "none"), allow(dead_code))]
+pub(crate) fn leave_to_bootrom() {
     RUDLC_SET1.clear(DISCONNECT_TOO | FULL_SPEED_ONLY);
     R_SYSTEM_MIPI_CTRL.clear(TRANSCEIVER_OFF);
 }
@@ -296,6 +311,35 @@ fn drain(lanes_reg: Reg, data: Reg, to: &mut [u8]) {
     }
 }
 
+/// The alternate setting that the computer has chosen for an interface below 8: the controller serves that request itself,
+/// and `usb_device` does not hear of it. Classes are polled after each such request.
+pub fn alternate_setting(interface: u8) -> u8 {
+    (settings() >> (4 * (interface as u32 & 7)) & 0xF) as u8
+}
+/// Those of the interfaces 0 to 7, 4 bits for each
+pub fn settings() -> u32 {
+    REPIFALTIF.read()
+}
+
+/// What waits in the queue for sound is not sent.
+fn stop_sound() {
+    REP7CTL.clear(SOUND_ON);
+    REP7CTL.set(SOUND_EMPTY);
+    REP7CTL.clear(SOUND_EMPTY);
+    RDLCIE_UDLC.clear(SOUND_SENT);
+    RDLCIF_UDLC.write(SOUND_SENT);
+}
+
+/// One packet, in the order of the stock firmware's code, which nothing calls there.
+fn send_sound(d: &[u8]) {
+    REP7CTL.set(SOUND_ON);
+    REP7CTL.set(SOUND_EMPTY);
+    REP7CTL.clear(SOUND_EMPTY);
+    fill(REP7VB, REP7FIFO, d);
+    RDLCIF_UDLC.write(SOUND_SENT);
+    RDLCIE_UDLC.set(SOUND_SENT);
+}
+
 impl Control {
     fn of(setup: [u8; 8]) -> Control {
         Control {
@@ -361,6 +405,9 @@ impl State {
                 let mut fit = SMALL.iter().filter(|e| e.2 >= size as usize);
                 fit.find(|e| free(&e.0)).map(|e| e.0)
             }
+            EndpointType::Isochronous { .. } if direction == UsbDirection::In && size as usize <= SOUND_SIZE => {
+                Some(SOUND).filter(free)
+            }
             _ => return Err(UsbError::Unsupported),
         };
         let number = number.ok_or(UsbError::EndpointOverflow)?;
@@ -380,6 +427,7 @@ impl State {
     }
     fn configure(&mut self) {
         stop_bulk();
+        self.stop_sound();
         (self.configured, self.busy, self.waiting, self.stalled) = (true, 0, 0, [0; 2]);
         self.listen();
         self.setup = Some(SET_CONFIGURATION_1);
@@ -387,6 +435,12 @@ impl State {
             ours: true,
             ..Control::of(SET_CONFIGURATION_1)
         };
+    }
+    fn stop_sound(&mut self) {
+        if self.allocated(SOUND, 0) {
+            stop_sound();
+            self.busy &= !(1 << SOUND);
+        }
     }
     /// Reads a set-up packet; whether `usb_device` must see it.
     fn take_setup(&mut self) -> bool {
@@ -465,6 +519,13 @@ impl State {
         if answered & STALL_CLEARED != 0 {
             self.stalled = self.stalled.map(|s| s & 1);
         }
+        if answered & INTERFACE_SET != 0 {
+            // A packet of before must not begin what the computer hears next
+            self.stop_sound();
+        }
+        if event(SOUND_SENT) {
+            ep_in_complete |= 1 << SOUND;
+        }
         if event(EP0_IN) {
             self.busy &= !1;
             ep_in_complete |= 1;
@@ -495,7 +556,8 @@ impl State {
         }
         self.busy &= !ep_in_complete;
         self.waiting |= ep_out;
-        if ep_setup | ep_out | ep_in_complete != 0 {
+        // Without an endpoint: `usb_device` then polls the classes, which look at `alternate_setting`
+        if ep_setup | ep_out | ep_in_complete != 0 || answered & INTERFACE_SET != 0 {
             return PollResult::Data {
                 ep_out,
                 ep_in_complete,
@@ -543,6 +605,11 @@ impl State {
             RDLCIF_UDLC.write(flag);
             RDLCIE_UDLC.set(flag);
             ctrl.set(9);
+        } else if n == SOUND {
+            if d.len() > SOUND_SIZE {
+                return Err(UsbError::BufferOverflow);
+            }
+            send_sound(d);
         } else if n == TO_COMPUTER {
             if d.len() > largest() {
                 return Err(UsbError::BufferOverflow);
@@ -615,10 +682,6 @@ pub fn speed() -> Speed {
         Speed::High
     }
 }
-/// The settings of the interfaces 0 to 7 that the computer has chosen, 4 bits for each
-pub fn settings() -> u32 {
-    REPIFALTIF.read()
-}
 /// The largest bulk packet at the speed of the bus
 fn largest() -> usize {
     match speed() {
@@ -685,6 +748,7 @@ impl UsbBus for Usb {
         self.with(|s| {
             stop_bulk();
             empty_dma();
+            s.stop_sound();
             RNEWEP_IE.write(0);
             RDLCIE_UDLC.write(ALWAYS);
             *s = State {
@@ -745,6 +809,7 @@ impl UsbBus for Usb {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use usb_device::endpoint::{IsochronousSynchronizationType, IsochronousUsageType};
 
     fn ask(s: &mut State, d: UsbDirection, kind: EndpointType, size: u16) -> Result<u8> {
         s.allocate(Speed::Full, d, None, kind, size).map(u8::from)
@@ -762,6 +827,14 @@ mod tests {
         assert_eq!(ask(&mut b, In, Interrupt, 64), Ok(0x83));
         assert_eq!(ask(&mut b, In, Interrupt, 1), Err(UsbError::EndpointOverflow));
         assert_eq!(ask(&mut b, Out, Interrupt, 8), Err(UsbError::Unsupported));
+        let sound = Isochronous {
+            synchronization: IsochronousSynchronizationType::Asynchronous,
+            usage: IsochronousUsageType::Data,
+        };
+        assert_eq!(ask(&mut b, Out, sound, 64), Err(UsbError::Unsupported));
+        assert_eq!(ask(&mut b, In, sound, 257), Err(UsbError::Unsupported));
+        assert_eq!(ask(&mut b, In, sound, 256), Ok(0x87));
+        assert_eq!(ask(&mut b, In, sound, 64), Err(UsbError::EndpointOverflow));
         assert_eq!(ask(&mut b, Out, Bulk, 64), Ok(2));
         assert_eq!(ask(&mut b, In, Bulk, 512), Err(UsbError::Unsupported));
         assert_eq!(ask(&mut b, In, Bulk, 64), Ok(0x81));

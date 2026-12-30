@@ -8,6 +8,8 @@ SECTIONS
   .rodata : ALIGN(16) { *(.rodata .rodata.*) } > RAM
   /* Title and icon, for the launcher: `about!`. In the image, so that no tool strips it */
   .h92.about : { KEEP(*(.h92.about)) } > RAM
+  /* What comes before never changes while the program runs */
+  __constant_end = .;
   .h92.link : { KEEP(*(.h92.link)) } > RAM
   .data : ALIGN(16) { *(.data .data.*) . = ALIGN(16); } > RAM
   __image_end = .;

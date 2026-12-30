@@ -9,7 +9,10 @@ members = [
     "h92-c",
     "launcher",
     "mp3",
+    "rescue",
     "test-apps",
+    "usb-link",
+    "versions",
     "games/kit",
     "games/shell",
     "games/windup",
@@ -53,3 +56,7 @@ lto = true
 codegen-units = 1
 debug = true
 panic = "abort"
+
+# One sector of the flash holds it (boot/link.x)
+[profile.release.package.boot]
+opt-level = "s"

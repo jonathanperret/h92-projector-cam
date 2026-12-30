@@ -51,10 +51,11 @@ So the camera can receive data in two ways only: endpoint 2, and control request
 
 A vendor interface (class `0xFF`, subclass `0x92`) without endpoints, which works by control
 requests: what the app prints, text for it, the loader, and what our other tools need. The table of
-its requests, and how one is added, are at the top of [link.rs](../../sdk/h92/src/usb/link.rs). An
-answer has up to 65535 bytes, a request 4096. On the computer:
-[usb_link.py](../../tools/usb_link.py). libusb reaches such an interface on macOS without root
-(*seen* with the probe, whose interface was the only one; beside a mounted disk: *to try*).
+its requests is at the top of [wire.rs](../../sdk/usb-link/src/wire.rs), and how one is added at
+the top of [link.rs](../../sdk/h92/src/usb/link.rs). An answer has up to 65535 bytes, a request
+4096. On the computer: [usb_link.py](../../tools/usb_link.py). libusb reaches such an interface on
+macOS without root (*seen* with the probe, whose interface was the only one; beside a mounted disk:
+*to try*).
 
 ## Speed
 
@@ -100,7 +101,8 @@ computer's side. *Run* in the emulator, nothing on the camera yet
   since no call of a driver is then under way.
 - **How fast**: at full speed, a control transfer carries 64 bytes a packet; at best 832 kB/s by the
   USB specification's table (not looked up), and less with the pauses of the computer. A raw picture
-  has 150 kB, a JPEG of it 10 to 30. To measure: `remote.py rate FILE`.
+  has 150 kB, a JPEG of it 10 to 30. To measure: `remote.py rate FILE`. The rescue program gave the
+  flash's 8 MiB in 17.4 s, 482 kB/s, in answers of 4096 bytes (*seen*).
 - **Our firmware** is connected while there is a cable, but for the time in which the card is lent.
   What it prints before that is not kept for the computer.
 

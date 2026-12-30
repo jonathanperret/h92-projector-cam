@@ -139,7 +139,7 @@ with camera.holding('shutter'): pause(3000); assert camera.status().keys==['shut
 s=camera.status(); print(s); assert not s.keys and not s.held and s.cable and s.light and not s.lamp and s.battery==512
 # A screen that never rests: each picture is whole, all of one moment
 camera.tap('ok'); colours=[]
-for _ in range(8): p=camera.picture(); assert len(set(p.pixels))==1,'parts of two pictures'; colours.append(p.pixels[0])
+for _ in range(8): pause(50); p=camera.picture(); assert len(set(p.pixels))==1,'parts of two pictures'; colours.append(p.pixels[0])
 assert len(set(colours))==8,colours
 try: camera.still(.3,1); assert 0,'it moves'
 except TimeoutError: pass

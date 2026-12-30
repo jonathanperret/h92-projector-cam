@@ -9,18 +9,21 @@ mod camera {
     use firmware::app::{App, State};
     use firmware::avi::{self, Avi, Sink};
     use firmware::board::{AppFile, Board, Cable, FileError, Files, Lens, Reading, Recorder, Speaker};
-    use firmware::photo::{self, Effect, ZOOMS};
+    use firmware::photo::{self, Effect, Size};
     use h92::card;
     use h92::chip::system;
     use h92::exec;
+    use h92::flash::{self, Writer};
     use h92::image::{self, fit, jpeg_size};
     use h92::keys::Event;
     use h92::microphone::Listening;
     use h92::prelude::*;
+    use h92::program::Program;
     use h92::screen::{Frame, Rows, HEIGHT, WIDTH};
     use h92::sensor::Size as SensorSize;
     use h92::sound::Queue;
     use h92::usb::DiskEnd;
+    use versions::{is_ours, Broken, Flash, Part};
 
     // The apps come back to it
     h92::entry!(main, home);
@@ -94,6 +97,8 @@ mod camera {
     struct Camera {
         speaker: Option<Queue>,
         film: Option<Film>,
+        /// Of the sensor's pictures
+        size: Size,
         h: H92,
         /// The clock's last answer, and when: it takes a while to ask
         date: Option<DateTime>,
@@ -131,8 +136,12 @@ mod camera {
             } = &mut self.h;
             let rows = sensor.next_frame(i2c)?;
             if zoom > 0 {
-                let part = photo::middle(&rows.0, WIDTH, ZOOMS[zoom].live)?;
-                rows.0.copy_from_slice(images.scale(&part, WIDTH, HEIGHT)?.pixels());
+                let zooms = self.size.zooms();
+                let part = photo::middle(&rows.0, WIDTH, zooms[zoom].live)?;
+                // Between the bars, if there are some
+                let (width, height) = zooms[0].live;
+                let above = (HEIGHT - height) / 2 * WIDTH;
+                rows.0[above..above + width * height].copy_from_slice(images.scale(&part, width, height)?.pixels());
             }
             change(&mut self.effect, effect, &mut rows.0);
             Ok(screen.draw_rows(rows)?)
@@ -146,7 +155,7 @@ mod camera {
             let mut picture = self.h.images.decode_jpeg(&file)?;
             drop(file);
             if zoom > 0 {
-                picture = photo::middle(picture.pixels(), picture.width(), ZOOMS[zoom].photo)?;
+                picture = photo::middle(picture.pixels(), picture.width(), self.size.zooms()[zoom].photo)?;
             }
             change(&mut self.effect, effect, picture.pixels_mut());
             self.h.images.encode_jpeg(&picture, QUALITY)
@@ -171,8 +180,13 @@ mod camera {
     }
 
     impl Lens for Camera {
-        fn open(&mut self) -> bool {
-            let on = self.h.sensor.start(&mut self.h.i2c, SensorSize::Middle);
+        fn open(&mut self, size: Size) -> bool {
+            self.size = size;
+            let size = match size {
+                Size::Middle => SensorSize::Middle,
+                Size::Whole => SensorSize::Whole,
+            };
+            let on = self.h.sensor.start(&mut self.h.i2c, size);
             worked("sensor", on)
         }
         fn close(&mut self) {
@@ -182,7 +196,8 @@ mod camera {
         fn live(&mut self, zoom: usize, effect: Effect) -> bool {
             let done = self.next_live(zoom, effect);
             // A photo that failed has switched it off
-            worked("live picture", done) || Lens::open(self) && worked("live picture", self.next_live(zoom, effect))
+            worked("live picture", done)
+                || Lens::open(self, self.size) && worked("live picture", self.next_live(zoom, effect))
         }
         fn shoot(&mut self, zoom: usize, effect: Effect) -> Option<Vec<u8>> {
             let photo = self.photo(zoom, effect);
@@ -190,6 +205,45 @@ mod camera {
         }
         fn view(&mut self, file: &[u8]) -> bool {
             worked("photo on the screen", self.show_photo(file))
+        }
+    }
+    impl Camera {
+        /// The right to write in this part, and nowhere else. Every change of the flash comes through here.
+        fn write(
+            &mut self,
+            part: Part,
+            work: impl FnOnce(&mut Writer) -> Result<(), flash::Error>,
+        ) -> Result<(), Broken> {
+            if !is_ours(self.h.flash.contents()) {
+                println!("flash: not ours, nothing written");
+                return Err(Broken);
+            }
+            let done = self.h.flash.writer(part.range()).and_then(|mut w| work(&mut w));
+            done.map_err(|e| {
+                println!("flash: {e}");
+                Broken
+            })
+        }
+    }
+    impl Flash for Camera {
+        fn contents(&self) -> &[u8] {
+            self.h.flash.contents()
+        }
+        fn running(&self) -> Option<&[u8]> {
+            extern "C" {
+                static __constant_end: u8;
+            }
+            // The memory's other address: a slice cannot begin at 0
+            const RAM: *const u8 = 0x2000_0000 as *const u8;
+            // SAFETY: the linker's symbol, and the part of the program before it, which nothing writes
+            let constant = unsafe { core::slice::from_raw_parts(RAM, core::ptr::addr_of!(__constant_end) as usize) };
+            from_flash().then_some(constant)
+        }
+        fn erase(&mut self, part: Part, at: usize) -> Result<(), Broken> {
+            self.write(part, |w| w.erase(part.range().start + at))
+        }
+        fn program(&mut self, part: Part, at: usize, data: &[u8]) -> Result<(), Broken> {
+            self.write(part, |w| w.program(part.range().start + at, data))
         }
     }
     const ASK_CLOCK: Micros = Micros::from_millis(250);
@@ -260,6 +314,9 @@ mod camera {
         fn speaker(&mut self) -> &mut dyn Speaker {
             self
         }
+        fn flash(&mut self) -> &mut dyn Flash {
+            self
+        }
         fn start_app(&mut self, path: &str, state: u32) {
             self.h.projector.off();
             // The app must not find the key held
@@ -283,6 +340,14 @@ mod camera {
         fn set_date(&mut self, date: DateTime) -> bool {
             self.asked = None;
             self.h.clock.set(date).is_ok()
+        }
+        fn repair(&mut self) {
+            // As in the first stage: the rescue program, if it is whole
+            let rescue = versions::rescue(self.h.flash.contents());
+            if let Some(Ok(p)) = rescue.map(Program::from_image) {
+                exec::replace(p)
+            }
+            h92::usb::restart_to_download_mode()
         }
         fn lend_card(&mut self) -> bool {
             let H92 { usb, card, keys, .. } = &mut self.h;
@@ -317,7 +382,7 @@ mod camera {
             }
             make_folder(&fs, path).map_err(told)?;
             let file = Video(fs.create(path).map_err(told)?);
-            let avi = Avi::new(file, SensorSize::Middle.photo())?;
+            let avi = Avi::new(file, self.size.pixels())?;
             let filming = worked("film", self.h.sensor.start_film());
             // SAFETY: `h` lives as long as `film`, which is dropped before it, and nothing else uses the microphone
             let listening = self
@@ -491,6 +556,7 @@ mod camera {
         let mut camera = Camera {
             speaker: None,
             film: None,
+            size: Size::default(),
             h,
             date: None,
             asked: None,

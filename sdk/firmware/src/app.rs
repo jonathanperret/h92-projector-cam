@@ -2,7 +2,7 @@
 //! power key, the battery, the charger, the time-outs.
 use crate::art::{self, Picture};
 use crate::battery::{Battery, Level};
-use crate::board::{Board, Cable, FileError};
+use crate::board::{Board, Cable};
 use crate::draw::{Area, Canvas, PictureSize, H, W};
 use crate::idle::{self, Idle};
 use crate::input::{Input, Inputs};
@@ -10,7 +10,8 @@ use crate::screens::apps::Apps;
 use crate::screens::home::Home;
 use crate::screens::notice::{draw_farewell, Charging};
 use crate::screens::{Action, Context, Screen, View, BAR, BLACK, GREEN, GREY, NIGHT, RED, WHITE, YELLOW};
-use crate::settings::{self, Item, Settings};
+use crate::settings::{Item, Settings};
+use crate::store;
 use alloc::{boxed::Box, format, vec, vec::Vec};
 use h92::clock::DateTime;
 use h92::keys::Key;
@@ -31,7 +32,7 @@ pub enum State {
 
 pub struct App {
     settings: Settings,
-    /// As the card has them
+    /// As the flash has them
     saved: Settings,
     /// What the slot was like at the last look, and how often that has changed
     no_card: bool,
@@ -58,8 +59,7 @@ pub struct App {
 impl App {
     pub fn new(board: &mut dyn Board) -> App {
         board.set_projector(false);
-        let file = board.files().read(settings::FILE);
-        let settings = file.as_deref().map(Settings::from_file).unwrap_or_default();
+        let settings = store::load(board.flash());
         board.set_volume(settings.get(Item::Volume));
         let cable = board.cable();
         let mut screens: Vec<Box<dyn Screen>> = vec![Box::new(Home::default())];
@@ -71,7 +71,7 @@ impl App {
         App {
             settings,
             saved: settings,
-            no_card: matches!(file, Err(FileError::NoCard)),
+            no_card: !board.files().present(),
             card: 0,
             looked: board.now(),
             screens,
@@ -204,16 +204,18 @@ impl App {
                 screen.leave(board);
             }
         }
-        if self.settings != self.saved {
-            let content = self.settings.to_file();
-            let result = board.files().write(settings::FILE, content.as_bytes());
-            // Once: they hold until the camera goes off
-            self.saved = self.settings;
-            self.no_card = result == Err(FileError::NoCard);
-            if result.is_err() {
-                self.say(self.settings.texts().not_saved, board.now());
-            }
+        // Not for each choice, to spare the flash
+        if self.screens.len() == 1 && !self.save(board) {
+            self.say(self.settings.texts().not_saved, board.now());
         }
+    }
+    /// Keeps the settings, if they have changed. False if that fails: they then hold until the camera goes off.
+    fn save(&mut self, board: &mut dyn Board) -> bool {
+        if self.settings == self.saved {
+            return true;
+        }
+        self.saved = self.settings;
+        store::save(board.flash(), &self.settings).is_ok()
     }
 
     fn say(&mut self, words: &'static str, now: Micros) {
@@ -242,6 +244,10 @@ impl App {
     fn watch_power(&mut self, board: &mut dyn Board, now: Micros) {
         let cable = board.cable();
         if cable != self.cable {
+            // As the first stage does at the start (`../../boot`)
+            if self.cable == Cable::None && self.inputs.holds(Key::Ok) {
+                self.repair(board);
+            }
             self.cable = cable;
             self.active = now;
             self.draw = true;
@@ -265,14 +271,6 @@ impl App {
         self.no_card = no_card;
         self.card += 1;
         self.draw = true;
-        // The settings of a card put in later, unless some were just changed
-        if !no_card && self.settings == self.saved {
-            if let Ok(file) = board.files().read(settings::FILE) {
-                self.settings = Settings::from_file(&file);
-                self.saved = self.settings;
-                board.set_volume(self.settings.get(Item::Volume));
-            }
-        }
     }
 
     fn tick(&mut self, board: &mut dyn Board, now: Micros) {
@@ -361,6 +359,24 @@ impl App {
         }
     }
 
+    /// The camera with the check mark held when a cable comes: a computer is to repair it.
+    fn repair(&mut self, board: &mut dyn Board) {
+        board.set_projector(false);
+        if let Some(screen) = self.screens.last_mut() {
+            screen.leave(board);
+        }
+        self.save(board);
+        let t = self.settings.texts();
+        let mut c = Canvas(board.frame());
+        c.clear(BLACK);
+        c.picture(Picture::Computer, PictureSize::Large, W / 2, 84, WHITE);
+        c.centred(&art::TEXT, W / 2, 144, t.repair, WHITE);
+        c.centred(&art::TEXT, W / 2, 176, t.reset_hole, GREY);
+        board.show();
+        board.set_light(true);
+        board.repair();
+    }
+
     /// The projector first of all.
     fn switch_off(&mut self, board: &mut dyn Board, empty: bool) -> State {
         board.set_projector(false);
@@ -371,6 +387,7 @@ impl App {
         c.clear(BLACK);
         draw_farewell(&mut c, self.settings.texts(), empty);
         board.show();
+        self.save(board);
         // Lit again if it was dark: the picture says why the camera goes
         board.set_light(true);
         State::Off

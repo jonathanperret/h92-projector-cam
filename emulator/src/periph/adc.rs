@@ -28,6 +28,8 @@ pub struct Adc {
     pub second: Option<usize>,
     /// Value with no button held
     pub battery: u32,
+    /// For tests: it never finishes a conversion
+    pub dead: bool,
 }
 
 impl Default for Adc {
@@ -38,6 +40,7 @@ impl Default for Adc {
             second: None,
             // GUESS: a full battery (above the highest step of the stock firmware's table at 0xB12C0, 495)
             battery: 512,
+            dead: false,
         }
     }
 }
@@ -70,7 +73,7 @@ impl Adc {
         }
         let flag = self.ctrl & FLAG & !v;
         self.ctrl = v & !FLAG | flag;
-        if v & START != 0 {
+        if v & START != 0 && !self.dead {
             self.ctrl = self.ctrl & !(START | BUSY) | OVER | FLAG;
         }
         Model::Modelled

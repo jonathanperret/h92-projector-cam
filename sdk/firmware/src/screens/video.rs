@@ -5,7 +5,7 @@ use crate::art;
 use crate::board::FileError;
 use crate::draw::{Area, PictureSize, H, W};
 use crate::names::VIDEOS;
-use crate::photo::Effect;
+use crate::photo::{label, Effect, Size};
 use crate::settings::Item;
 use alloc::vec::Vec;
 use h92::keys::Key;
@@ -44,6 +44,8 @@ const MOST_FAILURES: u8 = 3;
 
 pub struct Video {
     now: Now,
+    /// As it was chosen when the sensor was switched on
+    size: Size,
     failures: u8,
     names: Counter,
     /// Files of this recording that a loop may delete, the oldest first
@@ -56,6 +58,7 @@ impl Video {
     pub fn open(_: Look, _: fn(&Texts) -> &'static str) -> Box<dyn Screen> {
         Box::new(Video {
             now: Now::Off(false),
+            size: Size::default(),
             failures: 0,
             names: Counter::new(&VIDEOS),
             pieces: Vec::new(),
@@ -182,8 +185,9 @@ impl Screen for Video {
             }
             _ => c.picture(Picture::Video, PictureSize::Small, 19, MIDDLE, ORANGE),
         }
-        let x = W - 10 - art::SMALL.width("960×720");
-        c.text(&art::SMALL, x, MIDDLE - art::SMALL.height / 2, "960×720", GREY);
+        let pixels = label(self.size.pixels());
+        let x = W - 10 - art::SMALL.width(&pixels);
+        c.text(&art::SMALL, x, MIDDLE - art::SMALL.height / 2, &pixels, GREY);
         if v.settings.minutes(Item::Loop) > 0 {
             let minutes = Item::Loop.label(v.settings.get(Item::Loop), t);
             c.picture(Picture::Loop, PictureSize::Small, W / 2 - 38, MIDDLE, YELLOW);
@@ -213,7 +217,8 @@ impl Screen for Video {
             Now::Off(true) => {
                 // The first question for the free space can take seconds: not when the film should start
                 let _ = cx.board.files().free();
-                if !cx.board.lens().open() {
+                self.size = Size::of(cx.settings.get(Item::VideoSize));
+                if !cx.board.lens().open(self.size) {
                     return Action::BackSaying(|t| t.lens_fails);
                 }
                 self.now = Now::Live;

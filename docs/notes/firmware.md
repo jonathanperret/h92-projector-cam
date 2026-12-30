@@ -76,7 +76,7 @@ Addresses in the code are those of the program in RAM; those of the flash are of
 | Flash | What | Written |
 |---|---|---|
 | `0x0` to `0x5C9000` | Header, program, its pictures and sounds | By the update only (*read*) |
-| `0x5C9000` | Settings, one sector (`config: save`, `0x35C8C`) | When a setting changes (*read*) |
+| `0x5C9000` | Settings, one sector (`config: save`, `0x35C8C`) | When a setting changes (*read*). A copy read later than the dump differs here in two bytes: `0x5C9025`, a setting, 1 then 0, and `0x5C9044`, the sum, lower by 1 (*seen*); which setting is not known |
 | about `0x5CA000` to `0x5DA000` | A picture for the home menu, "desktop" (`0x721C0`, erased by `0x72264`). Blank in our dump | When one is chosen (*read*) |
 | `0x5DA000` | List of the photos in the flash, signature `nuph` | With each such photo (*run*) |
 | `0x5DB000` to `0x7FB000` | **Photos taken without a card**, 34 places of 64 KiB; the oldest gives way when all are used | From the first photo without a card (*run*) |

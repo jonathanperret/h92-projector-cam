@@ -88,3 +88,34 @@ the order that costs least:
 
 - Does the projector show the screen's picture on a panel of its own, as the stock firmware suggests
   ([screen](../hardware/camera/screen.md#the-projector))?
+
+## Our own firmware in the flash
+
+State on 2026-12-30: [prepared](../../sdk/firmware/README.md#in-the-flash), tried in the emulator
+only. Nothing of it has been written to a camera. In this order:
+
+1. The BootROM's USB mode from a program must work on the camera: the SDK's example
+   [download_mode](../../sdk/h92/examples/download_mode.rs). The earlier way failed twice (*seen*).
+2. The [rescue program](../../sdk/README.md#the-rescue-program), from RAM beside the stock firmware:
+   `status`, `save` and its screen work (*seen*); the way back to the disk does not yet
+   ([open](../hardware/open-questions.md)). Next, with somebody at the camera to press the power key:
+   `rescue.py disk`, then `rescue.py run` with the example `usb_link` and `usb_link.py leave`.
+   [stand_in](../../sdk/test-apps/src/bin/stand_in.rs), which tests put in its place, **must never go
+   into the flash**.
+3. The rehearsals from RAM, and our firmware from RAM: keys, settings (which stay in RAM on a flash
+   that is not ours), card, the computer's disk over endpoints 1 and 2, photo, video, album, music,
+   clock, switching off.
+4. Only then the installation, with the owner's go-ahead. The first start from the flash is the one
+   part that no rehearsal reaches: the BootROM loads our stage to `0x20300000` and starts it at
+   `0x300000`, where the stock header has 0 for both (*run*).
+
+Known weak points:
+
+- A rescue program that is whole but hangs hides the BootROM's USB mode behind it. A second key for
+  that mode in the first stage would help; it has 1.3 KiB of its sector left.
+- The first stage reads the keys by itself, right after the BootROM. Only the emulator has run that:
+  the rehearsal from RAM shows whether it tells the keys apart, but not how they read after a reset.
+- `WHOLE[1]` in [rt.rs](../../sdk/h92/src/rt.rs) is the CRC of a stock firmware beside ours, an older
+  layout that `image.py` no longer makes: it can go.
+- The test `one_app_after_the_other` of [loader.rs](../../sdk/tests/tests/loader.rs) fails at the echo
+  of the `usb_serial` example since endpoints 1 and 2 take turns. The cause was not looked for.

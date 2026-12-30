@@ -7,6 +7,8 @@
 #![cfg_attr(target_os = "none", no_std)]
 
 pub mod adc;
+#[cfg(target_os = "none")]
+pub mod bootrom;
 pub mod cache;
 pub mod clock;
 pub mod dac;
@@ -27,6 +29,10 @@ pub mod rtc;
 pub mod scaler;
 pub mod sdc;
 pub mod spifc;
+#[cfg(target_os = "none")]
+pub mod start;
+#[cfg(target_os = "none")]
+pub mod stock;
 pub mod system;
 pub mod time;
 pub mod timer;

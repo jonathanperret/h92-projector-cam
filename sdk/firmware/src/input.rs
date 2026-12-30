@@ -36,6 +36,9 @@ pub struct Inputs {
 }
 
 impl Inputs {
+    pub fn holds(&self, key: Key) -> bool {
+        self.down.as_ref().is_some_and(|d| d.key == key)
+    }
     /// `event` is what the keys did, if anything. Call it at least every 20 ms.
     pub fn step(&mut self, event: Option<Event>, now: Micros) -> Option<Input> {
         match event {

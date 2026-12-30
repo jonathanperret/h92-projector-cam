@@ -1,24 +1,27 @@
 //! Settings: a list, and a page for each choice. The app itself keeps what was changed, on the way back.
 use super::date::SetDate;
 use super::rows::{self, draw_list, first_shown, round_trip, Mark, ROW};
+use super::update::Update;
 use super::*;
 use crate::art;
 use crate::board::FileError;
 use crate::draw::{Area, PictureSize, H, W};
 use crate::input::step_of;
-use crate::settings::{Item, FILE, VOLUME_MAX};
+use crate::settings::{Item, VOLUME_MAX};
+use crate::update;
 use h92::keys::Key;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Row {
     Choice(Item),
     Date,
+    Update,
     Format,
     Defaults,
     About,
 }
 
-const ROWS: [Row; 11] = [
+const ROWS: [Row; 12] = [
     Row::Choice(Item::Volume),
     Row::Choice(Item::PhotoSize),
     Row::Choice(Item::VideoSize),
@@ -27,6 +30,7 @@ const ROWS: [Row; 11] = [
     Row::Choice(Item::AutoOff),
     Row::Choice(Item::Language),
     Row::Date,
+    Row::Update,
     Row::Format,
     Row::Defaults,
     Row::About,
@@ -43,6 +47,7 @@ impl Row {
             Row::Choice(Item::AutoOff) => t.auto_off,
             Row::Choice(Item::Language) => t.language,
             Row::Date => t.date,
+            Row::Update => t.update,
             Row::Format => t.format,
             Row::Defaults => t.defaults,
             Row::About => t.about,
@@ -58,6 +63,7 @@ impl Row {
             Row::Choice(Item::AutoOff) => (Picture::Power, TEAL),
             Row::Choice(Item::Language) => (Picture::Language, PINK),
             Row::Date => (Picture::Clock, WHITE),
+            Row::Update => (Picture::Update, GREEN),
             Row::Format => (Picture::Card, RED),
             Row::Defaults => (Picture::Reset, VIOLET),
             Row::About => (Picture::Info, GREY),
@@ -106,6 +112,7 @@ impl Screen for List {
                 chosen: cx.settings.get(item),
             }),
             Row::Date => Box::new(SetDate::new(row.look(), cx.date)),
+            Row::Update => Box::new(Update::new(row.look(), cx.card)),
             Row::Format => Box::new(Format {
                 row,
                 yes: false,
@@ -119,8 +126,10 @@ impl Screen for List {
 }
 
 fn title(c: &mut Canvas, row: Row, t: &Texts) {
-    let look = row.look();
-    let name = row.name(t);
+    draw_title(c, row.look(), row.name(t));
+}
+/// At the top of a page of the settings
+pub fn draw_title(c: &mut Canvas, look: Look, name: &str) {
     let left = (W - art::TEXT.width(name) - 34) / 2;
     c.picture(look.picture, PictureSize::Middle, left + 13, 48, look.colour);
     c.text(&art::TEXT, left + 34, 48 - art::TEXT.height / 2, name, look.colour);
@@ -277,19 +286,11 @@ impl Screen for Format {
                 self.starts = Some(true);
                 Action::Draw
             }
-            Some(true) => {
-                let files = cx.board.files();
-                match files.format() {
-                    Ok(()) => {}
-                    Err(FileError::NoCard) => return Action::BackSaying(|t| t.no_card),
-                    Err(_) => return Action::BackSaying(|t| t.format_fails),
-                }
-                // They were on the card
-                match files.write(FILE, cx.settings.to_file().as_bytes()) {
-                    Ok(()) => Action::BackSaying(|t| t.done),
-                    Err(_) => Action::BackSaying(|t| t.format_fails),
-                }
-            }
+            Some(true) => Action::BackSaying(match cx.board.files().format() {
+                Ok(()) => |t| t.done,
+                Err(FileError::NoCard) => |t| t.no_card,
+                Err(_) => |t| t.format_fails,
+            }),
         }
     }
 }
@@ -301,13 +302,7 @@ impl Screen for About {
     fn draw(&self, c: &mut Canvas, v: &View) {
         let t = v.texts();
         title(c, self.row, t);
-        c.centred(
-            &art::BIG,
-            W / 2,
-            110,
-            concat!("H92  ", env!("CARGO_PKG_VERSION")),
-            WHITE,
-        );
+        c.centred(&art::BIG, W / 2, 110, &format!("H92  {}", update::version()), WHITE);
         c.centred(&art::TEXT, W / 2, 150, t.made_1, WHITE);
         c.centred(&art::TEXT, W / 2, 176, t.made_2, WHITE);
     }

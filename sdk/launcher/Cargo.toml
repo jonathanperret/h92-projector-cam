@@ -15,10 +15,6 @@ name = "launcher"
 test = false
 bench = false
 
-[features]
-# Without effect: `firmware` still names it
-mute = []
-
 [dependencies]
 h92 = { path = "../h92" }
 

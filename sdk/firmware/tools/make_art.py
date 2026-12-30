@@ -82,10 +82,11 @@ def bin_(d):
     for x in (38,50,62): rr(d,(x-3,42,x+3,86),2,0)
 def play(d): poly(d,[(20,6),(20,94),(92,50)])
 def pause(d): rr(d,(16,8,42,92),6); rr(d,(58,8,84,92),6)
+def update(d): line(d,[(50,8),(50,46)],15); poly(d,[(22,40),(78,40),(50,72)]); line(d,[(10,66),(10,90),(90,90),(90,66)],11)
 PICTURES=[('Camera',camera),('Video',video),('Album',album),('Music',music),('Apps',apps),('Tools',tools),('Settings',gear),('Computer',computer),
     ('Language',speech),('Speaker',speaker),('Photo',picture),('Loop',loop),('Moon',moon),('Power',power),('Calendar',calendar),('Clock',clock),('Card',card),
     ('Reset',reset),('Info',info),('Beam',beam),('Bolt',bolt),('Check',check),('Left',left),('Right',right),('Back',back),('Cone',wrench_hat),('NoCard',nocard),('Bye',bye),('Calculator',calculator),
-    ('StopWatch',stopwatch),('Hourglass',hourglass),('Rub',rub),('Up',screen_key),('Shutter',camera),('Star',star),('Bin',bin_),('Play',play),('Pause',pause)]
+    ('StopWatch',stopwatch),('Hourglass',hourglass),('Rub',rub),('Up',screen_key),('Shutter',camera),('Star',star),('Bin',bin_),('Play',play),('Pause',pause),('Update',update)]
 SIZES=(18,26,48)
 def pack(im):
     w,h=im.size; px=im.load(); out=bytearray()
@@ -120,7 +121,7 @@ def main():
         rs.append(f'pub static PICTURES_{s}: &[u8] = include_bytes!("../assets/pictures{s}.bin");')
     (HERE/'src/art.rs').write_text('\n'.join(rs)+'\n')
     if len(sys.argv)>2:
-        sheet=Image.new('L',(7*110,6*110))
+        sheet=Image.new('L',(7*110,-(-len(drawn)//7)*110))
         for i,im in enumerate(drawn): sheet.paste(im.resize((96,96),Image.LANCZOS),(i%7*110+7,i//7*110+7))
         sheet.save(sys.argv[2])
 main()

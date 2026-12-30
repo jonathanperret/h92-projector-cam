@@ -128,6 +128,9 @@ def reach(look=False):
     print(f'{p or APP}: asks the program that runs for the loader')
     if linked: leave()
     else: touch(p)
+    return wait()
+def wait():
+    """What comes in the place of a program that was asked to go: the path of the loader's port, or None for the stock firmware's disk."""
     end=time.monotonic()+20
     while time.monotonic()<end:
         time.sleep(.3)

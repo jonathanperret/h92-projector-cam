@@ -1,54 +1,20 @@
 //! Images for the flash, made by `../../image.py`: which program starts, from the chip's reset on. Pictures go to
 //! `sdk/target/pictures`.
-use h92_app_tests::{assert_loud, assert_silent, built, dump, open_music, song};
+use h92_app_tests::{assert_loud, dump, open_music, song};
 use h92emu::machine::{Machine, Stop};
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::OnceLock;
+
+#[path = "common/flash.rs"]
+mod flash;
+use flash::{RESCUE, SLOTS, crc32, firmware, image, made, made_as, target};
 
 /// Key codes of the stock firmware
 const PROJECTOR: u32 = 2;
 const RIGHT: u32 = 8;
-const SHUTTER: u32 = 12;
 /// The BootROM's USB loop (read)
 const USB_LOOP: u32 = 0xF000_37A8;
 const STAGE: usize = 0x7F_C000;
-const OURS: usize = 0x70_0000;
-const SLOTS: [usize; 2] = [0x10_0000, 0x40_0000];
-
-fn target(name: &str) -> PathBuf {
-    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../target/pictures");
-    std::fs::create_dir_all(&folder).unwrap();
-    folder.join(name)
-}
-
-fn image(what: &str) -> Vec<u8> {
-    let elf = built("firmware", "--bin", "firmware");
-    let out = target(&format!("../{what}.bin"));
-    let files = if what == "rehearse" {
-        vec![&out]
-    } else {
-        vec![&elf, &out]
-    };
-    let tool = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../image.py");
-    let mut python = Command::new("python3");
-    for (key, _) in std::env::vars() {
-        if key.starts_with("CARGO") || key.starts_with("RUSTUP_TOOLCHAIN") || key.starts_with("RUSTC") {
-            python.env_remove(key);
-        }
-    }
-    let done = python.arg(tool).arg(what).args(files).status().unwrap();
-    assert!(done.success());
-    std::fs::read(out).unwrap()
-}
-fn beside() -> Vec<u8> {
-    static IMAGE: OnceLock<Vec<u8>> = OnceLock::new();
-    IMAGE.get_or_init(|| image("beside")).clone()
-}
-fn alone() -> Vec<u8> {
-    static IMAGE: OnceLock<Vec<u8>> = OnceLock::new();
-    IMAGE.get_or_init(|| image("alone")).clone()
-}
 
 /// The camera switched on with this flash, the power key held for 1.5 s, and `key` for 1 s.
 fn switch_on(flash: Vec<u8>, key: Option<u32>) -> Machine {
@@ -75,79 +41,110 @@ fn runs(m: &Machine, name: &str) -> Runs {
     std::fs::write(target(&format!("boot-{name}.ppm")), m.bus.screen.ppm()).unwrap();
     assert!(m.bus.screen.rgb().iter().any(|v| *v != 0), "the screen is black");
     let stock = dump("flash.bin");
-    let elf = std::fs::read(built("firmware", "--bin", "firmware")).unwrap();
     let start = &m.bus.sdram[..0x100];
-    let (_, first) = *h92emu::elf::App::new(&elf).unwrap().segments.first().unwrap();
+    let first = |elf: PathBuf| {
+        let elf = std::fs::read(elf).unwrap();
+        h92emu::elf::App::new(&elf).unwrap().segments[0].1[..0x100].to_vec()
+    };
     match start {
         s if s == &stock[0x200..0x300] => Runs::Stock,
-        s if s == &first[..0x100] => Runs::Ours,
+        s if s == first(firmware()) => Runs::Ours,
         s => panic!("neither runs: {s:02x?}"),
     }
 }
 
+/// Puts another program in the second place: the stock firmware, as it can be told apart
+fn second(flash: &mut [u8], number: u32) {
+    let stock = dump("flash.bin")[0x200..0x200 + 0xB_5400].to_vec();
+    let at = SLOTS[1];
+    let mut r = b"H92F".to_vec();
+    for w in [number, at as u32 + 0x100, stock.len() as u32, crc32(&stock)] {
+        r.extend(w.to_le_bytes());
+    }
+    r.extend(crc32(&r).to_le_bytes());
+    flash[at..at + r.len()].copy_from_slice(&r);
+    flash[at + 0x100..][..stock.len()].copy_from_slice(&stock);
+}
+
+/// While the serial port is on, it holds a data line of the screen on the camera (`soc/uart.md`). From the chip's reset on nobody
+/// switches it on, and our firmware switches it off itself, whatever ran before.
 #[test]
-fn beside_the_stock_firmware() {
-    let m = switch_on(beside(), None);
-    assert_eq!(runs(&m, "ours"), Runs::Ours);
-    let m = switch_on(beside(), Some(PROJECTOR));
-    assert_eq!(runs(&m, "stock"), Runs::Stock);
-    assert!(m.bus.screen.rgb() == switch_on(dump("flash.bin"), None).bus.screen.rgb());
+fn the_serial_port_stays_off() {
+    let m = switch_on(image(), None);
+    let writes = m.bus.log.entries.iter();
+    let writes: Vec<_> = writes
+        .filter(|((a, write, ..), _)| *write && *a == 0xC007_0008)
+        .collect();
+    assert!(writes.iter().all(|(_, e)| e.values == [0]), "{writes:x?}");
+    assert!(writes.iter().any(|((_, _, pc, ..), _)| *pc < 0x30_0000), "{writes:x?}");
+}
+
+#[test]
+fn the_newest_starts() {
+    let mut flash = image();
+    let m = switch_on(flash.clone(), None);
+    assert_eq!((runs(&m, "ours"), m.bus.per.flash.erases), (Runs::Ours, 0));
+    // With one program only, the key changes nothing
+    let one = made_as("image-one", "image", &["--one"], Some(firmware()));
+    assert!(one[SLOTS[1]..RESCUE].iter().all(|b| *b == 0xFF));
+    let m = switch_on(one, Some(PROJECTOR));
+    assert_eq!(runs(&m, "one-key"), Runs::Ours);
+    second(&mut flash, 0);
+    assert_eq!(runs(&switch_on(flash.clone(), None), "newest"), Runs::Ours);
+    let m = switch_on(flash.clone(), Some(PROJECTOR));
+    assert_eq!(runs(&m, "older"), Runs::Stock);
     // Any other key has no effect
-    let m = switch_on(beside(), Some(RIGHT));
+    let m = switch_on(flash.clone(), Some(RIGHT));
     assert_eq!(runs(&m, "other-key"), Runs::Ours);
-    assert_eq!(m.bus.per.flash.erases, 0);
+    second(&mut flash, 3);
+    assert_eq!(runs(&switch_on(flash, None), "newest-2"), Runs::Stock);
 }
 
 #[test]
 fn a_damaged_program_is_passed_over() {
-    let mut flash = beside();
-    flash[OURS + 0x2_0000] ^= 1;
-    assert_eq!(runs(&switch_on(flash.clone(), None), "ours-damaged"), Runs::Stock);
+    // As installed: the same in the other slot
+    let mut flash = image();
+    flash[SLOTS[0] + 0x2_0000] ^= 1;
+    assert_eq!(runs(&switch_on(flash, None), "first-damaged"), Runs::Ours);
+    let mut whole = image();
+    second(&mut whole, 3);
+    let mut flash = whole.clone();
+    flash[SLOTS[1] + 0x2_0000] ^= 1;
+    assert_eq!(runs(&switch_on(flash.clone(), None), "damaged"), Runs::Ours);
     // Its record blank, as when the writing was cut short
-    flash[OURS..OURS + 0x1000].fill(0xFF);
-    assert_eq!(runs(&switch_on(flash, None), "ours-blank"), Runs::Stock);
-    let mut flash = beside();
-    flash[0x8_0000] ^= 1;
+    flash[SLOTS[1]..SLOTS[1] + 0x1000].fill(0xFF);
+    assert_eq!(runs(&switch_on(flash, None), "blank"), Runs::Ours);
+    // The older one, asked for by the key
+    let mut flash = whole;
+    flash[SLOTS[0] + 0x2_0000] ^= 1;
     let m = switch_on(flash, Some(PROJECTOR));
-    assert_eq!(runs(&m, "stock-damaged"), Runs::Ours);
+    assert_eq!(runs(&m, "older-damaged"), Runs::Stock);
 }
 
+/// Nothing of the stock firmware is left, but for the first day of the clock: the date is still right.
 #[test]
-fn alone_the_newest_starts() {
-    let mut flash = alone();
-    assert_eq!(runs(&switch_on(flash.clone(), None), "alone"), Runs::Ours);
-    // With one program only, the key changes nothing
-    assert_eq!(
-        runs(&switch_on(flash.clone(), Some(PROJECTOR)), "alone-key"),
-        Runs::Ours
-    );
-    // The stock firmware as the older one, as it can be told apart
-    let stock = dump("flash.bin")[0x200..0x200 + 0xB_5400].to_vec();
-    let put = |flash: &mut Vec<u8>, number: u32| {
-        let at = SLOTS[1];
-        let mut r = b"H92F".to_vec();
-        for w in [number, at as u32 + 0x100, stock.len() as u32, crc32(&stock)] {
-            r.extend(w.to_le_bytes());
-        }
-        r.extend(crc32(&r).to_le_bytes());
-        flash[at..at + r.len()].copy_from_slice(&r);
-        flash[at + 0x100..][..stock.len()].copy_from_slice(&stock);
+fn a_full_replacement() {
+    let (flash, stock) = (image(), dump("flash.bin"));
+    let parts = stock.chunks(64).zip(0..).filter(|(d, _)| d.iter().any(|b| *b != d[0]));
+    let kept = parts.filter(|(d, i)| flash[i * 64..][..64] == **d).count();
+    assert_eq!(kept, 0);
+    let clock = |flash: Vec<u8>, name: &str| {
+        use h92emu::periph::rtc::{counter_seconds, parse_date};
+        let mut m = Machine::from_reset(dump("bootrom.bin"), flash);
+        m.bus.per.uart.echo = false;
+        let date = parse_date("2027-08-09T10:11:12").unwrap();
+        m.bus.per.pmu.set_seconds(counter_seconds(date).unwrap());
+        m.power_key(true);
+        m.run_for(2.0);
+        m.power_key(false);
+        m.run_for(1.0);
+        std::fs::write(target(&format!("boot-{name}.ppm")), m.bus.screen.ppm()).unwrap();
+        m.bus.screen.rgb()
     };
-    put(&mut flash, 0);
-    let m = switch_on(flash.clone(), None);
-    assert_eq!(runs(&m, "newest"), Runs::Ours);
-    let m = switch_on(flash.clone(), Some(PROJECTOR));
-    assert_eq!(runs(&m, "older"), Runs::Stock);
-    put(&mut flash, 2);
-    assert_eq!(runs(&switch_on(flash, None), "newest-2"), Runs::Stock);
-}
-fn crc32(d: &[u8]) -> u32 {
-    !d.iter().fold(!0, |c, b| {
-        (0..8).fold(
-            c ^ *b as u32,
-            |c, _| if c & 1 != 0 { c >> 1 ^ 0xEDB8_8320 } else { c >> 1 },
-        )
-    })
+    let with = clock(flash.clone(), "date");
+    let mut without = flash;
+    without[0x1EC..0x1F0].fill(0xFF);
+    assert!(with != clock(without, "date-lost"), "the bar shows no time");
 }
 
 #[test]
@@ -160,59 +157,33 @@ fn nothing_whole_leads_to_usb() {
         m.power_key(false);
         m
     };
-    let mut flash = alone();
-    flash[SLOTS[0] + 0x1000] ^= 1;
-    let mut m = usb(flash);
-    // It stays there: no watchdog
-    assert_eq!(m.run_for(20.0), Stop::Limit);
-    assert!(
-        m.last_pcs(64).iter().all(|pc| *pc >= 0xF000_0000),
-        "{:x?}",
-        m.last_pcs(8)
-    );
+    let mut flash = image();
+    for slot in SLOTS {
+        flash[slot + 0x1000] ^= 1;
+    }
+    let mut m = usb(without_rescue(flash));
+    // It stays there without a computer: no watchdog, and no new look at the flash, which would start the first stage again
+    const FIRST_STAGE: u32 = 0x30_0000;
+    assert_eq!(m.run(2_000_000_000, &[FIRST_STAGE], |_| {}), Stop::Limit);
     // The header lost, as when the installation was cut short
-    let mut flash = beside();
+    let mut flash = image();
     flash[..0x1000].fill(0xFF);
     usb(flash);
 }
 
-/// Without a card its photos go to the flash. There are 18 places before ours; the oldest photo then gives way.
-#[test]
-fn the_stock_firmwares_photos_stay_out() {
-    const PHOTOS: std::ops::Range<usize> = 0x5D_A000..0x6F_B000;
-    let before = beside();
-    let mut m = switch_on(before.clone(), Some(PROJECTOR));
-    let mut taken = 0;
-    for i in 0..22 {
-        m.hold(Some(SHUTTER));
-        m.run_for(0.2);
-        m.hold(None);
-        m.run_for(2.5);
-        let list = &m.bus.per.flash.data[PHOTOS.start..];
-        taken = taken.max(list[4]);
-        assert!(i < 3 || taken > 1, "no photo in the flash");
-    }
-    let after = &m.bus.per.flash.data;
-    let changed: Vec<usize> = (0..after.len())
-        .step_by(0x1000)
-        .filter(|&a| after[a..a + 0x1000] != before[a..a + 0x1000])
-        .collect();
-    assert!(
-        changed.iter().any(|a| *a > 0x6E_0000),
-        "the last place was not used: {changed:x?}"
-    );
-    assert!(after[..0x5C_9000] == before[..0x5C_9000] && after[PHOTOS.end..] == before[PHOTOS.end..]);
-}
-
-fn rehearsal_app() -> Vec<u8> {
+fn flash_rehearsal() -> Vec<u8> {
     static APP: OnceLock<Vec<u8>> = OnceLock::new();
-    APP.get_or_init(|| image("rehearse")).clone()
+    APP.get_or_init(|| made("rehearse-flash", None)).clone()
+}
+/// Ours, brought along
+fn our_rehearsal() -> Vec<u8> {
+    static APP: OnceLock<Vec<u8>> = OnceLock::new();
+    APP.get_or_init(|| made("rehearse", Some(firmware()))).clone()
 }
 /// The first stage from RAM, on a camera whose flash is as the stock firmware's maker left it.
-fn rehearse() -> Machine {
-    let elf = rehearsal_app();
+fn rehearse(elf: &[u8]) -> Machine {
     let mut m = switch_on(dump("flash.bin"), None);
-    m.take_over(&elf).unwrap();
+    m.take_over(elf).unwrap();
     m.bus.sdram[..0x100].fill(0);
     m.take_sound();
     m.bus.log.entries.clear();
@@ -228,65 +199,42 @@ fn play_music(m: &mut Machine) {
     open_music(m);
 }
 
-/// The stock firmware runs, and no sound can leave the camera, whatever is opened: nothing is sent to the output, whose volume
-/// stays 0 and whose last stage stays off.
+/// The stock firmware runs, with its music.
 #[test]
-fn rehearsal() {
-    let mut m = rehearse();
+fn rehearsal_with_the_flash() {
+    let mut m = rehearse(&flash_rehearsal());
     m.power_key(true);
     assert_eq!(m.run_for(1.5), Stop::Limit);
     m.power_key(false);
     assert_eq!(m.run_for(4.5), Stop::Limit);
-    assert_eq!(runs(&m, "rehearsal"), Runs::Stock);
+    assert_eq!(runs(&m, "rehearsal-flash"), Runs::Stock);
     assert_eq!(m.bus.per.flash.erases, 0);
 
-    let mut m = rehearse();
+    let mut m = rehearse(&flash_rehearsal());
     play_music(&mut m);
     std::fs::write(target("boot-rehearsal-music.ppm"), m.bus.screen.ppm()).unwrap();
-    assert_silent(&mut m);
-
-    // With the same keys, as it is in the flash
-    let mut m = switch_on(dump("flash.bin"), None);
-    m.restart();
-    m.take_sound();
-    m.bus.log.entries.clear();
-    play_music(&mut m);
     assert_loud(&mut m);
 }
 
-/// `run_app.py` takes the rehearsal for silent; the first stage as it goes to the flash is not marked so, nor changed: it has none of
-/// the words that silence the stock firmware.
+/// The damaged version is passed over, ours starts, with the key held too. The flash is not even read.
 #[test]
-fn only_the_rehearsal_is_silent() {
-    let check = |elf: &[u8]| {
-        let file = target(&format!("../silent-{}.elf", elf.len()));
-        std::fs::write(&file, elf).unwrap();
-        let tools = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tools");
-        let ask = "import sys; sys.path.insert(0,sys.argv[1]); import run_app as r; b=open(sys.argv[2],'rb').read(); r.parse(b); print(r.silent(b))";
-        let done = Command::new("python3")
-            .args(["-B", "-c", ask])
-            .arg(tools)
-            .arg(&file)
-            .output()
-            .unwrap();
-        std::fs::remove_file(file).unwrap();
-        assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
-        String::from_utf8(done.stdout).unwrap().trim() == "True"
-    };
-    let rehearsal = rehearsal_app();
-    assert!(check(&rehearsal));
-    assert!(!check(&std::fs::read(built("boot", "--bin", "boot")).unwrap()));
-    let has = |d: &[u8], word: u32| d.windows(4).any(|w| w == word.to_le_bytes());
-    // What it looks for in the stock firmware
-    for word in [0xE59F_0328, 0x1381_100F] {
-        assert!(has(&rehearsal, word) && !has(&beside()[STAGE..], word), "{word:#x}");
+fn rehearsal() {
+    for key in [None, Some(PROJECTOR)] {
+        let mut m = rehearse(&our_rehearsal());
+        m.bus.per.flash.data.fill(0);
+        m.hold(key);
+        assert_eq!(m.run_for(1.0), Stop::Limit);
+        m.hold(None);
+        assert_eq!(m.run_for(3.0), Stop::Limit);
+        assert_eq!(runs(&m, "rehearsal"), Runs::Ours);
+        assert_eq!(m.bus.per.flash.erases, 0);
     }
 }
 
-/// A stock firmware that is not whole does not start, silent or not.
+/// A stock firmware that is not whole does not start.
 #[test]
 fn rehearsal_with_a_damaged_flash() {
-    let elf = rehearsal_app();
+    let elf = flash_rehearsal();
     let mut flash = dump("flash.bin");
     flash[0x200 + 0x8_0000] ^= 1;
     let mut m = Machine::from_reset(dump("bootrom.bin"), flash);
@@ -298,5 +246,217 @@ fn rehearsal_with_a_damaged_flash() {
 
 #[test]
 fn the_first_stage_fits() {
-    assert!(beside()[STAGE + 0x1000..].iter().all(|b| *b == 0xFF));
+    assert!(image()[STAGE + 0x1000..].iter().all(|b| *b == 0xFF));
+}
+
+/// What the first stage does, and how long it took, in instructions.
+#[derive(Debug, PartialEq)]
+enum Goes {
+    /// To one of the two versions
+    Version,
+    Rescue,
+    /// To the BootROM's USB mode
+    BootRom,
+}
+fn goes(flash: Vec<u8>, key: Option<u32>, cable: bool, adc: bool) -> (Goes, u64) {
+    const CABLE: u32 = 4;
+    let rescue = flash[RESCUE + 0x100..][..0x100].to_vec();
+    let mut m = Machine::from_reset(dump("bootrom.bin"), flash);
+    m.bus.per.uart.echo = false;
+    m.bus.per.adc.dead = !adc;
+    m.power_key(true);
+    m.hold(key);
+    if cable {
+        m.bus.per.sys.power |= CABLE;
+    }
+    // Where every program starts
+    let to = match m.run(400_000_000, &[USB_LOOP, 0], |_| {}) {
+        Stop::Breakpoint(USB_LOOP) => Goes::BootRom,
+        Stop::Breakpoint(0) if m.bus.sdram[..0x100] == rescue => Goes::Rescue,
+        Stop::Breakpoint(0) => Goes::Version,
+        end => panic!("{end:?}"),
+    };
+    (to, m.cpu.steps)
+}
+const CHECK_MARK: u32 = 1;
+/// One bit of the rescue program is wrong.
+fn without_rescue(mut flash: Vec<u8>) -> Vec<u8> {
+    flash[RESCUE + 0x1000] ^= 1;
+    flash
+}
+
+/// The check mark held at the start, with a cable in: the rescue program, whatever the flash holds before it, and the BootROM's
+/// USB mode if it is damaged.
+#[test]
+fn the_check_mark_leads_to_the_repair() {
+    let good = image();
+    let mut empty = good.clone();
+    empty[0x1000..RESCUE].fill(0);
+    for flash in [good.clone(), empty] {
+        assert_eq!(goes(flash.clone(), Some(CHECK_MARK), true, true).0, Goes::Rescue);
+        assert_eq!(
+            goes(without_rescue(flash), Some(CHECK_MARK), true, true).0,
+            Goes::BootRom
+        );
+    }
+    // Its place blank, or its record damaged
+    let mut blank = good.clone();
+    blank[RESCUE..STAGE].fill(0xFF);
+    assert_eq!(goes(blank, Some(CHECK_MARK), true, true).0, Goes::BootRom);
+    let mut other = good.clone();
+    other[RESCUE + 12] ^= 4;
+    assert_eq!(goes(other, Some(CHECK_MARK), true, true).0, Goes::BootRom);
+    // No cable; another key; no key
+    assert_eq!(goes(good.clone(), Some(CHECK_MARK), false, true).0, Goes::Version);
+    for key in [None, Some(PROJECTOR), Some(RIGHT), Some(7), Some(12)] {
+        assert_eq!(goes(good.clone(), key, true, true).0, Goes::Version, "{key:?}");
+    }
+    // A converter that does not answer costs little time
+    let (_, usual) = goes(good.clone(), None, true, true);
+    let (to, steps) = goes(good, Some(CHECK_MARK), true, false);
+    assert!(to == Goes::Version && steps < usual + 10_000_000, "{usual} {steps}");
+}
+
+/// No version is whole: the rescue program, without a key or a cable. It runs as after any start.
+#[test]
+fn nothing_whole_leads_to_the_repair() {
+    let mut flash = image();
+    for slot in SLOTS {
+        flash[slot + 0x1000] ^= 1;
+    }
+    assert_eq!(goes(flash.clone(), None, false, true).0, Goes::Rescue);
+    let m = switch_on(flash, None);
+    let said = String::from_utf8_lossy(&m.bus.per.uart.out).into_owned();
+    assert!(said.contains("stand-in: fresh true, home false"), "{said}");
+}
+
+/// The first stage from RAM with the check mark held, as for the first trial on a camera: with the rescue program whole, and damaged.
+#[test]
+fn a_rehearsal_of_the_repair() {
+    let damaged = made_as("rehearse-damaged", "rehearse", &["--damaged-rescue"], Some(firmware()));
+    for (elf, whole) in [(our_rehearsal(), true), (damaged, false)] {
+        let mut m = rehearse(&elf);
+        let erases = m.bus.per.flash.erases;
+        m.bus.per.uart.out.clear();
+        m.hold(Some(CHECK_MARK));
+        m.bus.per.sys.power |= 4;
+        let end = m.run(600_000_000, &[USB_LOOP], |_| {});
+        assert_eq!(end == Stop::Breakpoint(USB_LOOP), !whole);
+        let said = String::from_utf8_lossy(&m.bus.per.uart.out).into_owned();
+        assert_eq!(said.contains("stand-in: fresh true"), whole, "{said}");
+        assert_eq!(m.bus.per.flash.erases, erases);
+    }
+}
+
+/// With a valid header in the flash: held for a moment or for long, the mode stays, for half a minute after.
+#[test]
+fn the_usb_mode_stays() {
+    const FIRST_STAGE: u32 = 0x30_0000;
+    for held in [0.0, 10.0] {
+        let mut m = Machine::from_reset(dump("bootrom.bin"), without_rescue(image()));
+        m.bus.per.uart.echo = false;
+        m.power_key(true);
+        m.hold(Some(1));
+        m.bus.per.sys.power |= 4;
+        assert_eq!(
+            m.run(400_000_000, &[FIRST_STAGE], |_| {}),
+            Stop::Breakpoint(FIRST_STAGE)
+        );
+        // Whatever the first stage finds in the internal RAM, the mode works
+        m.bus.sram.fill(0xA5);
+        assert_eq!(m.run(400_000_000, &[USB_LOOP], |_| {}), Stop::Breakpoint(USB_LOOP));
+        m.run_for(held);
+        m.hold(None);
+        m.power_key(false);
+        // A mark where the first stage would be loaded again
+        m.bus.sdram[FIRST_STAGE as usize..][..4].fill(0xA5);
+        assert_eq!(m.run_for(35.0), Stop::Limit);
+        assert_eq!(m.bus.sdram[FIRST_STAGE as usize..][..4], [0xA5; 4]);
+        assert!(m.cpu.pc() >= 0xF000_0000, "{:#x}", m.cpu.pc());
+        m.plug_in_computer();
+        assert_eq!(m.enumerated(5.0).unwrap().id(), (0x1b3f, 0x8006));
+    }
+}
+
+/// The computer sees the BootROM: after a start from the flash, and in a rehearsal, where the stock firmware had the USB port.
+#[test]
+fn the_computer_sees_the_bootrom() {
+    let mut m = Machine::from_reset(dump("bootrom.bin"), without_rescue(image()));
+    m.bus.per.uart.echo = false;
+    m.power_key(true);
+    m.hold(Some(CHECK_MARK));
+    m.plug_in_computer();
+    assert_eq!(m.enumerated(5.0).unwrap().id(), (0x1b3f, 0x8006));
+
+    let mut m = h92_app_tests::stock_firmware();
+    m.bus.per.uart.echo = false;
+    m.insert_card(&[song()]).unwrap();
+    m.plug_in_computer();
+    m.power_key(true);
+    m.run_for(1.5);
+    m.power_key(false);
+    assert_eq!(m.enumerated(8.0).unwrap().id(), (0x1b3f, 0x8301));
+    m.hold(Some(CHECK_MARK));
+    let damaged = made_as("rehearse-seen", "rehearse", &["--damaged-rescue"], Some(firmware()));
+    m.take_over(&damaged).unwrap();
+    let seen = m.usb_until(8.0, |m| {
+        m.bus
+            .per
+            .usb
+            .host
+            .device
+            .as_ref()
+            .is_some_and(|d| d.id() == (0x1b3f, 0x8006))
+    });
+    assert_eq!(seen, Ok(true));
+}
+
+/// The check mark held when the cable comes, while our firmware runs: the rescue program, for good.
+#[test]
+fn the_check_mark_while_it_runs() {
+    let mut m = switch_on(image(), None);
+    m.bus.per.uart.out.clear();
+    m.hold(Some(CHECK_MARK));
+    m.run_for(0.3);
+    m.bus.per.sys.power |= 4;
+    m.run_for(2.0);
+    let said = String::from_utf8_lossy(&m.bus.per.uart.out).into_owned();
+    assert!(said.contains("stand-in: fresh true, home false"), "{said}");
+    assert_eq!(m.bus.per.flash.erases, 0);
+}
+
+/// The same with the rescue program damaged: the BootROM, and no device of ours before it.
+#[test]
+fn the_check_mark_while_it_runs_without_a_rescue() {
+    let mut m = switch_on(without_rescue(image()), None);
+    m.hold(Some(1));
+    m.run_for(0.3);
+    m.plug_in_computer();
+    assert_eq!(m.enumerated(5.0).unwrap().id(), (0x1b3f, 0x8006));
+    std::fs::write(target("boot-repair.ppm"), m.bus.screen.ppm()).unwrap();
+    // It stays when the key is let go
+    m.hold(None);
+    m.run_for(3.0);
+    assert_eq!(m.bus.per.usb.host.device.as_ref().unwrap().id(), (0x1b3f, 0x8006));
+    assert_eq!(m.bus.per.flash.erases, 0);
+}
+
+/// Where our firmware is already, a new image leaves its settings. Of the stock firmware nothing is taken for settings.
+#[test]
+fn an_image_keeps_our_settings() {
+    const SETTINGS: std::ops::Range<usize> = 0x70_0000..0x70_2000;
+    let mut flash = image();
+    assert!(flash[SETTINGS].iter().all(|b| *b == 0xFF));
+    for (i, b) in flash[SETTINGS].iter_mut().enumerate() {
+        *b = (i % 251) as u8;
+    }
+    let file = target("../with-settings.bin");
+    std::fs::write(&file, &flash).unwrap();
+    let again = made_as(
+        "image-again",
+        "image",
+        &["--flash", file.to_str().unwrap()],
+        Some(firmware()),
+    );
+    assert!(again == flash);
 }

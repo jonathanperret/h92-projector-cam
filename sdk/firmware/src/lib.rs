@@ -20,4 +20,6 @@ pub mod photo;
 pub mod screens;
 pub mod settings;
 pub mod song;
+pub mod store;
 pub mod text;
+pub mod update;

@@ -304,9 +304,9 @@ const CHANGES: &[Change] = &[
 const UNLOCKED: (usize, u32) = (0x1_0794, 0xE3A0_0002);
 /// CRC-32 of the whole image with that change; the second, as `image.py` puts it beside our firmware
 const WHOLE: [u32; 2] = [0xBA4D_CFC2, 0x46AD_DFB9];
-/// In the chip's own memory, which the image does not touch: a part that the BootROM's USB mode does not use either, whose
-/// variables must stay as they are for `download_mode`
-const IRAM: *mut u32 = 0xF800_0640 as *mut u32;
+/// For the routine that puts the image in place: near the end of the SDRAM, which neither the image nor its variables reach. Not in
+/// the chip's own memory, where the variables of the BootROM are.
+const HIGH: *mut u32 = 0x7F_0000 as *mut u32;
 
 // Position-independent. r0 source, r1 end of the source, r2 the changes (`Change`), r3 their end
 global_asm!(
@@ -368,9 +368,9 @@ pub(crate) fn start_stock_firmware() {
         let end = core::ptr::addr_of!(_copy_and_start_end).cast::<u32>();
         let size = end.offset_from(code) as usize;
         for i in 0..size {
-            IRAM.add(i).write_volatile(code.add(i).read_volatile());
+            HIGH.add(i).write_volatile(code.add(i).read_volatile());
         }
-        let first = IRAM.add(size).cast::<Change>();
+        let first = HIGH.add(size).cast::<Change>();
         let mut last = first;
         for c in CHANGES {
             last.write_volatile(*c);
@@ -378,7 +378,7 @@ pub(crate) fn start_stock_firmware() {
         }
         cache::drain();
         let start: extern "C" fn(*const u32, *const u32, *const Change, *const Change) -> ! =
-            core::mem::transmute(IRAM);
+            core::mem::transmute(HIGH);
         start(image, image.byte_add(IMAGE_SIZE), first, last)
     }
 }
@@ -421,32 +421,21 @@ extern "C" fn loader() -> ! {
     }
 }
 
-/// The BootROM's USB mode, as its own start comes to it by the straps (`0x3A54`), whatever the flash holds. Not as without a
-/// header (`0x3A76`, which `../../boot/src/main.rs` does): that one goes on looking for a header, finds it, and starts it. Its variables are still in the chip's own memory, which programs leave alone.
+/// The BootROM's USB mode. The last picture stays on the screen.
 pub(crate) fn download_mode() -> ! {
     exec::quiet();
     lamp_off();
-    regs::gpio::R_IOA_O_DATA.step(2, regs::gpio::PORT_STRIDE).clear(1 << 5);
+    gpcv2247f::bootrom::usb_mode()
+}
+/// See [`crate::usb::rehearse_download_mode`].
+pub(crate) fn rehearse_download_mode(seconds: u32) -> gpcv2247f::bootrom::Rehearsal {
+    exec::quiet();
+    let r = gpcv2247f::bootrom::rehearse(seconds);
+    system::start_watchdog();
+    cache::enable();
     interrupt::reset_controller();
-    gpcv2247f::usb::leave_to_bootrom();
-    // Nothing feeds the watchdog there
-    system::stop_watchdog();
-    cache::disable();
-    // SAFETY: the BootROM's own calls: its timer, then the mode, with its stack empty
-    unsafe {
-        core::arch::asm!(
-            "msr cpsr_c, #0xd3",
-            "ldr sp, =0xf8000f84",
-            "ldr r0, =0xf00024c1",
-            "mov lr, pc",
-            "bx r0",
-            "mov r0, #0x11",
-            "mov r1, #1",
-            "ldr r2, =0xf00037e7",
-            "mov lr, pc",
-            "bx r2",
-            "2: b 2b",
-            options(noreturn)
-        )
-    }
+    time::start();
+    // SAFETY: as in `start`
+    unsafe { interrupt::enable() };
+    r
 }

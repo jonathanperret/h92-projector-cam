@@ -25,3 +25,6 @@ pub fn uncached<T>(p: *const T) -> *const T {
 pub fn uncached_mut<T>(p: *mut T) -> *mut T {
     uncached(p) as *mut T
 }
+
+/// Words behind an image in the memory that `start::jump` uses
+pub const TAIL: usize = 32;

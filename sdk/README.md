@@ -65,6 +65,9 @@ comes back every millisecond.
 | [launcher](launcher) | The launcher, and its parts for other programs | |
 | [gpcv2247f](gpcv2247f) | The chip: one module for each peripheral | [hardware/soc](../docs/hardware/soc) |
 | [boot](boot) | The first stage for the flash, which chooses a program and checks it | [firmware](firmware/README.md#in-the-flash) |
+| [rescue](rescue) | Repairs the flash over USB when no version of our firmware works | [below](#the-rescue-program) |
+| [usb-link](usb-link) | What our tools on the computer ask of an app or of the rescue program | [wire.rs](usb-link/src/wire.rs) |
+| [versions](versions) | How our firmware lies in the flash, and the format of its updates | |
 | [firmware](firmware) | A replacement for the stock firmware, in progress | [its README](firmware/README.md) |
 
 `h.keys` sees any two keys at once, and the power key with them, but **the shutter counts alone**:
@@ -286,10 +289,13 @@ The camera is then a USB serial port, which needs no driver: `/dev/cu.usbmodem..
 printed text are kept.
 
 **The next app, without touching the camera**: `.venv/bin/python tools/run_app.py APP.elf`, in
-the project's main folder, finds the link or the port, asks the app that runs to leave, sends the
-next one, checks it and starts it. On the serial port, the sign to leave is the port opened at 1200
-bauds and closed; any program can give it (`stty -f /dev/cu.usbmodem... 1200`). What comes then
-depends on what the flash holds:
+the project's main folder. An app with the link, as every app has at its start, takes the next one
+itself, into the memory beside it, checks it and starts it; neither the broker nor root is needed.
+Tested in the emulator only.
+
+**With the serial port**, the same command asks the app that runs to leave, sends the next one,
+checks it and starts it. The sign to leave is the port opened at 1200 bauds and closed; any program
+can give it (`stty -f /dev/cu.usbmodem... 1200`). What comes then depends on what the flash holds:
 
 - **The stock firmware, whole and with its USB commands unlocked**: its disk, for which
   `run_app.py` needs the [broker](../tools/gpbroker.py). It is never the
@@ -322,6 +328,40 @@ emulator only.
 
 The camera identifies itself as `1209:0001`, which [pid.codes](https://pid.codes/1209/0001/) keeps for
 tests of one's own. A device that is given to others needs an identity of its own.
+
+## The rescue program
+
+[rescue](rescue) is a program of its own, with a place of its own in the flash. The first stage
+starts it by a key, whatever has become of our firmware; it uses no setting, no card and nothing of
+the firmware. On the computer, [rescue.py](../tools/rescue.py), which needs neither the broker nor
+root:
+
+```sh
+../.venv/bin/python ../tools/rescue.py status        # the versions in the flash, and whether they are whole
+../.venv/bin/python ../tools/rescue.py save FILE     # a copy of the whole flash
+../.venv/bin/python ../tools/rescue.py write H92.UPD # a new version of our firmware, which then starts
+../.venv/bin/python ../tools/rescue.py first 1       # the version in slot 1 starts from now on
+../.venv/bin/python ../tools/rescue.py run APP.elf   # starts an app from the memory
+```
+
+It writes the two slots and the settings, nothing else, and only if the flash is laid out for our
+firmware. The whole file is checked in the memory first; a version that was cut short does not
+start, the other one does. With no computer it switches off after a minute. A short press of the
+power key leaves it; held for 3 seconds, the key leads to the BootROM's USB mode, as does a fault in
+the program itself. Everything can be done without its screen.
+
+**To try it without the flash**, start it from RAM like any app (`cargo build --release -p rescue`,
+then `run_app.py`). Beside the stock firmware it refuses to write. The way back to that
+firmware's disk is `rescue.py disk`, or, with `--after 60`, by itself once no request has come for a
+minute. `restart` and the power key do not lead there: with a cable in, the stock firmware switches
+the camera off after a restart, unless the power key is held.
+
+macOS may ask whether the accessory `H92 rescue` may connect; until somebody allows it, no tool finds
+it, though the system lists it.
+
+Seen on the camera, from RAM: the screen, `status`, `save`. The ways out are tested in the emulator
+only; one of them, into an app, has failed on the camera
+([open question](../docs/hardware/open-questions.md)).
 
 ## A disk of the computer
 
