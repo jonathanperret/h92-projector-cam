@@ -1,6 +1,6 @@
 """Runs the examples of docs/hardware/examples.md (ram/examples/) from the camera's RAM and prints what they find. Disk mode, patched firmware, broker running.
-    python3 tools/examples.py [NAME ...]     clock timer loop adc dma rtc square; all of them if none is named
-                                             sensor, projector, backlight and alternate run only if named
+    python3 tools/examples.py [NAME ...]     clock timer loop adc dma rtc square turn refresh sprite forget; all of them if none is named
+                                             sensor, projector, backlight, alternate and tone run only if named
     python3 tools/examples.py --look         only reads: the state of the camera and where the code would go
 The code and the pointer are put back (see run_ram.py). Does not touch the flash."""
 import struct,sys,time
@@ -112,8 +112,74 @@ def alternate(c,at):
             for which in(1,2): light(which); time.sleep(2)
     finally:
         light(before or 1)
-ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square)
-NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment
+TURNED=('a quarter to the right','half a turn','a quarter to the left','mirrored','flipped','lines and columns exchanged','the same, half a turn on')
+def turn(c,at):
+    W,H=32,16
+    assert any(a+0x10000<=0x700000 and b>=0x7ff000 for a,b in run_ram.gaps(c)),'the memory from 0x700000 on is not free'
+    regs=lambda:[run_ram.word(c,0xc0240000+o) for o in(0,4,8,12,16,0x20)]
+    before=regs()
+    for m,(name,(w,f)) in enumerate(zip(TURNED,((H,lambda x,y:(y,H-1-x)),(W,lambda x,y:(W-1-x,H-1-y)),(H,lambda x,y:(W-1-y,x)),(W,lambda x,y:(W-1-x,y)),(W,lambda x,y:(x,H-1-y)),(H,lambda x,y:(y,x)),(H,lambda x,y:(W-1-y,H-1-x))))):
+        r=ask(c,0x12800|m); assert r[0]==1,'result '+hex(r[0])
+        p=struct.unpack('<576H',c.read(0xa0000000+r[2],1152))
+        want=[0x100+f(i%w,i//w)[1]*W+f(i%w,i//w)[0] for i in range(W*H)]+[0xffff]*64
+        print(f'mode {m}: {r[3]*256} cycles; '+(name if list(p)==want else 'NOT '+name)); assert list(p)==want and regs()==before
+UNIT=256/144e6    # the time unit of refresh and tone, in seconds
+COMMON={0x10:'unknown argument',0x12:'timer D, the CPU clock or, for tone, timer 4 or the sound output is not as expected',0x13:'interrupts or the change of task are off, or the camera has just started'}
+# Compared after refresh, without the flags: line 0, the two interrupts that it masks, the display's control and interrupts; its two TE registers, of which the stock firmware writes neither, are only printed
+REFRESH={0xd0100020:0x3f,0xd0100030:1<<26|1<<5,0xd05002c0:~0,0xd0500188:~0}
+def refresh(c,at):
+    regs=lambda:[run_ram.word(c,a)&m for a,m in REFRESH.items()]
+    before=regs(); print('before: '+', '.join(f'{a:#x} = {v:#x}' for a,v in zip(REFRESH,before))+f'; R_TFT_TE_CTRL {run_ram.word(c,0xd0500180):#x}, R_TFT_TE_HS_WIDTH {run_ram.word(c,0xd0500184):#x}')
+    def go(arg):
+        r=ask(c,arg); now=regs(); assert now==before,'not put back: '+' '.join(map(hex,now))
+        assert r[0] in(1,2),'nothing done: '+(COMMON|{0x11:'the display, the line or their interrupts are not as expected',0x14:"the stock firmware's picture did not end"}).get(r[0],hex(r[0]))
+        return r
+    ms=lambda n:n*UNIT*1e3
+    r=go(1); n,close=r[1]&0xffff,r[1]>>16; print(f'external line 0: {n} edges in {ms(r[2]):.3f} ms'+(' (time ran out)' if r[0]==2 else ''))
+    if n>1: print(f'  period {ms(r[2])/(n-1):.4f} ms on average, {(n-1)/(r[2]*UNIT):.3f} Hz'+(f'; {ms(r[3]&0xffff):.4f} to {ms(r[3]>>16):.4f} ms in the {close} periods timed within 28 us' if close else '; none timed within 28 us'))
+    for pin,s,high in((12,0,r[5]),(13,16,r[6])): print(f'  IOC{pin}: at 1 just after {r[4]>>s&255} of the edges, rose {r[4]>>s+8&255} times, was at 1 for {ms(high):.3f} ms in all')
+    q=go(2); rises=q[3]>>16; at_=[t for t in(q[2]&0xffff,q[2]>>16,q[3]&0xffff) if t]
+    print(f'a second start {ms(q[1]&0xffff):.3f} ms after the first: bit 19 of R_PPU_IRQ_STATUS rose {rises} times in 60 ms, at '+(', '.join(f'{ms(t):.3f}' for t in at_) or '-')+f' ms (looks {ms(q[1]>>16):.3f} ms apart at most)')
+    print(f'  new bits of it after the second start {q[4]:#x}; R_TFT2_CTRL after each start {q[5]&0xffff:#x}, {q[5]>>16:#x}; the picture after that took {ms(q[6]):.3f} ms'+(' (time ran out)' if q[0]==2 else ''))
+    assert n>1 and r[0]==1,'external line 0 is slow or silent'
+    assert q[0]==1,'a picture was not sent'
+# Compared after tone, without the flags: the sound output, the volume, timer 4, the mask of the DMA's interrupt, the table of DMA channels taken
+SOUND={0xc00e0000:0x7fff,0xc00e0020:0x7fff,0xc00e002c:~0,0xc0020080:0x7fff,0xc0020088:~0,0xd0100030:1<<8,0xbc9b4:~0}
+def tone(c,at):
+    regs=lambda:[run_ram.word(c,a)&m for a,m in SOUND.items()]
+    before=regs(); print('before: '+', '.join(f'{a:#x} = {v:#x}' for a,v in zip(SOUND,before)))
+    print('a tone of 440 Hz for half a second, not loud: listen'); time.sleep(2)
+    r=ask(c,1); assert r[0]<0x10,'nothing done: '+(COMMON|{0x11:'a sound is playing'}).get(r[0],hex(r[0]))
+    n=r[5]&255; print({1:'done',2:'time ran out',3:'the stock firmware began a sound',4:'the DMA failed',5:'no DMA channel'}[r[0]]+f'; DMA channel {r[5]>>8&255}, {n} buffers ended in {r[5]>>16&255} ticks')
+    if n>1: t=r[6]*UNIT; print(f'  {n-1} buffers of 400 samples in {t:.5f} s: {(n-1)*400/t:.1f} samples a second (16000 expected), so {(n-1)*11/t:.2f} Hz')
+    now=regs(); print('after: '+' '.join(map(hex,now)))
+    if r[0]!=3: assert now==before,'not put back'
+    assert r[0]==1,'the tone did not end as expected'
+KEY=0xf81f
+def sprite(c,at):
+    W,H,TW,TH=32,16,48,18; line=lambda:[run_ram.word(c,a) for a in(0xd03001f0,0xd03000d0,0xd03000d4,0xd03000d8)]
+    before=line()
+    src=[KEY if (i%W+i//W)%3==0 else 0x1000+i for i in range(W*H)]
+    for arg,name in((1,'the whole rectangle'),(2,'all but the transparent colour'),(3,'filled with one pixel')):
+        r=ask(c,arg); assert r[0]!=0,'channel 3 is in use'
+        p=list(struct.unpack(f'<{TW*TH}H',c.read(0xa0000000+r[1],TW*TH*2))); want=[0x5555]*(TW*TH)
+        for i,v in enumerate(src):
+            v=src[1] if arg==3 else v
+            if arg!=2 or v!=KEY: want[(i//W+1)*TW+i%W+8]=v
+        bad=sum(a!=b for a,b in zip(p,want))
+        print(f'{name}: '+{1:'done',2:'does not end'}.get(r[0],hex(r[0]))+f', {bad} pixels wrong of {len(p)}; {r[2]*256} cycles for {W*H} pixels; R_DMA_INT {r[3]:#x}, line {r[4]}, sprite {r[5]}, control {r[6]:#x}')
+        if bad: print('  rows: '+'; '.join(' '.join(f'{v:04x}' for v in p[y*TW:y*TW+12]) for y in range(4)))
+        assert line()==before,'not put back'
+        assert arg==3 or (r[0]==1 and not bad)
+def forget(c,at):
+    assert any(a+0x10000<=0x700000 and b>=0x7ff000 for a,b in run_ram.gaps(c)),'the memory from 0x700000 on is not free'
+    for n in(64,1024,4096):
+        for arg,name in enumerate(('nothing','each line, four ways','the range of addresses','the four ways whole')):
+            r=ask(c,n<<8|arg); assert r[0]==1,'result '+hex(r[0])
+            print(f'{n*4} bytes, {name}: {r[1]} of {n} words copied as written just before; then {r[2]} read wrong through the cache, {r[3]} without it; R_CACHE_CTRL {r[4]:#x}; {r[5]*256} cycles for the command')
+            assert r[1]==n and r[3]==0 and (arg==0 or r[2]==0)
+ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square,turn=turn,refresh=refresh,sprite=sprite,forget=forget)
+NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate,tone=tone)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment, or make a sound
 def run(c,names,wait=1,look=False):
     failed=[]
     for n in names:
