@@ -21,7 +21,7 @@
 //! | `0x20` to `0x2F` | | | An app: the picture of the screen, presses of keys (`../../h92/src/remote/mod.rs`) |
 //! | `0x30` to `0x3F` | | | An app: pictures to show, and the lamp: the same |
 //! | `0x40` to `0x4F` | | | An app: the clock: the same |
-//! | `0x50` to `0x53` | | | The rescue program only: what changes the flash (`../../rescue/src/lib.rs`) |
+//! | `0x50` to `0x54` | | | The rescue program only: what changes the flash, and the stock firmware's disk (`../../rescue/src/lib.rs`) |
 //! | `0x80` to `0xFF` | | | For apps |
 //!
 //! Numbers of more than one byte have their low byte first. An answer can have up to 65535 bytes, a request 4096. A

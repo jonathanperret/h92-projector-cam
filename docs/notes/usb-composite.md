@@ -101,7 +101,8 @@ computer's side. *Run* in the emulator, nothing on the camera yet
   since no call of a driver is then under way.
 - **How fast**: at full speed, a control transfer carries 64 bytes a packet; at best 832 kB/s by the
   USB specification's table (not looked up), and less with the pauses of the computer. A raw picture
-  has 150 kB, a JPEG of it 10 to 30. To measure: `remote.py rate FILE`.
+  has 150 kB, a JPEG of it 10 to 30. To measure: `remote.py rate FILE`. The rescue program gave the
+  flash's 8 MiB in 17.4 s, 482 kB/s, in answers of 4096 bytes (*seen*).
 - **Our firmware** is connected while there is a cable, but for the time in which the card is lent.
   What it prints before that is not kept for the computer.
 

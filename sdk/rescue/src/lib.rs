@@ -7,6 +7,7 @@
 //! | `0x51` | out | 0 | None. The image that was sent with `0x11` and `0x12` is an update, `H92.UPD`: it goes into the slot that the camera needs least, and is the one that starts then. The whole file is checked before anything is erased. The answer comes before the writing: `0x50` tells how it goes |
 //! | `0x52` | out | Slot, 0 or 1 | None. The version there is the one that starts from now on. Both must be whole |
 //! | `0x53` | out | 0 | `settings`. The settings are blank from now on |
+//! | `0x54` | out | 0: at once; or after so many seconds without a request | None. The stock firmware starts as its disk, from a copy in the memory: the way back when this program was started from the memory beside it. Refused unless the flash holds it, whole and unlocked |
 //!
 //! | Offset | How it stands |
 //! |---|---|
@@ -30,6 +31,7 @@ pub const STATUS: u8 = 0x50;
 pub const INSTALL: u8 = 0x51;
 pub const FIRST: u8 = 0x52;
 pub const BLANK_SETTINGS: u8 = 0x53;
+pub const DISK: u8 = 0x54;
 const LARGEST_REQUEST: u16 = 4096;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -76,9 +78,17 @@ pub struct Rescue<F, S> {
     /// Of the slots, and whether this program is in the flash. Reading them takes long, so it is kept
     known: Option<([State; 2], bool)>,
     leave: Option<Leave>,
+    /// The stock firmware's disk, after so many seconds without a request
+    disk: Option<u16>,
 }
 
-impl<F: Flash, S: Store> Rescue<F, S> {
+/// The flash, and what only the camera can tell of it
+pub trait Board: Flash {
+    /// Whether the stock firmware is there, whole and unlocked, to be started from the memory
+    fn has_stock_disk(&self) -> bool;
+}
+
+impl<F: Board, S: Store> Rescue<F, S> {
     /// `chip`: maker, kind and size of the flash
     pub fn new(flash: F, chip: [u8; 3], store: S) -> Self {
         Rescue {
@@ -91,6 +101,7 @@ impl<F: Flash, S: Store> Rescue<F, S> {
             done: 0,
             known: None,
             leave: None,
+            disk: None,
         }
     }
     /// Writes the answer for the computer into `to`, which is as long as the computer asks for; how long it is. `None`: refused
@@ -131,6 +142,10 @@ impl<F: Flash, S: Store> Rescue<F, S> {
                 }
                 done.is_ok()
             }
+            DISK if !busy && data.is_empty() => {
+                self.disk = self.flash.has_stock_disk().then_some(value);
+                self.disk.is_some()
+            }
             0x10..=0x1F => self.load.take(request, value, data),
             _ => false,
         }
@@ -138,6 +153,11 @@ impl<F: Flash, S: Store> Rescue<F, S> {
     /// Where to go, if it is time. `quiet`: milliseconds since the last request
     pub fn leave(&self, quiet: u64) -> Option<Leave> {
         self.leave.filter(|_| quiet >= ANSWER_GONE)
+    }
+    /// Whether it is time for the stock firmware's disk
+    pub fn to_disk(&self, quiet: u64) -> bool {
+        let due = |s: u16| quiet >= (s as u64 * 1000).max(ANSWER_GONE);
+        self.writing.is_none() && self.disk.is_some_and(due)
     }
     pub fn is_writing(&self) -> bool {
         self.writing.is_some()

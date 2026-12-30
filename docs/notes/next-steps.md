@@ -97,7 +97,9 @@ only. Nothing of it has been written to a camera. In this order:
 1. The BootROM's USB mode from a program must work on the camera: the SDK's example
    [download_mode](../../sdk/h92/examples/download_mode.rs). The earlier way failed twice (*seen*).
 2. The [rescue program](../../sdk/README.md#the-rescue-program), from RAM beside the stock firmware:
-   `status`, a copy of the flash with `save`, the refusal to write, the way back to the disk.
+   `status`, `save` and its screen work (*seen*); the way back to the disk does not yet
+   ([open](../hardware/open-questions.md)). Next, with somebody at the camera to press the power key:
+   `rescue.py disk`, then `rescue.py run` with the example `usb_link` and `usb_link.py leave`.
    [stand_in](../../sdk/test-apps/src/bin/stand_in.rs), which tests put in its place, **must never go
    into the flash**.
 3. The rehearsals from RAM, and our firmware from RAM: keys, settings (which stay in RAM on a flash

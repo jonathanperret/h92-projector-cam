@@ -6,11 +6,11 @@ use gpcv2247f::mem::{FLASH_SIZE, SDRAM_SIZE, TAIL};
 use gpcv2247f::spifc::Spifc;
 use gpcv2247f::time::{Instant, Micros};
 use gpcv2247f::usb::{disconnect, large_data, Speed, Usb};
-use gpcv2247f::{bootrom, display, dma, interrupt, regs, start, system, time, Peripherals};
-use rescue::Rescue;
+use gpcv2247f::{bootrom, display, dma, interrupt, regs, start, stock, system, time, Peripherals};
+use rescue::{Board, Rescue};
 use usb_device::class_prelude::*;
 use usb_device::prelude::*;
-use usb_link::load::Store;
+use usb_link::load::{crc_of, Store};
 use usb_link::wire::{is_for, Leave, CLASS};
 use versions::{is_laid_out, Broken, Flash, Part};
 
@@ -92,6 +92,12 @@ impl Flash for OwnFlash {
     }
     fn program(&mut self, part: Part, at: usize, data: &[u8]) -> Result<(), Broken> {
         self.change(part, |w| w.program(part.range().start + at, data))
+    }
+}
+
+impl Board for OwnFlash {
+    fn has_stock_disk(&self) -> bool {
+        stock::is_there(crc_of)
     }
 }
 
@@ -212,6 +218,11 @@ extern "C" fn main() -> ! {
             let quiet = class.asked.elapsed().as_millis();
             if let Some(entry) = class.rescue.load.due(quiet) {
                 run(entry, class.rescue.load.store.size)
+            }
+            if class.rescue.to_disk(quiet) {
+                stop_all();
+                // SAFETY: all is still; the flash was looked at when the computer asked
+                unsafe { stock::start() }
             }
             match class.rescue.leave(quiet) {
                 Some(Leave::DownloadMode) => download_mode(),

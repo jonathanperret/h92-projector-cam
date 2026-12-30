@@ -7,15 +7,17 @@ mark (right, bottom) held; the screen says "Rescue". Neither the broker nor root
     .venv/bin/python tools/rescue.py blank-settings     our firmware forgets its settings
     .venv/bin/python tools/rescue.py run APP.elf        starts an app from the memory
     .venv/bin/python tools/rescue.py run APP.elf --after 60     the same, once no request has come for 60 seconds
+    .venv/bin/python tools/rescue.py disk               the stock firmware's disk, started from the flash without a reset
+    .venv/bin/python tools/rescue.py disk --after 60    the same, once no request has come for 60 seconds
     .venv/bin/python tools/rescue.py bootrom            to the BootROM's USB mode, for tools/write_flash.py. The way out: switch the camera off
-    .venv/bin/python tools/rescue.py restart            the program in the flash starts
+    .venv/bin/python tools/rescue.py restart            the program in the flash starts. The stock firmware then switches the camera off, unless the power key is held
     .venv/bin/python tools/rescue.py off
 The camera writes only the two slots and the settings, and only if its flash is laid out for our firmware. What each request does is in
 sdk/rescue/src/lib.rs. Writing to the flash needs the owner's go-ahead, each time (AGENTS.md)."""
 import struct,sys,time,zlib
 import run_app,usb_loader
 from usb_link import LEAVE,Link,Refused
-INSTALL,FIRST,BLANK_SETTINGS=0x51,0x52,0x53
+INSTALL,FIRST,BLANK_SETTINGS,DISK=0x51,0x52,0x53,0x54
 FLASH,SIZE,SLOT=0xB0000000,0x800000,0x300000-0x100
 OUTCOME={1:'done',2:'the flash is not laid out for our firmware (the stock firmware?): nothing was written',3:'no file has come: nothing was written',
     4:'this is no update for this camera: nothing was written',5:'the file is damaged: nothing was written',
@@ -62,8 +64,8 @@ def main(a):
     if a and a[0] in('-h','--help'): sys.exit(__doc__)
     what,rest=(a[0],a[1:]) if a else ('',[])
     after=0
-    if what=='run' and len(rest)==3 and rest[1]=='--after' and rest[2].isdigit() and int(rest[2])<=0xFFFF: after=int(rest[2]); rest=rest[:1]
-    counts=dict(status=0,save=1,write=1,first=1,run=1,bootrom=0,restart=0,off=0); counts['blank-settings']=0
+    if what in('run','disk') and rest[-2:-1]==['--after'] and rest[-1].isdigit() and int(rest[-1])<=0xFFFF: after=int(rest[-1]); rest=rest[:-2]
+    counts=dict(status=0,save=1,write=1,first=1,run=1,disk=0,bootrom=0,restart=0,off=0); counts['blank-settings']=0
     if counts.get(what)!=len(rest) or what=='first' and rest[0] not in('1','2'): sys.exit(__doc__)
     if what=='run': segments,entry=run_app.parse(open(rest[0],'rb').read())
     l=Link()
@@ -75,6 +77,10 @@ def main(a):
     elif what=='write': write(l,rest[0])
     elif what=='first': change(l,FIRST,value=int(rest[0])-1); Status(l).show()
     elif what=='blank-settings': change(l,BLANK_SETTINGS,b'settings'); print('the settings are blank')
+    elif what=='disk':
+        try: l.put(DISK,value=after,timeout=20000)
+        except Refused: raise RuntimeError('refused: the flash does not hold the stock firmware, whole and with its USB commands unlocked, or it is being written') from None
+        print("the stock firmware's disk comes"+(f' once no request has come for {after} s' if after else ' (1b3f:8301), in some 5 s'))
     elif what=='run':
         l.start(usb_loader.flat(segments),entry,after); print(f'the app starts once no request has come for {after} s' if after else 'the app starts')
     else:

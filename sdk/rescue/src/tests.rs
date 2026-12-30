@@ -16,6 +16,11 @@ impl Store for Memory {
         &mut self.0
     }
 }
+impl Board for Chip {
+    fn has_stock_disk(&self) -> bool {
+        !is_laid_out(self.contents())
+    }
+}
 type R = Rescue<Chip, Memory>;
 fn with(flash: Chip) -> R {
     Rescue::new(flash, [1, 2, 3], Memory(vec![]))
@@ -203,4 +208,14 @@ fn cut_short() {
     c.put(Part::First, 1, &some(1));
     let r = &mut with(c);
     assert!(!r.take(FIRST, 0, &[]) && outcome(r) == Outcome::NotBoth as u8 && r.flash.operations == 0);
+}
+
+#[test]
+fn back_to_the_disk() {
+    let r = &mut with(ours());
+    assert!(!r.take(DISK, 0, &[]) && !r.to_disk(100_000));
+    let r = &mut with(Chip::blank());
+    assert!(!r.to_disk(100_000) && !r.take(DISK, 0, &[1]));
+    assert!(r.take(DISK, 60, &[]) && !r.to_disk(59_999) && r.to_disk(60_000));
+    assert!(r.take(DISK, 0, &[]) && !r.to_disk(0) && r.to_disk(1000));
 }

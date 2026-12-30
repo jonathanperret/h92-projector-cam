@@ -1,6 +1,6 @@
 //! The rescue program, with `tools/rescue.py` and `tools/run_app.py` themselves at the other end of the cable. Only the emulator's copy
 //! of the flash is written.
-use h92_app_tests::{Camera, SECOND, built, dump, elf};
+use h92_app_tests::{Camera, SECOND, built, dump, elf, stock_firmware};
 use h92emu::computer::{Device, Failure};
 use h92emu::machine::{Machine, Stop};
 use std::io::{ErrorKind, Read, Write};
@@ -212,12 +212,11 @@ fn beside_the_stock_firmware() {
     c.m.bus.per.sdc.card = Some(h92emu::periph::sdc::Card::new(
         h92emu::cardimage::with_files(&[]).unwrap(),
     ));
-    rescue(c, &["run", &example("to_disk"), "--after", "3"]);
+    rescue(c, &["disk", "--after", "3"]);
     for _ in 0..3 {
         c.run(2 * SECOND);
         rescue(c, &["status"]);
     }
-    // The app has the link for a moment, before it leaves
     let disk = |m: &Machine| {
         m.bus
             .per
@@ -312,6 +311,7 @@ fn writing_cut_short() {
 #[test]
 fn files_that_are_refused() {
     let c = &mut running(ours());
+    assert!(refused(c, &["disk"]).contains("does not hold the stock firmware"));
     let good = std::fs::read(update()).unwrap();
     let name = target("../rescue-bad.bin");
     let mut bad = good.clone();
@@ -327,6 +327,58 @@ fn files_that_are_refused() {
         assert!(text.contains(why) && text.contains("Nothing sent"), "{text}");
     }
     untouched(c, &ours());
+}
+
+/// Every way out from the state in which it runs on the camera: in the place of the stock firmware's disk. That firmware starts anew
+/// each time, and takes the program again.
+#[test]
+fn from_the_stock_disk_and_back() {
+    let mut m = stock_firmware();
+    h92emu::image::patch_usb_unlock(&mut m.bus.per.flash.data).unwrap();
+    let flash = m.bus.per.flash.data.clone();
+    m.bus.per.uart.echo = false;
+    m.bus.per.sdc.card = Some(h92emu::periph::sdc::Card::new(
+        h92emu::cardimage::with_files(&[]).unwrap(),
+    ));
+    m.power_key(true);
+    assert_eq!(m.run_for(1.5), Stop::Limit);
+    m.power_key(false);
+    assert_eq!(m.run_for(4.0), Stop::Limit);
+    m.plug_in_computer();
+    let c = &mut Camera { m };
+    let disk = |c: &mut Camera| {
+        let there = |m: &Machine| {
+            m.bus
+                .per
+                .usb
+                .host
+                .device
+                .as_ref()
+                .is_some_and(|d| d.id() == (0x1b3f, 0x8301))
+        };
+        assert!(c.m.usb_until(15.0, there).unwrap(), "no disk");
+        c.run(SECOND);
+    };
+    disk(c);
+    let program = std::fs::read(built("rescue", "--bin", "rescue")).unwrap();
+    for way in ["disk", "disk after a time", "an app"] {
+        c.m.take_over(&program).unwrap();
+        assert_eq!(product(&next(c)), RESCUE);
+        rescue(c, &["status"]);
+        c.run(2 * SECOND);
+        match way {
+            "disk" => _ = rescue(c, &["disk"]),
+            "an app" => {
+                rescue(c, &["run", &example("usb_link")]);
+                assert_eq!(product(&next(c)), APP);
+                c.run(SECOND);
+                assert!(tool(c, &["usb_link.py", "leave"]).0);
+            }
+            _ => _ = rescue(c, &["disk", "--after", "2"]),
+        }
+        disk(c);
+    }
+    untouched(c, &flash);
 }
 
 /// Apps come through the rescue program, and through the app before.

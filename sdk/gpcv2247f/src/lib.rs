@@ -31,6 +31,8 @@ pub mod sdc;
 pub mod spifc;
 #[cfg(target_os = "none")]
 pub mod start;
+#[cfg(target_os = "none")]
+pub mod stock;
 pub mod system;
 pub mod time;
 pub mod timer;

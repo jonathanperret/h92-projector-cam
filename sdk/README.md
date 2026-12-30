@@ -343,10 +343,16 @@ the program itself. Everything can be done without its screen.
 
 **To try it without the flash**, start it from RAM like any app (`cargo build --release -p rescue`,
 then `run_app.py`). Beside the stock firmware it refuses to write. The way back to that
-firmware's disk is the app `to_disk` (`cargo build --release --example to_disk`): `rescue.py run
-to_disk`, or, with `--after 60`, by itself once no request has come for a minute.
+firmware's disk is `rescue.py disk`, or, with `--after 60`, by itself once no request has come for a
+minute. `restart` and the power key do not lead there: with a cable in, the stock firmware switches
+the camera off after a restart, unless the power key is held.
 
-Tested in the emulator only.
+macOS may ask whether the accessory `H92 rescue` may connect; until somebody allows it, no tool finds
+it, though the system lists it.
+
+Seen on the camera, from RAM: the screen, `status`, `save`. The ways out are tested in the emulator
+only; one of them, into an app, has failed on the camera
+([open question](../docs/hardware/open-questions.md)).
 
 ## A disk of the computer
 
