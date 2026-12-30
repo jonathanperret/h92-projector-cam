@@ -97,7 +97,6 @@ These are from a version of the emulator that counts the ARM7TDMI's cycles by it
 the cache and the memory's delays as in the emulator of this repository. That one counts two cycles
 for every instruction, and gives 11.0, 13.7, 14.4, 19.3 and 17.2 ms. Neither has the
 screen's own use of the memory, so expect a camera to be slower.
-`build.py --stats` makes a version that prints these figures once a second.
 
 The older Skyland is a hard case: it changes the picture at each line and has all four timers
 running.

@@ -88,30 +88,6 @@ static bool load(int game) {
     return true;
 }
 
-#if GBA_STATS
-static uint32_t spent[4], pictures, shown, worst;
-#define COUNT(what, ...)                                 \
-    do {                                                 \
-        const uint64_t from_ = h92_micros();             \
-        __VA_ARGS__;                                     \
-        spent[what] += (uint32_t)(h92_micros() - from_); \
-    } while (0)
-static void stats(uint32_t took) {
-    static uint64_t since;
-    if (took > worst) worst = took;
-    if (++pictures < 60) return;
-    const uint64_t now = h92_micros();
-    printf("60 pictures in %u ms, %u shown; for one: engine %u us, sound %u, drawing %u, at most %u; mixer %u/1000\n",
-           (unsigned)((now - since) / 1000), (unsigned)shown, (unsigned)(spent[0] / 60), (unsigned)(spent[1] / 60),
-           (unsigned)(shown ? spent[2] / shown : 0), (unsigned)worst, (unsigned)h92_sound_load());
-    since = now;
-    pictures = shown = worst = 0;
-    memset(spent, 0, sizeof spent);
-}
-#else
-#define COUNT(what, ...) __VA_ARGS__
-#endif
-
 static void run(void) {
     /* A Game Boy Advance shows 16777216 / 280896 pictures a second */
     enum { PICTURE_US = 16743, MOST_SKIPPED = 4, LATE = 5 * PICTURE_US };
@@ -125,27 +101,17 @@ static void run(void) {
         if (start > due + LATE) due = start;
         /* Late by a whole picture: this one is not drawn */
         skip_next_frame = start > due && skipped < MOST_SKIPPED;
-        COUNT(0, {
-            if (dynarec_enable) execute_arm_translate(execute_cycles);
-            else {
-                clear_gamepak_stickybits();
-                execute_arm(execute_cycles);
-            }
-        });
-        COUNT(1, plat_take_sound());
+        if (dynarec_enable) execute_arm_translate(execute_cycles);
+        else {
+            clear_gamepak_stickybits();
+            execute_arm(execute_cycles);
+        }
+        plat_take_sound();
         if (skip_next_frame) skipped++;
         else {
-            bool drawn;
-            COUNT(2, drawn = plat_draw(picture));
+            plat_draw(picture);
             skipped = 0;
-#if GBA_STATS
-            shown += drawn;
-#endif
-            (void)drawn;
         }
-#if GBA_STATS
-        stats((uint32_t)(h92_micros() - start));
-#endif
         plat_keep_save(false);
         for (uint64_t now; (now = h92_micros()) < due;) {
             plat_poll();

@@ -1,0 +1,77 @@
+{
+  "groups": [
+    { "name": "Camera", "apps": [
+      { "id": "launcher", "from": "sdk:launcher", "card": "all",
+        "say": "Projector and Camera: up, down. OK starts an app; Power held for 3 s ends it." },
+      { "id": "firmware", "from": "sdk:firmware", "title": "Our own firmware (in progress)",
+        "say": "Not finished: here for the emulator only. It can change only this page’s copy of the flash." }
+    ] },
+    { "name": "Games", "apps": [
+      { "id": "doom", "from": "doom", "card": ["doom1.wad"],
+        "say": "OK: start, fire, open. Projector, Camera: forward, back. Left, Right: turn. Power: weapon, held: menu." },
+      { "id": "windup", "from": "sdk:windup", "title": "Windup Post",
+        "say": "Parcels for a town of toys. Its first screen shows the keys; Left, Right: English or French." },
+      { "id": "pagaille", "from": "sdk:pagaille", "title": "La Grande Pagaille",
+        "say": "Races in odd vehicles, in French. Its first screen shows the keys." },
+      { "id": "drive", "from": "sdk:drive", "title": "Sunday Drive",
+        "say": "A quiet drive through a small town, in French. Its first screen shows the keys." },
+      { "id": "rocks", "from": "sdk:rocks", "title": "Rocks",
+        "say": "A small ship among drifting rocks: Projector goes up, Left down, OK held fires." }
+    ] },
+    { "name": "Examples", "apps": [
+      { "id": "hello", "from": "example:hello", "title": "Hello",
+        "say": "Text, colours, and the name of each key pressed. Projector switches the projector." },
+      { "id": "sound", "from": "example:sound", "title": "Sound",
+        "say": "A tone, a chord, a tune and an engine: the screen names the keys." },
+      { "id": "microphone", "from": "example:microphone", "title": "Microphone",
+        "say": "How loud it is. OK records a second and plays it. Here the microphone hears a steady tone." },
+      { "id": "viewfinder", "from": "example:viewfinder", "title": "Viewfinder",
+        "say": "What the camera sees, live. Right: the whole picture or its middle. Left: the exposure." },
+      { "id": "photo", "from": "example:photo", "title": "Photo",
+        "say": "Live picture; OK takes a photo and shows it, smaller, for two seconds. Nothing is stored." },
+      { "id": "jpeg", "from": "example:jpeg", "title": "JPEG",
+        "say": "Reads and makes JPEG files with the chip’s codec. The messages tell how long each step takes." },
+      { "id": "rows", "from": "example:rows", "title": "Rows",
+        "say": "A test picture, turned for the screen by the chip. The messages tell the time it takes." },
+      { "id": "clock", "from": "example:clock", "title": "Clock",
+        "say": "Left, Right: an hour back, forward. OK: an alarm in 3 s, which lights the blue light." },
+      { "id": "timers", "from": "example:timers", "title": "Timers",
+        "say": "One timer counts, another makes the blue light blink." },
+      { "id": "sensor", "from": "example:sensor", "title": "Image sensor",
+        "say": "Asks the image sensor for its number. Any key ends it." },
+      { "id": "check", "from": "example:check", "title": "Check of the drivers",
+        "say": "Tries timers, clocks, I2C and microphone, in about 10 s: each line begins with ok or NO." },
+      { "id": "check_pictures", "from": "example:check_pictures", "title": "Check of the pictures",
+        "say": "Tries sensor, scalers and JPEG. Five lines say NO here: the emulated sensor is simpler." },
+      { "id": "float_unit", "from": "example:float_unit",
+        "say": "Asks whether the processor has a floating-point unit." },
+      { "id": "hello_c", "from": "c:hello", "title": "Hello, in C",
+        "say": "The same as Hello, written in C." },
+      { "id": "sound_c", "from": "c:sound", "title": "Sound, in C",
+        "say": "OK: a tone. Right: a scale. Left: silence." }
+    ] },
+    { "name": "For a computer at the other end of USB",
+      "say": "This page has no such computer program, so it only waits.", "apps": [
+      { "id": "card_reader", "from": "example:card_reader", "title": "Card reader",
+        "say": "Shows the card as a disk to a computer. Any key ends it." },
+      { "id": "remote", "from": "example:remote",
+        "say": "Shows its keys and screen to a program at the other end of USB." },
+      { "id": "usb_link", "from": "example:usb_link",
+        "say": "Sends its text to a program at the other end of USB. The screen stays dark." },
+      { "id": "usb_serial", "from": "example:usb_serial", "title": "USB serial port",
+        "say": "Sends back in capitals what a program at the other end of USB sends." },
+      { "id": "usb_probe", "from": "example:usb_probe",
+        "say": "Lets a program at the other end of USB look at the USB controller. The screen stays dark." },
+      { "id": "usb_sound_probe", "from": "example:usb_sound_probe",
+        "say": "Lets a program at the other end of USB try the endpoint for sound. The screen stays dark." },
+      { "id": "download_mode", "from": "example:download_mode",
+        "say": "Tries the USB mode of the BootROM, with which a computer can repair the flash." }
+    ] }
+  ],
+  "left_out": {
+    "boot": "the first stage for the flash, no app",
+    "rescue": "not finished, and made for a real flash",
+    "flash-write-test": "a test for a real flash",
+    "test-apps": "only the SDK's tests run them"
+  }
+}

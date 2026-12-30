@@ -6,16 +6,19 @@ second (the game's own pace), with sound effects and music. It is
 
 ## To play
 
-The game's data is `doom1.wad`, the shareware's, in **version 1.9**. It has 4,196,020 bytes, and
-the SHA-1 `5b2e249b9c5133ec987b3ea77596381dc0d6bc1d`. No other data works, not even DOOM's full
-version.
+In the browser, without a camera: choose DOOM on the
+[emulator's page](../emulator/README.md#the-web-page).
+
+The game's data is the shareware's, in **version 1.9**: [shareware/doom1.wad](shareware), which is
+[not under this repository's licences](shareware/README.md). No other data works, not even DOOM's
+full version.
 
 Build the game and copy both files to the card, in this computer's card reader, from the
 repository's main folder. It takes what the SDK for C takes; `/Volumes/CARD` is the card's folder:
 
 ```sh
 python3 doom/build.py
-python3 sdk/install.py /Volumes/CARD doom/build/doom.elf doom1.wad
+python3 sdk/install.py /Volumes/CARD doom/build/doom.elf doom/shareware/doom1.wad
 ```
 
 They go to the folder `APPS`, and the game is then in the camera's
@@ -25,8 +28,10 @@ With `doom1.wad` in the card's folder `APPS`, the game can also be sent to the c
 launcher, or run in the emulator:
 
 ```sh
-python3 doom/build.py --run --camera        # on the camera
-python3 doom/build.py --run --card-file doom1.wad --screen a.ppm --limit 700M     # in the emulator
+# On the camera:
+python3 doom/build.py --run --camera
+# In the emulator:
+python3 doom/build.py --run --card-file doom/shareware/doom1.wad --screen a.ppm --limit 700M
 ```
 
 | Key | In the game | In a menu |
@@ -51,16 +56,16 @@ place on the map: it starts at the map's beginning.
 
 ## Licence and origin
 
-**All of this folder is under the GNU General Public License, version 2 or later**:
-[LICENSE](LICENSE). The MIT licence of the rest of the repository does not apply here.
+**All of this folder but [shareware](shareware) is under the GNU General Public License, version 2
+or later**: [LICENSE](LICENSE). The MIT licence of the rest of the repository does not apply here.
 
 **A built DOOM**, `doom.elf`, holds this folder's code and the SDK's. The SDK's code is under the
 MIT licence, which allows this, but the file as a whole is under the GPL. Who gives it to others
 must also give, or offer, the complete source code it was built from, this folder and the SDK,
 under the GPL's terms, and keep the licence notices of both.
 
-**The data** is id Software's and is under neither licence. It is not in this repository: do not
-add it, nor anything made from it.
+**The data** in [shareware](shareware) is id Software's and is under neither licence:
+[its terms](shareware/README.md). Do not change it, and do not add anything made from it.
 
 | Folder | What it is |
 |---|---|
@@ -74,10 +79,11 @@ add it, nor anything made from it.
 - [port/i_sound_h92.c](port/i_sound_h92.c) mixes eight effects and the music, played by an
   imitation of the FM sound chip with the instruments of `doom1.wad`, in the SDK's sound interrupt.
 - Drawing calls `plat_poll` on its way: the keys must be looked at every few milliseconds.
-- `python3 doom/test.py doom1.wad` tries every key in the emulator, and opens a door; with `--tour`
-  the game plays all nine maps by itself; `--wide` tests that version.
-- `DOOM_WAD=/path/to/doom1.wad cargo test --release --test doom`, in [sdk/tests](../sdk/tests),
-  starts it from the launcher and makes sure that it sends sound to the output.
+- `python3 doom/test.py doom/shareware/doom1.wad` tries every key in the emulator, and opens a door;
+  with `--tour` the game plays all nine maps by itself; `--wide` tests that version.
+- `DOOM_WAD=$PWD/../../doom/shareware/doom1.wad cargo test --release --test doom`, in
+  [sdk/tests](../sdk/tests), starts it from the launcher and makes sure that it sends sound to the
+  output.
 - `build.py --stats` prints pictures a second and the time to draw one. The emulator counts two
   clock cycles for each instruction and has no cache, so times on the camera differ.
 

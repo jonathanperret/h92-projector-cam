@@ -79,6 +79,9 @@ fieldset { min-width: 0; margin: 0; padding: 12px 0 0; border: 0; border-top: 1p
 legend { float: left; margin-right: 10px; }
 .now { overflow: hidden; color: var(--dim); text-overflow: ellipsis; white-space: nowrap; }
 fieldset .row { clear: both; padding: 8px 0 6px; }
+#app-list { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.about { margin-bottom: 6px; color: var(--dim); font-size: 13px; }
+.about a, details a { color: var(--press); text-underline-offset: 2px; }
 details { color: var(--dim); font-size: 13px; }
 summary { width: fit-content; border-radius: 4px; cursor: pointer; }
 details p { margin: 6px 0; }

@@ -38,8 +38,8 @@ There is no interrupt endpoint out. The driver has code for a pipe that receives
 which nothing calls and the *SDK* does not name; its endpoint number is not known.
 
 **One queue for the two directions of a bulk pair.** Both programs use them in turn: they stop both
-and empty the queue before each transfer. So a packet that waits for the computer on endpoint 1 keeps
-endpoint 2 closed, and one that was received must be read before anything is sent.
+and empty the queue before each transfer. So a packet that waits for the computer on endpoint 1
+keeps endpoint 2 closed, and one that was received must be read before anything is sent.
 
 ## What the controller answers by itself
 

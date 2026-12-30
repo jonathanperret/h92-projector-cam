@@ -14,8 +14,8 @@ names the registers. Many are the same here, but not all: see
 
 **How far it goes.** Most of what a game needs is checked on the camera with our own code: drawing,
 buttons, sound, time, copying pictures, the projector. The memory card, the JPEG codecs and the
-scalers are described mostly from the code of the stock firmware. The largest gaps are the image
-processor and USB. [coverage](coverage.md) says it need by need and peripheral by peripheral, and
+scalers are described mostly from the code of the stock firmware. The largest gap is the image
+processor. [coverage](coverage.md) says it need by need and peripheral by peripheral, and
 [open-questions](open-questions.md) lists what is left to test.
 
 ## Two rules for this reference

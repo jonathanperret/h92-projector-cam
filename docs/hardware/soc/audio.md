@@ -76,8 +76,8 @@ is in `0xD0000000+0x70`: bit 10 on, bits 9:0 = clock / (64 x rate) - 1. The stoc
 | `0xC0200010` | 0 on; 18 written 1, then 0: empties the queue (*inferred*). The rest is set to `0x284820` | *read*; other roles not known |
 
 **To record**, as the stock firmware does (*read*): the first three registers at start (`0x13554`),
-and then nothing in them changes. The DMA next, control `0x698D`, with both buffers given at once: the
-channel goes on to the second by itself, and at each end of a buffer the next is given. Then
+and then nothing in them changes. The DMA next, control `0x698D`, with both buffers given at once:
+the channel goes on to the second by itself, and at each end of a buffer the next is given. Then
 `0x284820` in `0xC0200010`; the pace, and its bit 10; bit 18 to 1 and to 0; bit 0 to 1, waited for
 until it reads 1. To stop: bit 10 of the pace to 0, bit 18 to 1 and to 0, the DMA channel reset.
 

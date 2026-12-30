@@ -34,9 +34,98 @@ cargo run --release --example hello -- --camera    # on the camera
 An app is an ELF file, as cargo makes it, linked at address 0:
 `target/armv4t-none-eabi/release/examples/hello`.
 
+The [emulator's web page](../emulator/README.md#the-pages-apps) offers all the apps of this folder
+in a list. A new example or game must be added to it, in [apps.json](../emulator/apps.json).
+
 To run it on the camera, the camera needs the
 [USB patch](../docs/notes/firmware.md#unlocking-the-usb-memory-commands), a card in it, and the
 [broker](../README.md#tools) running.
+
+### From a project of your own
+
+An app can live in its own folder or repository, with four files. Cargo fetches the SDK from GitHub.
+
+`Cargo.toml`:
+
+```toml
+[package]
+name = "my-app"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+h92 = { git = "https://github.com/jonathanperret/h92-projector-cam" }
+
+[profile.dev]
+opt-level = 2           # the drivers' busy loops are too slow without
+
+[profile.release]
+opt-level = 2
+lto = true
+codegen-units = 1
+debug = true
+```
+
+`rust-toolchain.toml`, the same version as [the SDK's](rust-toolchain.toml):
+
+```toml
+[toolchain]
+channel = "nightly-2026-12-20"
+components = ["rust-src"]
+profile = "minimal"
+```
+
+`.cargo/config.toml`:
+
+```toml
+[build]
+target = "armv4t-none-eabi"
+
+[unstable]
+build-std = ["core", "alloc"]
+
+[target.armv4t-none-eabi]
+runner = "h92emu --power 0 --limit 360M --log off --summary off --app"
+rustflags = ["-Clink-arg=-Tlink.x"]
+```
+
+`src/main.rs`: the program at the top of this page, for a start. The crate `h92` brings the linker
+script `link.x` with it: there is nothing to copy.
+
+`cargo build --release` makes `target/armv4t-none-eabi/release/my-app`.
+
+**In the emulator.** Cargo installs it too, once, outside the app's folder:
+
+```sh
+cargo install --locked --git https://github.com/jonathanperret/h92-projector-cam h92emu
+```
+
+Then, in the app's folder:
+
+```sh
+cargo run --release                                            # 5 seconds of the camera's time
+cargo run --release -- --screen a.ppm                          # the last picture, in a file
+cargo run --release -- --card-file level.bin --press 100M:1:15M  # a file on the card, a key pressed
+```
+
+`h92emu --help` lists the options; [its README](../emulator/README.md#command-line) says more. It
+reads the dumps from Cargo's copy of the repository: after `cargo clean gc` or the like, install it
+again with `--force`. To see the app move, hear it and press its keys, open the ELF file with the
+"App…" button of the [emulator's page](https://code.jonathanperret.net/h92-projector-cam/), which
+runs in the browser and sends the file nowhere.
+
+**On the camera, or on a card.** This takes the tools of this repository: clone it, set up the
+[broker](../README.md#tools), then:
+
+```sh
+python3 /path/to/h92-projector-cam/tools/run_app.py target/armv4t-none-eabi/release/my-app
+python3 /path/to/h92-projector-cam/sdk/install.py /Volumes/CARD target/armv4t-none-eabi/release/my-app
+```
+
+`Cargo.lock` keeps the version of the SDK that the app was first built with; `cargo update h92`
+takes the latest. The SDK is not on crates.io, and its functions may still change. The other
+[crates](#crates) are used in the same way, with the same `git` address. For an app in C, see
+[h92-c](h92-c/README.md).
 
 ### Checking the drivers on the camera
 
@@ -427,6 +516,7 @@ time). The games come from vision-print-cam, a similar project for another camer
 - Apps are tested in the emulator by [tests](tests), a crate for the computer:
   `cd sdk/tests && cargo test`. It needs the dumps. It runs the examples, in Rust and in C, the
   games, and apps made only for tests, in [test-apps](test-apps). [DOOM](../doom) is tested too if
-  `DOOM_WAD` holds the whole path of `doom1.wad`. The [Game Boy Advance](../gba) is tested with a
-  cartridge made here, and with others if `GBA_TESTS` holds the path of
+  `DOOM_WAD` holds the whole path of [doom1.wad](../doom/shareware). The
+  [Game Boy Advance](../gba) is tested with a cartridge made here, and with others if `GBA_TESTS`
+  holds the path of
   [gba-tests](https://github.com/jsmolka/gba-tests).

@@ -89,14 +89,27 @@
       <legend>Program</legend>
       <p class="now" id="app" role="status">Stock firmware</p>
       <div class="row">
-        <button id="app-none">Stock firmware</button>
+        <select id="app-list" aria-label="Program" autocomplete="off">
+          <option value="">Stock firmware</option>
+          <option value="own" hidden>An app of your own</option>
+        </select>
         <button id="app-file">App…</button>
       </div>
+      <p class="about" id="app-about" aria-live="polite" hidden></p>
+      <p class="about" id="app-doom" hidden>DOOM is a trademark, and its data the property, of id Software: the
+        shareware episode, unmodified and free of charge
+        (<a href="https://github.com/jonathanperret/h92-projector-cam/blob/main/doom/shareware/README.md">terms</a>).
+        This project is not affiliated with id Software. The program is under the GNU GPL, version 2:
+        <a href="https://github.com/jonathanperret/h92-projector-cam/tree/main/doom">source</a>,
+        <a href="apps/LICENSES.txt">licence</a>.</p>
       <details>
-        <summary>An app is an ELF file, and runs in the place of the stock firmware. More</summary>
-        <p>Choosing one restarts the camera. When the app ends, the stock firmware starts, and switches the camera off
-          unless the power key is held; switch it on to run the app again. After a new build, choose the file again. What the app sends on the serial
-          port appears in the messages.</p>
+        <summary>An app runs in the place of the stock firmware. More</summary>
+        <p>“App…” takes an ELF file of your own. Choosing an app restarts the camera. When the app ends, the stock firmware starts, and switches the camera off
+          unless the power key is held; switch it on to run the app again. After a new build, choose the file again.
+          What the app sends on the serial port appears in the messages.</p>
+        <p>The launcher and DOOM need files on the memory card, and come with a card of their own: what was on the one
+          before is lost. The other apps leave the card as it is.</p>
+        <p id="app-licences" hidden><a href="apps/LICENSES.txt">Licences of the apps</a></p>
       </details>
       <input type="file" id="app-input" hidden>
     </fieldset>
