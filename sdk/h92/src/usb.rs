@@ -263,7 +263,10 @@ pub(crate) fn print(args: Arguments) {
 pub fn restart_to_loader() -> ! {
     disconnect();
     #[cfg(target_os = "none")]
-    crate::rt::start_stock_firmware();
+    {
+        crate::sound::silence();
+        crate::rt::start_stock_firmware();
+    }
     crate::restart()
 }
 

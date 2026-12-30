@@ -13,6 +13,8 @@ test = false
 # Lets critical-section use the processor's interrupt mask. The tests on the computer do without.
 default = ["critical-section-impl"]
 critical-section-impl = ["critical-section/restore-state-u32"]
+# The sound output gets zeros only, at volume 0, and its last stage stays off
+mute = []
 
 [dependencies]
 critical-section.workspace = true

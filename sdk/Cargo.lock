@@ -82,6 +82,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
 
 [[package]]
+name = "fat"
+version = "0.1.0"
+
+[[package]]
 name = "float-cmp"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -108,6 +112,7 @@ dependencies = [
  "embedded-alloc",
  "embedded-graphics",
  "embedded-hal 1.0.0",
+ "fat",
  "gpcv2247f",
  "usb-device",
  "usbd-serial",

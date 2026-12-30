@@ -6,7 +6,7 @@ use core::fmt::Write;
 use core::panic::PanicInfo;
 use critical_section::Mutex;
 use embedded_alloc::LlffHeap;
-use gpcv2247f::{cache, clock, dma, interrupt, mem, regs, system, time, usb, Peripherals};
+use gpcv2247f::{cache, clock, dac, dma, interrupt, mem, regs, system, time, usb, Peripherals};
 
 // The image starts here: from the BootROM, or from the loader with the stock firmware's settings still in the chip.
 global_asm!(
@@ -89,6 +89,19 @@ _data:
     fault = sym fault,
 );
 
+/// How the app was built, for programs that read the ELF file: `mute`, or `sound`.
+#[used]
+#[link_section = ".h92.sound"]
+static SOUND: [u8; if dac::MUTE { 4 } else { 5 }] = {
+    let (name, mut bytes) = (if dac::MUTE { "mute" } else { "sound" }, [0; _]);
+    let mut i = 0;
+    while i < bytes.len() {
+        bytes[i] = name.as_bytes()[i];
+        i += 1;
+    }
+    bytes
+};
+
 /// The interrupt's part in Rust.
 extern "C" fn irq() {
     interrupt::dispatch()
@@ -122,6 +135,8 @@ extern "C" fn start() -> ! {
     dma::reset_all();
     time::stop_all();
     system::start_watchdog();
+    // The supply, for when the power key is let go. The BootROM has done it; in the emulator an app starts without it
+    regs::system::R_SYSTEM_POWER_CTRL0.set(1);
     clock::set_144_mhz();
     clock::enable_peripherals();
     for (n, p) in BUS_PRIORITY.iter().enumerate().filter(|(_, p)| **p != 0) {
@@ -148,6 +163,7 @@ extern "C" fn start() -> ! {
     let h = H92::new(Peripherals::take().expect("the peripherals are taken already"));
     // SAFETY: `entry!` checks the function's type
     unsafe { h92_main(h) };
+    crate::sound::silence();
     system::restart()
 }
 
@@ -178,6 +194,7 @@ fn watch_power_key() {
     if restart {
         // With nothing but the battery the key's hold keeps the supply: the stock firmware starts
         lamp_off();
+        crate::sound::silence();
         system::restart()
     }
 }
@@ -209,6 +226,8 @@ fn panic(info: &PanicInfo) -> ! {
     let style = MonoTextStyle::new(&FONT_6X13, Rgb565::WHITE);
     let text = core::str::from_utf8(&text.bytes[..text.len]).unwrap_or("?");
     let _ = Text::new(text, Point::new(10, 20), style).draw(&mut h.screen);
+    // The panel's refresh comes as an interrupt, and those are off
+    h.screen.set_in_step(false);
     let _ = h.screen.show();
     loop {
         system::feed_watchdog();

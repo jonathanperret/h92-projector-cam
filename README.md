@@ -29,7 +29,7 @@ does not work, and the short cable that comes with the camera only charges it: i
 | Battery | 3.7 V, 2500 mAh |
 | Board | `XNO-P84-H92-MAIN 20241214` ([photo](photos/teardown-06-board-top.jpg)) |
 | Over USB | A webcam (`1b3f:2002`) without a card, the card as a disk (`1b3f:8301`) with one |
-| Our own code | Runs from RAM, sent over USB with [tools/run_ram.py](tools/run_ram.py). The camera needs a one-byte firmware patch first, made by [tools/mkupdate.py](tools/mkupdate.py) ([notes](docs/notes/firmware.md#unlocking-the-usb-memory-commands)) |
+| Our own code | Runs from RAM, sent over USB with [tools/run_ram.py](tools/run_ram.py), or in the place of the stock firmware with [tools/run_app.py](tools/run_app.py) (so far in the emulator only). The camera needs a one-byte firmware patch first, made by [tools/mkupdate.py](tools/mkupdate.py) ([notes](docs/notes/firmware.md#unlocking-the-usb-memory-commands)) |
 
 ## Tools
 

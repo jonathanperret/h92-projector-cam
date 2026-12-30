@@ -1,7 +1,10 @@
 //! The USB driver and the serial port, with the emulator's computer at the other end of the cable.
+use h92_app_tests::{Camera, SECOND, elf};
 use h92emu::cardimage;
 use h92emu::computer::{Device, Failure, Speed};
-use sdk_tests::{build, Camera, SECOND};
+use h92emu::image::{dumps_dir, load};
+use h92emu::machine::Machine;
+use h92emu::periph::sdc::Card;
 
 const OURS: (u16, u16) = (0x1209, 0x0001);
 const DISK: (u16, u16) = (0x1b3f, 0x8301);
@@ -14,8 +17,17 @@ const fn lines(dtr: u8) -> [u8; 6] {
     [0x21, 0x22, dtr, 0, 0, 0]
 }
 
-fn app() -> Vec<u8> {
-    std::fs::read(build("h92", "--example", "usb_serial")).unwrap()
+/// The stock firmware up to its home menu, with an empty card
+fn stock() -> Camera {
+    let dump = |name| load(&dumps_dir().join(name)).unwrap();
+    let mut m = Machine::from_reset(dump("bootrom.bin"), dump("flash.bin"));
+    m.bus.per.sdc.card = Some(Card::new(cardimage::with_files(&[]).unwrap()));
+    m.power_key(true);
+    let mut c = Camera { m };
+    c.run(SECOND * 3 / 2);
+    c.m.power_key(false);
+    c.run(SECOND * 4);
+    c
 }
 fn line_coding(bauds: u32) -> Vec<u8> {
     let mut d = bauds.to_le_bytes().to_vec();
@@ -45,12 +57,11 @@ fn after_an_unplug(c: &mut Camera, seconds: f64) -> Device {
 
 /// The stock firmware in its disk mode, then the app in its place
 fn after_the_stock_firmware() -> (Camera, Device) {
-    let card = cardimage::with_files(&[]).unwrap();
-    let mut c = Camera::stock(Some(card), 330_000_000);
+    let mut c = stock();
     c.m.plug_in_computer();
     assert_eq!(c.m.enumerated(4.0).unwrap().id(), DISK);
     c.run(SECOND);
-    c.start(&app());
+    c.m.take_over(&elf("usb_serial", true)).unwrap();
     let d = after_an_unplug(&mut c, 3.0);
     (c, d)
 }
@@ -89,8 +100,7 @@ fn check(c: &mut Camera, d: &Device) {
 
 #[test]
 fn serial_port_from_power_on() {
-    let mut c = Camera::stock(None, 0);
-    c.start(&app());
+    let mut c = Camera::with_app(None, &elf("usb_serial", true));
     c.m.plug_in_computer();
     let d = c.m.enumerated(3.0).unwrap();
     check(&mut c, &d);
@@ -136,7 +146,7 @@ fn touch_for_the_next_app() {
     c.m.control_out(lines(2), &[]).unwrap();
     assert_eq!(after_an_unplug(&mut c, 8.0).id(), DISK);
     // And the next app
-    c.start(&app());
+    c.m.take_over(&elf("usb_serial", true)).unwrap();
     assert_eq!(after_an_unplug(&mut c, 3.0).id(), OURS);
 }
 
@@ -173,10 +183,8 @@ fn move_blocks(command: u8, block: u32, n: u16) -> Vec<u8> {
 
 #[test]
 fn card_reader() {
-    let elf = std::fs::read(build("h92", "--example", "card_reader")).unwrap();
     let card: Vec<u8> = (0..4096 * 512).map(|i: u32| (i ^ i >> 9) as u8).collect();
-    let mut c = Camera::stock(Some(card.clone()), 0);
-    c.start(&elf);
+    let mut c = Camera::with_app(Some(card.clone()), &elf("card_reader", true));
     c.m.plug_in_computer();
     let d = c.m.enumerated(3.0).unwrap();
     assert_eq!((d.id(), d.configuration.len()), (OURS, 32));

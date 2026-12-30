@@ -28,6 +28,7 @@ mod panel;
 mod rt;
 pub mod screen;
 pub mod serial;
+pub mod sound;
 pub mod usb;
 
 pub use embedded_graphics;
@@ -57,6 +58,7 @@ macro_rules! entry {
 pub mod prelude {
     pub use crate::keys::{Event, Key, Keys};
     pub use crate::screen::Screen;
+    pub use crate::sound::{Play, Voice};
     pub use crate::{println, sleep, Instant, Micros, H92};
     pub use alloc::{boxed::Box, format, string::String, vec, vec::Vec};
     pub use embedded_graphics::pixelcolor::Rgb565;
@@ -75,6 +77,7 @@ pub struct H92 {
     /// The socket, as a device of the computer at the other end of the cable
     pub usb: usb::Usb,
     pub card: card::Card,
+    pub sound: sound::Sound,
 }
 
 impl H92 {
@@ -97,6 +100,7 @@ impl H92 {
             led: lamp::Led::new(led),
             usb: usb::Usb::new(p.usb),
             card,
+            sound: sound::Sound::new(p.dac, p.timer4, p.dma1),
         }
     }
 }

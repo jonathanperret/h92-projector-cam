@@ -20,6 +20,13 @@ const RECENT: usize = 4096;
 
 /// Supervisor mode, ARM state, IRQ and FIQ off
 const SUPERVISOR: u32 = 0xd3;
+/// How ../tools/ram/load.s stops the sound first: register, bits cleared, bits set. The volume at 0, timer 4 off, and
+/// the output as the stock firmware leaves it after a sound (read, 0x197C8, 0x197B4, 0x19464)
+const SILENCE: [(u32, u32, u32); 3] = [
+    (0xc00e_002c, 0x3f, 0),
+    (0xc002_0080, 0x6000, 0),
+    (0xc00e_0000, 0xffff_000f, 0x40),
+];
 /// What ../tools/ram/load.s writes before it starts an app: interrupts masked, all together, one by one, FIQ, and the
 /// external lines off; the four DMA channels reset and their flags cleared
 const HAND_OVER: [(u32, u32); 10] = [
@@ -90,12 +97,16 @@ impl Machine {
     }
 
     /// An app of ours takes the place of the stock firmware, in the state in which ../tools/ram/load.s starts it on the
-    /// camera: the last picture sent, interrupts masked, DMA channels reset, all the rest as the stock firmware left
+    /// camera: the last picture sent, interrupts masked, sound off, DMA channels reset, all the rest as the stock firmware left
     /// it, watchdog on.
     pub fn take_over(&mut self, elf: &[u8]) -> Result<(), String> {
         let app = App::new(elf)?;
         self.bus.sdram_at_0 = true;
         self.cpu.set_cpsr(SUPERVISOR);
+        for (a, clear, set) in SILENCE {
+            let v = self.bus.read32(a) & !clear | set;
+            self.bus.write32(a, v);
+        }
         for (a, v) in HAND_OVER {
             self.bus.write32(a, v);
         }

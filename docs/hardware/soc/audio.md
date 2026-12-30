@@ -18,6 +18,14 @@ rate (*run*). The *SDK* has this block at `0xC00D0000`, with the same offsets an
 | 0x2C | `R_DAC_PGA` | 5:0 volume: 6, 12, 18, 25, 31, 37, 44, 50, 56, 63 for the ten steps of the Setting menu (*run*); 8 mute, waited for until 0 after a change of bit 12 of +0x0 | *read*, *SDK* |
 | 0x3C | `R_DAC_FILTER` | Not used by our code | *SDK* |
 
+**Set-up, once after power-on** (*read*, `0x1927C` and `0x19494`; *run*): bit 8 of
+`R_SYSTEM_POWER_CTRL0`, probably the block's supply (*inferred*); `0x30` in `R_DAC_CHA_CTRL`, 0 in
+channel B's; their flags cleared, interrupts off; bit 12 of A; volume 0; bits 13 and 11 of A; bit 4
+of A to 0; bits 13 and 12 of B; wait for bit 8 of `R_DAC_PGA`; `0x10` there; both queues emptied,
+level 8. Then bits 3:0 of A go through 1, 3, 5 to 15, each step held by a loop of 40000 writes,
+about 3 ms, probably against a click (*inferred*), and bits 5:4 to 0. The last stage stays on until
+the end of the first sound.
+
 The chip's DAC gives a differential output, `AUDP` and `AUDN` (data sheet), to the amplifier on the
 [board](../camera/board.md).
 
