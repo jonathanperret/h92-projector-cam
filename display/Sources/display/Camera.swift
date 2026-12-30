@@ -30,6 +30,17 @@ final class Camera: Link {
         let begin = IOUSBDeviceRequest(bmRequestType: 0x41, bRequest: 1, wValue: 0, wIndex: number, wLength: 0)
         try interface.__send(begin, data: nil, bytesTransferred: nil, completionTimeout: 1)
     }
+    /// Why there is none. Our firmware and all its apps identify themselves alike, but only this app has the interface.
+    static func missing() -> String {
+        let any = IOUSBHostDevice.__createMatchingDictionary(
+            withVendorID: 0x1209, productID: 1, bcdDevice: nil, deviceClass: nil, deviceSubclass: nil,
+            deviceProtocol: nil, speed: nil, productIDArray: nil
+        ).takeRetainedValue()
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, any)
+        guard service != 0 else { return "There is no camera on USB. Waiting for it." }
+        IOObjectRelease(service)
+        return "The camera is on USB, but its app \"display\" does not run. Waiting for it."
+    }
     func send(_ picture: NSMutableData) throws {
         try pipe.__sendIORequest(with: picture, bytesTransferred: nil, completionTimeout: 1)
     }
@@ -63,14 +74,20 @@ final class Socket: Link {
 func sendForever(_ pictures: Newest) {
     let path = ProcessInfo.processInfo.environment["H92_DISPLAY"]
     say("Looking for the camera, with its app \"display\".")
+    /// What was last said of a camera that is not there
+    var told = ""
     while true {
         do {
             if let link: Link = try path.map(Socket.init) ?? Camera() {
                 say("The camera is there.")
+                told = ""
                 while true {
                     if let picture = pictures.next() { try autoreleasepool { try link.send(picture) } }
                 }
             }
+            let why = Camera.missing()
+            if why != told { say(why) }
+            told = why
         } catch {
             let e = error as NSError
             let code = String(UInt32(truncatingIfNeeded: e.code), radix: 16)

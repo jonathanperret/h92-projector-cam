@@ -29,7 +29,24 @@ From our firmware in the flash, at `b80b543`. All *seen*:
 - The lamp goes off when the pictures end, and `remote.py leave` leads to the firmware's page Apps.
 - **Open**: the Mac program lost the camera 15 times in its first 9 minutes, `0xe00002d8` most
   often, and found it again each time; the app went on. No loss in the 2 minutes after a restart of
-  the program. The cause is not known. The plug at the Mac's end had been loose that evening.
+  the program. The plug at the Mac's end had been loose that evening.
+- **It was the USB link itself that dropped**, not the program: at each loss macOS's kernel log says
+  "hardware connection lost", once "hardware port disabled", with transaction errors on endpoint 2
+  around it. The camera was enumerated again 5 to 230 ms later, at 480 Mbit/s (*seen*, `log show`,
+  00:06 to 00:13). A loose plug fits (*inferred*). To check: another cable, or another port.
+- The same log tells a loss from a way out: after a loss the camera is back at 480 Mbit/s within
+  0.25 s; once the app has ended, the firmware comes at 12 Mbit/s, after 0.5 s (*seen*). The firmware
+  has no interface for pictures, so the program finds none then. It now says so, and says when there
+  is no camera at all.
+
+## Sound
+
+The camera is to be a sound device that one can choose on the Mac, beside the display; the Mac's own
+output is not captured. A USB speaker needs no program on the Mac, but an isochronous endpoint that
+receives. The one candidate is [the pipe at +0x580](../hardware/soc/usb.md#pipe-that-receives-sound),
+which [usb_speaker_probe.py](../../tools/usb_speaker_probe.py) looks for on the camera. **Not seen
+on the camera yet**; in the emulator, where the pipe is a guess, app and tool work (*run*). Whether
+macOS takes such a speaker (USB Audio Class 1) at high speed is not verified either.
 
 ## First run on the camera, 2026-12-30: no picture
 

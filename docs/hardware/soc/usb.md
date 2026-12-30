@@ -32,10 +32,10 @@ the stock firmware do with them. Unless marked otherwise, uses and orders below 
 **The pairs 8, 9 and 10, 11 of the *SDK* are not on this chip**: their registers read 0 and nothing
 passes (*seen*). The stock firmware has code for both, and nothing calls it, but that each bus reset
 empties the DMA of 8 and 9 and waits for bit 30 of `rEP89_DMA`: since the disk works, that comes
-(*inferred*). So the camera receives data on endpoint 2 and in control requests only.
+(*inferred*). So the camera receives data on endpoint 2 and in control requests only, unless the
+[pipe that receives sound](#pipe-that-receives-sound) works.
 
-There is no interrupt endpoint out. The driver has code for a pipe that receives sound, at +0x580,
-which nothing calls and the *SDK* does not name; its endpoint number is not known.
+There is no interrupt endpoint out.
 
 **One queue for the two directions of a bulk pair.** Both programs use them in turn: they stop both
 and empty the queue before each transfer. So a packet that waits for the computer on endpoint 1
@@ -92,6 +92,7 @@ controller switches the pipe off then is not known.
 | 0x400, 0x404 | `rDLCIF_UDLC`, `rDLCIE_UDLC` | [Flags](#flags) (write 1 to clear) and enable |
 | 0x410, 0x414 | `rSTANDARD_REQ_IF`, `rSTANDARD_REQ_IE` | [Requests answered](#what-the-controller-answers-by-itself), likewise. The programs enable 0, 1, 8, 9 |
 | 0x420, 0x424 | `rNEWEP_IF`, `rNEWEP_IE` | Endpoints that are not on this chip, and the pipe at +0x580, likewise |
+| 0x580 to 0x590 | | [Pipe that receives sound](#pipe-that-receives-sound) |
 
 | Interrupt endpoint | Control | Data | Bytes that count | Sent |
 |---|---|---|---|---|
@@ -100,6 +101,32 @@ controller switches the pipe off then is not known.
 | 6 | 0x180 `rEP6CS` | 0x188 `rEP6DP` | 0x18C `rEP6VB` | `rDLCIF_UDLC` 22 |
 
 To send on one: write the data, then set bits 0 and 3 of its control register.
+
+### Pipe that receives sound
+
+The stock firmware's driver has code for it, which nothing calls, and the *SDK* does not name it.
+**Whether it works is not known**, nor its endpoint number. All of the table is *read*.
+
+| Offset | Meaning |
+|---|---|
+| 0x580 | 0 on |
+| 0x584 | 0 by DMA; 3 empties the queue: set, then clear |
+| 0x588 | 8:0 length received |
+| 0x590 | Data, 4 bytes at a time |
+
+At rest all words from +0x500 to +0x5FF read 0 but +0x590, which read `0x1E618B2C` (*seen*): so
+something is there, probably the data of a queue (*inferred*).
+
+- **To receive a packet with the processor** (`0x5E188`): empty the queue; clear bit 12 of
+  `rNEWEP_IF` and enable it; set bit 0 of +0x580. When the flag comes, disable it, read the length
+  (`0x5E1C8`), then the data (`0x5E1DC`, which takes multiples of 4 bytes only).
+- **By DMA** (`0x5E108`), on the channel of endpoint 2 and with its flag, so not beside it: empty
+  the queue; add the length to `rUDC_EP12DMA`, write the address, set bit 28; clear bit 25 of
+  `rUDC_IRQ_FLAG` and enable it; set bit 31, then bit 0 of +0x584 and of +0x580.
+- Bits 13 and 14 of `rNEWEP_IF` belong to it too: the driver enables them (`0x5E240`, `0x5E208`) and
+  reports each as an event of its own, next to that of bit 12 (`0x5CB1C`). Their meaning is not
+  known.
+- The number may be 12, since the registers come after those of the pairs 8, 9 and 10, 11 (*guess*).
 
 ### Flags
 

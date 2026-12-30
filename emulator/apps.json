@@ -68,6 +68,8 @@
         "say": "Projects a display of a Mac, whose program is at the other end of USB. Here it waits for it." },
       { "id": "usb_sound_probe", "from": "example:usb_sound_probe",
         "say": "Lets a program at the other end of USB try the endpoint for sound. The screen stays dark." },
+      { "id": "usb_speaker_probe", "from": "example:usb_speaker_probe",
+        "say": "Lets a program at the other end of USB look for an endpoint that receives sound. The screen stays dark." },
       { "id": "download_mode", "from": "example:download_mode",
         "say": "Tries the USB mode of the BootROM, with which a computer can repair the flash." }
     ] }

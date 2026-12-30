@@ -213,6 +213,14 @@ pub mod usb {
         RUDLC_SET0 = 0x3B0, RUDLC_SET1 = 0x3B4, RUDC_STATUS = 0x3B8, RUDC_STALL_CTRL = 0x3BC, RUDLC_SET2 = 0x3C0,
         RDLCIF_UDLC = 0x400, RDLCIE_UDLC = 0x404, RSTANDARD_REQ_IF = 0x410, RSTANDARD_REQ_IE = 0x414,
         RNEWEP_IF = 0x420, RNEWEP_IE = 0x424,
+        /// The pipe that receives sound: bit 0 on
+        USB_580 = 0x580,
+        /// Bit 0 by DMA, bit 3 empties the queue
+        USB_584 = 0x584,
+        /// Its length received, bits 8:0
+        USB_588 = 0x588,
+        /// Its data
+        USB_590 = 0x590,
     );
 }
 pub mod cache {

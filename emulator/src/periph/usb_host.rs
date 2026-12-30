@@ -14,6 +14,8 @@ const DEBOUNCE: u64 = 100 * NS_PER_MS;
 const RESET: u64 = 20 * NS_PER_MS;
 /// Between two packets of a pipe, at full and at high speed
 const ROUNDS: [u64; 2] = [50_000, 12_000];
+/// Between two packets that go to an isochronous endpoint: a frame, as all our descriptors ask for
+const FRAME: u64 = NS_PER_MS;
 /// The same for endpoint 0 at high speed, whose packets are short
 const SHORT: u64 = 1000;
 /// A computer gives up a request after this
@@ -48,6 +50,8 @@ struct Job {
     /// Control transfers: 0 set-up, 1 data, 2 status
     stage: u8,
     sent: usize,
+    /// When the last packet went, to an isochronous endpoint
+    last: u64,
     ended: bool,
     got: Vec<u8>,
 }
@@ -197,6 +201,7 @@ impl Host {
             started: self.now,
             stage: 0,
             sent: 0,
+            last: 0,
             ended: false,
             got: vec![],
         };
@@ -389,6 +394,8 @@ impl Host {
             }
             _ => CONTROL_PACKET,
         };
+        let ends = self.device.iter().flat_map(Device::endpoints);
+        let isochronous: Vec<u8> = ends.filter(|e| e.kind == 1).map(|e| e.address).collect();
         let pipes = self.pipes.keys().filter(|a| **a <= last);
         let sizes: Vec<_> = pipes.map(|a| (*a, largest(*a))).collect();
         for (address, largest) in sizes {
@@ -397,6 +404,15 @@ impl Host {
             let end = match &job.transfer {
                 Transfer::Control(..) if self.now > job.started + PATIENCE => {
                     Some(Err(Failure::Timeout))
+                }
+                Transfer::Out(d, _) if isochronous.contains(&address) => {
+                    if self.now < job.last + FRAME {
+                        continue;
+                    }
+                    let end = d.len().min(job.sent + largest);
+                    usb.take_isochronous(address, &d[job.sent..end]);
+                    (job.sent, job.last) = (end, self.now);
+                    (end == d.len()).then(|| Ok(vec![]))
                 }
                 _ => job.packet(usb, address, largest),
             };

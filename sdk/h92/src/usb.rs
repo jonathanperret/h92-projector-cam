@@ -100,6 +100,11 @@ impl Usb {
     /// The bus for the classes of [`usb_device`], once: `None` if it was taken before. The link
     /// ends. The app must call `UsbDevice::poll` often, or from the interrupt `Irq::Usb`.
     pub fn bus(&mut self, speed: Speed) -> Option<UsbBusAllocator<Bus>> {
+        let bus = self.take_bus(speed)?;
+        critical_section::with(|cs| OF_THE_APP.borrow(cs).set(true));
+        Some(bus)
+    }
+    fn take_bus(&mut self, speed: Speed) -> Option<UsbBusAllocator<Bus>> {
         self.end_link();
         Some(UsbBusAllocator::new(Bus::new(self.token.take()?, speed)))
     }
@@ -119,7 +124,7 @@ impl Usb {
     /// If [`Usb::bus`] or [`Usb::serial`] was called before, and [`Usb::stop`] was not.
     pub fn connect(&mut self) {
         if composite::with(|_| ()).is_none() {
-            let bus = self.bus(SPEED).expect("USB is in use");
+            let bus = self.take_bus(SPEED).expect("USB is in use");
             composite::start(bus, SPEED, false);
         }
     }
@@ -129,7 +134,7 @@ impl Usb {
     /// # Panics
     /// If [`Usb::bus`] or [`Usb::serial`] was called before, and [`Usb::stop`] was not.
     pub fn pictures(&mut self) -> Pictures {
-        let bus = self.bus(Speed::High).expect("USB is in use");
+        let bus = self.take_bus(Speed::High).expect("USB is in use");
         composite::start(bus, Speed::High, true);
         // The controller writes to the memory by itself
         #[cfg(target_os = "none")]
@@ -150,7 +155,7 @@ impl Usb {
     pub fn serial(&mut self) -> Serial {
         let running = critical_section::with(|cs| DEVICE.borrow(cs).borrow().is_some());
         if !running {
-            let bus = self.bus(Speed::Full).expect("USB is in use");
+            let bus = self.take_bus(Speed::Full).expect("USB is in use");
             let bus = Box::into_raw(Box::new(bus));
             let address = bus as usize;
             // SAFETY: it lives until `stop`, which drops all that uses it first
@@ -194,6 +199,7 @@ impl Usb {
     }
     /// The bus that [`Usb::bus`] gave is gone.
     fn is_free(&mut self) {
+        critical_section::with(|cs| OF_THE_APP.borrow(cs).set(false));
         // SAFETY: the token was in it
         self.token = Some(unsafe { gpcv2247f::Peripherals::steal() }.usb);
     }
@@ -226,9 +232,13 @@ fn with<T>(f: impl FnOnce(&mut Device) -> T) -> Option<T> {
     critical_section::with(|cs| Some(f(DEVICE.borrow(cs).try_borrow_mut().ok()?.as_mut()?)))
 }
 
-/// Nothing serves the computer any more, after a panic in the middle of it.
+/// The app itself polls the device: see [`Usb::bus`]
+static OF_THE_APP: Mutex<Cell<bool>> = Mutex::new(Cell::new(false));
+/// Nothing serves the computer any more, after a panic in the middle of it, or of an app with a device of its own.
 #[cfg(target_os = "none")]
-pub(crate) use composite::is_stuck;
+pub(crate) fn is_stuck() -> bool {
+    composite::is_stuck() || critical_section::with(|cs| OF_THE_APP.borrow(cs).get())
+}
 
 pub(crate) fn serve() {
     composite::serve();
