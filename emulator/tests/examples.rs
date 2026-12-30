@@ -1,5 +1,7 @@
-//! The examples of ../docs/hardware/examples.md, ../tools/ram/examples/*.bin: the same programs that ../tools/examples.py
-//! runs on the camera; and ../tools/ram/invert.bin, which is loaded in the same way. Reads the flash dump from ../dumps. The firmware's routine that sends the answer over USB is replaced.
+//! The examples of ../docs/hardware/examples.md, ../tools/ram/examples/*.bin: the same programs that
+//! ../tools/examples.py
+//! runs on the camera; and ../tools/ram/invert.bin, which is loaded in the same way. Reads the flash dump from
+//! ../dumps. The stock firmware's routine that sends the answer over USB is replaced.
 use h92emu::cpu::Event;
 use h92emu::machine::{Machine, Stop};
 use h92emu::periph::i2c::WAKE;
@@ -37,7 +39,8 @@ impl Example {
             len: 32,
         }
     }
-    /// One command 0xF1F1, as the firmware's dispatcher gives it. Returns the words of the answer, 0 for those not sent.
+    /// One command 0xF1F1, as the stock firmware's dispatcher gives it. Returns the words of the answer, 0 for those
+    /// not sent.
     fn ask(&mut self, arg: u32) -> [u32; 7] {
         self.ask_and(arg, |_| ())
     }
@@ -96,7 +99,7 @@ fn clock() {
         assert!((got / hz - 1.).abs() < 0.01, "{got} Hz");
         assert_eq!((e.reg(0xc002_00a0), e.reg(0xc002_00c0)), (0, 0));
     }
-    // A timer that the firmware uses is left alone
+    // A timer that the stock firmware uses is left alone
     e.m.bus.per.write(0xc002_00c0, 0x2061, !0, e.m.cpu.steps);
     assert_eq!(e.ask(2)[0], 0);
     assert_eq!(e.reg(0xc002_00c0) & 0x7fff, 0x2061);
@@ -137,7 +140,7 @@ fn dma() {
     assert_eq!(r[..4], [1, 64, 0, 0]);
     // The emulator has channels 0 to 3
     assert_eq!(e.ask(4)[0], 2);
-    // Taken in the firmware's table
+    // Taken in the stock firmware's table
     e.m.bus.poke(0xb_c9b4 + 3, &[1]);
     assert_eq!(e.ask(3)[0], 0);
 }
@@ -161,7 +164,7 @@ fn home_menu() -> Machine {
     m
 }
 
-/// Beside the firmware, as on the camera: the clock runs only once the firmware has started it.
+/// Beside the stock firmware, as on the camera: the clock runs only once the stock firmware has started it.
 #[test]
 fn rtc() {
     let mut m = home_menu();
@@ -180,7 +183,7 @@ fn rtc() {
     assert_eq!(seconds(second) - seconds(first), 5);
 }
 
-/// Runs a program with the firmware stopped, and gives everything back to the firmware.
+/// Runs a program with the stock firmware stopped, and gives everything back to the stock firmware.
 fn ask_beside_firmware(m: &mut Machine, name: &str, arg: u32) -> [u32; 7] {
     let saved: Vec<u32> = (0..15).map(|r| m.cpu.reg(r)).collect();
     let (pc, cpsr) = (m.cpu.pc(), m.cpu.cpsr());
@@ -204,11 +207,12 @@ fn ask_beside_firmware(m: &mut Machine, name: &str, arg: u32) -> [u32; 7] {
     answer
 }
 
-/// ../tools/ram/invert.bin beside the firmware: it finds the pins and the controller as the firmware's own set-up leaves them, puts
+/// ../tools/ram/invert.bin beside the stock firmware: it finds the pins and the controller as the stock firmware's own
+/// set-up leaves them, puts
 /// them back, and pictures go on. The panel's commands are not modelled, nor the levels read on the pins.
 #[test]
 fn invert() {
-    // The firmware's: not 0 while its picture is on its way
+    // The stock firmware's: not 0 while its picture is on its way
     const SENDING: u32 = 0xd_1a5c;
     const REGS: [u32; 7] = [
         0xc000_0004,
@@ -222,7 +226,7 @@ fn invert() {
     let mut m = home_menu();
     let regs = |m: &mut Machine| REGS.map(|a| m.bus.per.read(a, m.cpu.steps).0);
     for (sending, command) in [(true, 0x21), (false, 0x21), (false, 0x20)] {
-        // Each turn also shows that the firmware still sends pictures
+        // Each turn also shows that the stock firmware still sends pictures
         for want in [!sending, sending] {
             let last = m.cpu.steps + 100_000_000;
             while (m.bus.peek32(SENDING) != 0) != want {
