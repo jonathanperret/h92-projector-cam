@@ -66,6 +66,11 @@ The project's journal: what was tried and when, and how each fact is known.
 - [origin.md](docs/notes/origin.md): what the box and the shops say, and who may make the camera
 - [next-steps.md](docs/notes/next-steps.md): what to do next
 
+## Licence
+
+The code and notes of this project are under the [MIT licence](LICENSE). It does not cover the
+third-party material below.
+
 ## Third-party material
 
 This is an independent project, with no link to the camera's maker, its seller or Generalplus. The

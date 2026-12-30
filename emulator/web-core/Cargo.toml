@@ -3,6 +3,7 @@ name = "h92web"
 version = "0.1.0"
 edition = "2021"
 description = "The emulator for a web page: plain C ABI exports, no wasm-bindgen"
+license = "MIT"
 publish = false
 
 [lib]

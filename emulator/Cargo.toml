@@ -6,6 +6,7 @@ name = "h92emu"
 version = "0.1.0"
 edition = "2021"
 description = "Emulator for the H92 projector camera (Generalplus GPCV2247F)"
+license = "MIT"
 publish = false
 
 [dependencies]
