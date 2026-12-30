@@ -167,6 +167,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "h92-c"
+version = "0.1.0"
+dependencies = [
+ "critical-section",
+ "h92",
+]
+
+[[package]]
 name = "hash32"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

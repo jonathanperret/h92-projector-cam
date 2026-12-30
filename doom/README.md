@@ -1,0 +1,64 @@
+# DOOM
+
+The first episode of DOOM on the camera and its projector: 320 x 240 pixels, up to 35 pictures a
+second (the game's own pace), with sound effects and music. It is [GBADoom](https://github.com/doomhack/GBADoom)
+on the camera's [SDK for C](../sdk/h92-c).
+
+## To play
+
+1. Copy `doom1.wad`, the shareware's data in **version 1.9**, to the root folder of the memory card,
+   or to a folder `DOOM` there. It has 4,196,020 bytes, and the SHA-1
+   `5b2e249b9c5133ec987b3ea77596381dc0d6bc1d`. No other data works, not even DOOM's full version.
+2. Build and run, from the repository's main folder. It takes what the SDK for C takes.
+
+```sh
+python3 doom/build.py --run --camera        # on the camera
+python3 doom/build.py --mute --run --camera # the same, and the loudspeaker stays silent
+python3 doom/build.py --run --card-file doom1.wad --screen a.ppm --limit 700M     # in the emulator
+```
+
+| Key | In the game | In a menu |
+|---|---|---|
+| Projector | Forward. A tap goes on by itself | Up |
+| Shutter | Back; stops going forward | Down |
+| Left, Right | Turn, while going forward too | Less or back, more or choose |
+| OK | Fire; in front of a door or a switch, use it | Choose |
+| Power, a tap | Next weapon | Back |
+| Power, 0.6 s | Menu | Close the menu |
+| Power, 3 s | Ends the game: back to the launcher, or the camera restarts | The same |
+
+The camera sees one key at a time, hence the tap that keeps the player going. He always runs, unless
+the options say otherwise. The map is in the menu. A saved game, in `doom.sav` beside `doom1.wad`,
+holds the map, the weapons and the ammunition, not the place on the map: it starts at the map's
+beginning.
+
+To have it in the camera's [launcher](../sdk/README.md#the-launcher), copy it to the card:
+
+```sh
+python3 doom/build.py --mute && python3 sdk/install.py /Volumes/CARD doom/build/mute/doom.elf
+```
+
+## Licence and origin
+
+The program is under the **GNU General Public License, version 2 or later**: [LICENSE](LICENSE). This
+is for all of this folder. The data is id Software's and is not in this repository: do not add it,
+nor anything made from it.
+
+| Folder | What it is |
+|---|---|
+| [engine](engine) | GBADoom, a PrBoom made small for the Game Boy Advance, at commit `7763f5f9adf18f83a59093bc1ab786fe2c36591f` of its repository, with the changes of `vision-print-cam-doom-fork`, branch `doom1-wad`, commit `b3dcf11`: larger pictures, no Game Boy hardware, the original `doom1.wad`. These are marked "Changed for the JT5295 port". What was changed after that is marked "Changed for the H92 port", but for headers left out that are not used |
+| [port](port) | The camera's side. `wad.c`, `wad_convert.c`, `music_fm.c`, `tour.c` and the tables come from the same fork; the other files are new |
+
+## For those who change it
+
+- [port/wad.c](port/wad.c) reads from the card what a map needs, and converts it; between two maps the
+  old one's data goes.
+- [port/i_sound_h92.c](port/i_sound_h92.c) mixes eight effects and the music, played by an imitation of
+  the FM sound chip with the instruments of `doom1.wad`, in the SDK's sound interrupt.
+- Drawing calls `plat_poll` on its way: the keys must be looked at every few milliseconds.
+- `python3 doom/test.py doom1.wad` tries every key in the emulator; with `--tour` the game plays all
+  nine maps by itself. `DOOM_WAD=/path/to/doom1.wad cargo test --release --test doom`, in
+  [sdk/tests](../sdk/tests), starts it from the launcher and makes sure that `--mute` leaves the sound
+  output's analogue part alone. `build.py --stats` prints pictures a second and the time to draw one. The
+  emulator counts two clock cycles for each instruction and has no cache, so times on the camera
+  differ.

@@ -46,6 +46,26 @@ pub fn elf(example: &str, mute: bool) -> Vec<u8> {
         .join("armv4t-none-eabi/release/examples");
     std::fs::read(sdk().join(examples).join(example)).unwrap()
 }
+/// Makes the ELF file of an app in C; `source` is its path from the folder `h92-c`.
+fn c_elf(source: &str, mute: bool) -> Vec<u8> {
+    let c = sdk().join("h92-c");
+    let name = Path::new(source).file_stem().unwrap().to_str().unwrap();
+    // A folder of its own, away from the one of the test that runs beside it
+    let out = c
+        .join("../target/c-tests")
+        .join(name)
+        .join(if mute { "mute.elf" } else { "app.elf" });
+    let done = Command::new("python3")
+        .arg(c.join("build.py"))
+        .arg(c.join(source))
+        .args(["-Werror", "-o"])
+        .arg(&out)
+        .args(mute.then_some("--mute"))
+        .status()
+        .expect("python3 runs");
+    assert!(done.success(), "{source} does not build");
+    std::fs::read(out).unwrap()
+}
 pub fn dump(name: &str) -> Vec<u8> {
     std::fs::read(sdk().join("../dumps").join(name)).unwrap()
 }
@@ -71,6 +91,20 @@ impl App {
     /// The same, built with the feature `mute`.
     pub fn muted(example: &str) -> App {
         App::on_chip(&elf(example, true))
+    }
+    /// An app in C, by the path of its source from the folder `h92-c`.
+    pub fn in_c(source: &str) -> App {
+        App::on_chip(&c_elf(source, false))
+    }
+    /// The same with `--mute`.
+    pub fn in_c_muted(source: &str) -> App {
+        App::on_chip(&c_elf(source, true))
+    }
+    /// An app in C, with this memory card.
+    pub fn in_c_with_card(source: &str, card: Vec<u8>) -> App {
+        let mut app = App::in_c(source);
+        app.m.bus.per.sdc.card = Some(h92emu::periph::sdc::Card::new(card));
+        app
     }
     fn on_chip(elf: &[u8]) -> App {
         let mut m = Machine::app(dump("bootrom.bin"), dump("flash.bin"), elf).unwrap();
@@ -192,4 +226,52 @@ pub fn amplitude(samples: &[i16], hz: f64, rate: f64) -> f64 {
         im += *s as f64 * a.sin();
     }
     2.0 * f64::hypot(re, im) / samples.len() as f64
+}
+
+/// Watches the sound output's analogue part while a muted app runs: the last stage, its level and the reference voltage
+/// (bits of the control register), and the output's supply.
+pub struct Silence {
+    before: (u32, u32),
+    pub samples: usize,
+}
+impl Silence {
+    const CONTROL: u32 = 0xC00E_0000;
+    const VOLUME: u32 = 0xC00E_002C;
+    const SUPPLY: u32 = 0xD000_0064;
+    fn now(m: &Machine) -> (u32, u32) {
+        (
+            m.bus.per.latched(Self::CONTROL) & 0x107F,
+            m.bus.per.latched(Self::SUPPLY) & 0x100,
+        )
+    }
+    /// From the state that the output is in now
+    pub fn from_now_on(m: &mut Machine) -> Silence {
+        m.take_sound();
+        m.bus.log.entries.clear();
+        Silence {
+            before: Silence::now(m),
+            samples: 0,
+        }
+    }
+    /// Looks at every value written to the registers since the last look, and at every sample.
+    pub fn check(&mut self, m: &mut Machine) {
+        let sound = m.take_sound();
+        assert!(sound.iter().all(|s| *s == 0));
+        self.samples += sound.len();
+        assert_eq!(Silence::now(m), self.before);
+        for ((a, write, ..), e) in &m.bus.log.entries {
+            let kept = match *a {
+                _ if !write => continue,
+                Self::CONTROL => (0x107F, self.before.0),
+                Self::SUPPLY => (0x100, self.before.1),
+                Self::VOLUME => (0x3F, 0),
+                _ => continue,
+            };
+            assert!(!e.more_values, "values were left out: {a:#x} {e:?}");
+            for v in &e.values {
+                assert_eq!(v & kept.0, kept.1, "{a:#x} {v:#x}");
+            }
+        }
+        m.bus.log.entries.clear();
+    }
 }

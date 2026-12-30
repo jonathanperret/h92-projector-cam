@@ -482,6 +482,13 @@ pub struct Voice {
     id: u32,
 }
 impl Voice {
+    /// A number for it, to be kept where there are no types: in C. 0 is a sound for which there was no voice.
+    pub const fn number(self) -> u32 {
+        self.id
+    }
+    pub const fn from_number(id: u32) -> Voice {
+        Voice { id }
+    }
     fn change(self, f: impl FnOnce(&mut Channel, u32)) {
         with(|s| {
             let output = s.mixer.output;

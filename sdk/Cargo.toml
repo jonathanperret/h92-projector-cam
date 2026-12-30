@@ -5,6 +5,7 @@ members = [
     "firmware",
     "gpcv2247f",
     "h92",
+    "h92-c",
     "launcher",
     "test-apps",
     "games/kit",

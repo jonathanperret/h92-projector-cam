@@ -75,6 +75,7 @@ comes back every millisecond.
 |---|---|---|
 | [h92](h92) | The camera: start-up, screen, keys, projector, and what else is on its board | [hardware/camera](../docs/hardware/camera) |
 | [fat](fat) | The files of a card, for any kind of disk; used through `h92::card` | |
+| [h92-c](h92-c) | The camera for programs in C | [h92.h](h92-c/include/h92.h) |
 | [launcher](launcher) | The launcher, and its parts for other programs | |
 | [gpcv2247f](gpcv2247f) | The chip: one module for each peripheral | [hardware/soc](../docs/hardware/soc) |
 | [boot](boot) | The first stage for the flash, which chooses a program and checks it | [firmware](firmware/README.md#in-the-flash) |
@@ -191,6 +192,20 @@ is `h92::exec`: `exec::start(Program::read(file)?, state)` starts any app.
 `unique_number()` gives 16 bytes that no other camera has. **The SDK has no way to write the flash,
 and must not get one**: the camera starts from it.
 
+## In C
+
+[h92-c](h92-c) is the same for programs in C: a header, [h92.h](h92-c/include/h92.h), the common
+functions of the C library, and a script that builds and runs.
+
+```sh
+python3 h92-c/build.py h92-c/examples/hello.c                 # makes target/c/hello/hello.elf
+python3 h92-c/build.py h92-c/examples/hello.c --run           # and runs it in the emulator
+python3 h92-c/build.py h92-c/examples/hello.c --run --camera  # or on the camera
+```
+
+It needs clang beside rustup; on a Mac, the one of Xcode's command line tools will do. Its
+[README](h92-c/README.md) says more. A large program in C is [DOOM](../doom).
+
 ## A serial port on the computer
 
 ```rust
@@ -272,5 +287,6 @@ time). The games come from vision-print-cam, a similar project for another camer
   `cargo test --manifest-path sdk/Cargo.toml --target-dir sdk/target/host --lib`
   (with `-p windup-core --test play` for a game's rules)
 - Apps are tested in the emulator by [tests](tests), a crate for the computer:
-  `cd sdk/tests && cargo test`. It needs the dumps. It runs the examples, the games, and apps made
-  only for tests, in [test-apps](test-apps).
+  `cd sdk/tests && cargo test`. It needs the dumps. It runs the examples, in Rust and in C, the
+  games, and apps made only for tests, in [test-apps](test-apps). [DOOM](../doom) is tested too if
+  `DOOM_WAD` holds the whole path of `doom1.wad`.

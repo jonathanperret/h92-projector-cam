@@ -1,0 +1,98 @@
+//! Apps in C.
+use fatfs::FatType;
+use h92_app_tests::{App, empty_card, files, fill, frequency, heard, noise, read, section};
+use h92emu::periph::sdc::Card;
+
+#[test]
+fn the_c_library_works() {
+    let mut app = App::in_c("tests/selftest.c");
+    app.run(3.0);
+    let m = app.m;
+    assert!(m.serial().contains("all is well"), "{}", m.serial());
+    // The last thing it does, on purpose
+    assert!(m.serial().contains("was freed before"), "{}", m.serial());
+    let [red, green, _] = m.bus.screen.pixel(300, 200);
+    assert!(red > 100 && green == 0, "the message is not on the screen");
+}
+
+#[test]
+fn hello_shows_keys_and_ends() {
+    let mut app = App::in_c("examples/hello.c");
+    app.run(0.5);
+    assert_eq!(app.m.bus.screen.pixel(50, 190), [255, 0, 0]);
+    app.press(7, 0.3);
+    let said = app.m.serial();
+    assert!(said.contains("Left pressed\r\nLeft held for "), "{said}");
+}
+
+#[test]
+fn a_tone_and_a_stream() {
+    let mut app = App::in_c("examples/sound.c");
+    app.run(1.0);
+    assert!((frequency(heard(&app.sound), 16_000.0) - 440.0).abs() < 1.0);
+    let scale = app.press(8, 1.5);
+    let scale = heard(&scale);
+    let length = scale.len() as f64 / 16_000.0;
+    assert!((length - 0.8).abs() < 0.02, "{length} s");
+    assert!(frequency(&scale[scale.len() - 1500..], 16_000.0) > 500.0);
+}
+
+#[test]
+fn a_muted_app_in_c_is_silent() {
+    let mut app = App::in_c_muted("examples/sound.c");
+    app.run(1.0);
+    app.press(1, 0.5);
+    app.run(0.1);
+    assert!(app.sound.iter().all(|s| *s == 0));
+    // The output's volume
+    assert_eq!(app.m.bus.per.latched(0xC00E_002C) & 63, 0);
+}
+
+#[test]
+fn files_of_the_card() {
+    let mut card = empty_card(34, FatType::Fat32);
+    let big = noise(200_003, 5);
+    let on_it: [(&str, &[u8]); 4] = [
+        ("Folder/A long name, with é.txt", "contents, with é".as_bytes()),
+        ("Folder/big.bin", &big),
+        ("Folder/old.txt", b"old"),
+        ("At the root.txt", b"12345"),
+    ];
+    fill(&mut card, &on_it);
+    let mut app = App::in_c_with_card("tests/files.c", card);
+    app.run(4.0);
+    let said = app.m.serial();
+    for line in [
+        "text: contents, with é, 17",
+        "nothing: not found on the card",
+        "entry Folder 0 1",
+        "entry At the root.txt 5 0",
+        "take it out",
+    ] {
+        assert!(said.contains(line), "{line}: {said}");
+    }
+    let Card { mut data, size, .. } = app.m.bus.per.sdc.card.take().unwrap();
+    app.run(1.0);
+    assert!(app.m.serial().contains("all is well"), "{}", app.m.serial());
+    data.resize(size, 0);
+    let on_it = files(&mut data);
+    assert!(read(&on_it, "New/copy.bin") == big);
+    assert_eq!(read(&on_it, "New/Note 2.txt"), b"one, Two");
+    assert_eq!(read(&on_it, "empty"), b"");
+    let left = on_it.root_dir().open_dir("Folder").unwrap();
+    assert!(left.open_file("old.txt").is_err());
+}
+
+#[test]
+fn a_title_for_the_launcher() {
+    let app = std::env::temp_dir().join(format!("sdk-tests-{}-title.elf", std::process::id()));
+    let done = std::process::Command::new("python3")
+        .args(["../h92-c/build.py", "../h92-c/examples/hello.c", "-o"])
+        .arg(&app)
+        .status()
+        .unwrap();
+    assert!(done.success());
+    let elf = std::fs::read(&app).unwrap();
+    std::fs::remove_file(&app).unwrap();
+    assert_eq!(section(&elf, ".h92.about"), Some(&b"\x0C\0Hello from C"[..]));
+}
