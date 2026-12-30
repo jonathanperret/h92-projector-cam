@@ -308,7 +308,8 @@ So (*inferred*):
 
 - **The CPU gets its word before the line fill ends**, when that is the line's first word.
 - **The flash controller reads on by itself**, at least one word past what was asked, a word about
-  every 192 cycles: 466 + 3 x 193 is a line, 190 more the next word. It keeps the last word it read.
+  every 192 cycles: 466 + 3 x 193 is a line, 190 more the next word, as [32 clocks of the
+  flash](spi-flash.md) are 192. It keeps the last word it read.
 - A line alone takes about 1046 cycles, one of several in a row less, 863, as its first word is
   already on its way.
 - **Copy from the flash in consecutive words, upwards**: twice as fast as downwards or far apart,

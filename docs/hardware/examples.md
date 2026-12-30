@@ -45,6 +45,7 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [single, tags, writeback, lock](#the-cache-more-of-it) | The same, corrected after the camera | **Only a hit is a use of the way, not a word fetched ahead; an invalid tag holds the page of the program that invalidated it; write back works, without write-allocate; a locked line stays until its range is invalidated** |
 | [cost2, window, sram, flashcache](#the-cache-more-of-it) | The same costs, less 1 cycle for each load, but for the flash, which is not modelled as slow | **Internal RAM: write 7, fetch 6; a word of the flash every 16 bytes 610, a line of it 860**; a [second read](#readahead-the-flash-after-a-first-word) soon after the first takes 560 |
 | [readahead](#readahead-the-flash-after-a-first-word) | The addresses and the waits, each checked; the flash is not modelled as slow | **The first word comes before the line fill ends, and the flash controller reads on by itself**: consecutive words upwards 221 cycles each, far apart 475, 16 bytes apart 618 |
+| [readahead2](#readahead2-how-far-and-how-far-apart) | The addresses and the waits, each checked; the flash is not modelled as slow | Not yet run on the camera |
 | [counters, buffer](#the-cache-more-of-it) | Neither has a model | **Writes count, accesses past the cache do not; 11 writes in a row at 2 cycles, then 5 each** |
 | [sensor](#sensor-which-image-sensor-is-it) | The same, corrected after the camera | Registers `0x09` to `0x0B`: `0x01`, `0x08`, `0x48`, a JX-H63P |
 | [projector](#projector-lamp-and-fan) | `IOC6` at 1 for 0.2000 s, then 1.0000 s | The same times; **the lamp lights, the fan turns, and the USB logo is projected** |
@@ -81,6 +82,7 @@ python3 tools/examples.py replace      # the same
 python3 tools/examples.py single tags counters cost2 buffer window  # more on the cache
 python3 tools/examples.py sram writeback flashcache lock            # the same
 python3 tools/examples.py readahead    # the same; only reads the flash, two words at a time
+python3 tools/examples.py readahead2   # the same; how far the controller reads on
 python3 tools/tear.py                  # tear: 3 rounds of 8 s to watch; --projector for its panel
 python3 tools/ram/build.py             # after a change in a .s file
 ```
@@ -749,3 +751,17 @@ On the camera, two runs with the same result (*seen*), in cycles:
 32 in a row: the same word 22.1 each, upwards 221.5, downwards and far apart 474.6, 16 bytes apart
 618.5. **Both causes are true** (*inferred*); what follows from it is on the page of the
 [cache](soc/clocks-power.md#cache).
+
+## readahead2: how far, and how far apart
+
+How far does the flash controller read on by itself, and why do words 16 bytes apart cost more than
+far ones? **Not yet run on the camera.** All through `0xB0000000`, each point after 5120 cycles
+without a read of the flash. [readahead2.s](../../tools/ram/examples/readahead2.s) shares its checks
+and its timing with `readahead` in [window.inc](../../tools/ram/examples/window.inc).
+
+- **A.** One word, a wait of up to 5000 cycles, then one word, from 4 words before to 67 after it:
+  what the second costs. Some 16 cycles: the controller had it already. The first word is at `0x0`,
+  `0x4`, `0x8`, `0xC` or `0xFC` of 256 bytes.
+- **B.** One word, a wait, then 24 reads in a row, with the time of each.
+- **C.** 32 reads in a row, 4 to 64 bytes apart in steps of 4, then 128, 256 and 1024, upwards and
+  downwards. And `CTRL`, `CMD` and `PARA` of the controller, which tell what command it reads with.

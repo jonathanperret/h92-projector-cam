@@ -8,6 +8,13 @@ word (*inferred* from these times). It also sends commands. The names are the me
 `SPIFC_SFR`; its bits agree with the stock firmware's code. The bits of `CTRL` from 2 to 8 and those
 of `PARA` are *read* with the *SDK*'s meaning.
 
+**Speed**: the stock firmware asks for a clock of 24 MHz (`0x4970`), and its divider, twice the CPU's
+clock over that, less 1, goes into bits 13:9 of [`R_SYSTEM_PLLEN`](clocks-power.md#cpu-clock)
+(`0x15284`, *read*). They hold 11 on the camera, so 24 MHz, 6 CPU cycles for each clock of the flash
+(*inferred*). Bits 7:2 of `CTRL` are 0 there, one wire: 32 clocks, 192 cycles, for a word, as
+[measured](clocks-power.md#cache) for one that follows another. A command and its address are 32
+clocks more. Which read command the window uses is not known here.
+
 The enhance byte is the one that some flash commands take after the address, to skip the command
 next time. `CMD` bit 13 (`SPIFC_CMD_ONCE`): the stock firmware sets it with an enhance byte other
 than `0xAA`.

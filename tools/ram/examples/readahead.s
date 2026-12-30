@@ -15,28 +15,8 @@
 @ (R_CACHE_CTRL = 3, R_CACHE_CFG = 0), 0x12 the flash is in use; then the values.
 @ The code must stay under 0x800 bytes: the lines under test are in the sets from 0x800 on. The test in emulator/tests/examples.rs checks it.
         .include "example.inc"
-        .equ    R_CACHE_CTRL, 0xff000000
-        .equ    CFG, 0x04
-        .equ    DRAIN_WRITE_BUFFER, 0x10
-        .equ    INVALID_BANK, 0x18
-        .equ    GO, 1 << 31
-        .equ    R_TIMERF_CTRL, 0xc00200a0       @ timer 5
-        .equ    PRELOAD, 0x08
-        .equ    UPCOUNT, 0x10
-        .equ    SPIFC, 0xc0010000
-        .equ    FLASH_LOCK, 0xb8278             @ the stock firmware's semaphore for the flash: at +0 its kind, 3, at +8 the count
-        .equ    TIMES, 32
+        .include "window.inc"
         .equ    ORDERS, 5                       @ the kind that is not a pair
-        .macro  start                           @ timer F from 0, then 5120 cycles without an access to the flash
-        mov     r0, #0
-        str     r0, [r4]
-        mov     r0, #0x2000                     @ run, source B 6 (always on), source A 0 (clock / 2)
-        orr     r0, r0, #0x60
-        str     r0, [r4]
-        mov     r3, #1280
-1:      subs    r3, r3, #1
-        bne     1b
-        .endm
 example:
         push    {lr}
         lsr     r9, r6, #16
@@ -48,65 +28,12 @@ example:
         cmpls   r6, r0
         movhi   r0, #0x10
         bhi     no
-        ldr     r10, =R_CACHE_CTRL
-        ldr     r0, [r10]
-        and     r0, r0, #7
-        ldr     r1, [r10, #CFG]
-        and     r1, r1, #7
-        orr     r0, r0, r1, lsl #3
-        cmp     r0, #3
-        movne   r0, #0x11
-        bne     no
-        irq_off r11
-        ldr     r1, =FLASH_LOCK                 @ no other task has the flash, and the controller serves the window
-        ldr     r1, [r1]
-        cmp     r1, #0
-        beq     busy
-        ldrb    r0, [r1]
-        cmp     r0, #3
-        ldrheq  r0, [r1, #8]
-        cmpeq   r0, #1
-        bne     busy
-        ldr     r1, =SPIFC
-        ldr     r8, [r1]
-        ldr     r0, =0x101
-        and     r1, r8, r0
-        cmp     r1, #1                          @ ready, no commands
-        bne     busy
-        ldr     r4, =R_TIMERF_CTRL
-        ldr     r0, [r4]
-        tst     r0, #1 << 13                    @ running?
-        movne   r0, #0
-        bne     back
-        ldr     r1, [r4, #PRELOAD]
-        push    {r0, r1}
-        mov     r0, #0
-        str     r0, [r4, #PRELOAD]
-        mov     r0, #1                          @ invalidate the whole cache; it writes through, so nothing is lost
-        str     r0, [r10, #DRAIN_WRITE_BUFFER]
-        mov     r0, #GO
-        orr     r0, r0, #1
-        mov     r1, #4
-1:      str     r0, [r10, #INVALID_BANK]
-        add     r0, r0, #1 << 2
-        subs    r1, r1, #1
-        bne     1b
+        window_open
         adr     lr, 2f
         cmp     r9, #ORDERS
         beq     orders
         b       pairs
-2:      mov     r0, #0
-        str     r0, [r4]
-        pop     {r0, r1}
-        str     r1, [r4, #PRELOAD]
-        str     r0, [r4]
-        mov     r0, #1
-back:   irq_back r11
-no:     str     r0, [r5]
-        pop     {lr}
-        bx      lr
-busy:   mov     r0, #0x12
-        b       back
+2:      window_close
 
 pairs:  push    {lr}
         add     r0, r6, r9                      @ a page of the flash for each n, not the one of the call before
@@ -140,22 +67,7 @@ pairs:  push    {lr}
         bx      lr
 second: .word   0, 12, 16, 4, 0x10000
         .balign 16
-pair:   start
-        ldr     r0, [r4, #UPCOUNT]
-        ldr     r1, [r7]
-        ldr     r1, [r4, #UPCOUNT]
-1:      subs    r12, r12, #1
-        bpl     1b
-        ldr     r2, [r4, #UPCOUNT]
-        ldr     r3, [r9]
-        ldr     r3, [r4, #UPCOUNT]
-        sub     r3, r3, r2
-        sub     r2, r2, r1
-        sub     r0, r1, r0
-        lsl     r0, r0, #1
-        lsl     r1, r2, #1
-        lsl     r2, r3, #1
-        bx      lr
+pair:   timed_pair
 
 orders: push    {lr}
         str     r8, [r5, #16]                   @ CTRL
@@ -177,15 +89,5 @@ orders: push    {lr}
         bx      lr
 steps:  .word   0, 4, -4, 16, 0x1c710
         .balign 16
-row:    start
-        mov     r3, #TIMES
-        ldr     r0, [r4, #UPCOUNT]
-1:      ldr     r1, [r7]
-        add     r7, r7, r9
-        subs    r3, r3, #1
-        bne     1b
-        ldr     r1, [r4, #UPCOUNT]
-        sub     r0, r1, r0
-        lsl     r0, r0, #1
-        bx      lr
+row:    timed_row
         .ltorg

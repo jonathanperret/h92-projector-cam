@@ -1,7 +1,7 @@
 """Runs the examples of docs/hardware/examples.md (ram/examples/) from the camera's RAM and prints what they find. Disk mode, patched firmware, broker running.
     python3 tools/examples.py [NAME ...]     clock timer loop adc dma rtc square turn refresh lines sprite invalidate; all of them if none is named
                                              sensor, projector, backlight, alternate, tone, handler, pace, rtcbits and timers run only if named
-                                             cache, cost, replace and extrtc likewise, and what the first three left open: single tags counters cost2 buffer window sram writeback flashcache lock readahead
+                                             cache, cost, replace and extrtc likewise, and what the first three left open: single tags counters cost2 buffer window sram writeback flashcache lock readahead readahead2
     python3 tools/examples.py --owner-there NAME     panel irqs alarmflags pllen wake wakeoff: could freeze the camera or switch it off, so only when the owner is there
     python3 tools/examples.py extrtc --save=FILE       keeps the registers of the power unit in a new file
     python3 tools/examples.py extrtc --compare=FILE    compares them with those of a file
@@ -480,11 +480,35 @@ def readahead(c,at):
     for k,(name,s) in enumerate(zip(kinds,seen)):
         slow=[w for _,w,t in s if t>20]; late=[w for _,w,_ in s if w>max(slow,default=-1)]
         print(f'{name}: first read {span([f for f,_,_ in s])} cycles; second {span([t for _,w,t in s if w<100])} after less than 100, {span([t for _,w,t in s if w>=1800])} after 1800 or more'+(f'; always a hit from {min(late)} on' if late else '; still not always a hit at the end')+f'; both and the wait, where the second is no hit: {span([f+w+t for f,w,t in s if t>20])}')
+def readahead2(c,at):
+    def go(arg):
+        r=ask(c,arg); assert r[0]==1,f'{arg:#x}: result {r[0]:#x}'; return r[1:]
+    halves=lambda r:struct.unpack('<12H',struct.pack('<6I',*r)); pack=lambda kind,start,d,n=0:kind<<22|start<<19|(d&255)<<11|n
+    starts=(0,4,8,0xc,0xfc); groups=(-4,0,4,8,12,16,24,32,64); ds=[g+i for g in groups for i in range(4)]; firsts=[]
+    print('Through 0xB0000000, in CPU cycles. A. One read, a wait, one read d words further: what the second costs'); print('d, in words:   '+' '.join(f'{d:3}' for d in ds))
+    for s,at in enumerate(starts):
+        print(f'the first word at {at:#x} of 256 bytes')
+        for n in((0,24,49,99) if s==0 else (49,99))+(199,399,749,1249):
+            row=[]; waits=[]
+            for g in groups:
+                v=halves(go(pack(0,s,g,n))); firsts+=v[::3]; waits+=v[1::3]; row+=v[2::3]
+            print(f'wait {min(waits):4}-{max(waits):4}: '+' '.join(f'{v:3}' for v in row)+'; at most 20 for d = '+(' '.join(str(d) for d,v in zip(ds,row) if v<=20) or 'none'),flush=True)
+    print(f'the first reads: {min(firsts)} to {max(firsts)}')
+    print('B. One read, a wait, then 24 reads in a row, d words from each to the next: from the end of each to the end of the next, some 17 for one that takes no time')
+    for s,d,n in((0,1,49),(0,1,199),(0,1,1249),(4,1,1249),(0,1,0),(0,2,0),(0,4,0),(0,8,0),(0,64,0),(0,-4,0)):
+        v=halves(go(pack(1,s,d,n)))+halves(go(pack(2,s,d,n))); print(f'first word at {starts[s]:#4x}, d {d:2}, wait of {4*n+4:4}: '+' '.join(f'{x:3}' for x in v)+f'; sum {sum(v)}',flush=True)
+    print('C. 32 reads in a row, d bytes apart: cycles each, twice')
+    for d in(*range(4,65,4),128,256,1024):
+        row=[]
+        for x in(d,-d):
+            a,b,base,*regs=go(3<<22|(x//4&0x7ff)); row.append(f'{x:5}: {(a-base)/32+3:5.1f} {(b-base)/32+3:5.1f}')
+        print('   '.join(row),flush=True)
+    print('the flash controller: '+', '.join(f'{n} {v:#x}' for n,v in zip(('CTRL','CMD','PARA'),regs)))
 def lock(c,at):
     r=ask(c,2); print(f'tag after the lockdown command {r[1]:#x}; still there after ten other lines {r[2]}; unlocked by '+{1:'the command 1 on its range',2:'the command 1 on the line',3:'the command 1 on the way',4:"the stock firmware's start of the cache",5:'nothing'}.get(r[3],'?')+f'; tag then {r[4]:#x}; {r[5]} ways filled again, 4 expected; the first line gives {r[6]}, 2 expected')
     assert r[0]==1,'still locked: switch the camera off and on' if r[0]==2 else 'result '+hex(r[0])
 ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square,turn=turn,refresh=refresh,lines=lines,sprite=sprite,invalidate=invalidate)
-NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate,tone=tone,handler=handler,pace=pace,rtcbits=rtcbits,timers=timers,extrtc=extrtc,cache=cache,replace=replace,cost=cost,single=single,tags=tags,counters=counters,cost2=cost2,buffer=buffer,window=window,sram=sram,writeback=writeback,flashcache=flashcache,lock=lock,readahead=readahead)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment, or make a sound
+NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate,tone=tone,handler=handler,pace=pace,rtcbits=rtcbits,timers=timers,extrtc=extrtc,cache=cache,replace=replace,cost=cost,single=single,tags=tags,counters=counters,cost2=cost2,buffer=buffer,window=window,sram=sram,writeback=writeback,flashcache=flashcache,lock=lock,readahead=readahead,readahead2=readahead2)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment, or make a sound
 OWNER=dict(panel=panel,irqs=irqs,alarmflags=alarmflags,pllen=pllen,wake=wake,wakeoff=wakeoff)    # only with --owner-there as well: not known to be harmless
 FILE=dict(irqs='timers',panel='timers',alarmflags='extrtc',pllen='extrtc',wake='extrtc',wakeoff='extrtc',single='replace',tags='cache',counters='cache',cost2='cost',buffer='cost',window='cost',sram='cost',writeback='modes',flashcache='modes',lock='modes')    # the others have a program of their own name
 def run(c,names,wait=1,look=False):
