@@ -133,7 +133,7 @@ B1 and B2 are the posts for the battery's strap, in the next step.
 4. **Main screen** (主屏): plug in its flat cable, in the other [ZIF socket](#flat-cables-the-zif-sockets)
    of 22 contacts. It enters from the lens side, 22 on the left and 1 on the right, then folds back
    over the socket. The screen stands across the rear, face outwards, behind the fan and the tray.
-   Its adhesive sticks to the bottom of the blue case (*seen* by the owner): plug in and check the
+   Its adhesive sticks to the bottom of the blue case: plug in and check the
    cable first, then place the screen and press on its frame, not on the glass.
 5. **Button boards**: plug them on the red wires (`KEY1`, the board with three buttons) and the black
    wires (`KEY2`), if they are not there yet.
@@ -144,7 +144,7 @@ B1 and B2 are the posts for the battery's strap, in the next step.
 
 1. Move the camera's cable out of the tray. Lay the battery in it, wires towards the fan and out on
    the side of the battery socket. The photo was taken before the strap went on.
-   A weak adhesive holds the battery to the tray (*seen* by the owner): place it right the first
+   A weak adhesive holds the battery to the tray: place it right the first
    time, then press it down gently with a flat hand. To take it off again, peel it slowly, without
    bending the battery or prying with metal.
 2. Put the strap across it, from B1 beside the lens to B2, and screw both. The strap must hold the
