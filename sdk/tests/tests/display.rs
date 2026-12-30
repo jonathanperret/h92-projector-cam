@@ -75,6 +75,39 @@ fn pictures_and_away() {
     assert!(projection(c).is_none(), "the lamp is on");
 }
 
+/// A tone from the computer, in requests of 20 ms, comes out of the loudspeaker beside the pictures, without a gap
+#[test]
+fn sound() {
+    let c = &mut alone(&elf("display"));
+    begin(c);
+    let tone = |i: usize| (8000.0 * (i as f64 * 1000.0 * std::f64::consts::TAU / 48000.0).sin()) as i16;
+    let mut out = vec![];
+    for part in 0..25 {
+        let d: Vec<u8> = (960 * part..960 * (part + 1))
+            .flat_map(|i| tone(i).to_le_bytes())
+            .collect();
+        let start = c.m.cpu.steps;
+        c.m.control_out([0x41, 3, 0, 0, PICTURES, 0], &d).unwrap();
+        if part % 5 == 0 {
+            send(c, &noise(LENGTH, part as u32));
+        }
+        let left = (SECOND / 50).saturating_sub(c.m.cpu.steps - start);
+        c.run(left);
+        out.extend(c.m.take_sound());
+    }
+    let heard = h92_app_tests::heard(&out);
+    println!("{} samples, {} heard", out.len(), heard.len());
+    let middle = &heard[2400..heard.len() - 2400];
+    assert!(middle.len() > 9600);
+    assert!((h92_app_tests::frequency(middle, 48000.0) - 1000.0).abs() < 10.0);
+    // Everywhere as loud: no gap
+    let level = |d: &[i16]| h92_app_tests::amplitude(d, 1000.0, 48000.0);
+    let whole = level(&middle[..480]);
+    for d in middle.as_chunks::<480>().0 {
+        assert!((level(d) / whole - 1.0).abs() < 0.1);
+    }
+}
+
 /// From our firmware by `run_app.py`, and back to it by the limit of an app that gets nothing, with its copy untouched
 #[test]
 fn from_our_firmware_and_back() {

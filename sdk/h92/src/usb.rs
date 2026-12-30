@@ -57,6 +57,7 @@ mod disk;
 mod link;
 mod loader;
 mod pictures;
+mod sound;
 
 pub use disk::{Blocks, DiskEnd};
 pub use driver::{disconnect, Speed, Usb as Bus};

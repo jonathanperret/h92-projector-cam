@@ -4,7 +4,10 @@
 //! The computer first sends the vendor request 1 to the interface, without data (`bmRequestType` `0x41`), and again
 //! whenever a picture did not go through whole. Each picture then is 153600 bytes, one after the other without anything
 //! between: 240 x 320 pixels, RGB565 with the low byte first, turned as [`Frame`] has them.
+//!
+//! Sound comes beside them, by the vendor request 3 to the interface: up to 4096 bytes of samples, at their own pace.
 use super::composite::{self, Descriptors, Function};
+use super::sound::Speaker;
 use super::{Bus, Speed};
 use crate::screen::{Frame, Screen, PIXELS};
 use crate::{lamp, Micros};
@@ -12,7 +15,7 @@ use alloc::boxed::Box;
 use gpcv2247f::regs::usb::*;
 use gpcv2247f::time::Instant;
 use gpcv2247f::usb::{
-    cancel_long, long_active, long_left, long_received, one_packet_at_a_time, receive_long, LONG_UNIT,
+    cancel_long, large_data, long_active, long_left, long_received, one_packet_at_a_time, receive_long, LONG_UNIT,
 };
 use usb_device::bus::UsbBusAllocator;
 use usb_device::class_prelude::*;
@@ -23,6 +26,8 @@ const BEGIN: u8 = 1;
 const LENGTH: usize = 2 * PIXELS;
 /// To the computer: [`State`]
 const TELL: u8 = 2;
+/// From the computer: samples, 48000 a second, signed, 16 bits, low byte first, one channel
+const SOUND: u8 = 3;
 /// Bytes in one DMA. The camera was seen to take 65536 at once, and not a whole picture
 const PIECE: usize = LENGTH / 3;
 /// Without a new picture on the screen for so long, the lamp goes off
@@ -48,6 +53,11 @@ impl Pictures {
     /// has come since the last one. Those between are left out.
     pub fn next(&mut self, screen: &mut Screen) -> bool {
         composite::with(|d| d.functions.pictures.next(screen.place())).unwrap_or(false)
+    }
+    /// Plays the sound that comes with them from now on. The output then has 48000 samples a second.
+    pub fn play_on(&mut self, sound: &mut crate::sound::Sound) {
+        let speaker = Speaker::new(sound);
+        composite::with(|d| d.functions.pictures.speaker = Some(speaker));
     }
     /// Pictures are coming, and the lamp was lit for them.
     pub fn are_coming(&self) -> bool {
@@ -150,6 +160,7 @@ fn is_dark(shown: Micros) -> bool {
 pub(crate) struct Inlet {
     interface: u8,
     parts: Option<(EndpointOut<'static, Bus>, Flow<&'static mut Frame>)>,
+    speaker: Option<Speaker>,
     begins: u32,
     cancels: u32,
     /// At the last cancel
@@ -170,6 +181,7 @@ impl Inlet {
         Inlet {
             interface: 0,
             parts: bus.map(parts),
+            speaker: None,
             begins: 0,
             cancels: 0,
             left: 0,
@@ -300,7 +312,18 @@ impl UsbClass<Bus> for Inlet {
         } else {
             LONG_UNIT * r.value as usize
         };
-        let good = r.request == BEGIN && self.begin(piece);
+        let good = match (r.request, &mut self.speaker) {
+            (BEGIN, _) => self.begin(piece),
+            (SOUND, Some(s)) => {
+                if r.length > 0 {
+                    s.play(x.data());
+                } else {
+                    large_data(|d| s.play(d));
+                }
+                true
+            }
+            _ => false,
+        };
         let _ = if good { x.accept() } else { x.reject() };
     }
     fn endpoint_out(&mut self, _: EndpointAddress) {

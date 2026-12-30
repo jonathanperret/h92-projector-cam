@@ -35,28 +35,58 @@ From our firmware in the flash, at `b80b543`. All *seen*:
   around it. The camera was enumerated again 5 to 230 ms later, at 480 Mbit/s (*seen*, `log show`,
   00:06 to 00:13). A loose plug fits (*inferred*). To check: another cable, or another port.
 - The same log tells a loss from a way out: after a loss the camera is back at 480 Mbit/s within
-  0.25 s; once the app has ended, the firmware comes at 12 Mbit/s, after 0.5 s (*seen*). The firmware
-  has no interface for pictures, so the program finds none then. It now says so, and says when there
-  is no camera at all.
+  0.25 s; once the app has ended, the firmware comes at 12 Mbit/s, after 0.5 s (*seen*). The
+  firmware has no interface for pictures, so the program finds none then. It now says
+  so, and says when there is no camera at all.
 
 ## Sound
 
 The camera is to be a sound device that one can choose on the Mac, beside the display; the Mac's own
-output is not captured. A USB speaker needs no program on the Mac, but an isochronous endpoint that
-receives. The one candidate is [the pipe at +0x580](../hardware/soc/usb.md#pipe-that-receives-sound),
-which [usb_speaker_probe.py](../../tools/usb_speaker_probe.py) looks for on the camera.
+output is not captured.
 
-**First run on the camera, 2026-12-31 00:33:52 to 00:34:01** (*seen*):
+### A USB speaker: closed
 
-- The endpoints 8 to 14, on interface 4: the Mac sent, and nothing came, by the processor or by DMA.
-- 1, 3 to 7 and 15 were not tested: they were in the settings 8 to 14, which the camera refused.
-- A third pass, with all interfaces at setting 1, tested nothing: input/output errors.
-- The app led back to our firmware when the tool asked for it.
+It would need no program on the Mac, but an isochronous endpoint that receives. The one candidate
+was [the pipe at +0x580](../hardware/soc/usb.md#pipe-that-receives-sound). Two runs of a probe on the
+camera, 2026-12-31, 00:33:52 and 00:37:43 (*seen*): all endpoint numbers but 0 and 2, on the
+interfaces 3 and 4, by the processor and by DMA, and nothing was received. The probe is in the
+history, at `c25aca4`: `usb_speaker_probe`.
 
-For a second run, which decides, each number is in a setting from 1 to 7, on interface 3 and on
-interface 4, and the registers are read while the pipe listens. In the emulator, where the pipe is a
-guess, app and tool work (*run*). Whether macOS takes such a speaker (USB Audio Class 1) at high
-speed is not verified either.
+### A sound device of macOS
+
+A plug-in of macOS's sound server, [device.c](../../display/Sources/SoundDevice/device.c), written
+after Apple's header `AudioServerPlugIn.h` alone. It makes the device "H92 projector", 48 kHz.
+
+| From | To | How |
+|---|---|---|
+| macOS | the plug-in | 2 channels, floating point; made one channel of 16 bits |
+| the plug-in | the program `display` | TCP on this computer, port 18578; the plug-in listens |
+| the program | the camera | Vendor request 3 to the interface of the pictures, 1920 bytes each 20 ms |
+| the request | the loudspeaker | A queue of 200 ms, 40 ms ahead ([sound.rs](../../sdk/h92/src/usb/sound.rs)) |
+
+- **The device exists while the program is connected**, which it is while it has the camera. If it
+  dies, the connection ends, and the device goes.
+- The device's clock is the Mac's. The camera follows it: the level of its queue sets the rate at
+  which it plays, by 0.5 % at most.
+- The host process of a plug-in is sandboxed. Its rules (*read*,
+  `/System/Library/Sandbox/Profiles/com.apple.audio.coreaudiod.sb`) allow the network. That the
+  third-party host uses this file is *inferred*. Under these rules, by `sandbox-exec`, the plug-in
+  works (*run*).
+- **An ad hoc signature should be enough** (*inferred*): the host has the entitlement
+  `com.apple.security.cs.disable-library-validation`, and it checks that the signature is valid,
+  apparently without asking whose it is (*read*, Darwin 25.6). That check passes for ours (*run*).
+- Any program on the Mac can connect to the port, and then gets what is played on the device.
+- The device has no volume of its own: the camera plays at its step 5 of 10.
+
+[build.sh](../../display/sound/build.sh) builds it, [test.sh](../../display/sound/test.sh) tests the
+bundle without installing it, [install.sh](../../display/sound/install.sh) copies it to
+`/Library/Audio/Plug-Ins/HAL` and restarts `coreaudiod`, and
+[uninstall.sh](../../display/sound/uninstall.sh) takes it away. The last two ask for the password.
+
+**Only a real run can tell**: whether macOS loads the plug-in and lists the device; whether it
+chooses the device by itself when it comes; whether requests go through beside the pictures without
+gaps; how the sound is, and how far it is from the picture: the delay that the device reports, 40
+ms, is an estimate.
 
 ## First run on the camera, 2026-12-30: no picture
 

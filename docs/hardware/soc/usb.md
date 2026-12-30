@@ -32,8 +32,8 @@ the stock firmware do with them. Unless marked otherwise, uses and orders below 
 **The pairs 8, 9 and 10, 11 of the *SDK* are not on this chip**: their registers read 0 and nothing
 passes (*seen*). The stock firmware has code for both, and nothing calls it, but that each bus reset
 empties the DMA of 8 and 9 and waits for bit 30 of `rEP89_DMA`: since the disk works, that comes
-(*inferred*). So the camera receives data on endpoint 2 and in control requests only, unless the
-[pipe that receives sound](#pipe-that-receives-sound) works.
+(*inferred*). So the camera receives data on endpoint 2 and in control requests only:
+the [pipe that receives sound](#pipe-that-receives-sound) was not seen to work.
 
 There is no interrupt endpoint out.
 
@@ -105,7 +105,7 @@ To send on one: write the data, then set bits 0 and 3 of its control register.
 ### Pipe that receives sound
 
 The stock firmware's driver has code for it, which nothing calls, and the *SDK* does not name it.
-**Whether it works is not known**, nor its endpoint number. All of the table is *read*.
+**Nothing was ever received with it** (*seen*, below). All of the table is *read*.
 
 | Offset | Meaning |
 |---|---|
@@ -126,11 +126,14 @@ something is there, probably the data of a queue (*inferred*).
 - Bits 13 and 14 of `rNEWEP_IF` belong to it too: the driver enables them (`0x5E240`, `0x5E208`) and
   reports each as an event of its own, next to that of bit 12 (`0x5CB1C`). Their meaning is not
   known.
-- The number may be 12, since the registers come after those of the pairs 8, 9 and 10, 11 (*guess*).
-- **Nothing came yet** (*seen*): isochronous packets of 96 bytes, one each millisecond at high speed,
-  to the endpoints 8 to 14, in settings 1 to 7 of interface 4, by the processor and
-  by DMA. `rNEWEP_IF` stayed 0. After the DMA had been left waiting, +0x580 read `0x10` and
-  `rUDC_EP12DMA` `0x90000060`.
+- **Nothing comes** (*seen*). Isochronous packets of 96 bytes, one each millisecond at high speed,
+  were sent to every endpoint number but 0 and 2, in the settings 1 to 7 of interface 3, then of
+  4; with the processor, then by DMA. The pipe does switch on: bit 0 of +0x580 stays 1, and the
+  DMA waits with its whole length. `rNEWEP_IF` stays 0. That the pipe is absent is not proved:
+  something else may have to be switched on, and other packet sizes, full speed and other types of
+  endpoint were not tried.
+- To end a DMA that waits, 0 in `rUDC_EP12DMA` is not enough: it still read `0x90000060` after that
+  (*seen*). Bit 29 empties it.
 
 ### Flags
 

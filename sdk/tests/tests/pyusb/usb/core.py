@@ -19,7 +19,6 @@ time.time=lambda:int.from_bytes(_ask(TIME),'little')/1e6
 class Device:
     def __init__(s,d): s.speed=d[0]; s.product=d[1:].decode()
     def set_configuration(s): pass
-    def set_interface_altsetting(s,interface,setting): s.ctrl_transfer(1,11,setting,interface)
     def ctrl_transfer(s,kind,request,value=0,index=0,what=b'',ms=1000):
         out=not kind&0x80; n=len(what) if out else what
         return _ask(CONTROL,0,struct.pack('<BBHHH',kind,request,value,index,n),n,ms,bytes(what) if out else b'')
@@ -28,5 +27,4 @@ class Device:
     def clear_halt(s,e): s.ctrl_transfer(2,1,0,e)
 def find(idVendor,idProduct,find_all=False,backend=None):
     d=_ask(FIND,setup=struct.pack('<HHI',idVendor,idProduct,0))
-    found=[Device(d)] if d else []
-    return found if find_all else found[0] if found else None
+    return [Device(d)] if d else []

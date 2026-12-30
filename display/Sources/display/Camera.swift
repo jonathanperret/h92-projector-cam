@@ -41,6 +41,13 @@ final class Camera: Link {
         IOObjectRelease(service)
         return "The camera is on USB, but its app \"display\" does not run. Waiting for it."
     }
+    /// Samples as SoundDevice.h has them, 4096 bytes at most. Beside the pictures, from another thread
+    func play(_ samples: Data) throws {
+        let number = UInt16(interface.interfaceDescriptor.pointee.bInterfaceNumber)
+        let play = IOUSBDeviceRequest(
+            bmRequestType: 0x41, bRequest: 3, wValue: 0, wIndex: number, wLength: UInt16(samples.count))
+        try interface.__send(play, data: NSMutableData(data: samples), bytesTransferred: nil, completionTimeout: 1)
+    }
     func send(_ picture: NSMutableData) throws {
         try pipe.__sendIORequest(with: picture, bytesTransferred: nil, completionTimeout: 1)
     }
@@ -81,6 +88,8 @@ func sendForever(_ pictures: Newest) {
             if let link: Link = try path.map(Socket.init) ?? Camera() {
                 say("The camera is there.")
                 told = ""
+                let sound = (link as? Camera).map { camera in Sound(play: camera.play) }
+                defer { sound?.stop() }
                 while true {
                     if let picture = pictures.next() { try autoreleasepool { try link.send(picture) } }
                 }

@@ -6,7 +6,11 @@ let package = Package(
     platforms: [.macOS(.v14)],
     targets: [
         .target(name: "VirtualDisplay", linkerSettings: [.linkedFramework("CoreGraphics")]),
-        .executableTarget(name: "display", dependencies: ["VirtualDisplay"]),
+        // Its header alone is for the program; sound/build.sh makes the plug-in
+        .target(
+            name: "SoundDevice",
+            linkerSettings: [.linkedFramework("CoreAudio"), .linkedFramework("CoreFoundation")]),
+        .executableTarget(name: "display", dependencies: ["VirtualDisplay", "SoundDevice"]),
         .testTarget(name: "displayTests", dependencies: ["display"]),
     ]
 )

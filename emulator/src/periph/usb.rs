@@ -5,14 +5,13 @@
 //! the video header, and the meaning of the transceiver's registers.
 //!
 //! The pairs 8, 9 and 10, 11, which the maker's kit has, are not on this chip: their registers read 0, and they pass
-//! nothing.
+//! nothing. The pipe at +0x580, meant to receive sound, can be switched on, and nothing ever comes: as on the camera.
 //!
 //! GUESSES: what stops at the reset of bit 18 of +0x80 is everything but the transceiver, and the device is then
 //! disconnected; `rUDC_STALL_CTRL` reads 0; a set-up packet ends endpoint 0's stall and what it was sending; the
 //! program does not see the requests that the controller answers. Endpoint 7, of which only the program's side is read:
 //! a packet is all that its queue holds, or as much as the computer takes; bit 3 of `rEP7CTL` is then 0; it sends whatever
-//! the alternate setting. The pipe at +0x580, of which only the program's side is read too: that it works at all, that it is
-//! endpoint 12, that it takes one packet for each time that it is switched on and loses the others, whatever the setting.
+//! the alternate setting.
 use super::usb_host::Host;
 use crate::log::Model;
 use std::collections::VecDeque;
@@ -183,22 +182,6 @@ impl Sound {
     }
 }
 
-/// The pipe at +0x580, isochronous, that receives sound
-#[derive(Default)]
-struct SoundOut {
-    /// +0x580 and +0x584
-    on: u32,
-    ctl: u32,
-    len: u32,
-    queue: VecDeque<u8>,
-}
-/// A GUESS
-const SOUND_OUT: u8 = 12;
-/// Flag in +0x420
-const SOUND_RECEIVED: u32 = 1 << 12;
-/// What +0x590 reads on the camera with nothing received (seen)
-const SOUND_OUT_IDLE: u32 = 0x1E61_8B2C;
-
 /// Number, control register, length of its queue, its flag. Data are at +8, the bytes that count at +0xC
 const SMALL: [(u8, u32, usize, u32); 3] = [
     (3, 0x374, 64, 1 << 14),
@@ -215,7 +198,8 @@ pub struct Usb {
     dma_89: u32,
     small: [Small; 3],
     sound: Sound,
-    sound_out: SoundOut,
+    /// +0x580 and +0x584
+    sound_out: [u32; 2],
     /// A bit for each endpoint
     stalled: u32,
     // Control pipe
@@ -253,7 +237,6 @@ pub struct Usb {
 
 const LINK: usize = 0;
 const REQUESTS: usize = 1;
-const NEW_ENDPOINTS: usize = 2;
 const DMA: usize = 3;
 /// Offsets of a flag register, and of its enable
 const FLAGS: [(u32, u32); 4] = [(0x400, 0x404), (0x410, 0x414), (0x420, 0x424), (0x88, 0x84)];
@@ -421,25 +404,6 @@ impl Usb {
         self.flags[LINK] |= flags;
         Some(d)
     }
-    /// The computer sends a packet to an isochronous endpoint. It never hears whether it was taken.
-    pub fn take_isochronous(&mut self, endpoint: u8, d: &[u8]) {
-        let s = &mut self.sound_out;
-        if endpoint != SOUND_OUT || s.on & 1 == 0 {
-            return;
-        }
-        if s.ctl & 1 != 0 {
-            // The DMA of endpoint 2, which stays on until it has all
-            if self.pair.dma & (START | TO_MEMORY) == START | TO_MEMORY {
-                self.pair.rx = d.iter().copied().collect();
-                self.pair.rx_full = true;
-            }
-            return;
-        }
-        s.on &= !1;
-        s.len = d.len() as u32;
-        s.queue = d.iter().copied().collect();
-        self.flags[NEW_ENDPOINTS] |= SOUND_RECEIVED;
-    }
     /// The computer sends a packet.
     pub fn take(&mut self, endpoint: u8, d: &[u8]) -> Answer {
         if self.stalled >> endpoint & 1 != 0 {
@@ -571,15 +535,9 @@ impl Usb {
             0 => p.dma | EMPTY_DONE,
             4 => p.dma_addr,
             0x10 => self.dma_89,
-            0x14 | 0x18 | 0x1c | 0x500..0x580 => 0,
-            0x580 => self.sound_out.on,
-            0x584 => self.sound_out.ctl,
-            0x588 => self.sound_out.len,
-            0x590 if self.sound_out.queue.is_empty() => SOUND_OUT_IDLE,
-            0x590 => {
-                let q = &mut self.sound_out.queue;
-                (0..4).fold(0, |v, i| v | (q.pop_front().unwrap_or(0) as u32) << (8 * i))
-            }
+            0x14 | 0x18 | 0x1c | 0x500..0x580 | 0x588 => 0,
+            0x580 | 0x584 => self.sound_out[(o >> 2 & 1) as usize],
+            0x590 => 0x1E61_8B2C,
             0x20 => old & !1,
             0x24 => self.phy_word,
             0x80 => self.control,
@@ -666,14 +624,7 @@ impl Usb {
             4 => p.dma_addr = v,
             0x10 => self.dma_89 = (v & 1 << 29) << 1,
             0x14 | 0x18 | 0x1c | 0x500..0x580 => {}
-            0x580 => self.sound_out.on = v,
-            0x584 => {
-                self.sound_out.ctl = v;
-                if v & 1 << 3 != 0 {
-                    self.sound_out.queue.clear();
-                    self.sound_out.len = 0;
-                }
-            }
+            0x580 | 0x584 => self.sound_out[(o >> 2 & 1) as usize] = v,
             0x20 if v & 1 != 0 => {
                 let n = (self.phy_word >> 8) as u8;
                 if v & 2 != 0 {

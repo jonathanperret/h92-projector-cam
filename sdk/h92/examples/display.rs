@@ -1,4 +1,5 @@
-//! Projects what the program in `display/` sends: the picture of a display that macOS believes to be there.
+//! Projects what the program in `display/` sends: the picture of a display that macOS believes to be there. It plays the
+//! sound that comes with it.
 //!
 //! It only receives and shows: the pictures come in the panel's own format. Each starts with the projector's refresh, so
 //! none is torn there; of those that come between two refreshes the newest is shown. Power ends it, and the menu that
@@ -66,6 +67,7 @@ fn say(h: &mut H92, state: h92::usb::State) {
 
 fn main(mut h: H92) {
     let mut pictures = h.usb.pictures();
+    pictures.play_on(&mut h.sound);
     println!("main: USB connected");
     say(&mut h, pictures.state());
     println!("main: first text given to the screen");
