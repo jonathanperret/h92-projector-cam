@@ -1,7 +1,8 @@
 # Webcam, disk and link in one USB device
 
 The design of our own composite device, for the SDK and
-[our firmware](../../sdk/firmware/README.md). *Seen*, *read* and *inferred* are those of the [hardware reference](../hardware/README.md); *to try*
+[our firmware](../../sdk/firmware/README.md).
+*Seen*, *read* and *inferred* are those of the [hardware reference](../hardware/README.md); *to try*
 is something that only the camera or a computer can tell. The registers are in
 [usb.md](../hardware/soc/usb.md).
 

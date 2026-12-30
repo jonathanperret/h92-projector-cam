@@ -3,8 +3,8 @@
 //!
 //! - **Endpoints have fixed numbers.** One bulk endpoint goes to the computer (1) and one comes from it (2), and three
 //!   interrupt ones go to the computer (6, 4, 3: at most 8, 32 and 64 bytes). There is no interrupt endpoint from the
-//!   computer. The isochronous one for sound (7, at most 256 bytes) is supported, that for
-//!   video (5) is not.
+//!   computer. Two isochronous ones go to the computer: 7 for sound, at most 256 bytes, and 5 for video, which a class
+//!   must ask for by its number.
 //! - **The two bulk endpoints share one queue**, so they take turns: 2 listens but while a packet waits on 1, which can
 //!   only be written once what came on 2 has been read. A class must therefore read what comes, whatever it has to say.
 //! - The controller answers most standard requests itself. The driver tells `usb_device` of a new configuration as if
@@ -14,12 +14,12 @@
 //!   [`LARGE`], is received here: the class sees it once all data are there, as a request without data, and finds them
 //!   with [`large_data`].
 //!
-//! No DMA: the processor moves the data.
+//! The processor moves the data, but for the pictures of a webcam: [`Usb::send_picture`].
 use crate::reg::Reg;
 use crate::regs::system::R_SYSTEM_MIPI_CTRL;
 use crate::regs::usb::*;
 use crate::time::{sleep, Instant, Micros};
-use crate::{peripherals, TimedOut};
+use crate::{cache, mem, peripherals, TimedOut};
 use core::cell::{Cell, RefCell};
 use critical_section::Mutex;
 use usb_device::bus::{PollResult, UsbBus};
@@ -77,6 +77,18 @@ const DMA_EMPTY_DONE: u32 = 1 << 30;
 const SOUND_ON: u32 = 9;
 const SOUND_EMPTY: u32 = 1 << 7;
 const SOUND_SENT: u32 = 1 << 23;
+// RDLCIF_UDLC: a packet of endpoint 5 was sent; the DMA of a picture is done
+const VIDEO_SENT: u32 = 1 << 21;
+const PICTURE_MOVED: u32 = 1 << 24;
+// REP5FRAMCTL
+const PICTURE_BEGINS: u32 = 1;
+/// Reads 1 until the end has gone
+const PICTURE_ENDS: u32 = 1 << 1;
+/// REP5CTL
+const VIDEO_EMPTY: u32 = 1 << 1;
+/// The first DMA register
+const DMA_TO_MEMORY: u32 = 1 << 28;
+const DMA_START: u32 = 1 << 31;
 // REP12_CTRL, the bulk endpoints
 const STOP: u32 = 1;
 const FLUSH: u32 = 1 << 2;
@@ -101,6 +113,13 @@ const SMALL_REQUEST: usize = 128;
 /// The isochronous endpoint for sound, and its queue
 const SOUND: u8 = 7;
 const SOUND_SIZE: usize = 256;
+/// The isochronous endpoint for video: the size of its packets follows the setting of interface 1
+const VIDEO: u8 = 5;
+/// The most that it sends in a packet, with [`VIDEO_HEADER`] bytes of header, for the settings 1, 2 and 3: the stock
+/// webcam's descriptor. At full speed setting 3 is like 2 there.
+pub const VIDEO_SIZES: [u16; 3] = [256, 512, 1024];
+/// The controller puts it before the data of each packet
+pub const VIDEO_HEADER: usize = 12;
 /// How long the computer must see nothing to notice that the device has changed: a hub looks every 100 ms or so
 const UNPLUGGED: Micros = Micros::from_millis(250);
 
@@ -128,8 +147,23 @@ struct Control {
     large: bool,
 }
 
+/// Who has the memory of a picture
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Picture {
+    #[default]
+    None,
+    /// The DMA reads it
+    Moves,
+    /// As before, and it is no longer wanted: it ends when nothing is in the queue of the bulk endpoints, which the end
+    /// of the DMA empties
+    Unwanted,
+}
+
 #[derive(Default)]
 struct State {
+    picture: Picture,
+    /// The end of the last picture is still to be marked, after one more packet
+    ending: bool,
     /// Endpoints given out, a bit each
     allocated: [u16; 2],
     configured: bool,
@@ -177,6 +211,30 @@ impl Usb {
     }
     fn with<T>(&self, f: impl FnOnce(&mut State) -> T) -> T {
         critical_section::with(|cs| f(&mut self.state.borrow(cs).borrow_mut()))
+    }
+}
+
+impl Usb {
+    /// Sends a picture of a webcam on endpoint 5, by DMA: the controller cuts it into packets. `WouldBlock` while the one
+    /// before is not gone. Its address must be a multiple of 4.
+    ///
+    /// # Safety
+    /// The memory must stay as it is until [`Usb::picture_moves`] is false, or the bus is gone.
+    pub unsafe fn send_picture(&self, d: &[u8]) -> Result<()> {
+        self.with(|s| s.send_picture(d))
+    }
+    /// Whether the memory of a picture is still read. A class is polled when that ends.
+    pub fn picture_moves(&self) -> bool {
+        self.with(|s| s.picture != Picture::None)
+    }
+    /// The computer takes no more: a picture that is on its way ends, as soon as the bulk endpoints leave room for that.
+    pub fn stop_pictures(&self) {
+        self.with(|s| {
+            if s.picture == Picture::Moves {
+                s.picture = Picture::Unwanted;
+            }
+            s.drop_unwanted();
+        })
     }
 }
 
@@ -249,10 +307,12 @@ fn send_bulk(d: &[u8]) {
     RDLCIE_UDLC.set(BULK_SENT);
     REP12_CTRL.set(PACKET_READY);
 }
-/// Lets one packet in.
-fn listen_bulk() {
+/// Lets one packet in. `picture`: the DMA is at work for one, and must not be touched.
+fn listen_bulk(picture: bool) {
     stop_bulk();
-    RUDC_EP12DMA.write(DMA_LENGTH_WRITABLE);
+    if !picture {
+        RUDC_EP12DMA.write(DMA_LENGTH_WRITABLE);
+    }
     RUDC_AS_CTRL.set(1);
     REP12_CTRL.set(FLUSH);
     RDLCIF_UDLC.write(BULK_RECEIVED);
@@ -313,6 +373,19 @@ pub fn alternate_setting(interface: u8) -> u8 {
 /// Those of the interfaces 0 to 7, 4 bits for each
 pub fn settings() -> u32 {
     REPIFALTIF.read()
+}
+
+fn empty_video() {
+    REP5CTL.set(VIDEO_EMPTY);
+    REP5CTL.clear(VIDEO_EMPTY);
+}
+/// What the stock webcam sets at start, beyond the rest. Not all of it is understood.
+fn start_video() {
+    USB_28.write(0x8003_0100);
+    REP5EN.write(1);
+    REP5HDLEN.write(VIDEO_HEADER as u32);
+    REP5HDCTRL.write(3);
+    RDVIDEO_REFCLOCK.write(4);
 }
 
 /// What waits in the queue for sound is not sent.
@@ -399,6 +472,11 @@ impl State {
                 let mut fit = SMALL.iter().filter(|e| e.2 >= size as usize);
                 fit.find(|e| free(&e.0)).map(|e| e.0)
             }
+            EndpointType::Isochronous { .. }
+                if direction == UsbDirection::In && wanted.is_some_and(|w| w.index() == VIDEO as usize) =>
+            {
+                Some(VIDEO).filter(|n| free(n) && size <= VIDEO_SIZES[2])
+            }
             EndpointType::Isochronous { .. } if direction == UsbDirection::In && size as usize <= SOUND_SIZE => {
                 Some(SOUND).filter(free)
             }
@@ -416,7 +494,7 @@ impl State {
         self.turned = false;
         let queue = self.busy >> TO_COMPUTER & 1 | self.waiting >> FROM_COMPUTER & 1;
         if self.configured && queue == 0 && self.allocated(FROM_COMPUTER, 1) {
-            listen_bulk();
+            listen_bulk(self.picture != Picture::None);
         }
     }
     fn configure(&mut self) {
@@ -435,6 +513,61 @@ impl State {
             stop_sound();
             self.busy &= !(1 << SOUND);
         }
+    }
+    fn send_picture(&mut self, d: &[u8]) -> Result<()> {
+        let at = d.as_ptr();
+        if !(at as usize).is_multiple_of(4) || d.is_empty() || !self.allocated(VIDEO, 0) {
+            return Err(UsbError::InvalidState);
+        }
+        if !self.configured || self.picture != Picture::None || self.ending || REP5FRAMCTL.any(PICTURE_ENDS) {
+            return Err(UsbError::WouldBlock);
+        }
+        cache::drain();
+        empty_video();
+        REP5FRAMCTL.write(PICTURE_BEGINS);
+        USB_160.set(1);
+        RUDC_EP12DA.write(mem::low_address(at));
+        RUDC_EP12DMA.write(DMA_LENGTH_WRITABLE);
+        RUDC_EP12DMA.set(d.len() as u32);
+        RUDC_EP12DMA.clear(DMA_TO_MEMORY);
+        RDLCIF_UDLC.write(PICTURE_MOVED);
+        RDLCIE_UDLC.set(PICTURE_MOVED);
+        RUDC_EP12DMA.set(DMA_START);
+        self.picture = Picture::Moves;
+        Ok(())
+    }
+    /// Ends the DMA of a picture that is no longer wanted, once that can cost no bulk packet.
+    fn drop_unwanted(&mut self) {
+        let queue = self.busy >> TO_COMPUTER & 1 | self.waiting >> FROM_COMPUTER & 1;
+        if self.picture != Picture::Unwanted || queue != 0 {
+            return;
+        }
+        if RDLCIE_UDLC.any(BULK_RECEIVED) && !self.stop_listening() {
+            return;
+        }
+        self.end_picture();
+        self.listen();
+    }
+    /// As the stock webcam ends one. It empties the bulk endpoints' queue too.
+    fn end_picture(&mut self) {
+        empty_video();
+        RUDC_EP12DMA.clear(DMA_START);
+        empty_dma();
+        RUDC_EP12DMA.write(DMA_LENGTH_WRITABLE);
+        RDLCIE_UDLC.clear(PICTURE_MOVED | VIDEO_SENT);
+        RDLCIF_UDLC.write(PICTURE_MOVED | VIDEO_SENT);
+        (self.picture, self.ending) = (Picture::None, false);
+    }
+    /// Endpoint 2 was listening, and a packet may be on its way: whether none came. If one did, it must be read before the
+    /// queue is emptied, and `events` will tell of it.
+    fn stop_listening(&mut self) -> bool {
+        stop_bulk();
+        sleep(LONGEST_PACKET);
+        if RDLCIF_UDLC.any(BULK_RECEIVED) {
+            return false;
+        }
+        RDLCIE_UDLC.clear(BULK_RECEIVED);
+        true
     }
     /// Reads a set-up packet; whether `usb_device` must see it.
     fn take_setup(&mut self) -> bool {
@@ -536,6 +669,23 @@ impl State {
                 ep_out |= 1;
             }
         }
+        if event(PICTURE_MOVED) {
+            // The stock webcam waits for the next packet to go. Here `events` comes back for it
+            RDLCIF_UDLC.write(VIDEO_SENT);
+            RDLCIE_UDLC.set(VIDEO_SENT);
+            self.ending = true;
+            if self.picture == Picture::Moves {
+                self.picture = Picture::None;
+                ep_in_complete |= 1 << VIDEO;
+            }
+        }
+        if self.ending && RDLCIF_UDLC.any(VIDEO_SENT) {
+            RDLCIE_UDLC.clear(VIDEO_SENT);
+            RDLCIF_UDLC.write(VIDEO_SENT);
+            REP5FRAMCTL.write(PICTURE_ENDS);
+            self.ending = false;
+        }
+        self.drop_unwanted();
         for (n, .., flag) in SMALL {
             if event(flag) {
                 ep_in_complete |= 1 << n;
@@ -612,14 +762,8 @@ impl State {
                 return Err(UsbError::WouldBlock);
             }
             stop_bulk();
-            if RDLCIE_UDLC.any(BULK_RECEIVED) {
-                // It listened, and a packet may be on its way: it must be read before the queue is emptied. `events` will
-                // tell of it.
-                sleep(LONGEST_PACKET);
-                if RDLCIF_UDLC.any(BULK_RECEIVED) {
-                    return Err(UsbError::WouldBlock);
-                }
-                RDLCIE_UDLC.clear(BULK_RECEIVED);
+            if RDLCIE_UDLC.any(BULK_RECEIVED) && !self.stop_listening() {
+                return Err(UsbError::WouldBlock);
             }
             send_bulk(d);
         } else {
@@ -730,6 +874,9 @@ impl UsbBus for Usb {
         }
         RDLCIE_UDLC.write(ALWAYS);
         RUDCCS_UDC.set(LOW_HALF);
+        if self.with(|s| s.allocated(VIDEO, 0)) {
+            start_video();
+        }
         RSTANDARD_REQ_IE.write(REQUESTS);
         RUDLC_SET0.clear(SOFT_DISCONNECT);
         RUDCCS_UDC.clear(DISCONNECT);
@@ -741,7 +888,7 @@ impl UsbBus for Usb {
     fn reset(&self) {
         self.with(|s| {
             stop_bulk();
-            empty_dma();
+            s.end_picture();
             s.stop_sound();
             RNEWEP_IE.write(0);
             RDLCIE_UDLC.write(ALWAYS);
@@ -825,6 +972,13 @@ mod tests {
             synchronization: IsochronousSynchronizationType::Asynchronous,
             usage: IsochronousUsageType::Data,
         };
+        let video = EndpointAddress::from(0x85);
+        let mut ask_video = |size| b.allocate(Speed::Full, In, Some(video), sound, size).map(u8::from);
+        assert_eq!(ask_video(1025), Err(UsbError::EndpointOverflow));
+        assert_eq!(
+            (ask_video(512), ask_video(512)),
+            (Ok(0x85), Err(UsbError::EndpointOverflow))
+        );
         assert_eq!(ask(&mut b, Out, sound, 64), Err(UsbError::Unsupported));
         assert_eq!(ask(&mut b, In, sound, 257), Err(UsbError::Unsupported));
         assert_eq!(ask(&mut b, In, sound, 256), Ok(0x87));

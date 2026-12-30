@@ -198,12 +198,17 @@ pub mod usb {
     //! `soc/usb.md`
     regs!(0xD110_0000;
         RUDC_EP12DMA = 0x0, RUDC_EP7DMA = 0x8,
-        RUDPHYI2CCR = 0x20, RUDPHYI2CDR = 0x24, RUDCCS_UDC = 0x80, RUDC_IRQ_ENABLE = 0x84, RUDC_IRQ_FLAG = 0x88,
-        REP4CS = 0x100, REP5CTL = 0x140, REP5EN = 0x150,
+        /// Of endpoints 1, 2 and 5
+        RUDC_EP12DA = 0x4,
+        RUDPHYI2CCR = 0x20, RUDPHYI2CDR = 0x24,
+        /// Written by the stock webcam's start only
+        USB_28 = 0x28,
+        RUDCCS_UDC = 0x80, RUDC_IRQ_ENABLE = 0x84, RUDC_IRQ_FLAG = 0x88,
+        REP4CS = 0x100, REP5CTL = 0x140, REP5HDLEN = 0x144, REP5FRAMCTL = 0x148, REP5HDCTRL = 0x14C, REP5EN = 0x150,
         /// Bit 0: the first DMA channel is endpoint 5's, not endpoint 1's
         USB_160 = 0x160,
         REPIFALTIF = 0x174, REP6CS = 0x180, REP7CTL = 0x1C0, REP7FIFO = 0x1CC, REP7VB = 0x1D0,
-        REP12_CTRL = 0x330, RUDC_AS_CTRL = 0x334, REP0_VB = 0x340, REP0_SETUP_FIFO = 0x348, REP0_CTRL = 0x34C,
+        RDVIDEO_REFCLOCK = 0x200, REP12_CTRL = 0x330, RUDC_AS_CTRL = 0x334, REP0_VB = 0x340, REP0_SETUP_FIFO = 0x348, REP0_CTRL = 0x34C,
         REP0_CNTR = 0x350, REP0_FIFO = 0x354,
         /// Bit 2 is set at start, with the emptying of the queues
         USB_358 = 0x358,

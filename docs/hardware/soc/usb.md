@@ -73,6 +73,10 @@ controller switches the pipe off then is not known.
 | 0x20, 0x24 | `rUDPHYI2CCR`, `rUDPHYI2CDR` | [Transceiver's registers](#transceiver) |
 | 0x80 | `rUDCCS_UDC` | 15:0 set at start, meaning not known; 18 reset, 0 when done; 31 disconnect; 17 and 16 cable present (*SDK*) |
 | 0x84, 0x88 | `rUDC_IRQ_ENABLE`, `rUDC_IRQ_FLAG` | DMA to memory done: 25 endpoint 2 |
+| 0x140 | `rEP5CTL` | 1 empties the queue of endpoint 5 (set, then clear); 0 cleared at start |
+| 0x144, 0x14C | `rEP5HDLEN`, `rEP5HDCTRL` | [Video header](#isochronous-video): its length, what is in it |
+| 0x148 | `rEP5FRAMCTL` | 0 a picture begins; 1 it ends, reads 1 until that has gone |
+| 0x150, 0x160 | `rEP5EN`, `rEP5DMAEN` | 0 endpoint 5 on; 0 the first DMA channel is that of endpoint 5 |
 | 0x174 | `rEPIFALTIF` | Alternate setting of interface n in bits 4n+3:4n |
 | 0x330 | `rEP12_CTRL` | [Bulk pipes](#bulk-pipes) 1 and 2 |
 | 0x334 | `rUDC_AS_CTRL` | 0 the two halves of the queue change over by themselves; 2 which half is current |
@@ -113,7 +117,7 @@ To send on one: write the data, then set bits 0 and 3 of its control register.
 | 15 | Endpoint 1: DMA done |
 | 16, 17 | Suspend, resume |
 | 18 | Configuration set |
-| 24 | Endpoint 5: DMA done |
+| 21, 24 | Endpoint 5: packet sent; DMA done |
 | 23, 25 | Endpoint 7: packet sent; DMA done |
 
 Interrupt line `0x35`, for the four pairs of flag and enable registers.
@@ -190,11 +194,24 @@ Endpoint 1 sends with DMA if bit 0 of +0x160 is 0; endpoint 5 has the same chann
 
 ## Isochronous video
 
-What the webcam does (*read*, `0x1EB68`, `0x5DEFC`): +0x28 = `0x80030100`, `rEP5EN` (+0x150) = 1,
-`rEP5HDLEN` (+0x144) = 12, `rEP5HDCTRL` (+0x14C) = 3, +0x200 = 4. For each picture: wait until bit 1
-of `rEP5FRAMCTL` (+0x148) is 0; set then clear bit 1 of `rEP5CTL` (+0x140); `rEP5FRAMCTL` = 1; bit 0
-of +0x160 = 1; DMA of the whole JPEG file; then flag 24. The controller cuts it into packets and
-puts the 12-byte header of the video class before each (*inferred* from the names).
+What the webcam does (*read*, `0x1EB68`, `0x5DEFC`, `0x5DEE0`, `0x5C89C`):
+
+- **At start**, with the rest: +0x28 = `0x80030100`, `rEP5EN` = 1, `rEP5HDLEN` = 12,
+  `rEP5HDCTRL` = 3, `rDVIDEO_REFCLOCK` (+0x200) = 4.
+- **For each picture**: if one was sent before, wait until bit 1 of `rEP5FRAMCTL` is 0. Set, then
+  clear bit 1 of `rEP5CTL`; `rEP5FRAMCTL` = 1; set bit 0 of `rEP5DMAEN`; the address in
+  `rUDC_EP12DA`; the length ORed into `rUDC_EP12DMA`; clear its bit 28; clear flag 24 and enable it;
+  set bit 31. One DMA moves the whole JPEG file. Its length need not be even (*run*: `0x54F5`).
+- **When flag 24 comes**: clear flag 21, **wait until it comes again**, one more packet has gone,
+  then `rEP5FRAMCTL` = 2, which marks the end of the picture.
+- **To give up** (`0x5DE9C`): set, then clear bit 1 of `rEP5CTL`; clear bit 31 of `rUDC_EP12DMA`,
+  set its bit 29 and wait for bit 30.
+
+The controller cuts the picture into packets and puts the 12-byte header of the video class before
+each (*inferred* from the names and from the working webcam). **Nothing tells it the size of the
+packets**, so it must know it from the alternate setting of interface 1, bits 7:4 of `rEPIFALTIF`
+(*inferred*): 256, 512 and 1024 bytes for 1, 2 and 3 in the stock descriptor, 512 for 3 at full
+speed. For sound the stock firmware looks at bits 15:12, interface 3 (`0x5DFA8`).
 
 ## Transceiver
 
@@ -283,8 +300,9 @@ both first.
 **In the emulator**: control, bulk and interrupt pipes, their DMA, and a computer that enumerates
 the device and does transfers. The disk and the webcam of the stock firmware enumerate, and so
 does the BootROM's disk, with the identifiers, sizes and strings *seen* on the camera, the jumbled
-serial number `eEGENARPLUL-SSMC` included. Isochronous endpoints, suspend by an idle bus and the
-transceiver's registers are not modelled.
+serial number `eEGENARPLUL-SSMC` included. The stock webcam streams its pictures; the packets of
+endpoints 5 and 7 are partly guesses (`usb.rs`). Suspend by an idle bus and the transceiver's
+registers are not modelled.
 
 **Sources.** Stock firmware: `0x5C5E8` (bus reset), `0x5C67C`, `0x5C990`, `0x5CB1C`, `0x5E9A0`
 (flags), `0x5CD5C` to `0x5CF7C` (control pipe), `0x5CFD0` to `0x5D4C0` (endpoints 1 and 2),
