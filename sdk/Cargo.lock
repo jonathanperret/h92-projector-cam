@@ -116,6 +116,7 @@ dependencies = [
  "critical-section",
  "h92",
  "launcher",
+ "mp3",
 ]
 
 [[package]]

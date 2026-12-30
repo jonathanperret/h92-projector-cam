@@ -1,9 +1,8 @@
 //! Plays a video. The sound is the clock; a picture that comes too late is left out.
 use super::*;
 use crate::board::FileError;
-use crate::draw::{PictureSize, H};
+use crate::draw::H;
 use crate::film::Film;
-use crate::settings::Item;
 use alloc::vec::Vec;
 use h92::keys::Key;
 
@@ -140,24 +139,8 @@ impl Screen for Player {
         }
         c.shade(Area::new(0, 0, W, BAR + 2));
         c.shade(Area::new(0, H - 44, W, 44));
-        let (row, all) = (H - 16, film.millis() / 1000);
-        // What the check mark does now
-        let sign = if let Now::Paused = self.now {
-            Picture::Play
-        } else {
-            Picture::Pause
-        };
-        c.picture(sign, PictureSize::Small, 19, row, ORANGE);
-        let at = self.at / 1_000_000;
-        let time = format!("{} / {}", minutes_seconds(at.min(all)), minutes_seconds(all));
-        c.text(&art::TEXT, 36, row - art::TEXT.height / 2, &time, WHITE);
-        let volume = format!("{}", v.settings.get(Item::Volume));
-        c.ending(&art::TEXT, W - 12, row, &volume, WHITE);
-        c.picture(Picture::Speaker, PictureSize::Small, W - 48, row, GREY);
-        let line = Area::new(12, H - 36, W - 24, 6);
-        c.round(line, 3, GREY);
-        let done = (line.w as u64 * self.at / (film.millis() * 1000).max(1)) as i32;
-        c.round(Area::new(line.x, line.y, done.clamp(6, line.w), line.h), 3, ORANGE);
+        let paused = matches!(self.now, Now::Paused);
+        draw_progress(c, v, ORANGE, paused, self.at / 1000, film.millis());
     }
     fn input(&mut self, input: Input, cx: &mut Context) -> Action {
         if let Now::Opening(_) = self.now {
@@ -165,10 +148,6 @@ impl Screen for Player {
         }
         self.info = true;
         self.info_until = cx.now + INFO;
-        let louder = |cx: &mut Context, step: i8| {
-            let volume = cx.settings.get(Item::Volume).saturating_add_signed(step);
-            cx.settings.set(Item::Volume, volume.min(10));
-        };
         match input {
             Input::Press(Key::Ok) => match self.now {
                 Now::Paused => {

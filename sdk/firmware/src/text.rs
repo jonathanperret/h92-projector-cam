@@ -135,6 +135,8 @@ texts! {
     not_played: "Cannot be played", "Lecture impossible";
     no_star: "Only for photos taken here", "Pour les photos d'ici";
     not_changed: "The card was not changed", "La carte n'a pas changé";
+    // Music
+    no_music: "No music in the folder MP3", "Rien dans le dossier MP3";
     // Apps
     no_card: "No memory card", "Pas de carte mémoire";
     no_apps: "No apps on the card", "Pas d'applis sur la carte";

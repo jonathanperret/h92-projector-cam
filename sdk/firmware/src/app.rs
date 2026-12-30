@@ -45,6 +45,8 @@ pub struct App {
     cable: Cable,
     /// Of the last key
     active: Micros,
+    /// Of the last moment at which something played: [`Screen::keeps_on`]
+    played: Micros,
     dark: bool,
     /// The key that is down has only lit the screen
     woke: bool,
@@ -78,6 +80,7 @@ impl App {
             level: Level::Step(5),
             cable,
             active: board.now(),
+            played: board.now(),
             dark: false,
             woke: false,
             words: None,
@@ -106,6 +109,7 @@ impl App {
         let quiet = now - self.active;
         let state = idle::Now {
             quiet,
+            unused: quiet.min(now - self.played),
             projector: board.projector(),
             cable: self.cable != Cable::None,
         };
@@ -274,6 +278,9 @@ impl App {
     fn tick(&mut self, board: &mut dyn Board, now: Micros) {
         if self.screens.last().is_some_and(|s| s.keeps_awake()) {
             self.active = now;
+        }
+        if self.screens.last().is_some_and(|s| s.keeps_on()) {
+            self.played = now;
         }
         if self.dark && self.screens.last().is_some_and(|s| s.wakes()) {
             self.dark = false;

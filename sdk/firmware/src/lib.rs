@@ -19,4 +19,5 @@ pub mod names;
 pub mod photo;
 pub mod screens;
 pub mod settings;
+pub mod song;
 pub mod text;

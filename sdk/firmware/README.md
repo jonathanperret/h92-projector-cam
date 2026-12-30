@@ -73,6 +73,24 @@ While a video plays:
 | Projector, Camera | Louder, softer |
 | Power | Back to the album |
 
+In Music, a list of the MP3 files; while one plays:
+
+| Key | |
+|---|---|
+| Check mark | Pause, and on |
+| Left | To the start of the song; in its first 3 s, to the one before |
+| Right | To the next one |
+| Left, Right held | Back and forward in the song, 5 s at a time |
+| Projector, Camera | Louder, softer |
+| Power | Back to the list |
+
+The files are those of `MP3`, then those of `STORY`, in the order of the alphabet. One follows the
+other, and the list comes back after the last. The screen goes dark as usual and the music goes on:
+the camera counts the time to switch itself off from the end of the music, or from a pause. Stereo
+is mixed for the one loudspeaker. Any constant or variable bit rate is played, but for the "free"
+one; a file that cannot be played is passed over after 2 s. In a file of variable bit rate a move
+is only near the time shown, and the length of one without a header that tells it is a guess.
+
 Favourites are the photos with a star. A photo that is deleted leaves them too. JPEG and AVI files
 (Motion JPEG with PCM sound) from elsewhere are shown under any name, in the folders `PHOTO` and
 `VIDEO`; a star is only for names like `PHO00012.JPG`, those that the stock firmware can show. A
@@ -99,7 +117,7 @@ code ([notes](../../docs/notes/firmware.md)). *Waits for*: the driver that must 
 | Photos | `PHOTO/PHOnnnnn.JPG`, burst of 3 and 5, self-timer of 3, 5 and 10 s, zoom, colour effects of our own. The stock firmware's Album shows them | Done, but for the sizes: the setting 1M to 48M has no effect yet | An encoder in the SDK that takes a photo in parts: one of 48M does not fit in the memory |
 | Video | `VIDEO/MOVnnnnn.AVI`, Motion JPEG with sound, loop recording. The stock firmware's Album plays them | Done, but for the sizes: the setting 720P or 1080P has no effect yet | A trial on the camera, for the pictures in a second; the same encoder |
 | Album | Photos, videos with sound, the stock firmware's creations among them, favourites (`SYSTEM/forva.bat`, same format), deletion, slide show after 20 s | Done | A trial on the camera, for the pictures in a second of a video |
-| Music | MP3 files of `MP3` | | Sound, card; an MP3 decoder fast enough for 144 MHz |
+| Music | MP3 files of `MP3`, and those of `STORY`, which the stock firmware's My music does not list | Done. The [decoder](../mp3/README.md) and all else take [about half of the processor](#the-processor-while-music-plays) | A trial on the camera, for this share |
 | Alarm | A time, and days of the week | | A trial on the camera: can an alarm switch it on? ([open questions](../../docs/hardware/open-questions.md)) |
 | Count down, stop watch, calculator | The count down keeps the camera on and rings | Done | |
 | Calendar | A month at a time, today marked | Done | |
@@ -141,7 +159,8 @@ Both firmwares can use the same card, each with the other's photos and videos.
 | `PHOTO/PHO00000.JPG` | Photos, five digits | Both |
 | `VIDEO/MOV00000.AVI` | Videos | Both |
 | `Myvideo/MOV00000.AVI` | Videos made by the stock firmware from photos | Both |
-| `MP3/*.mp3`, `STORY/*.mp3` | Music, stories | Both |
+| `MP3/*.mp3` | Music | Both |
+| `STORY/*.mp3` | Stories; the stock firmware makes the folder | Ours |
 | `SYSTEM/forva.bat` | Favourites | Both |
 | `SYSTEM/H92.CFG` | Our settings | Ours |
 | `APPS/*.elf` | Apps | Ours |
@@ -166,6 +185,24 @@ emulator, which leaves pictures of the screens in `sdk/target/pictures`.
 cargo test --manifest-path sdk/Cargo.toml --target-dir sdk/target/host -p firmware --lib
 (cd sdk/tests && cargo test --test firmware)
 ```
+
+### The processor while music plays
+
+Counted in the emulator, instruction by instruction, with the clock cycles of the ARM7TDMI's data
+sheet, for the whole firmware: decoder, card, sound output, and a new picture each second. The time
+that the main loop spends waiting is taken out.
+
+| Song | Share of 144 MHz, all in the cache | With an estimate for the cache |
+|---|---|---|
+| 44.1 kHz, stereo, 128 kbit/s | 38 % | 48 % |
+| 44.1 kHz, stereo, 320 kbit/s | 41 % | 52 % |
+| 44.1 kHz, stereo, variable, 209 kbit/s on average | 39 % | 50 % |
+| 22 kHz, mono | 13 % | 18 % |
+
+The estimate: a model of the cache (16 KiB, 4 ways, lines of 16 bytes) and 50 clock cycles for each
+line that is not in it. Both are *inferred*, and nothing of this was measured on a camera.
+
+### Where it runs
 
 A program that runs from RAM takes whatever is in the USB socket for a computer, one that was
 started from the flash takes it for a charger, until the USB driver can tell them apart. The

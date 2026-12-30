@@ -7,6 +7,7 @@ pub mod date;
 pub mod grid;
 pub mod home;
 mod keep;
+pub mod music;
 pub mod notice;
 pub mod player;
 pub mod rows;
@@ -16,9 +17,9 @@ pub mod video;
 
 use crate::art::{self, Picture};
 use crate::board::Board;
-use crate::draw::{rgb, Area, Canvas, Colour, W};
+use crate::draw::{rgb, Area, Canvas, Colour, PictureSize, H, W};
 use crate::input::Input;
-use crate::settings::Settings;
+use crate::settings::{Item, Settings};
 use crate::text::Texts;
 use alloc::boxed::Box;
 use alloc::format;
@@ -111,6 +112,10 @@ pub trait Screen {
     fn keeps_awake(&self) -> bool {
         false
     }
+    /// While true, the camera does not go off by itself, but the light does: music needs no screen.
+    fn keeps_on(&self) -> bool {
+        false
+    }
     /// While true, a dark screen lights up.
     fn wakes(&self) -> bool {
         false
@@ -127,6 +132,27 @@ pub struct Look {
 /// `3:05`
 fn minutes_seconds(seconds: u64) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+/// At the bottom of what plays: how far it is, in milliseconds, what the check mark does now, and the volume.
+fn draw_progress(c: &mut Canvas, v: &View, colour: Colour, paused: bool, at: u64, all: u64) {
+    let (row, at) = (H - 16, at.min(all));
+    let sign = if paused { Picture::Play } else { Picture::Pause };
+    c.picture(sign, PictureSize::Small, 19, row, colour);
+    let time = format!("{} / {}", minutes_seconds(at / 1000), minutes_seconds(all / 1000));
+    c.text(&art::TEXT, 36, row - art::TEXT.height / 2, &time, WHITE);
+    let volume = format!("{}", v.settings.get(Item::Volume));
+    c.ending(&art::TEXT, W - 12, row, &volume, WHITE);
+    c.picture(Picture::Speaker, PictureSize::Small, W - 48, row, GREY);
+    let line = Area::new(12, H - 36, W - 24, 6);
+    c.round(line, 3, GREY);
+    let done = (line.w as u64 * at / all.max(1)) as i32;
+    c.round(Area::new(line.x, line.y, done.clamp(6, line.w), line.h), 3, colour);
+}
+/// The volume, while something plays
+fn louder(cx: &mut Context, step: i8) {
+    let volume = cx.settings.get(Item::Volume).saturating_add_signed(step);
+    cx.settings.set(Item::Volume, volume.min(10));
 }
 
 /// A question with its two answers, the chosen one lit.

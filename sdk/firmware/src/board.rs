@@ -78,7 +78,7 @@ pub trait Recorder {
     fn stop(&mut self) -> Result<(), FileError>;
 }
 
-/// Sound that is handed over as it goes: that of a video.
+/// Sound that is handed over as it goes: that of a video, or music.
 pub trait Speaker {
     /// `rate`: samples a second. Room for half a second of them or so.
     fn open(&mut self, rate: u32);

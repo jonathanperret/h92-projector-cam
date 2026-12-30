@@ -4,7 +4,7 @@ use super::apps::Apps;
 use super::camera::Camera;
 use super::computer::Computer;
 use super::grid::{entry, Entry, Grid};
-use super::notice::Notice;
+use super::music::Music;
 use super::settings::List;
 use super::tools;
 use super::video::Video;
@@ -13,12 +13,11 @@ use h92::keys::Key;
 
 /// The place of the camera
 const CAMERA: usize = 0;
-/// Those that only say so wait for their drivers.
 static ENTRIES: [Entry; 8] = [
     entry(Picture::Camera, RED, |t| t.camera, Camera::open),
     entry(Picture::Video, ORANGE, |t| t.video, Video::open),
     entry(Picture::Album, YELLOW, |t| t.album, |_, _| Box::new(album::menu())),
-    entry(Picture::Music, GREEN, |t| t.music, Notice::being_made),
+    entry(Picture::Music, GREEN, |t| t.music, Music::open),
     entry(
         Apps::LOOK.picture,
         Apps::LOOK.colour,

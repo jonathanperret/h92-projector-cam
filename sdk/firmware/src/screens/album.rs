@@ -7,8 +7,7 @@ use crate::board::FileError;
 use crate::draw::{PictureSize, H};
 use crate::favourites::{self, Favourites};
 use crate::film::Film;
-use crate::names::{PHOTOS, VIDEOS};
-use alloc::string::ToString;
+use crate::names::{self, PHOTOS, VIDEOS};
 use alloc::vec::Vec;
 use h92::keys::Key;
 
@@ -146,14 +145,11 @@ impl Album {
                 Err(FileError::NotFound) => continue,
                 Err(e) => return Err(e),
             };
-            names.retain(|n| {
-                let end = n.rsplit_once('.').map_or("", |n| n.1);
-                let ends: &[&str] = match self.kind {
-                    Kind::Videos => &["avi"],
-                    _ => &["jpg", "jpeg"],
-                };
-                !n.starts_with('.') && ends.iter().any(|e| end.eq_ignore_ascii_case(e))
-            });
+            let ends: &[&str] = match self.kind {
+                Kind::Videos => &["avi"],
+                _ => &["jpg", "jpeg"],
+            };
+            names.retain(|n| names::is_kind(n, ends));
             names.sort_unstable();
             all.extend(names.into_iter().map(|name| Item { folder, name }));
         }
@@ -321,14 +317,9 @@ impl Screen for Album {
         let place = format!("{}/{}", self.at + 1, items.len());
         let right = W - 10 - art::TEXT.width(&place);
         c.text(&art::TEXT, right, row - art::TEXT.height / 2, &place, WHITE);
-        let title = item
-            .name
-            .rsplit_once('.')
-            .map_or(item.name.as_str(), |n| n.0)
-            .to_string();
         // In the middle of the screen, if what is beside it leaves the room
         let beside = left.max(W - right) + 8;
-        let title = art::TEXT.fitted(&title, W - 2 * beside);
+        let title = art::TEXT.fitted(names::title(&item.name), W - 2 * beside);
         c.centred(&art::TEXT, W / 2, row, &title, WHITE);
     }
 

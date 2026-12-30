@@ -46,6 +46,15 @@ impl Kind {
         }
     }
 }
+/// Whether it is a file of one of these kinds, that was not hidden: a Mac puts `._A.MP3` beside `A.MP3`
+pub fn is_kind(name: &str, ends: &[&str]) -> bool {
+    let end = name.rsplit_once('.').map_or("", |n| n.1);
+    !name.starts_with('.') && ends.iter().any(|e| end.eq_ignore_ascii_case(e))
+}
+/// Without what tells the kind of file
+pub fn title(name: &str) -> &str {
+    name.rsplit_once('.').map_or(name, |n| n.0)
+}
 pub fn after(number: u32) -> Option<u32> {
     (number < LAST).then_some(number + 1)
 }
