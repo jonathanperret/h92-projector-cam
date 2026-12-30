@@ -64,7 +64,6 @@ impl Descriptors {
         }
     }
     /// The speed of the bus that they are for
-    #[allow(dead_code)] // for the functions to come
     pub fn speed(&self) -> Speed {
         self.speed
     }
@@ -85,7 +84,6 @@ impl Descriptors {
         self.write(4, &[number, setting, 0, class, subclass, protocol, 0]);
     }
     /// `largest` packet and `interval` for the speed of this bus. `more`: what the class adds
-    #[allow(dead_code)] // for the functions to come
     pub fn endpoint<D: EndpointDirection>(&mut self, e: &Endpoint<Bus, D>, largest: u16, interval: u8, more: &[u8]) {
         self.bytes[self.endpoints] += 1;
         let [low, high] = largest.to_le_bytes();
@@ -117,11 +115,13 @@ impl Kept {
 }
 
 /// Answers for the descriptors, first of all classes: `usb_device` has no room for ours, and one speed only.
-struct Layout {
+pub(super) struct Layout {
     full: Vec<u8>,
     high: Vec<u8>,
     /// The device can do both
     both: bool,
+    /// The device's class, subclass and protocol
+    class: [u8; 3],
     kept: Kept,
 }
 impl UsbClass<Bus> for Layout {
@@ -138,7 +138,12 @@ impl UsbClass<Bus> for Layout {
                 self.kept.answer(x, d);
             }
             // What it would be at the other speed: the device, and its configuration
-            QUALIFIER if self.both => self.kept.answer(x, [10, 6, 0, 2, 0xEF, 2, 1, 64, 1, 0].into()),
+            QUALIFIER if self.both => {
+                let [class, subclass, protocol] = self.class;
+                // USB 2.1, as `usb_device` says in the device's descriptor
+                self.kept
+                    .answer(x, [10, 6, 0x10, 2, class, subclass, protocol, 64, 1, 0].into());
+            }
             OTHER_SPEED if self.both => {
                 let mut d = self.of(if now == Speed::High { Speed::Full } else { Speed::High });
                 d[1] = OTHER_SPEED as u8;
@@ -152,23 +157,30 @@ const CONFIGURATION: u16 = 2;
 const QUALIFIER: u16 = 6;
 const OTHER_SPEED: u16 = 7;
 impl Layout {
-    fn new(functions: &mut Functions, speed: Speed) -> Layout {
-        let mut first = 0;
-        for f in functions.all() {
-            f.place(first);
-            first += f.interfaces();
-        }
+    /// `describe` writes the interfaces and endpoints for a speed.
+    pub fn new(speed: Speed, class: [u8; 3], mut describe: impl FnMut(&mut Descriptors)) -> Layout {
         let mut of = |speed| {
             let mut d = Descriptors::new(speed);
-            functions.all().iter().for_each(|f| f.describe(&mut d));
+            describe(&mut d);
             d.finish()
         };
         Layout {
             full: of(Speed::Full),
             high: of(Speed::High),
             both: speed == Speed::High,
+            class,
             kept: Kept::default(),
         }
+    }
+    fn of_functions(functions: &mut Functions, speed: Speed) -> Layout {
+        let mut first = 0;
+        for f in functions.all() {
+            f.place(first);
+            first += f.interfaces();
+        }
+        Layout::new(speed, [0xEF, 2, 1], |d| {
+            functions.all().iter().for_each(|f| f.describe(d))
+        })
     }
     fn of(&self, speed: Speed) -> Vec<u8> {
         match speed {
@@ -202,7 +214,7 @@ pub(crate) fn start(bus: UsbBusAllocator<Bus>, speed: Speed) {
     // SAFETY: it lives until `stop`, which drops all that uses it first
     let bus: &'static UsbBusAllocator<Bus> = unsafe { &*bus };
     let mut functions = Functions::new(bus);
-    let layout = Layout::new(&mut functions, speed);
+    let layout = Layout::of_functions(&mut functions, speed);
     let device = identity(bus, "H92 projector camera").composite_with_iads().build();
     critical_section::with(|cs| {
         *DEVICE.borrow(cs).borrow_mut() = Some(Composite {

@@ -1,5 +1,6 @@
 //! Our firmware in the emulator. Each test leaves its pictures in `sdk/target/pictures`, to be looked at.
 use h92_app_tests::{Camera, SECOND, amplitude, built, close, empty_card, files, fill, frequency, read};
+use h92emu::computer::Speed;
 use h92emu::machine::Stop;
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -439,6 +440,20 @@ fn the_card_for_a_computer() {
     assert_eq!(device.id(), (0x1209, 1));
     // The question for a disk's units: one
     assert_eq!(f.0.m.control_in([0xA1, 0xFE, 0, 0, 0, 0, 1, 0]).unwrap(), [0]);
+    // 8 MiB in commands of 1: macOS reads as much of a large card, and gives up after 20 s
+    assert_eq!(f.0.m.enumerated(0.0).unwrap().speed, Speed::High);
+    let card = f.0.card()[..1 << 20].to_vec();
+    let mut read = b"USBC\0\0\0\0\0\0\x10\0\x80\0\x0a\x28\0\0\0\0\0\0\x08\0".to_vec();
+    read.resize(31, 0);
+    let start = f.0.m.cpu.steps;
+    for _ in 0..8 {
+        f.0.m.usb_out(2, &read, 1.0).unwrap();
+        assert!(f.0.m.usb_in(0x81, 1 << 20, 5.0).unwrap() == card);
+        assert_eq!(f.0.m.usb_in(0x81, 13, 1.0).unwrap()[12], 0);
+    }
+    let seconds = (f.0.m.cpu.steps - start) as f64 / SECOND as f64;
+    println!("8 MiB in {seconds:.2} s");
+    assert!(seconds < 1.0);
     f.press(&[OK]);
     f.run(500);
     f.picture("computer-after");

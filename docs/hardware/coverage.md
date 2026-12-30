@@ -30,7 +30,7 @@ registers are known from the stock firmware, but our own code has not used them 
 | Keep running, switch off | Described | [clocks-power](soc/clocks-power.md#watchdog) | The watchdog's exact period; switching off by our own code |
 | Run without the stock firmware | Described | [boot](soc/boot.md) | Set-up of the panel, the sound and the clocks by our own code, from the start |
 | Take pictures | Gap | [camera-input](soc/camera-input.md) | Most of the image processor. The sensor answers our code ([board](camera/board.md#image-sensor)) |
-| Talk to a computer | Described | [usb](soc/usb.md) | Our own code sends and receives on the camera at full speed; a serial port and a disk of our own work in the emulator only |
+| Talk to a computer | Described | [usb](soc/usb.md) | Our own code sends and receives on the camera, at both speeds. Our own disk was too slow there at full speed ([why](../notes/usb-high-speed.md)); at high speed it has run in the emulator only, as our serial port |
 
 ## By peripheral
 
