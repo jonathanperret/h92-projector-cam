@@ -962,7 +962,7 @@ fn tear(arg: u32, pictures: u32) {
     m.bus.poke32(SENDING, 1);
     assert_eq!(ask_over_usb(m, 2, |_| ())[0], 0x14);
     m.bus.poke32(SENDING, 0);
-    for arg in [0, 5, 1 | 10 << 8, 2 | 2001 << 8] {
+    for arg in [0, 6, 1 | 10 << 8, 2 | 2001 << 8] {
         assert_eq!(ask_over_usb(m, arg, |_| ())[0], 0x10);
     }
     assert_eq!(regs(m), before);
@@ -976,6 +976,28 @@ fn tear_refresh() {
 #[test]
 fn tear_free() {
     tear(3, 25);
+}
+/// The projector's signal is not modelled: the program gives up, and puts all back
+#[test]
+fn tear_projector() {
+    let mut c = disk_mode("tear");
+    let m = &mut c.m;
+    let regs = |m: &mut Machine| {
+        [KECON, IRQMASK, TFT2_CTRL, 0xd050_01e0].map(|a| m.bus.per.read(a, m.cpu.steps).0)
+    };
+    let before = regs(m);
+    let mut r = [0; 7];
+    // Its limits: 1.6 s
+    send(m, 5);
+    for _ in 0..1300 {
+        if m.bus.per.usb.to_host.len() >= 2 {
+            r = answer(m);
+            break;
+        }
+        assert_eq!(m.run(100_000, &[], |_| ()), Stop::Limit);
+    }
+    assert_eq!(r[..2], [2, 0]);
+    assert_eq!(regs(m), before);
 }
 #[test]
 fn tear_late() {
