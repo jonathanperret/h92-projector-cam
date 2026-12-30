@@ -16,6 +16,7 @@ h92emu = { path = "../../emulator" }
 
 [dev-dependencies]
 fat = { path = "../fat" }
+mp3 = { path = "../mp3" }
 
 [lints.clippy]
 all = "deny"

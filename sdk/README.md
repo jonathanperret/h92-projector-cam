@@ -75,6 +75,7 @@ comes back every millisecond.
 |---|---|---|
 | [h92](h92) | The camera: start-up, screen, keys, projector, and what else is on its board | [hardware/camera](../docs/hardware/camera) |
 | [fat](fat) | The files of a card, for any kind of disk; used through `h92::card` | |
+| [mp3](mp3) | Decodes MP3 with integers only | [its README](mp3/README.md) |
 | [h92-c](h92-c) | The camera for programs in C | [h92.h](h92-c/include/h92.h) |
 | [launcher](launcher) | The launcher, and its parts for other programs | |
 | [gpcv2247f](gpcv2247f) | The chip: one module for each peripheral | [hardware/soc](../docs/hardware/soc) |
