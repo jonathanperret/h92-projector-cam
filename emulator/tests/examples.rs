@@ -273,7 +273,7 @@ fn cost() {
 
 /// A program put in memory by something else than the CPU at its own address runs as it was before, if that was in the
 /// cache. Reads of other addresses in the same set help only if each hits too: the line fills of single reads all replace
-/// the same way. `flush` in ../tools/run_ram.py reads each address once.
+/// the same way. `flush` in ../tools/run_ram.py reads each address twice for this.
 #[test]
 fn stale_code() {
     const F: u32 = 0x70_0000;

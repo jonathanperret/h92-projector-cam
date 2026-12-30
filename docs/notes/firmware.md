@@ -289,9 +289,11 @@ right results, and put the pointer and the memory back.
   fetches of two instructions ahead, which the emulator did not have.
   `replace` ran later that day, twice with the same result, and showed that rule wrong in one point:
   the line fill of a read is no use of the way. With that of a fetch as a use, the 3728 fit again.
-- **`flush` in run_ram.py does not do what it is for**, by that rule (*inferred*): `FD28` loads its
-  word once (*read*, `0x10558`), so its eight reads for each line replace the same way, and the
-  code's line can stay. Nothing was lost by it, as `FD2A` writes through the cache.
+- **`flush` in run_ram.py reads each of its addresses twice in a row**, for that rule: `FD28` loads
+  its word once (*read*, `0x10558`), so with one read of each, as before, the eight line fills
+  replaced the same way and the code's line could stay (*inferred*). Nothing was lost by it, as
+  `FD2A` writes through the cache. In the emulator two reads of each evict the line, one does not
+  (*run*).
 - The broker passes `FD2A` only for `0x14`, the pointer (two values) and the 4 KiB at `0x7FE000`.
 
 [tools/test_run_ram.py](../../tools/test_run_ram.py) tests the loader, the screen program, the
