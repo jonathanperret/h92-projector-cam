@@ -85,10 +85,13 @@ for it, which also gives the size. Register `0x09` reads `0x01`. The flat cable 
 marked `HLW-H92-63P` (*seen*, [photo](../../../photos/engine-screwed-in-lower-shell.jpg)), and the
 version string is `U80-H92-H63P-3030A-260730`, where `3030A` is the panel's NV3030A.
 
-It has the [I2C](../soc/i2c.md) address `0x80` (*seen*). It answers in disk mode when its clock and
-the image processor's input are already on, as when Camera was opened before USB was plugged in
-(*inferred*). When they were off it did not, even with its clock then switched on (*seen*);
-what it lacks is not known.
+It has the [I2C](../soc/i2c.md) address `0x80` (*seen*). **It must be awakened before it answers**
+(*seen*, in disk mode, Camera not opened since power-on): no acknowledge with nothing on, nor with
+its clock alone, `0x2900` in `R_SYSTEM_CTRL` and `0x4800` in `R_CSI_TG_CTRL1`. It answers as soon as
+the image processor's input is on too, `0x19` in bits 4:0 of `R_SYSTEM_MIPI_CTRL`, `0xD0000008`;
+MIPI is not needed. From then on it answers with all of these off again. The stock firmware sets
+them when Camera opens (*read*, `0x18F48`, `0x18F74`, `0x50634`).
+
 We found no data sheet for it. The stock firmware knows only this one: an event
 "csi flip" (`0xA00000`) only prints a message, and the routine that would mirror the picture,
 `0x2EE40`, has no caller (*read*).

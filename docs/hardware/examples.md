@@ -218,6 +218,7 @@ Reads the sensor's registers `0x09` to `0x0B`, byte by byte.
 
 After a stop, a second start with address `0x81` reads the value. Nothing else is sent.
 
-Open Camera first, then plug in USB: the sensor should then be on, and answer (*inferred*).
+The sensor must be awakened first ([how](camera/board.md#image-sensor)). `examples.py` switches on
+the clock, then the image processor's input, then MIPI, until it answers, and puts them back.
 The program takes the I2C only while the stock firmware is not using it, and leaves it with the
 queue off, as the stock firmware does after a read of its own. Do not run it with a live picture.

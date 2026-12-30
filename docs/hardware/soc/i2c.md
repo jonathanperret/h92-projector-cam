@@ -31,7 +31,7 @@ The pairs are at `0xB1E24`. It reads each register back, but does nothing with t
 identification number is checked (*read*).
 
 **In the emulator**: a sensor at `0x80` keeps what is written and gives it back; it has the camera's
-identification registers, and always answers. Transfers take no
+identification registers, and answers without being awakened, unlike the camera's. Transfers take no
 time, a *guess*. Interrupt line `0x28`.
 
 **Sources.** Stock firmware: `0x1BBCC` to `0x1C6E8`.
