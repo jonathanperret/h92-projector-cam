@@ -179,7 +179,8 @@ _start:
         unsafe { asm!("bx {}", in(reg) 0, options(noreturn)) }
     }
 
-    /// The BootROM's USB mode, as its own start comes to it when the flash holds no header (`0x3A76`). Its memory is untouched. The
+    /// The BootROM's USB mode, as its own start comes to it when the straps ask for it (`0x3A54`): with r1 not 0 it never looks at the
+    /// flash again, where it would find this first stage. Its memory is untouched. The
     /// watchdog, which the header has started, must be off: nothing feeds it there.
     fn usb() -> ! {
         KEY0.write(0xA12B);
@@ -194,7 +195,7 @@ _start:
                 "mov lr, pc",
                 "bx r0",
                 "mov r0, #0x11",
-                "mov r1, #0",
+                "mov r1, #1",
                 "ldr r2, =0xf00037e7",
                 "mov lr, pc",
                 "bx r2",
