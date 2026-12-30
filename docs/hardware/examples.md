@@ -25,6 +25,8 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [turn](#turn-a-picture-turned) | Its sequence only: the converter writes nothing there yet | All seven modes right, each pixel compared; 1792 to 2048 cycles for 32 x 16 pixels |
 | [refresh](#refresh-the-panels-pace) | 60 Hz, a guess; a second start is ignored | **49.76 Hz**, every 20.10 ms; a second start 4.98 ms after the first is ignored, the picture takes 16.03 ms |
 | [tone](#tone-a-sound) | 8000 samples, each as computed, at 16000 a second | 16000.1 samples a second; everything put back. **Not listened to yet** |
+| [sprite](#sprite-a-small-picture-into-a-larger-one) | Its sequence only: rectangles are not modelled yet | **Rectangle, transparent colour and fill all right**, each of 864 pixels compared; 10752 to 13568 cycles for 512 pixels |
+| [forget](#forget-see-what-dma-wrote) | Nothing stale: it has no cache | All 64 words read wrong with nothing done, **none after each of the three commands** |
 | [sensor](#sensor-which-image-sensor-is-it) | The same, corrected after the camera | Registers `0x09` to `0x0B`: `0x01`, `0x08`, `0x48`, a JX-H63P |
 | [projector](#projector-lamp-and-fan) | `IOC6` at 1 for 0.2000 s, then 1.0000 s | The same times; **the lamp lights, the fan turns, and the USB logo is projected** |
 | [backlight](#backlight-the-screens-light) | `IOC5` at 0, then at 1 again | The same, the pin reads as it is set; **the screen goes dark and comes back, the projection stays** |
@@ -155,8 +157,7 @@ values of [each key](camera/keys.md).
 What the cache does (`R_CACHE_CTRL` = 3, as the stock firmware sets it):
 
 - **Source**: written through the cache just before, and DMA copied the new values, with no command
-  to the cache. The program makes other memory accesses before the copy starts, so this does not
-  show that a write is in the RAM at once: it may wait a little in the write buffer.
+  to the cache. [forget](#forget-see-what-dma-wrote) shows it with a copy that starts at once.
 - **Destination**: read before the copy, so it was in the cache, and **a normal read after the copy
   gave the old contents**, all 64 words. Read what DMA wrote through `0xA0000000`, or invalidate its
   cache lines first.
@@ -349,3 +350,34 @@ Plays 440 Hz for half a second, more softly than a key at the lowest volume.
 It refuses while another sound plays. The DMA channel is asked from the stock firmware's driver, as
 its tasks share the channels. The CPU writes the samples through the cache, with nothing done to it.
 `examples.py` plays it only when it is named.
+
+## sprite: a small picture into a larger one
+
+Copies 32 x 16 pixels into a picture of 48 x 18, whole, then without the transparent colour, then
+fills the same rectangle. [sprite.s](../../tools/ram/examples/sprite.s),
+[dma](soc/dma.md#copy-a-sprite)
+
+```asm
+        mov     r0, #W                          @ both in pixels
+        str     r0, [r4, #SPRITE_SIZE]
+        mov     r0, #TW
+        str     r0, [r4, #LINE_LEN]
+        ldr     r0, =KEY
+        str     r0, [r4, #TRANSPARENT]
+```
+
+## forget: see what DMA wrote
+
+Reads a copy made by DMA through the cache, which holds the old contents, after each of the three
+commands that make it forget them, and after none.
+[forget.s](../../tools/ram/examples/forget.s), [cache](soc/clocks-power.md#cache)
+
+```asm
+range:  mov     r0, #WORDS * 4
+        str     r0, [r10, #INVALID_RANGE_SIZE]
+        orr     r0, r8, #GO
+        orr     r0, r0, #1
+        str     r0, [r10, #INVALID_RANGE_ADDR]
+```
+
+The copy also starts right after the last write of its source, and is right.

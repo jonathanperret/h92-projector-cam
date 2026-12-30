@@ -145,6 +145,32 @@ fn dma() {
     assert_eq!(e.ask(3)[0], 0);
 }
 
+/// The sequence only: the emulator copies without the rectangle and without the transparent colour.
+#[test]
+fn sprite() {
+    let mut e = Example::new("sprite");
+    for arg in 1..4 {
+        let r = e.ask(arg);
+        println!("sprite {arg}: {r:x?}");
+        assert_eq!((r[0], r[3]), (1, 8));
+        assert_eq!(e.reg(0xd030_01fc), 0);
+    }
+    assert_eq!([0, 4].map(|arg| e.ask(arg)[0]), [0x10, 0x10]);
+    e.m.bus.poke(0xb_c9b4 + 3, &[1]);
+    assert_eq!(e.ask(1)[0], 0);
+}
+
+#[test]
+fn forget() {
+    let mut e = Example::new("forget");
+    for arg in 0..4 {
+        let r = e.ask(arg);
+        println!("forget {arg}: {r:x?}");
+        assert_eq!(r[..4], [1, 64, 0, 0]);
+    }
+    assert_eq!(e.ask(4)[0], 0x10);
+}
+
 /// The stock firmware in its home menu, switched on at 01:11:41
 fn home_menu() -> Machine {
     let load = |name| image::load(&image::dumps_dir().join(name)).unwrap();

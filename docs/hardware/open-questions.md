@@ -26,13 +26,11 @@ What a game needs first ([coverage](coverage.md#what-an-app-needs)).
 | Which pairs of buttons can be told apart when held together? | [keys](camera/keys.md): five share one ADC input, so a pair gives one value, not known | Word or RAM: record the ADC while the owner holds each of the ten pairs, and each button with the power button |
 | Is the sound of our own code heard? | It is sent at the right pace ([audio](soc/audio.md#output)) | RAM: [tone](examples.md#tone-a-sound), while the owner listens, or with an oscilloscope on the loudspeaker |
 | Is there tearing on the screen, and in the projection, when pictures start on the refresh? | [display](soc/display.md#timing), [screen](camera/screen.md#the-projector) | RAM: a vertical bar that moves sideways, started on each edge of line 0, then without waiting; the owner looks |
-| Can the DMA copy a sprite with a transparent colour? | [dma](soc/dma.md): *SDK* | RAM: a small copy with +0x10, +0x14 and bit 12 of +0x18 set |
 
 ## Chip
 
 | Question | What is known | Test |
 |---|---|---|
-| Must the write buffer be emptied before DMA? Does forgetting its lines make the cache see what DMA wrote? | [clocks-power](soc/clocks-power.md#cache) | RAM: [the dma example](examples.md#dma-a-copy-and-the-cache), started right after the last write; then with `R_CACHE_INVALID_LINE` before the normal read |
 | What replaces the BootROM by the SDRAM at address 0? | a *guess* | RAM: read `0xD0200000` to `+0x3FC` and `0xC0000100` to `+0x17C`; then look in the BootROM for the write |
 | What does timer source B do? Does the count go beyond 16 bits? | [timers](soc/timers.md) | RAM: a free timer (5 to 7) against timer 3, for each value of source B; then a preload of `0xFFF0`, to see whether it overflows at `0x10000` |
 | Do the time bases work as described? | *read* | RAM: start one with its interrupt off, watch bit 15 |

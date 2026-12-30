@@ -18,8 +18,8 @@ registers are known from the stock firmware, but our own code has not used them 
 | Measure time, pace a game | Ready | [timers](soc/timers.md) | An interrupt handler of our own |
 | Random numbers | Ready: one read | [display](soc/display.md#display-controller) | |
 | Run fast | Ready | [cache](soc/clocks-power.md#cache) | Use of the 4 KiB of on-chip RAM for code or data |
-| Copy pictures without the CPU | Ready for plain copies | [dma](soc/dma.md) | Copies of a sprite with a transparent colour, fills (*SDK* only) |
-| Sprites and text layers in hardware | **Not in this chip** | [display](soc/display.md#display-controller) | |
+| Copy pictures without the CPU, sprites with a transparent colour and fills included | Ready | [dma](soc/dma.md#copy-a-sprite) | |
+| Sprites and text layers put on the picture as it is sent | **Not in this chip**: copy them into the picture | [display](soc/display.md#display-controller) | |
 | Turn a picture by a quarter turn | Ready: 2.66 ms for a whole screen | [display](soc/display.md#image-converter) | |
 | Enlarge a picture | Described | [scaler](soc/scaler.md) | Use by our own code |
 | Load and save files | Described | [sd](soc/sd.md) | Use of the card by our own code; a file system |

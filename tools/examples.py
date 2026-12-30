@@ -1,5 +1,5 @@
 """Runs the examples of docs/hardware/examples.md (ram/examples/) from the camera's RAM and prints what they find. Disk mode, patched firmware, broker running.
-    python3 tools/examples.py [NAME ...]     clock timer loop adc dma rtc square turn refresh; all of them if none is named
+    python3 tools/examples.py [NAME ...]     clock timer loop adc dma rtc square turn refresh sprite forget; all of them if none is named
                                              sensor, projector, backlight, alternate and tone run only if named
     python3 tools/examples.py --look         only reads: the state of the camera and where the code would go
 The code and the pointer are put back (see run_ram.py). Does not touch the flash."""
@@ -155,7 +155,27 @@ def tone(c,at):
     now=regs(); print('after: '+' '.join(map(hex,now)))
     if r[0]!=3: assert now==before,'not put back'
     assert r[0]==1,'the tone did not end as expected'
-ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square,turn=turn,refresh=refresh)
+KEY=0xf81f
+def sprite(c,at):
+    W,H,TW,TH=32,16,48,18; line=lambda:[run_ram.word(c,a) for a in(0xd03001f0,0xd03000d0,0xd03000d4,0xd03000d8)]
+    before=line()
+    src=[KEY if (i%W+i//W)%3==0 else 0x1000+i for i in range(W*H)]
+    for arg,name in((1,'the whole rectangle'),(2,'all but the transparent colour'),(3,'filled with one pixel')):
+        r=ask(c,arg); assert r[0]!=0,'channel 3 is in use'
+        p=list(struct.unpack(f'<{TW*TH}H',c.read(0xa0000000+r[1],TW*TH*2))); want=[0x5555]*(TW*TH)
+        for i,v in enumerate(src):
+            v=src[1] if arg==3 else v
+            if arg!=2 or v!=KEY: want[(i//W+1)*TW+i%W+8]=v
+        bad=sum(a!=b for a,b in zip(p,want))
+        print(f'{name}: '+{1:'done',2:'does not end'}.get(r[0],hex(r[0]))+f', {bad} pixels wrong of {len(p)}; {r[2]*256} cycles for {W*H} pixels; R_DMA_INT {r[3]:#x}, line {r[4]}, sprite {r[5]}, control {r[6]:#x}')
+        if bad: print('  rows: '+'; '.join(' '.join(f'{v:04x}' for v in p[y*TW:y*TW+12]) for y in range(4)))
+        assert line()==before,'not put back'
+        assert arg==3 or (r[0]==1 and not bad)
+def forget(c,at):
+    for arg,name in enumerate(('nothing','each line, four ways','the range of addresses','the four ways whole')):
+        r=ask(c,arg); assert r[0]==1,'result '+hex(r[0])
+        print(f'{name}: {r[1]} of 64 words copied as written just before; then {r[2]} read wrong through the cache, {r[3]} without it; R_CACHE_CTRL {r[4]:#x}; {r[5]*256} cycles for the command')
+ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square,turn=turn,refresh=refresh,sprite=sprite,forget=forget)
 NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate,tone=tone)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment, or make a sound
 def run(c,names,wait=1,look=False):
     failed=[]
