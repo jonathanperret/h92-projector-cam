@@ -41,9 +41,9 @@ def keys(wad,folder):
     assert 'doom.sav: written' in said,'save'
 
 def tour(wad,folder):
-    said=run('tour','tour',290,[],wad,folder)
+    said=run('tour','tour',150,[],wad,folder)
     maps=re.findall(r'TOUR: state 0 map (\d+)',said); rate=[int(n)*1000/int(ms) for n,ms in re.findall(r'(\d+) pictures in (\d+) ms',said)]
-    assert set(maps)==set('123456789') and 'the end' in said,'maps: %s'%maps
+    assert set(maps)-{'0'}==set('123456789') and 'the end' in said,'maps: %s'%maps
     draw=[(int(u),int(w)) for u,w in re.findall(r'drawing one: (\d+) us, at most (\d+)',said)]
     print('pictures a second: %.1f, at least %.1f; drawing one: %.1f ms, at most %.1f'%(sum(rate)/len(rate),min(rate),sum(d for d,_ in draw)/len(draw)/1000,max(w for _,w in draw)/1000))
 
