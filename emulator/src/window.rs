@@ -112,6 +112,7 @@ pub fn play(m: &mut Machine, start: &Start) -> Result<Option<Stop>, String> {
     std::thread::scope(|s| {
         let emulator = s.spawn(|| {
             let _over = Over(&shared);
+            system::hurry();
             run(m, start, &shared, sound.as_ref())
         });
         let (mut frame, mut size) = (vec![], (0, 0));
@@ -330,6 +331,7 @@ mod system {
 
     #[link(name = "CoreGraphics", kind = "framework")]
     extern "C" {
+        fn pthread_set_qos_class_self_np(class: u32, priority: i32) -> i32;
         fn CGSessionCopyCurrentDictionary() -> *const c_void;
     }
     #[link(name = "objc")]
@@ -343,6 +345,13 @@ mod system {
     pub fn display() -> bool {
         // SAFETY: takes nothing; the dictionary that it gives is kept, once in the program's life
         unsafe { !CGSessionCopyCurrentDictionary().is_null() }
+    }
+
+    /// Someone waits for what this thread does: it goes before builds and the like when the computer is busy.
+    pub fn hurry() {
+        const USER_INTERACTIVE: u32 = 0x21;
+        // SAFETY: changes only the thread that calls it; if refused, the thread stays as it was
+        unsafe { pthread_set_qos_class_self_np(USER_INTERACTIVE, 0) };
     }
 
     /// The program is the one that gets the keys. minifb's own `is_active` does not follow that on macOS.
@@ -370,6 +379,7 @@ mod system {
     pub fn display() -> bool {
         cfg!(windows) || std::env::var_os("DISPLAY").is_some_and(|d| !d.is_empty())
     }
+    pub fn hurry() {}
     pub fn active(window: &minifb::Window) -> bool {
         window.is_active()
     }
