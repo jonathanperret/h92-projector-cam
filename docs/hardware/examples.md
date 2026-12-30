@@ -22,10 +22,10 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [adc](#adc-buttons-and-battery) | 512, a guess | 508 to 521 with no button held, in forty readings; each key's value is in [keys](camera/keys.md) |
 | [dma](#dma-a-copy-and-the-cache) | The same | Copy right; **all 64 words stale through the cache**. Channel 4 does not run |
 | [rtc](#rtc-the-time-of-day) | Beside the stock firmware, switched on at 01:11:41: 01:11:43, then 01:11:48 after 5.0 s | 01:11:41, then 01:11:46 after 5.0 s |
-| [rtcbits](#rtcbits-what-runs-the-real-time-clock) | Bit 15 alone runs the clock, and a write keeps the second: both guesses of the emulator | Not run yet |
-| [extrtc](#extrtc-the-power-units-registers) | The registers as the emulator has them, mostly plain memory; the words at `0xC0150000` are not modelled | Not yet run |
-| [alarmflags](#alarmflags-the-alarms-flag) | A 0 clears the flag, a 1 leaves it, an alarm already past does not ring: all guesses of the emulator | Not yet run |
-| [pllen](#pllen-bit-15-of-r_system_pllen) | The bit keeps what is written: a guess | Not yet run |
+| [rtcbits](#rtcbits-what-runs-the-real-time-clock) | The same | **Bit 15 alone runs the clock; a write keeps the second**: written 0.30 s after a new second, the next came 0.70 s later |
+| [extrtc](#extrtc-the-power-units-registers) | The registers as the emulator has them, mostly plain memory; the words at `0xC0150000` are not modelled | **The trimming is where the BootROM copies it**: `0x26`, 6, 0, 1. An access takes 5 µs. After Reset and a restart every register was the same, and the counter had gone on |
+| [alarmflags](#alarmflags-the-alarms-flag) | A 0 clears the flag, a 1 leaves it, an alarm already past does not ring; the alarm comes on time | **The same for the flag and the past alarm, but not on time**: set 0.25 s ahead, it came after 0.03, 0.09 and 0.11 s, and once not within 0.4 s |
+| [pllen](#pllen-bit-15-of-r_system_pllen) | The same | **A plain bit**: `0x171D` read back at once, no visible effect, then `0x971D` again |
 | [square](#square-draw-on-the-screen) | The same, corrected after the camera | The square blinks in the middle of the screen, inverting the USB logo behind it; a picture takes 16.0 ms to send |
 | [turn](#turn-a-picture-turned) | The same, corrected after the camera; 1792 to 2560 cycles | All seven modes right, each pixel compared; 1792 to 2048 cycles for 32 x 16 pixels |
 | [refresh](#refresh-the-panels-pace) | 47.9 Hz, one of the rates of the camera; a second start is ignored | **49.76 Hz** one time, 48.84 Hz another; a second start 4.98 ms after the first is ignored, the picture takes 16.03 ms |
@@ -524,7 +524,7 @@ not `0x971D`.
 
 **Stay beside the camera**: if the bit switches the PLL that the CPU's clock comes from, the camera
 can hang before the old value is back. The watchdog should then restart it, if it still has a clock
-(*inferred*); if not, unplug USB and switch the camera off.
+(*inferred*); if not, unplug USB and switch the camera off. Neither happened.
 
 ## tear: a moving bar
 

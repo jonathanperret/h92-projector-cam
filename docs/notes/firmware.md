@@ -208,9 +208,9 @@ When the check passes, `0xB39C4` is 1. When it fails, the camera still starts, b
 
 ### What a failed check does
 
-The result is kept at `0xB35BC`: 0 when the check passed (*read*, `0x677F0`, `0x67840`). `0x6782C`
-gives it to those who ask, for "resource" `0x5118` after a new check, for `0x5119` as it was kept.
-When it is not 0:
+The result is kept at `0xB35BC`: 0 when the check passed (*read*, `0x677F0`, `0x67840`), as on the
+camera (*seen*). `0x6782C` gives it to those who ask, for "resource" `0x5118` after a new check, for
+`0x5119` as it was kept. When it is not 0:
 
 | Where | Effect |
 |---|---|
