@@ -6,7 +6,7 @@
 //! | 0 | The header for the BootROM |
 //! | `0x1000` | The first day of the clock |
 //! | `0x100000`, `0x400000` | The two slots: a record, and at [`PROGRAM`] a program that starts at address 0 |
-//! | `0x700000` | The settings |
+//! | `0x700000` | The [`settings`] |
 //! | `0x7DC000` | The rescue program, with a record like those of the slots ([`RESCUE`]) |
 //! | `0x7FC000` | The first stage |
 //!
@@ -19,6 +19,7 @@ use core::ops::Range;
 
 #[cfg(any(test, all(feature = "chip", not(target_os = "none"))))]
 pub mod chip;
+pub mod settings;
 #[cfg(test)]
 mod tests;
 

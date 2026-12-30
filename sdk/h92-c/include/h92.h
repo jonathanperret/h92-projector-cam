@@ -107,7 +107,7 @@ void h92_key_wait_released(void);
  * Samples are signed, 16 bits, one channel. A volume is 256 as recorded, up to 1024. Each start gives the voice's
  * number, or 0 if none was free; after the end of the sound the number is good for nothing and does no harm. */
 
-/* 0, silent, to 10; 5 at first. */
+/* 0, silent, to 10. At first the volume chosen in our firmware's settings, or 5 if that firmware is not in the flash. */
 void h92_sound_volume(int step);
 /* Samples a second of the output, 8000 to 48000; 16000 at first. 0 changes nothing. Gives the rate there is then. */
 uint32_t h92_sound_output_rate(uint32_t rate);

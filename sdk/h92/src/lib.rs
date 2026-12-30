@@ -162,6 +162,9 @@ impl H92 {
             )
         };
         serial::start(p.uart1);
+        let flash = flash::Flash::new(p.spifc);
+        let settings = versions::settings::newest(flash.contents());
+        let sound = sound::Sound::new(p.dac, p.timer4, p.dma1, settings);
         let card = card::Card::new(p.sdc0, dma::Channel::new(p.dma0), &p.pins);
         H92 {
             screen: screen::Screen::new(p.display, p.image_conv, &p.pins, light, set_up),
@@ -172,8 +175,8 @@ impl H92 {
             led: lamp::Led::new(led),
             usb: usb::Usb::new(p.usb),
             card,
-            flash: flash::Flash::new(p.spifc),
-            sound: sound::Sound::new(p.dac, p.timer4, p.dma1),
+            flash,
+            sound,
             microphone: microphone::Microphone::new(p.mic, p.dma2),
             clock: clock::Clock::new(p.rtc, p.ext_rtc),
             i2c: I2c::new(p.i2c),

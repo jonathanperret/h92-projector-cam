@@ -571,6 +571,15 @@ static SINE: [i16; 64] = [
     -8192, -8153, -8035, -7839, -7568, -7225, -6811, -6333, -5793, -5197, -4551, -3862, -3135, -2378, -1598, -803,
 ];
 
+/// The volume in the text of our firmware's settings, read as that firmware does (`Settings::from_file`).
+fn chosen(settings: &[u8]) -> Option<u8> {
+    const STEPS: [&str; 11] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
+    let lines = core::str::from_utf8(settings).ok()?.lines();
+    let volumes = lines.filter_map(|l| l.split_once('=').filter(|(name, _)| name.trim() == "volume"));
+    let mut steps = volumes.filter_map(|(_, value)| STEPS.iter().position(|s| *s == value.trim()));
+    steps.next_back().map(|s| s as u8)
+}
+
 /// The loudspeaker.
 pub struct Sound {
     volume: u8,
@@ -581,10 +590,16 @@ pub struct Sound {
 }
 
 impl Sound {
-    pub(crate) fn new(dac: peripherals::Dac, timer: peripherals::Timer4, dma: impl Token) -> Sound {
+    /// `settings`: the text that our firmware keeps in the flash, if it is there
+    pub(crate) fn new(
+        dac: peripherals::Dac,
+        timer: peripherals::Timer4,
+        dma: impl Token,
+        settings: Option<&[u8]>,
+    ) -> Sound {
         let dac = Dac::new(dac, timer, dma);
         Sound {
-            volume: 5,
+            volume: settings.and_then(chosen).unwrap_or(5),
             dac: Some(dac),
             _here: PhantomData,
         }
@@ -598,7 +613,8 @@ impl Sound {
             self.set_volume(self.volume);
         }
     }
-    /// 0, silent, to 10: the steps of the stock firmware's Setting menu. 5 at first.
+    /// 0, silent, to 10: the steps of the stock firmware's Setting menu. At first it is the volume chosen in
+    /// our firmware's settings, or 5 if that firmware is not in the flash.
     pub fn set_volume(&mut self, step: u8) {
         self.volume = step.min(10);
         let v = self.volume as u16 * VOLUME_MAX as u16 / 10;
@@ -726,6 +742,22 @@ mod tests {
         out
     }
 
+    #[test]
+    fn the_volume_chosen_in_the_settings() {
+        for (text, volume) in [
+            ("volume=0\r\nphoto=960x720\r\n", Some(0)),
+            ("language=fr\r\nvolume=10\r\n", Some(10)),
+            (" volume = 7 \n", Some(7)),
+            ("volume=3\nvolume=11\nvolume=\nvolume=+4\nvolume=04", Some(3)),
+            ("volume=3\nvolume=4", Some(4)),
+            ("volume=99", None),
+            ("Volume=3\nnonsense\n=", None),
+            ("", None),
+        ] {
+            assert_eq!(chosen(text.as_bytes()), volume, "{text:?}");
+        }
+        assert_eq!(chosen(b"volume=3\n\xFF"), None);
+    }
     #[test]
     fn voices_are_added_and_saturate() {
         let mut m = Mixer::new();

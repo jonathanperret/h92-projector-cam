@@ -198,3 +198,36 @@ fn the_other_one_starts() {
     assert_eq!(make_first(&mut Chip::blank(), Part::First), Err(Broken));
     assert_eq!(c.operations, 0);
 }
+
+/// The settings that apps read: the newest whole ones, and only in a flash of ours.
+#[test]
+fn newest_settings() {
+    let sector = |number: u32, text: &[u8]| {
+        let mut d = [
+            settings::MARK,
+            &number.to_le_bytes(),
+            &(text.len() as u32).to_le_bytes(),
+            text,
+        ]
+        .concat();
+        d.extend(Crc::of(&d).to_le_bytes());
+        d
+    };
+    let mut c = Chip::blank();
+    c.lay_out();
+    c.put(Part::First, 1, &some(1));
+    assert_eq!(settings::newest(&c.data), None);
+    let (first, second) = (sector(7, b"volume=3\r\n"), sector(8, b"volume=10\r\n"));
+    let at = Part::Settings.range().start;
+    c.data[at..][..first.len()].copy_from_slice(&first);
+    assert_eq!(settings::newest(&c.data), Some(&b"volume=3\r\n"[..]));
+    c.data[at + SECTOR..][..second.len()].copy_from_slice(&second);
+    assert_eq!(settings::newest(&c.data), Some(&b"volume=10\r\n"[..]));
+    // The newest is damaged: the one before
+    c.data[at + SECTOR + settings::TEXT] ^= 1;
+    assert_eq!(settings::newest(&c.data), Some(&b"volume=3\r\n"[..]));
+    // Another firmware's flash
+    c.data[0] ^= 1;
+    assert_eq!(settings::newest(&c.data), None);
+    assert_eq!(settings::newest(&[]), None);
+}

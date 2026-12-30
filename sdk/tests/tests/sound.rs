@@ -2,6 +2,9 @@
 use h92_app_tests::{App, amplitude, frequency, heard};
 use h92emu::cpu::Memory;
 
+#[path = "common/flash.rs"]
+mod flash;
+
 const RATE: f64 = 16_000.0;
 /// Codes of the keys
 const RIGHT: u32 = 8;
@@ -69,6 +72,24 @@ fn a_stream_has_no_gaps() {
         let half = (RATE / hz / 2.0).ceil() as usize;
         let longest = part.chunk_by(|a, b| a == b).map(<[i16]>::len).max().unwrap();
         assert!(longest <= half, "{longest}");
+    }
+}
+
+/// The volume that the user has chosen in our firmware holds in the apps too. Without that firmware: [`first_tone`].
+#[test]
+fn the_volume_of_our_firmware() {
+    for (step, volume) in [(0, 0), (10, 63)] {
+        let settings = format!("volume={step}\r\n");
+        let mut d = b"H92S\x01\0\0\0".to_vec();
+        d.extend((settings.len() as u32).to_le_bytes());
+        d.extend(settings.as_bytes());
+        d.extend(flash::crc32(&d).to_le_bytes());
+        let mut app = App::cold("sound");
+        app.m.bus.per.flash.data = flash::image();
+        app.m.bus.per.flash.data[0x70_0000..][..d.len()].copy_from_slice(&d);
+        app.run(0.5);
+        assert!(!app.sound.is_empty());
+        assert_eq!(app.m.bus.per.latched(VOLUME) & 63, volume, "step {step}");
     }
 }
 

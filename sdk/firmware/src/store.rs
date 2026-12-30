@@ -1,37 +1,12 @@
-//! Where the settings are kept: two sectors of the flash, written in turn. If the power fails, those from before are still there.
-//!
-//! | Offset | |
-//! |---|---|
-//! | 0 | `H92S` |
-//! | 4 | Number: the higher one counts |
-//! | 8 | Length of the text |
-//! | 12 | The text of [`Settings::to_file`] |
-//! | behind it | CRC-32 of all before |
+//! Keeps the settings in the flash, as [`versions::settings`] lays them out: the text is that of [`Settings::to_file`].
 use crate::settings::Settings;
 use alloc::vec::Vec;
-use versions::{word, Broken, Crc, Flash, Part, SECTOR};
-
-const MARK: &[u8] = b"H92S";
-const TEXT: usize = 12;
-
-/// The sector's number and text, if it is whole.
-fn read(d: &[u8]) -> Option<(u32, &[u8])> {
-    let end = TEXT.checked_add(word(d, 8) as usize).filter(|e| *e <= SECTOR - 4)?;
-    let whole = &d[..4] == MARK && Crc::of(&d[..end]) == word(d, end);
-    whole.then(|| (word(d, 4), &d[TEXT..end]))
-}
-fn both(flash: &dyn Flash) -> [Option<(u32, &[u8])>; 2] {
-    let (a, b) = flash.part(Part::Settings).split_at(SECTOR);
-    [read(a), read(b)]
-}
+use versions::settings::{both, newest, MARK, TEXT};
+use versions::{Broken, Crc, Flash, Part, SECTOR};
 
 /// The defaults if there are none, or if the flash is not ours.
 pub fn load(flash: &dyn Flash) -> Settings {
-    if !flash.is_ours() {
-        return Settings::default();
-    }
-    let last = both(flash).into_iter().flatten().max_by_key(|r| r.0);
-    last.map(|r| Settings::from_file(r.1)).unwrap_or_default()
+    newest(flash.contents()).map(Settings::from_file).unwrap_or_default()
 }
 
 /// Writes them, if the flash is ours. It lasts some 0.02 s.
@@ -39,7 +14,7 @@ pub fn save(flash: &mut dyn Flash, settings: &Settings) -> Result<(), Broken> {
     if !flash.is_ours() {
         return Err(Broken);
     }
-    let numbers = both(flash).map(|r| r.map(|r| r.0));
+    let numbers = both(flash.contents()).map(|r| r.map(|r| r.0));
     let number = numbers.iter().flatten().max().map_or(Some(1), |n| n.checked_add(1));
     let sector = if numbers[0] <= numbers[1] { 0 } else { SECTOR };
     let text = settings.to_file();
@@ -58,6 +33,7 @@ mod tests {
     use super::*;
     use crate::settings::Item;
     use versions::chip::{some, Chip};
+    use versions::settings::read;
 
     fn ours() -> Chip {
         let mut c = Chip::blank();
