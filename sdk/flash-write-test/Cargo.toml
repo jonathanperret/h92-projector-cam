@@ -1,0 +1,17 @@
+[package]
+name = "flash-write-test"
+description = "Tries to erase and program the flash, in one blank sector, when a key is pressed"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "flash-write-test"
+test = false
+bench = false
+
+[dependencies]
+h92 = { path = "../h92", features = ["flash-write"] }
+
+[lints]
+workspace = true

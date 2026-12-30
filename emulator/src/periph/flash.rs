@@ -21,7 +21,24 @@ pub struct Flash {
     /// How many times the status reads "busy" after an erase or a program: 0, no busy time, unless a test sets it
     pub busy_reads: u32,
     busy: u32,
-    /// Commands sent while the chip was busy, which a chip does not obey; here they are only counted
+    /// Erase and program take the time that the data sheet gives as usual, and meanwhile the chip obeys nothing but the
+    /// reading of its status, and the window at 0xB0000000 reads 0xFF. Off unless a test sets it: an update writes the
+    /// whole chip, which would take more than a minute of the camera's time.
+    pub timed: bool,
+    /// CPU clock cycles until the erase or the program is over
+    left: u64,
+    hz: u64,
+    /// For tests: the next erase or program never ends
+    pub stuck: bool,
+    /// What it answers to 0x9F
+    pub id: [u8; 3],
+    /// For tests: a byte that neither erase nor program changes
+    pub broken: Option<usize>,
+    /// For tests: the volatile block protection, bits 6 to 2 of the status; with any of them, all is protected here
+    pub protection: u8,
+    /// Reads through the window while the chip was busy
+    pub window_too_early: u64,
+    /// Commands sent while the chip was busy, which a chip does not obey; unless `timed` they are only counted
     pub too_early: u32,
     pub erases: u32,
     pub programs: u32,
@@ -44,10 +61,34 @@ impl Flash {
             unknown: vec![],
             busy_reads: 0,
             busy: 0,
+            timed: false,
+            left: 0,
+            hz: 0,
+            stuck: false,
+            id: ID,
+            broken: None,
+            protection: 0,
+            window_too_early: 0,
             too_early: 0,
             erases: 0,
             programs: 0,
         }
+    }
+    pub fn advance(&mut self, cycles: u64, hz: u64) {
+        self.hz = hz;
+        self.left = self.left.saturating_sub(cycles);
+    }
+    /// Erasing or programming, by the clock
+    pub fn working(&self) -> bool {
+        self.left > 0
+    }
+    fn work(&mut self, microseconds: u64) {
+        self.busy = self.busy_reads;
+        self.left = match (self.stuck, self.timed) {
+            (true, _) => u64::MAX,
+            (_, true) => microseconds * self.hz / 1_000_000,
+            _ => 0,
+        };
     }
     /// What the chip answers to 0x4B (16 bytes), then its three security registers (1024 bytes each).
     pub fn set_identity(&mut self, d: &[u8]) -> Result<(), String> {
@@ -94,8 +135,12 @@ impl Flash {
         if n == 0 {
             self.cmd = b;
             self.addr = 0;
-            if self.busy > 0 && b != 0x05 {
+            if (self.busy > 0 || self.working()) && b != 0x05 {
                 self.too_early += 1;
+                if self.working() {
+                    self.cmd = 0;
+                    return 0xff;
+                }
             }
             match b {
                 0x06 => self.status |= 2,
@@ -108,11 +153,11 @@ impl Flash {
             return 0xff;
         }
         match self.cmd {
-            0x9f => return ID.get(n - 1).copied().unwrap_or(0),
+            0x9f => return self.id.get(n - 1).copied().unwrap_or(0),
             0x05 => {
                 let busy = self.busy > 0;
                 self.busy = self.busy.saturating_sub(1);
-                return self.status | busy as u8;
+                return self.status | self.protection | (busy || self.working()) as u8;
             }
             // Security register locks, among others: 0 on the camera (seen)
             0x35 => return 0,
@@ -146,17 +191,19 @@ impl Flash {
                     .copied()
                     .unwrap_or(0xff)
             }
-            0x02 if self.status & 2 != 0 => {
+            0x02 if self.status & 2 != 0 && self.protection == 0 => {
                 // programming only clears bits, and wraps in the 256-byte page
                 let a = (self.addr as usize & !0xff | (self.addr as usize + i) & 0xff) & mask;
-                self.data[a] &= b;
+                if self.broken != Some(a) {
+                    self.data[a] &= b;
+                }
                 0xff
             }
             _ => 0xff,
         }
     }
 
-    /// Chip select rises: erases run now, at once (no busy time).
+    /// Chip select rises: erases run now; only the busy time is left.
     fn finish(&mut self) {
         let len = self.data.len();
         let size = match (self.cmd, self.n) {
@@ -164,21 +211,25 @@ impl Flash {
             (0xd8, 4) => 0x1_0000,
             (0x60 | 0xc7, 1) => len,
             (0x02 | 0x01, _) => {
-                if self.cmd == 2 {
+                if self.cmd == 2 && self.status & 2 != 0 && self.protection == 0 {
                     self.programs += 1;
-                    self.busy = self.busy_reads;
+                    self.work(1_600);
                 }
                 self.status &= !2;
                 return;
             }
             _ => return,
         };
-        if self.status & 2 != 0 {
+        if self.status & 2 != 0 && self.protection == 0 {
             let a = self.addr as usize & (len - 1) & !(size - 1);
+            let kept = self.broken.map(|at| (at, self.data[at]));
             self.data[a..a + size].fill(0xff);
+            if let Some((at, old)) = kept {
+                self.data[at] = old;
+            }
             self.status &= !2;
             self.erases += 1;
-            self.busy = self.busy_reads;
+            self.work(if size == len { 256_000 } else { 16_000 });
         }
     }
 }

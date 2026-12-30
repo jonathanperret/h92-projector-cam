@@ -194,6 +194,10 @@ impl Bus {
             Place::Rom(o) => get(&self.rom, o),
             Place::Sram(o) => get(&self.sram, o),
             Place::Vec(o) => get(&self.vecram, o),
+            Place::Flash(_) if self.per.flash.working() => {
+                self.per.flash.window_too_early += 1;
+                !0 >> (32 - 8 * n)
+            }
             Place::Flash(o) => get(&self.per.flash.data, o),
             Place::Reg => self.reg_read(a, n),
             Place::None => {
