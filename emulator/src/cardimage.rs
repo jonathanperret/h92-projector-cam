@@ -115,9 +115,10 @@ impl Clusters {
     }
 }
 
-/// Puts photos and videos where Album looks for them, and MP3 files where My music does; ELF and WAD files go to `APPS`, where
-/// the SDK's launcher and DOOM look. Album takes only names like `PHO00001.JPG` and `MOV00001.AVI` (read,
-/// 0x43D34), so files with other names get the first free number. Other kinds stay in the root folder.
+/// Puts photos and videos where Album looks for them, and MP3 files where My music does; ELF, WAD, GBA and SAV files go to
+/// `APPS`, where the SDK's launcher and the apps with games look. Album takes only names like `PHO00001.JPG` and
+/// `MOV00001.AVI` (read, 0x43D34), so files with other names get the first free number. Other kinds stay in the root
+/// folder.
 pub fn placed(files: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
     let kind = |name: &str| {
         let name = name.to_ascii_uppercase();
@@ -137,7 +138,7 @@ pub fn placed(files: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
         let ending = name.rsplit_once('.')?.1.to_ascii_uppercase();
         let folder = match &*ending {
             "MP3" => "MP3",
-            "ELF" | "WAD" => "APPS",
+            "ELF" | "WAD" | "GBA" | "SAV" => "APPS",
             _ => return None,
         };
         Some(format!("{folder}/{name}"))
@@ -456,6 +457,7 @@ mod tests {
             "xno_upgrade.bin",
             "My song.mp3",
             "doom1.wad",
+            "game.gba",
         ];
         let placed = placed(names.iter().map(|n| (n.to_string(), vec![])).collect());
         let placed: Vec<String> = placed.into_iter().map(|f| f.0).collect();
@@ -467,6 +469,7 @@ mod tests {
             "xno_upgrade.bin",
             "MP3/My song.mp3",
             "APPS/doom1.wad",
+            "APPS/game.gba",
         ];
         assert_eq!(placed, expected);
     }
