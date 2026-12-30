@@ -22,6 +22,7 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [dma](#dma-a-copy-and-the-cache) | Copy right; nothing stale: it has no cache | Copy right; **all 64 words read wrong through the cache**. Channel 4 does not run |
 | [rtc](#rtc-the-time-of-day) | Beside the stock firmware, switched on at 01:11:41: 01:11:43, then 01:11:48 after 5.0 s | 01:11:41, then 01:11:46 after 5.0 s |
 | [square](#square-draw-on-the-screen) | The same, corrected after the camera | The square blinks in the middle of the screen, inverting the USB logo behind it; a picture takes 16.0 ms to send |
+| [turn](#turn-a-picture-turned) | Its sequence only: the converter writes nothing there yet | All seven modes right, each pixel compared; 1792 to 2048 cycles for 32 x 16 pixels |
 | [sensor](#sensor-which-image-sensor-is-it) | The same, corrected after the camera | Registers `0x09` to `0x0B`: `0x01`, `0x08`, `0x48`, a JX-H63P |
 | [projector](#projector-lamp-and-fan) | `IOC6` at 1 for 0.2000 s, then 1.0000 s | The same times; **the lamp lights, the fan turns, and the USB logo is projected** |
 | [backlight](#backlight-the-screens-light) | `IOC5` at 0, then at 1 again | The same, the pin reads as it is set; **the screen goes dark and comes back, the projection stays** |
@@ -291,3 +292,18 @@ Sets `IOC5` and `IOC6` in one write, so that only the screen, only the projector
 
 **Do not look into the lens.** The computer waits 2 s between two changes, five rounds, and puts
 back what it found. If the projector stays on, hold the top left key, or switch the camera off.
+
+## turn: a picture turned
+
+Turns a picture of 32 x 16 pixels, each one different, in the seven modes of the image converter.
+[turn.s](../../tools/ram/examples/turn.s), [display](soc/display.md#image-converter)
+
+```asm
+        orr     r0, r7, #0x20000000     @ the SDRAM's own address
+        str     r0, [r4]
+        str     r0, [r4, #SOURCE2]
+        orr     r0, r8, #0x20000000
+        str     r0, [r4, #TARGET]
+```
+
+The picture is written, and the result read, through `0xA0000000`, without the cache.
