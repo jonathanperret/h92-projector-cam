@@ -197,25 +197,33 @@ This is a view from the front, with the lens towards you.
 
 4. Check that a USB-C plug goes into its slot.
 
+![The blue cap on the USB side, with its cover open](../photos/reassembly/9-cap.jpg)
+
+5. Put the blue cap on the end of the grip on the USB side, with its opening over the USB-C socket and
+   its hinge towards the front. Open its cover and drive in the two screws, C1 and C2. They go into the
+   two holes of the end panel, one in each shell, so they also hold the shells together (*inferred*).
+   Check the USB-C plug again, then close the cover.
+
 ![The rear, with the screen in its recess](../photos/reassembly/9-rear.jpg)
 
-5. At the rear, check that the main screen sits flat in its recess, with its cable free in the opening
+6. At the rear, check that the main screen sits flat in its recess, with its cable free in the opening
    on the right.
-6. Place the button boards over their openings, buttons outwards, `KEY1` (red wires) on the left and
+7. Place the button boards over their openings, buttons outwards, `KEY1` (red wires) on the left and
    `KEY2` (black wires) on the right. The notch at the top of each board fits the peg, with the tab
    outwards (*inferred* from their shapes). Fold the wires in behind.
-7. Fit the rear part. The slots along the edge of the shells are probably for its clips (*inferred*).
+8. Fit the rear part. The slots along the edge of the shells are probably for its clips (*inferred*).
 
 ![The front ring, beside the open shells](../photos/reassembly/9-ring.jpg)
 
-8. Put the blue ring back over the lens. The slots in the shells' front edge suggest that it is
+9. Put the blue ring back over the lens. The slots in the shells' front edge suggest that it is
    pushed on and turned (*inferred*).
 
 ## What the photos do not show
 
 - The rear part of the case: how it fits on the shells, and its screws. The holes in the tabs of the
   button boards may be for screws (*inferred*).
-- The screws that hold the two shells together, if any. The front corners of the shell have two
-  holes that could take some (*inferred*).
+- The end of the grip on the battery side: whether it has a cap and screws too.
+- Any other screws between the two shells. The front corners of the shell have two holes that could
+  take some (*inferred*).
 
 Photograph these while closing the case, to complete this page.
