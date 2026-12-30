@@ -12,8 +12,10 @@ it (*read*):
 | `0x1D` | 144 MHz, which the stock firmware uses (*seen*: the register reads `0x971D`, and the speed fits three slower clocks) |
 | 2 | 22.5 MHz, for a request of 48 MHz or less |
 
-Bit 15 is set on the camera, but not in what the stock firmware writes in the emulator, `0x171D`:
-its meaning is not known.
+Bit 15 is set on the camera, but not in what the stock firmware writes in the emulator, `0x171D`.
+All the code found that writes the register keeps the bit, and none looks at it (*read*): so the
+chip sets it, or it is 1 at reset (*inferred*). One of these writes, of the flash's divider, is made
+at full speed with no precaution (*read*, `0x15284`).
 
 Bits 13:9 are a divider for the flash (*read*). To change the clock, the stock firmware waits until
 `R_SYSTEM_POWER_STATE` (+0x3C) is not 0, before and after (*read*). It read 2 on the camera, with
@@ -106,6 +108,7 @@ driver, `drv_l1_rtc.h`. All *read*, but for what is marked:
 | `0x02` | `R_EXTRTC_RELIABLE` | The stock firmware writes `0x15` if it finds another value |
 | `0x02`, `0x04`, `0x05`, `0x06` | | If all four are 0, the BootROM takes this for a first start and writes the signature `0xA5`, `0x12`, `0x34`, `0x56` |
 | `0x03` | `R_EXTRTC_LVR` | Written by the stock firmware; the name suggests a low-voltage reset (*inferred*) |
+| `0x08`, `0x09`, `0x63`–`0x66` | | On a first start the BootROM writes bits 6:0 of 8, bits 2:0 of 9, `0x63` and `0x64` from the [words at `0xC0150000`](memory-map.md#peripherals), and `0x2D` to `0x65`, `0xC7` to `0x66` |
 | `0x10`–`0x15` | `R_EXTRTC_LOAD_TIME0` to `5` | New value of the counter, lowest byte first |
 | `0x21`–`0x25` | `R_EXTRTC_ALARM0` to `4` | Alarm: bits 47:8 of the counter's value, lowest byte first |
 | `0x30`–`0x35` | `R_EXTRTC_TIME0` to `5` | The counter, 48 bits, 32768 a second, lowest byte first |
@@ -118,6 +121,15 @@ Interrupt line `0x23`.
 **To read a register** (*read*, `0x13BF4`): number in +0x4, `0x2` in +0xC, wait for bit 0 of +0x10,
 take the value from +0x14. **To write one** (`0x13E34`): number in +0x4, value in +0x8, set bit 0 of
 +0xC, wait for bit 0 of +0x10, then, for the registers named above, until bit 4 of `0x00` is 0.
+
+**The stock firmware shares the window between its tasks**, with interrupts on during an access. Its
+tasks take a semaphore, whose address is at `0xBC86C`, to read or set the counter, and task
+changes are off while an alarm is set; the rest of the code of the alarm (`0x64620`, `0x6464C`,
+`0x64684`), the handler of the interrupt and the start do neither (*read*). It
+waits 100 ms at most for `R_EXT_RTC_READY`. In disk mode, with no key pressed, it does not use the
+window (*run*).
+
+**Example:** [extrtc](../examples.md#extrtc-the-power-units-registers), not yet run on the camera.
 
 **The date.** The counter holds the time since the start of a year (*read*, `0x7ECC8`), which the
 stock firmware keeps in its settings in the flash. The word at `0x1EC` of the flash says where they
@@ -300,7 +312,8 @@ put there needs its lines invalidated first: the old code runs otherwise (*seen*
 **Example:** [loop](../examples.md#loop-with-the-cache-and-without),
 [dma](../examples.md#dma-a-copy-and-the-cache),
 [invalidate](../examples.md#invalidate-see-what-dma-wrote),
-[cache](../examples.md#cache-how-it-works), [cost](../examples.md#cost-of-an-access).
+[cache](../examples.md#cache-how-it-works), [cost](../examples.md#cost-of-an-access);
+[for the open questions](../examples.md#the-cache-what-is-still-open), not yet run.
 
 **In the emulator**: the clock is modelled, with 2 cycles for each instruction (a *guess*); +0x3C
 reads 2 and bit 15 of +0x5C stays as written. The real-time clock and the power unit keep the time

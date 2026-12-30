@@ -1,7 +1,7 @@
 # Examples
 
 Small programs for the camera's chip, in ARM assembly. Each was run in the
-[emulator](../../emulator/README.md) **and on the camera**, from the same file, but for the two that
+[emulator](../../emulator/README.md) **and on the camera**, from the same file, but for those that
 the table says have not. They run in RAM beside
 the stock firmware, put back what they change, and end by themselves. None touches the flash.
 
@@ -22,12 +22,17 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [adc](#adc-buttons-and-battery) | 512, a guess | 508 to 521 with no button held, in forty readings; each key's value is in [keys](camera/keys.md) |
 | [dma](#dma-a-copy-and-the-cache) | The same | Copy right; **all 64 words stale through the cache**. Channel 4 does not run |
 | [rtc](#rtc-the-time-of-day) | Beside the stock firmware, switched on at 01:11:41: 01:11:43, then 01:11:48 after 5.0 s | 01:11:41, then 01:11:46 after 5.0 s |
+| [rtcbits](#rtcbits-what-runs-the-real-time-clock) | Bit 15 alone runs the clock, and a write keeps the second: both guesses of the emulator | Not run yet |
+| [extrtc](#extrtc-the-power-units-registers) | The registers as the emulator has them, mostly plain memory; the words at `0xC0150000` are not modelled | Not yet run |
+| [alarmflags](#alarmflags-the-alarms-flag) | A 0 clears the flag, a 1 leaves it, an alarm already past does not ring: all guesses of the emulator | Not yet run |
+| [pllen](#pllen-bit-15-of-r_system_pllen) | The bit keeps what is written: a guess | Not yet run |
 | [square](#square-draw-on-the-screen) | The same, corrected after the camera | The square blinks in the middle of the screen, inverting the USB logo behind it; a picture takes 16.0 ms to send |
 | [turn](#turn-a-picture-turned) | The same, corrected after the camera; 1792 to 2560 cycles | All seven modes right, each pixel compared; 1792 to 2048 cycles for 32 x 16 pixels |
 | [refresh](#refresh-the-panels-pace) | 47.9 Hz, one of the rates of the camera; a second start is ignored | **49.76 Hz** one time, 48.84 Hz another; a second start 4.98 ms after the first is ignored, the picture takes 16.03 ms |
 | [lines](#lines-the-external-interrupt-lines) | The same, corrected after the camera | **Line 1 follows `IOC13`**, 13 flags for 13 rises, or 12 for 12 falls; line 0 follows `IOC12`; line 2 stays silent |
 | [handler](#handler-an-interrupt-at-each-projector-refresh) | One interrupt for each rise, 11 or 12, the pin at 1 | **13 interrupts for 13 rises of `IOC13`**, then 12 for 12, each with the pin at 1 |
 | [pace](#pace-the-panels-refresh-rate) | The bytes sent, all shown on the pins, and 47.9 and 45.1 Hz; the rates do not change | **Both panels obey**: 48.8 Hz down to 37.9; see the [warning](camera/screen.md#the-panel) |
+| [timers](#timers-source-b-width-time-bases-which-irq) | Source B is ignored, a count of 16 bits, the lowest IRQ wins: all guesses; the test makes the time base | Not yet run |
 | [tear](#tear-a-moving-bar) | The sequence only: tearing is not modelled | **The bar is whole on the panel whose refresh the pictures follow**, screen or projector, and broken otherwise |
 | [tone](#tone-a-sound) | 8000 samples, each as computed, at 16000 a second | 16000.1 samples a second; everything put back. **The tone is heard**, softly |
 | [sprite](#sprite-a-small-picture-into-a-larger-one) | Its sequence only: rectangles are not modelled yet | **Rectangle, transparent colour and fill all right**, each of 864 pixels compared; 10752 to 13568 cycles for 512 pixels |
@@ -35,6 +40,8 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [cache](#cache-how-it-works) | The same, corrected after the camera, but for the tags of invalid lines and the counters | **No write-allocate; `0x20000000` is apart; code and data shared**; 16 0 16 16: the [way after the last used one](soc/clocks-power.md#cache) is replaced |
 | [replace](#replace-which-way-a-line-fill-replaces) | The same, corrected after the camera | 16 16 0 16, 16 0 16 16, 16 0 16 16, 8 0, twice: **an invalid way first; a write that hits is a use of the way, the line fill of a read is not; fetches ahead bring lines in** |
 | [cost](#cost-of-an-access) | The same less 1 cycle for each load and 3 for the multiplication; 6 a turn for the empty loop | **Read that hits 3 cycles, that misses 20.6, past the cache 19.4; write 2, past the cache 8; internal RAM and timer 8** |
+| [single, tags, counters, cost2, buffer, window](#the-cache-what-is-still-open) | The model's *guesses*; the counters and the write buffer have no model | Not yet run on the camera |
+| [sram, writeback, flashcache, lock](#the-cache-what-is-still-open) | The model's *guesses* | Not yet run on the camera, and only with the owner there |
 | [sensor](#sensor-which-image-sensor-is-it) | The same, corrected after the camera | Registers `0x09` to `0x0B`: `0x01`, `0x08`, `0x48`, a JX-H63P |
 | [projector](#projector-lamp-and-fan) | `IOC6` at 1 for 0.2000 s, then 1.0000 s | The same times; **the lamp lights, the fan turns, and the USB logo is projected** |
 | [backlight](#backlight-the-screens-light) | `IOC5` at 0, then at 1 again | The same, the pin reads as it is set; **the screen goes dark and comes back, the projection stays** |
@@ -59,8 +66,15 @@ python3 tools/examples.py alternate    # the same; lights the lamp: keep eyes aw
 python3 tools/examples.py tone         # the same; a soft sound for half a second
 python3 tools/examples.py handler      # the same; an interrupt routine for a quarter of a second
 python3 tools/examples.py pace         # the same; slows both panels for some seconds
+python3 tools/examples.py rtcbits      # the same; stops the clock for some seconds, corrects it
+python3 tools/examples.py timers       # the same; free timers and time bases, some seconds
+python3 tools/examples.py --owner-there irqs        # stay beside the camera: could hang
+python3 tools/examples.py extrtc       # the same; only reads; --save=FILE keeps what it read
+python3 tools/examples.py --owner-there alarmflags  # the same: could go off
+python3 tools/examples.py --owner-there pllen       # the same: could hang
 python3 tools/examples.py cache cost   # the same; the first opens the cache's tags
 python3 tools/examples.py replace      # the same
+python3 tools/examples.py single tags counters cost2 buffer window  # more on the cache
 python3 tools/tear.py                  # tear: 3 rounds of 8 s to watch; --projector for its panel
 python3 tools/ram/build.py             # after a change in a .s file
 ```
@@ -195,6 +209,22 @@ The seconds are read twice, so that a change between two reads is noticed.
 The clock runs because the stock firmware started it: `R_RTC_CTRL` is then `0x8200` in the emulator,
 and `R_RTC_BUSY` is 0. In the emulator without the stock firmware the example reads 0:00:00 every
 time.
+
+## rtcbits: what runs the real-time clock
+
+Clears bit 15 of `R_RTC_CTRL`, then bit 9, for 1.3 s each, and looks whether the seconds go on; then
+writes the seconds 0.3 s and 0.7 s after a new one, and times the next change with timer D.
+[rtcbits.s](../../tools/ram/examples/rtcbits.s), [real-time clock](soc/clocks-power.md#real-time-clock)
+
+```asm
+        bicne   r0, r0, r9              @ the bit
+        strne   r0, [r4, #CTRL]
+```
+
+The time is put back from the ticks since the first start, 0.1 to 0.6 s after a whole second, so the
+error does not add up from one test to the next and stays under a second. The stock firmware counts
+the time a second time, in RAM at `0xCCB50`, from the interrupt of each second: a stopped clock
+stops this copy too, and both are corrected.
 
 ## square: draw on the screen
 
@@ -396,6 +426,106 @@ h:      .byte   0x0f, DATA, 0x02, DATA, 0x04, DATA
 All of it goes with interrupts off and between two pictures. The program reads the pins back during
 each write strobe, and counts the bytes that they did not show.
 
+## timers: source B, width, time bases, which IRQ
+
+Four questions on parts that the stock firmware does not start: timers F, G, H and time bases A, B.
+[timers.s](../../tools/ram/examples/timers.s), [timers](soc/timers.md),
+[interrupts](soc/interrupts.md)
+
+- What each value of source B does, with source A 1, then 5: the counts against timer D.
+- Whether a preload of `0xFFF0`, `0x1FFF0` or `0xFFFFFFF0` overflows after 16 counts.
+- How often bit 15 of a time base comes, and whether writing 1 clears it.
+- Which number `R_INT_IRQNUM` gives when three timers' interrupts wait, then two, then one.
+
+```asm
+        ldr     r0, [r10, #IRQMASK_LOW] @ the CPU's interrupts are off
+        bic     r0, r0, r11
+        str     r0, [r10, #IRQMASK_LOW]
+```
+
+For the last, the three are unmasked in the controller only while the CPU's interrupts are off; they
+are stopped, cleared and masked again before that ends. This part runs alone, as
+`examples.py --owner-there irqs`, and `timers` runs the others: if reading the number did more than
+it seems, the camera could hang.
+
+## extrtc: the power unit's registers
+
+Reads the documented registers behind the window `EXT_RTC`, each twice, and the words at
+`0xC0150000`. [extrtc.s](../../tools/ram/examples/extrtc.s),
+[power unit](soc/clocks-power.md#power-unit)
+
+```asm
+        ldr     r2, [r4, #ADDR]
+        str     r5, [r4, #ADDR]
+        moveq   r0, #2
+        str     r0, [r4, #REQ]
+        bl      done                    @ bit 0 of R_EXT_RTC_READY
+        ldr     r0, [r4, #RD_DATA]
+        and     r5, r0, #0xff
+        str     r2, [r4, #ADDR]
+```
+
+The stock firmware uses the window as well, in several steps and with interrupts on (*read*). So the
+program makes each access whole with interrupts off, and only while the semaphore of the stock
+firmware's tasks is free and no access is under way. After it, it writes the old number back and has
+that register read again, so that a task stopped halfway finds the window as it left it. This
+supposes that `R_EXT_RTC_ADDR` can be read, which the program checks and prints. Interrupts are off
+for 6 ms at most, and only if the unit is that slow.
+
+The program writes no register of the unit: only `R_EXT_RTC_ADDR`, and `R_EXT_RTC_REQ` with 2, to
+read. `examples.py` compares registers 8, 9, `0x63` and `0x64` with what the BootROM makes of the
+words. To see what a power-off leaves:
+
+```sh
+python3 tools/examples.py extrtc --save=before.json
+python3 tools/examples.py extrtc --compare=before.json    # after it
+```
+
+Registers that are the same afterwards may have been written again: the comparison says which ones
+the stock firmware writes at each start, and which the BootROM fills after a loss.
+
+## alarmflags: the alarm's flag
+
+Sets the alarm of the power unit 0.25 s ahead, then 2 s ago, and looks for bit 1 of
+`R_EXTRTC_INT_STATUS` for 0.4 s; when it comes, writes 1 to it, then 0.
+[extrtc.s](../../tools/ram/examples/extrtc.s), [power unit](soc/clocks-power.md#power-unit)
+
+```asm
+        orr     r1, r0, #RINGS          @ a 1; the other bits as they are
+        mov     r0, #INT_STATUS
+        bl      put
+```
+
+IRQ `0x23` is masked meanwhile, and only bit 1 of `R_EXTRTC_INT_ENABLE` is set: the stock firmware
+sets bit 2 as well for the alarm that is to switch the camera on (*read*). It refuses if an alarm is
+set. The alarm, the enable bits and the mask are put back; if that fails, the IRQ stays masked and
+`examples.py` tries again.
+
+**Stay beside the camera**, and leave its keys alone: nothing read shows that an alarm leaves a
+running camera on, and the stock firmware's code for the alarm does not take the semaphore.
+
+## pllen: bit 15 of R_SYSTEM_PLLEN
+
+Writes the register with bit 15 at 0 and the other bits as they are, reads it back twice, and writes
+the old value. [extrtc.s](../../tools/ram/examples/extrtc.s),
+[CPU clock](soc/clocks-power.md#cpu-clock)
+
+```asm
+        str     r9, [r4, #PLLEN]
+        ldr     r1, [r4, #PLLEN]
+        powered r12                     @ until R_SYSTEM_POWER_STATE is not 0
+        ldr     r2, [r4, #PLLEN]
+        str     r6, [r4, #PLLEN]
+```
+
+It first does the same with the bit as it is, which the stock firmware also does while it runs, so
+that the code is in the cache the second time. Interrupts are off, and it refuses if the register is
+not `0x971D`.
+
+**Stay beside the camera**: if the bit switches the PLL that the CPU's clock comes from, the camera
+can hang before the old value is back. The watchdog should then restart it, if it still has a clock
+(*inferred*); if not, unplug USB and switch the camera off.
+
 ## tear: a moving bar
 
 Moves a white bar up and down, sending the pictures at each refresh of the screen or of the
@@ -511,3 +641,28 @@ and writes that hit, that miss, and past the cache; internal RAM; registers.
         subs    r2, r2, #1
         bne     1b
 ```
+
+## The cache: what is still open
+
+Not yet run on the camera. More arguments of the three programs above, and
+[modes.s](../../tools/ram/examples/modes.s); each has a name of its own in
+[examples.py](../../tools/examples.py). The head of each program says what every value would mean.
+
+| Name | Program, argument | What it asks |
+|---|---|---|
+| `single` | [replace.s](../../tools/ram/examples/replace.s), 4 and 5 | Is the line fill of a fetch a use of the way? |
+| `tags` | [cache.s](../../tools/ram/examples/cache.s), 4 and 5 | What do the tags of invalid lines hold, read by code in two different pages? |
+| `counters` | cache.s, 6 | Do the two counters count writes, and accesses past the cache? |
+| `cost2` | [cost.s](../../tools/ram/examples/cost.s), 11 to 14 | Writes to the internal RAM and to registers, a read at `0xD0000000` |
+| `buffer` | cost.s, `0x100` + n and `0x200` + n | How many writes does the write buffer take? |
+| `window` | cost.s, 15 | A read of the flash through `0xB0000000` |
+
+These could freeze the camera, for all that is known. `examples.py` runs them only with
+`--owner-there`, one at a time:
+
+| Name | Program, argument | What it asks |
+|---|---|---|
+| `sram` | cost.s, 16 | A fetch from the internal RAM |
+| `writeback` | modes.s, 0 | Does write back work as described? |
+| `flashcache` | modes.s, 1 | Is the flash at `0x30000000` cached, and what does a line fill from it cost? |
+| `lock` | modes.s, 2 | What does the lockdown command do, and what unlocks a line? |

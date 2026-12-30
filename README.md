@@ -52,9 +52,10 @@ Sessions that share the camera take turns with
 ## Reference, for programmers
 
 - [Hardware reference](docs/hardware/README.md): registers, pins, screen, keys, and the
-  [open questions](docs/hardware/open-questions.md)
-- [Emulator](emulator/README.md): runs the stock firmware to its home menu, with a web page
-  (`emulator/serve.py`)
+  [open questions](docs/hardware/open-questions.md); also
+  [as web pages, with a search](https://code.jonathanperret.net/h92-projector-cam/reference/)
+- [Emulator](emulator/README.md): runs the stock firmware, also
+  [in your browser](https://code.jonathanperret.net/h92-projector-cam/)
 
 ## Research notes
 
@@ -78,5 +79,17 @@ The code and documents of this project are under the [MIT licence](LICENSE), exc
 - [doom](doom/README.md): GNU General Public License, version 2 or later
 - [sdk/mp3](sdk/mp3/README.md): Apache License 2.0
 - the font in [sdk/firmware/assets](sdk/firmware/assets/Fredoka-OFL.txt): SIL Open Font License
-- [dumps](dumps/README.md) and [datasheets](datasheets): works of the camera's and the chips'
-  makers, to whom they belong
+- the third-party material below, which none of these licences covers
+
+## Third-party material
+
+This is an independent project, with no link to the camera's maker, its seller or Generalplus. The
+files below are not ours. They are here for education and reference only, and all rights in them stay
+with their owners:
+
+- [dumps](dumps/README.md): the camera's stock firmware, with its pictures, sounds and games, and
+  the processor's BootROM
+- [datasheets](datasheets): the data sheets of the processor (Generalplus) and of the flash (Puya)
+
+The emulator's web page loads the dumps too. Rights holders who want something removed can open an
+issue. Names and trademarks belong to their owners.

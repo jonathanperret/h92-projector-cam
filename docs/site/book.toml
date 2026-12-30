@@ -1,0 +1,18 @@
+# The hardware reference as web pages, made by mdBook: `mdbook serve docs/site` shows them on this computer, and
+# reloads them after a change. The list of pages is ../hardware/SUMMARY.md.
+[book]
+title = "H92 hardware reference"
+language = "en"
+src = "../hardware"
+
+[build]
+create-missing = false
+
+[preprocessor.links-out]
+command = "python3 links_out.py"
+
+[output.html]
+additional-css = ["wide.css"]
+no-section-label = true
+git-repository-url = "https://github.com/jonathanperret/h92-projector-cam"
+edit-url-template = "https://github.com/jonathanperret/h92-projector-cam/blob/main/docs/hardware/{path}"

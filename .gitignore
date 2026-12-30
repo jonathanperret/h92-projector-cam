@@ -7,3 +7,4 @@ build/
 target/
 /run/
 emulator/web/h92.wasm
+docs/site/book/

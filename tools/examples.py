@@ -1,10 +1,13 @@
 """Runs the examples of docs/hardware/examples.md (ram/examples/) from the camera's RAM and prints what they find. Disk mode, patched firmware, broker running.
     python3 tools/examples.py [NAME ...]     clock timer loop adc dma rtc square turn refresh lines sprite invalidate; all of them if none is named
-                                             sensor, projector, backlight, alternate, tone, handler and pace run only if named
-                                             cache, cost and replace likewise
+                                             sensor, projector, backlight, alternate, tone, handler, pace, rtcbits and timers run only if named
+                                             cache, cost, replace and extrtc likewise, and what the first three leave open: single tags counters cost2 buffer window
+    python3 tools/examples.py --owner-there NAME     sram writeback flashcache lock irqs alarmflags pllen: could freeze the camera or switch it off, so only when the owner is there
+    python3 tools/examples.py extrtc --save=FILE       keeps the registers of the power unit in a new file
+    python3 tools/examples.py extrtc --compare=FILE    compares them with those of a file
     python3 tools/examples.py --look         only reads: the state of the camera and where the code would go
 The code and the pointer are put back (see run_ram.py). Does not touch the flash."""
-import struct,sys,time
+import json,os,struct,sys,time
 import run_ram,screen
 RATE={2:32768,3:8192,4:4096}
 def ask(c,arg=0):
@@ -179,6 +182,185 @@ def pace(c,at):
             put(h,v); time.sleep(.5); a,b=rates(); print(f'0xB1 {h:#04x} {v:#04x} 0x04: screen {a:.3f} Hz, {1e3/a:.3f} ms; projector {b:.3f} Hz, {1e3/b:.3f} ms',flush=True); time.sleep(1)
     finally:
         put(*SETTINGS[0]); time.sleep(.5); print('stock values again: screen {:.3f} Hz, projector {:.3f} Hz'.format(*rates()))
+# Compared after rtcbits: control, interrupts and alarm of the real-time clock; its interrupt, 0x11
+RTC={0xc0040050:~0,0xc0040058:~0,0xc0040010:~0,0xc0040014:~0,0xc0040018:~0,0xd0100054:1<<15}
+def rtcbits(c,at):
+    regs=lambda:[run_ram.word(c,a)&m for a,m in RTC.items()]
+    day=lambda p:(p>>16)*3600+(p>>8&255)*60+(p&255); hms=lambda p:f'{p>>16:02}:{p>>8&255:02}:{p&255:02}'
+    def go(arg,ok=(1,2)):
+        r=ask(c,arg); assert r[0] in ok,'nothing done: '+(COMMON|{2:'time ran out',3:'the clock stayed busy, or midnight went by',4:"the stock firmware's copy of the time does not agree",0x11:'the clock is not as expected, its two times differ, midnight is near, or a start is missing or was not put back'}).get(r[0],hex(r[0]))
+        return r
+    def since(a,b):    # seconds between two moments: the ticks tell how often the 16 bits of timer D went round
+        d=(b[1]-a[1])&0xffff; return (d+65536*round(((b[0]-a[0])*5625-d)/65536))*UNIT
+    def edge():
+        for _ in range(6):
+            r=go(0x10000)
+            if r[0]==1 and since(r[5:7],r[1:3])<.01: return r
+        raise AssertionError('the seconds do not change')
+    def start(bit):
+        while go(0x10000)[3]&255>40: time.sleep(1)    # the write adds 10 seconds within the minute
+        for _ in range(4):
+            r=go(0x20000|bit)
+            if r[0]==1: return r
+        raise AssertionError('no new second came')
+    def watch(a,s):    # the changes of the time in s seconds after the moment a: when, how exactly known, from, to
+        found=[]
+        while True:
+            r=go(0x10000); t=since(a,r[1:3])
+            if r[0]==1: found.append((t,since(r[5:7],r[1:3]),r[4],r[3])); print(f'  {hms(r[4])} became {hms(r[3])} after {t:.4f} s'+(f', up to {found[-1][1]:.4f} s earlier' if found[-1][1]>.001 else ''))
+            if t>s: return found
+    def back():
+        for _ in range(5):
+            r=go(0x40000,(1,2,3,4,0x11))
+            if r[0]==0x11: print('  nothing to put back'); return
+            if r[0]==1: break
+        else: raise AssertionError(f'NOT PUT BACK, result {r[0]}: switching the camera off and on sets its clock again')
+        print(f'  put back: {hms(r[1])} once R_RTC_CTRL was back, {hms(r[2])} before the correction, {hms(r[3])} expected, {hms(r[4])} after; written: '+{0:'nothing',1:'the clock',2:"the stock firmware's copy",3:"the clock and the stock firmware's copy"}[r[6]])
+        assert day(r[4])-day(r[3]) in(0,1),'the time was not put back'
+    def test(bit,then):
+        try: return then(start(bit))
+        finally: back()    # also when an answer was lost
+    before=regs(); print('before: '+', '.join(f'{a:#x} = {v:#x}' for a,v in zip(RTC,before)))
+    first=edge(); print(f'the time: {hms(first[3])}')
+    def bits(r):
+        print(f'  R_RTC_CTRL {r[5]:#x}, R_RTC_BUSY {r[6]:#x}; {hms(r[3])}, then {hms(r[4])} just after')
+        f=watch(r[1:3],1.3); return any(day(b)==day(a)+1 and .9<t<1.3 for t,_,a,b in f),bool(f)
+    result={}
+    for bit in(0,0x8000,0x200):
+        print(f'bit {bit.bit_length()-1} of R_RTC_CTRL at 0:' if bit else 'R_RTC_CTRL as it is:'); moves,other=result[bit]=test(bit,bits)
+        print('  the seconds go on' if moves else '  the time changes, but not as usual' if other else '  the seconds stand still')
+        assert bit or moves,'the clock does not run as expected'
+    def written(n):
+        def then(r):
+            for _ in range(9):    # it waits 0.55 s at most, and answers 2 at once if there is more to wait
+                w=go(0x30000|n)
+                if w[0]==1: break
+                time.sleep(.05)
+            else: raise AssertionError('time ran out')
+            d=since(r[1:3],w[1:3]); print(f'  written {d:.4f} s after a new second: {hms(w[4])} became {hms(w[5])}; R_RTC_BUSY {w[6]:#x}, bit 15 at 1 for {w[3]*UNIT*1e6:.0f} us at most')
+            f=watch(w[1:3],1.4); assert f,'no change after the write'
+            t=f[0][0]; print('  a new second starts with the write' if abs(t-1)<.05 else '  the second goes on as before' if abs(t+d-1)<.05 else '  neither a new second nor the old one')
+        return then
+    for n in(30,70):
+        print(f'the seconds written {n/100} s after a new second:'); test(0,written(n))
+    last=edge(); lost=since(first[1:3],last[1:3])-(day(last[3])-day(first[3]))
+    print(f'the time: {hms(last[3])}; the clock '+('lost' if lost>=0 else 'gained')+f' {abs(lost):.3f} s in all')
+    p=c.read(0xccb50,8); print(f"the stock firmware's copy: {p[2]:02}:{p[3]:02}:{p[4]:02}")
+    assert p[2]*3600+p[3]*60+p[4]-day(last[3]) in(0,1),"the stock firmware's copy is not right"
+    now=regs(); assert now==before,'not put back: '+' '.join(map(hex,now))
+    assert abs(lost)<1.05,'the clock is off by more than a second'
+SOURCE_B=('2048 Hz','1024 Hz','256 Hz','time base B','time base A','0','1','external input B')    # the SDK's names
+RAISED=(0x1c,0x18,0x17)    # the IRQs of timers F, G, H
+def timers_ask(c):
+    # Not compared: the counts of the timers, which a start changes, and their overflow flags
+    regs=lambda:[run_ram.word(c,a)&m for a,m in ({0xc00200a0+i*0x20+o:m for i in range(3) for o,m in((0,0x7fff),(8,~0))}|{0xc0030000:0x7fff,0xc0030004:0x7fff,0xd0100030:1<<30,0xd0100054:0x1310}).items()]
+    before=regs(); ms=lambda n:n*UNIT*1e3
+    def go(arg):
+        r=ask(c,arg); now=regs(); assert now==before,'not put back: '+' '.join(map(hex,now))
+        assert r[0] in(1,2),'nothing done: '+(COMMON|{0x11:'timers F to H, time bases A and B or their interrupts are not as expected'}).get(r[0],hex(r[0]))
+        if r[0]==2: late.append(arg); print(f'{arg:#x}: time ran out')
+        return r
+    late=[]
+    return go,ms,late
+def timers(c,at):
+    go,ms,late=timers_ask(c)
+    for a,name in((1,'clock / 256'),(5,'5, constantly 1 in the SDK')):
+        print(f'timer F, source A {name}:')
+        for b in range(16):
+            r=go(0x100|a<<4|b); print(f'  source B {b:2} ({SOURCE_B[b] if b<8 else "not in the SDK"}): {r[1]} counts in {ms(r[2]):.2f} ms, {r[1]/r[2] if r[2] else 0:.4f} of the clock / 256, {r[1]/(r[2]*UNIT) if r[2] else 0:.1f} a second; stood still {r[3]} times, {ms(r[4]):.3f} ms at most; control {r[5]:#x}',flush=True)
+    for i,p in enumerate((0xfff0,0x1fff0,0xfffffff0)):
+        r=go(0x200+i); n=r[6]&0xffff; print(f'preload {p:#x}, 4096 Hz: first count {r[1]:#x}, highest {r[2]:#x}; '+(f'went down {n} times, first to {r[3]:#x} after {ms(r[4]):.3f} ms' if n else 'never went down')+'; flag '+(f'seen after {ms(r[5]):.3f} ms' if r[5] else 'not seen')+f'; control {r[6]>>16:#x}')
+    for b,s in((1,0),(1,1),(1,2),(1,3),(0,3)):
+        r=go(0x300|b<<4|s); print(f'time base {"AB"[b]}, setting {s} ({(8<<s) if b else 4} Hz in the SDK), control {r[6]:#x}: {r[1]} flags in {ms(r[5]):.1f} ms'+(f', the first after {ms(r[2]):.2f} ms' if r[1] else '')+(f', {(r[1]-1)/(r[3]*UNIT):.3f} Hz' if r[1]>1 and r[3] else '')+f'; {r[4]} still at 1 after being cleared',flush=True)
+    assert not late,'time ran out: '+' '.join(map(hex,late))
+def irqs(c,at):    # with the owner beside the camera: a wrong guess about the interrupt controller could hang it
+    go,ms,late=timers_ask(c)
+    rules=dict(lowest=min,highest=max,first=lambda w:w[0],last=lambda w:w[-1]); fits=set(rules); clean=0
+    for k in range(4):
+        order=RAISED[::-1] if k&1 else RAISED; drops=RAISED if k&2 else RAISED[::-1]
+        for _ in range(5):
+            r=go(0x400+k)
+            if r[0]!=1: break
+            one,two=(struct.pack('<I',w) for w in r[2:4])
+            print(f'raised in the order {" ".join(map(hex,order))}, dropped in the order {" ".join(map(hex,drops))}: R_INT_IRQNUM '+' '.join(map(hex,one))+(', the same again' if one==two else ', then '+' '.join(map(hex,two)))+f'; {r[1]&0xff:#x} before, {r[1]>>8&0xff:#x} after; flags {r[5]:#05b}; interrupts off for {ms(r[4])*1e3:.0f} us')
+            if r[1]==0 and r[5]==7 and set(one+two)<=set(RAISED)|{0}: break
+            print('  another interrupt waited, or a flag is missing: again')
+        else: continue
+        if r[0]!=1: continue
+        clean+=1; left=[tuple(n for n in order if n not in drops[:i]) for i in range(4)]
+        if one!=two or one[3]: fits=set()
+        fits={f for f in fits if all(rules[f](w)==n for w,n in zip(left[:3],one))}
+    print('of several IRQs that wait, the one that wins: '+(' or '.join(sorted(fits)) or 'none of lowest, highest, first and last raised') if clean==4 else 'which IRQ wins: not all four orders were seen without another interrupt')
+    assert not late,'time ran out: '+' '.join(map(hex,late))
+WINDOW=('R_EXT_RTC_CTRL','R_EXT_RTC_ADDR','R_EXT_RTC_WR_DATA','R_EXT_RTC_REQ','R_EXT_RTC_READY','R_EXT_RTC_RD_DATA')
+REGISTERS=((0,1),(2,5),(8,2),(0x10,6),(0x21,5),(0x30,6),(0x40,1),(0x50,1),(0x60,1),(0x62,8),(0x81,2))    # those of clocks-power.md
+WRITTEN={0x00:'0x15 at each start',0x02:'0x15 at each start',0x03:'bit 4 at each start',0x40:'0 at each start',0x50:'0 at each start',0x60:'bits 3:0 at each start'}    # by the stock firmware
+REFILLED=(4,5,6,8,9,0x63,0x64,0x65,0x66)    # by the BootROM, always with the same values, when 2, 4, 5 and 6 are 0
+DUMP=dict(save=None,compare=None)
+def extrtc_ask(c,arg,ok=(1,)):
+    for _ in range(5):
+        r=ask(c,arg)
+        if r[0]!=2: break
+        time.sleep(.1)    # another task is in the window: let it end
+    assert r[0] in ok,{2:'the window stays in use',3:'an access did not end in 3 ms',4:'NOT ALL PUT BACK',5:'register 0 stayed busy',6:'the counter does not hold still, or R_SYSTEM_POWER_STATE stayed at 0',0x11:'nothing done: the alarm, the semaphore or R_SYSTEM_PLLEN is not as expected'}.get(r[0],'nothing done: '+COMMON.get(r[0],hex(r[0])))
+    return r
+def ext_rtc(c):
+    r=extrtc_ask(c,0x10000); print('the window: '+', '.join(f'{n} {v:#x}' for n,v in zip(WINDOW,r[1:]))); return r
+def trimming(a,b):    # what the BootROM copies from the words at +0x4 and +0x8 (0x3880 to 0x3988): {register: (bits, value)}
+    if a>>20&1: return {8:(0x7f,b>>25),9:(7,a>>21&7),0x63:(0xff,(b>>14&1)<<7),0x64:(0xff,b>>1&15|(b>>8&3)<<4|(b>>13&1)<<6)}
+    return {8:(0x7f,a>>1&0x7f),9:(7,a>>21&7),0x63:(0xff,(a>>15&1)<<7),0x64:(0xff,a>>8&0x7f)}
+def counter(v): return sum(v[0x30+i]<<8*i for i in range(6))/32768
+def compare(old,new):
+    a,b=({int(k,16):v for k,v in d['registers'].items()} for d in(old,new)); wall=new['time']-old['time']; went=counter(b)-counter(a)
+    print(f'compared with {wall:.0f} s earlier: the counter went on by {went:.0f} s'+('' if abs(went-wall)<5+wall/1000 else ': NOT the time that passed; it was set, stopped or lost'))
+    for n in sorted(set(a)|set(b)):
+        if n in range(0x30,0x36): continue
+        note='; '.join(([f'the stock firmware writes {WRITTEN[n]}'] if n in WRITTEN else [])+(['the BootROM would write the same again after a loss'] if n in REFILLED else []))
+        x,y=(f'{d[n]:#04x}' if n in d else 'not read' for d in(a,b)); print(f'  {n:#04x}: {x} '+('kept' if x==y else f'became {y}')+(f' ({note})' if note else ''))
+    print('  the counter, 0x10 to 0x15, 0x21 to 0x25, 0x62 and 0x67 to 0x69 tell most, where they were not 0')
+def extrtc(c,at):
+    ext_rtc(c); f=extrtc_ask(c,0x30000)[1:4]; print('0xC0150004, 0xC0150008, 0xC015000C: '+' '.join(map(hex,f)))
+    regs={}; longest=0; unlike=[]
+    for first,n in REGISTERS:
+        r=extrtc_ask(c,0x20000|n<<8|first); b=struct.pack('<6I',*r[1:]); one,two=b[:n],b[8:8+n]; longest=max(longest,r[5])
+        regs.update({first+i:v for i,v in enumerate(two)}); before,back,after,ready=b[20:24]
+        if one!=two and first!=0x30: unlike.append(first)
+        print(f'  {first:#04x}: {two.hex(" ")}'+('' if one==two else f', and {one.hex(" ")} just before')+f'; R_EXT_RTC_ADDR {before:#x}, {back:#x} during the last access ({first+n-1:#x} written), {after:#x} after; bit 0 of R_EXT_RTC_READY was {ready}',flush=True)
+    print(f'longest access {longest*UNIT*1e6:.0f} us; the counter: {counter(regs):.0f} s')
+    for n,(mask,v) in trimming(*f[:2]).items(): print(f'  register {n:#x}, bits {mask:#x}: {regs[n]&mask:#x}, {"as" if regs[n]&mask==v else "NOT as"} the BootROM copies them ({v:#x})')
+    print(f'  registers 0x65 and 0x66: {regs[0x65]:#x} {regs[0x66]:#x} (0x2d 0xc7 from the BootROM)')
+    now=dict(time=time.time(),window=f,registers={f'{k:#04x}':v for k,v in regs.items()})
+    if DUMP['save']:
+        json.dump(now,DUMP['save'],indent=1); DUMP['save'].flush(); print('kept in '+DUMP['save'].name)
+    if DUMP['compare']: compare(DUMP['compare'],now)
+    assert not unlike,'read twice with two results: '+' '.join(map(hex,unlike))
+def alarmflags(c,at):    # with the owner beside the camera: nothing read shows that an alarm leaves it on
+    print('do not touch the keys meanwhile')
+    def put_back():
+        for _ in range(5):
+            r=ask(c,0x40002)
+            if r[0]==0x11: return    # nothing to put back
+            if r[0]==1: print('  put back at the second try'); return
+            time.sleep(.2)
+        raise AssertionError(f'NOT ALL PUT BACK, result {r[0]}: switching the camera off and on clears the alarm')
+    mask=lambda:run_ram.word(c,0xd0100030)>>29&1
+    before=mask(); ext_rtc(c); came=[]
+    for k,name in enumerate(('0.25 s ahead','2 s ago')):
+        print(f'the alarm {name}:')
+        try: r=extrtc_ask(c,0x40000|k)
+        finally: put_back()    # also when an answer was lost
+        s=struct.pack('<2I',*r[1:3]); rang=r[4]>>16; came.append(rang)
+        print(f'  R_EXTRTC_INT_STATUS {s[0]:#x} before, {s[1]:#x} once the alarm was written, {s[2]:#x} after {(r[4]&0xffff)*10} ms with bit 1 of R_EXTRTC_INT_ENABLE at 1: '+('the alarm came' if rang else 'no alarm'))
+        if rang: print(f'  after a 1 was written to bit 1: {s[3]:#x}'+('' if s[4]==0xff else f'; after a 0: {s[4]:#x}')+'; so '+('a 1 clears it' if not s[3]&2 else 'a 0 clears it, a 1 does not' if not s[4]&2 else 'neither clears it while the alarm is set'))
+        print(f'  {s[5]:#x} at the end; R_EXTRTC_CTRL {s[6]:#x}; IRQ 0x23 was {"masked" if s[7] else "not masked"}; the counter went on by {(r[5]-r[3]&0xffffffff)/128:.2f} s in {(r[6]>>16)*10} ms; longest access {(r[6]&0xffff)*UNIT*1e6:.0f} us')
+        assert mask()==before,'the mask of IRQ 0x23 is not put back'
+    print('an alarm already past '+('rings' if came[1] else 'does not ring')+' within 0.4 s'); assert came[0],'the alarm ahead did not come: this shows nothing'
+def pllen(c,at):    # with the owner beside the camera: the register sets the CPU's clock
+    r=extrtc_ask(c,0x50000,(1,4)); p=[r[5]>>8*i&255 for i in range(3)]
+    print(f'R_SYSTEM_PLLEN {r[1]:#x}; {r[6]>>16:#x} (bits 15:0) after its own value was written; with bit 15 written 0: {r[2]:#x} at once, {r[3]:#x} once R_SYSTEM_POWER_STATE was not 0; {r[4]:#x} after the old value was written')
+    print(f'  R_SYSTEM_POWER_STATE {p[0]:#x}, {p[1]:#x}, {p[2]:#x}; {(r[6]&0xffff)*UNIT*1e6:.0f} us by timer D, whose clock comes from the same PLL')
+    print('  bit 15 '+('can be written' if not (r[2]|r[3])>>15&1 else 'stays 1: not a plain bit' if r[2]&r[3]&0x8000 else 'changed by itself'))
+    assert r[0]==1 and run_ram.word(c,0xd000005c)==r[1],'R_SYSTEM_PLLEN is not as before'
 # Compared after tone, without the flags: the sound output, the volume, timer 4, the mask of the DMA's interrupt, the table of DMA channels taken
 SOUND={0xc00e0000:0x7fff,0xc00e0020:0x7fff,0xc00e002c:~0,0xc0020080:0x7fff,0xc0020088:~0,0xd0100030:1<<8,0xbc9b4:~0}
 def tone(c,at):
@@ -233,19 +415,64 @@ def cost(c,at):
     for arg,name in enumerate(('empty','read, in the cache','read, a new line each time','read through 0xA0000000','write, in the cache','write, a new line each time','write through 0xA0000000','read of the internal RAM','read of R_CACHE_CTRL','read of a timer register','multiplication')):
         r=ask(c,arg); assert r[0]==1,'result '+hex(r[0]); base=base or r
         print(f'{name}: {r[1]} cycles, then {r[2]}; {(r[1]-base[1])/64:.2f} and {(r[2]-base[2])/64:.2f} each')
+def each(c,args):
+    base=ask(c,0); assert base[0]==1,'result '+hex(base[0])
+    for arg,name in args:
+        r=ask(c,arg); assert r[0]==1,f'result {r[0]:#x}'+(f', CTRL of the flash controller {r[3]:#x}' if arg==15 else '')
+        print(f'{name}: {r[1]} cycles, then {r[2]}; {(r[1]-base[1])/64:.2f} and {(r[2]-base[2])/64:.2f} each'+(f'; CTRL of the flash controller {r[3]:#x}' if arg==15 else ''),flush=True)
+def single(c,at):
+    for arg,name in((4,'one word of E fetched'),(5,'two words of E fetched')):
+        r=ask(c,arg); assert r[0]==1,'result '+hex(r[0]); v=r[1:5]
+        print(f'{name}: of 8 sets, A, B, C, D still there: '+' '.join(map(str,v))+f'; E there without F: {r[5]}. '+('E did not come in: this says nothing' if r[5]!=8 else {(8,0,0,8):'The line fill of a fetch, or the hit after it, is a use of the way',(8,0,8,8):'It is not a use'}.get(v,'Neither of the two expected results')))
+def tags(c,at):
+    for arg,name in((4,'the page of the program'),(5,'another page'))*2:
+        r=ask(c,arg); assert r[0]==1,'result '+hex(r[0])
+        print(f'read by code in {name}: {r[1]} valid; invalid with the page of that code {r[2]}, with the other page {r[3]}, with 0 {r[4]}, with another value {r[5]}, the last {r[6]:#x}')
+def counters(c,at):
+    for _ in range(2):
+        r=ask(c,6); assert r[0]==1,'result '+hex(r[0]); a=[v&0xffff for v in r[1:]]; h=[v>>16 for v in r[1:]]
+        print(f'16 turns with nothing: {a[0]} accesses, {h[0]} hits; more than that with '+'; '.join(f'{n} {x-a[0]}, {y-h[0]}' for n,x,y in zip(('a write that hits','a write that misses','a read past the cache','a write past it','a read of a register'),a[1:],h[1:])))
+def cost2(c,at): each(c,((11,'write to the internal RAM'),(12,'write to a timer register'),(13,'write to R_CACHE_CFG'),(14,'read of R_SYSTEM_PLLEN')))
+def buffer(c,at):
+    for kind,name in((0x100,'through the cache'),(0x200,'through 0xA0000000')):
+        t=[]
+        for n in(*range(25),32,48,64):
+            r=ask(c,kind+n); assert r[0]==1,'result '+hex(r[0]); t.append((n,r[1],r[2]))
+        print(f'n writes in a row {name}, cycles beyond those of none: '+', '.join(f'{n}: {a-t[0][1]}/{b-t[0][2]}' for n,a,b in t))
+def window(c,at): each(c,((15,'read of the flash through 0xB0000000'),))
+def sram(c,at):
+    r=ask(c,16); assert r[0]==1 and r[1],f'result {r[0]:#x}, or the internal RAM did not keep the code'
+    print(f'64 instructions: {r[1]} cycles from the internal RAM, then {r[2]}, {r[3]} from the cache: {1+(r[2]-r[3])/64:.2f} for a fetch from the internal RAM')
+def writeback(c,at):
+    r=ask(c,0); print(f'R_CACHE_CTRL in the mode {r[1]:#x}; A in the memory after a write {r[2]} (1 it stayed in the cache), after the command 2 {r[3]} (2 written back); B in the memory after a write that misses {r[4]} (1 its line came in); A after the command 1 alone {r[5]} (2 the write is lost); at the end R_CACHE_CTRL {r[6]&255:#x}, B in the memory {r[6]>>8}')
+    assert r[0]==1,'result '+hex(r[0]); assert run_ram.word(c,0xff000000)==3,'R_CACHE_CTRL is not 3: switch the camera off'
+def flashcache(c,at):
+    r=ask(c,1); assert r[0]==1,'result '+hex(r[0])
+    print(f'read of 0x30001C00: {r[1]} cycles, again {r[2]}, the next word {r[3]}; 16 new lines {r[4]} cycles; tags with that line {r[5]}; words equal to those at 0xB0001C00 {r[6]} of 4')
+def lock(c,at):
+    r=ask(c,2); print(f'tag after the lockdown command {r[1]:#x}; still there after ten other lines {r[2]}; unlocked by '+{1:'the command 1 on its range',2:'the command 1 on the line',3:'the command 1 on the way',4:"the stock firmware's start of the cache",5:'nothing'}.get(r[3],'?')+f'; tag then {r[4]:#x}; {r[5]} ways filled again, 4 expected; the first line gives {r[6]}, 2 expected')
+    assert r[0]==1,'still locked: switch the camera off and on' if r[0]==2 else 'result '+hex(r[0])
 ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square,turn=turn,refresh=refresh,lines=lines,sprite=sprite,invalidate=invalidate)
-NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate,tone=tone,handler=handler,pace=pace,cache=cache,replace=replace,cost=cost)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment, or make a sound
+NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate,tone=tone,handler=handler,pace=pace,rtcbits=rtcbits,timers=timers,extrtc=extrtc,cache=cache,replace=replace,cost=cost,single=single,tags=tags,counters=counters,cost2=cost2,buffer=buffer,window=window)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment, or make a sound
+OWNER=dict(sram=sram,writeback=writeback,flashcache=flashcache,lock=lock,irqs=irqs,alarmflags=alarmflags,pllen=pllen)    # only with --owner-there as well: not known to be harmless
+FILE=dict(irqs='timers',alarmflags='extrtc',pllen='extrtc',single='replace',tags='cache',counters='cache',cost2='cost',buffer='cost',window='cost',sram='cost',writeback='modes',flashcache='modes',lock='modes')    # the others have a program of their own name
 def run(c,names,wait=1,look=False):
     failed=[]
     for n in names:
         print(f'--- {n}')
-        with run_ram.loaded(c,f'examples/{n}.bin',wait,look) as at:
+        with run_ram.loaded(c,f'examples/{FILE.get(n,n)}.bin',wait,look) as at:
             if look: return
-            try: (ALL|NAMED)[n](c,at)
+            try: (ALL|NAMED|OWNER)[n](c,at)
             except AssertionError as x: failed.append(n); print('FAILED',x)
     print('FAILED: '+' '.join(failed) if failed else 'PASS')
 if __name__=='__main__':
-    look='--look' in sys.argv; names=[a for a in sys.argv[1:] if a!='--look'] or list(ALL)
-    if set(names)-set(ALL|NAMED): sys.exit(__doc__)
+    look='--look' in sys.argv; there='--owner-there' in sys.argv; names=[a for a in sys.argv[1:] if a not in('--look','--owner-there')]
+    for a in [a for a in names if a.startswith(('--save=','--compare='))]: k,v=a[2:].split('=',1); DUMP[k]=v; names.remove(a)
+    names=names or list(ALL)
+    if set(names)-set(ALL|NAMED|OWNER) or any(DUMP.values()) and 'extrtc' not in names: sys.exit(__doc__)
+    if set(names)&set(OWNER) and not there: sys.exit('only with --owner-there, when the owner is there to switch the camera off: '+' '.join(n for n in names if n in OWNER))
+    if DUMP['compare']:    # the files first, before anything is loaded
+        with open(DUMP['compare']) as f: DUMP['compare']=json.load(f)
+    if DUMP['save']: DUMP['save']=open(DUMP['save'],'x')
     from gpmem import Cam
     c=Cam(); run(c,names,look=look); c.c.close()

@@ -8,6 +8,13 @@
 @ Argument 3: of 8 lines, those that come into the cache when the last instruction of the line before, a return, is run; the same when the
 @   return is the first instruction of the line before. 8 0: the CPU's fetches of the two instructions ahead bring lines in.
 @ The camera gives 16 16 0 16; 16 0 16 16; 16 0 16 16; 8 0.
+@ Argument 4: is the line fill of a fetch a use of the way? As argument 2 on 8 of the sets, but E is brought in by running a return at +0x8
+@   of the line before it: one word of E is fetched, and no more. Of 8 sets, those where A, B, C, D are still there: 8 0 0 8 it is a use,
+@   8 0 8 8 it is not. The fifth value: the sets where E is there when F is not read; if it is not 8, E did not come in, and the first four
+@   say nothing.
+@ Argument 5: the same with the return at +0xC: two words of E are fetched, and the second hits. 8 0 0 8 8 if a fetch that hits is a use,
+@   whatever argument 4 gives. The emulator lets the CPU fetch only one of the two.
+@ Arguments 4 and 5: Not yet run on the camera.
 @ Result: 1 when done, 0x10 unknown argument, 0x11 the cache is not as the stock firmware sets it (R_CACHE_CTRL = 3); then the values.
 @ Uses 6 x 256 bytes from 0x5400 below the program's page, in the free part of the heap that tools/run_ram.py checks, and puts them back.
         .include "example.inc"
@@ -22,7 +29,7 @@
         .equ    LINES, 6
 example:
         push    {lr}
-        cmp     r6, #3
+        cmp     r6, #5
         movhi   r0, #0x10
         bhi     no
         ldr     r10, =R_CACHE_CTRL
@@ -53,6 +60,7 @@ example:
         bl      invalidate
         cmp     r6, #3
         beq     ahead
+        bhi     single
         b       ways
 done:   bl      invalidate
         adr     r8, saved
@@ -173,6 +181,71 @@ ahead:  ldr     r3, =0xe12fff1e                 @ bx lr
         subs    r8, r8, #12
         beq     1b
         b       done
+
+single: ldr     r3, =0xe12fff1e                 @ bx lr
+        cmp     r6, #4
+        moveq   r8, #8                          @ where the return is
+        movne   r8, #12
+        add     r0, r9, #4 * WAY
+        add     r0, r0, r8
+        mov     r7, #0
+1:      str     r3, [r0, r7]                    @ in the line before each E
+        add     r7, r7, #32
+        cmp     r7, #SETS * 16
+        blo     1b
+        mov     r3, #1
+        bl      five
+        mov     r7, #16
+1:      add     r0, r4, r7
+        add     r3, r5, #4
+        mov     lr, #4
+2:      ldr     r1, [r0], r12
+        ldr     r2, [r3]
+        add     r2, r2, r1
+        str     r2, [r3], #4
+        subs    lr, lr, #1
+        bne     2b
+        add     r7, r7, #32
+        cmp     r7, #SETS * 16
+        blo     1b
+        bl      invalidate
+        mov     r3, #0
+        bl      five
+        mov     r7, #16
+1:      add     r0, r4, #4 * WAY
+        ldr     r1, [r0, r7]                    @ E
+        ldr     r2, [r5, #20]
+        add     r2, r2, r1
+        str     r2, [r5, #20]
+        add     r7, r7, #32
+        cmp     r7, #SETS * 16
+        blo     1b
+        b       done
+five:   push    {lr}                            @ A, B, C, D, A, E by a fetch, and F if r3 is 1; then 0 in the memory
+        mov     r2, #1
+        bl      set
+        mov     r12, #WAY
+        mov     r7, #16
+1:      add     r0, r4, r7
+        ldr     r1, [r0]                        @ A
+        ldr     r1, [r0, r12]!
+        ldr     r1, [r0, r12]!
+        ldr     r1, [r0, r12]!                  @ D
+        ldr     r1, [r4, r7]                    @ A
+        add     r0, r0, r12                     @ E
+        sub     r1, r0, #16
+        add     r1, r1, r8
+        mov     lr, pc
+        bx      r1
+        cmp     r3, #1
+        ldreq   r1, [r0, r12]                   @ F
+        add     r7, r7, #32
+        cmp     r7, #SETS * 16
+        blo     1b
+        mov     r2, #0
+        bl      set
+        pop     {lr}
+        bx      lr
         .ltorg
         .balign 4
 saved:  .space  LINES * SETS * 16
