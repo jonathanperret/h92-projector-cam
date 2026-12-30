@@ -79,7 +79,8 @@ impl Machine {
     }
 
     /// SHORTCUT: an app of ours, an ELF file, in the SDRAM at address 0 of a camera otherwise as at power-on. No
-    /// BootROM ran: the clock is at its lowest and the watchdog off, where a real start sets both.
+    /// BootROM ran: the clock is at its lowest and the watchdog off, where a real start sets both. Of what the BootROM
+    /// does, only the bit that keeps the camera on without the power key is set.
     pub fn app(rom: Vec<u8>, flash: Vec<u8>, elf: &[u8]) -> Result<Self, String> {
         let mut m = Self::from_reset(rom, flash);
         m.start_app(elf)?;
@@ -92,6 +93,8 @@ impl Machine {
         // Not zeros, so that an app that forgets to clear its .bss fails here too
         self.bus.sdram.fill(0xa5);
         self.bus.sdram_at_0 = true;
+        // R_SYSTEM_POWER_CTRL0, as the BootROM leaves it: or the camera goes off when the power key is let go
+        self.bus.write32(0xd000_0064, 1);
         self.enter(&app);
         Ok(())
     }

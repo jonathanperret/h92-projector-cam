@@ -1,5 +1,6 @@
 //! Apps of ours, ELF files that have the whole camera: tests/data/app.s, built by ../tools/ram/build.py.
 use h92emu::cpu::Event;
+use h92emu::cpu::Memory;
 use h92emu::elf;
 use h92emu::image;
 use h92emu::machine::{Machine, Stop};
@@ -231,6 +232,16 @@ fn what_the_tests_of_apps_use() {
     m.power_key(false);
     assert_eq!(m.bus.per.sys.power, 0);
     assert!(m.take_sound().is_empty());
+}
+
+/// An app that changes another bit of the register of the supply, and the power key is let go
+#[test]
+fn stays_on_without_the_power_key() {
+    let mut m = started(SET_UP);
+    let v = m.bus.read32(0xd000_0064);
+    m.bus.write32(0xd000_0064, v | 0x100);
+    m.power_key(false);
+    assert_eq!(m.run_for(0.1), Stop::Limit);
 }
 
 /// A photo that the stock firmware took

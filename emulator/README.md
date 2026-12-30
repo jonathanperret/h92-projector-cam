@@ -91,7 +91,8 @@ endian, ARM, linked at address 0, whose vectors come first. Its segments are cop
 
 - **`--app` alone is a shortcut**: RAM full of `0xA5`, the SDRAM at 0, supervisor mode, interrupts
   masked, and all else as at power-on, without the BootROM: the clock at its lowest, the watchdog
-  off, the panel not set up.
+  off, the panel not set up. Only bit 0 of `R_SYSTEM_POWER_CTRL0` is set, as the BootROM leaves it:
+  without it the camera goes off when the power key is let go.
 - **With `--takeover N`** the stock firmware runs N instructions first. Then its last picture is
   sent to its end, the interrupts are masked, the sound is stopped with its volume at 0, the DMA
   channels are reset, and the app starts with all else as the stock firmware left it: clock at
