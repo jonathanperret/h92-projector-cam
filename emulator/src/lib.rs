@@ -4,6 +4,7 @@
 //! `periph` holds the peripherals. `machine` ties them together.
 
 pub mod bus;
+pub mod cache;
 pub mod cardimage;
 pub mod cpu;
 pub mod debug;

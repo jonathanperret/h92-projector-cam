@@ -72,6 +72,9 @@ impl Machine {
     #[inline(always)]
     pub fn step(&mut self) -> Event {
         let pc = self.cpu.pc();
+        if self.cpu.steps & 63 == 0 {
+            self.cpu.steps += self.bus.take_owed();
+        }
         self.bus.pc = pc;
         self.bus.step = self.cpu.steps;
         self.recent[self.cpu.steps as usize % RECENT] = pc;

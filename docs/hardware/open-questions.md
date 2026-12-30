@@ -31,6 +31,12 @@ What a game needs first ([coverage](coverage.md#what-an-app-needs)).
 
 | Question | What is known | Test |
 |---|---|---|
+| Which line of the cache does a new one replace? Does a write bring its line in? Are 0 and `0x20000000` two addresses to it? | [clocks-power](soc/clocks-power.md#cache): in turn, no, yes: *guesses*, and *inferred* | RAM: [cache](examples.md#cache-how-it-works), arguments 0 and 1 |
+| Do code and data share the cache, so that new code can run without a command? | yes, *data sheet* | RAM: the same, argument 2: it should give 1, 3, 3, 4 |
+| What do the cache's tags hold? What do its two counters count? | [clocks-power](soc/clocks-power.md#cache): *read*; names only | RAM: the same, argument 3, by itself and last: no code that the stock firmware runs opens the tags |
+| What do a miss, a write, the internal RAM and a register cost? | 1 cycle for a fetch from the cache, 17 past it (*inferred* from [loop](examples.md#loop-with-the-cache-and-without)); the emulator counts 2 for any instruction | RAM: [cost](examples.md#cost-of-an-access). Then count them in the emulator, instruction by instruction |
+| Are the flash at `0x30000000` and the internal RAM cached? What does the lockdown command do? | *guesses* | RAM: the time of a second read of the same word, against the first; then lock a line, read ten others of its set, and see if it is still there |
+| Does write back work as described? | bit 2 of `R_CACHE_CTRL`: *SDK* | RAM, with interrupts off and all put back: set it, write a word, read it through `0xA0000000` before and after the command 2 on its range |
 | What replaces the BootROM by the SDRAM at address 0? | a *guess* | RAM: read `0xD0200000` to `+0x3FC` and `0xC0000100` to `+0x17C`; then look in the BootROM for the write |
 | What does timer source B do? Does the count go beyond 16 bits? | [timers](soc/timers.md) | RAM: a free timer (5 to 7) against timer 3, for each value of source B; then a preload of `0xFFF0`, to see whether it overflows at `0x10000` |
 | Do the time bases work as described? | *read* | RAM: start one with its interrupt off, watch bit 15 |

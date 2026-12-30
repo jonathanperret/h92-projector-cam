@@ -231,6 +231,11 @@ fn main() {
         m.cpu.steps,
         m.cpu.steps as f64 / dt / 1e6
     );
+    for (pc, (n, a)) in &m.bus.cache.stale {
+        eprintln!(
+            "stale: {n} reads of old contents of the cache at pc 0x{pc:x}, the last of 0x{a:x}"
+        );
+    }
     print_state(&m);
     let sp = m.cpu.reg(13);
     eprint!("stack:");

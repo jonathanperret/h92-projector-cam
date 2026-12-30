@@ -59,6 +59,8 @@ impl Camera {
     }
     pub fn run(&mut self, seconds: f64) {
         assert_eq!(self.go(seconds), Stop::Limit, "{}", self.out);
+        // The stock firmware forgets the cache's old contents wherever another part of the chip writes
+        assert_eq!(self.m.bus.cache.stale, Default::default());
     }
     /// Until the stock firmware has printed `text`
     pub fn run_to(&mut self, text: &str, seconds: f64) {

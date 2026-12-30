@@ -153,20 +153,42 @@ It read `0x24`, bits 5 and 2, with USB plugged in and the button not held, and `
 
 ## Cache
 
-`0xFF000000` (*read*, with the *SDK*'s names and bits, which the stock firmware's values fit):
+16 KiB, for code and data together (*data sheet*): 4 ways of 256 lines of 16 bytes (*read*: the
+commands take a way of 0 to 3 and bits 11:4 of the address, and the ranges are whole 16 bytes). A
+line is known by bits 29:4 of its address (*read*), so an address from 0 and the same one from
+`0x20000000` are two different lines (*inferred*).
+
+| Address | Cached? |
+|---|---|
+| From 0, where the stock firmware runs and has its data | Yes (*seen*) |
+| `0x20000000`, the same memory | Its lines would be apart (*inferred*); the stock firmware does not read there (*run*) |
+| `0xA0000000`, the same memory | No (*seen*) |
+| `0x30000000`, `0xB0000000`, the flash | *Guess*: yes, no, as bit 31 says for the SDRAM |
+| Internal RAM, registers | *Guess*: no |
+
+Registers at `0xFF000000` (*read*, with the *SDK*'s names and bits, which the stock firmware's
+values fit):
 
 | Offset | Name | Meaning |
 |---|---|---|
 | 0x0 | `R_CACHE_CTRL` | 0 cache on, 1 write buffer on, 2 write back. It reads 3 with the stock firmware running (*seen*) |
-| 0x4 | `R_CACHE_CFG` | 2 opens the tags at `0xF7000000`; 0 bursts (*SDK*) |
+| 0x4 | `R_CACHE_CFG` | 2 opens the tags at `0xF7000000`; 0 bursts, not with write back; 1 single accesses (*SDK*) |
 | 0x8 | `R_CACHE_INVALID_LINE` | Command on a line: 31 go, 11:4 line, 3:2 way, 1 write it to memory, 0 forget it |
-| 0xC | `R_CACHE_LOCKDOWN` | 31 keep the line of the address in 29:4, 3:2 way |
+| 0xC | `R_CACHE_LOCKDOWN` | 31 keep the line of the address in 29:4, 3:2 way. No code of the stock firmware calls the routine that does it, `0x17DB8` (*read*) |
 | 0x10 | `R_CACHE_DRAIN_WRITE_BUFFER` | Write 1 to empty the write buffer |
+| 0x14 | `R_CACHE_DRAIN_LINE` | *SDK* only: as +0x8 with bit 1 |
 | 0x18 | `R_CACHE_INVALID_BANK` | As +0x8, for a whole way |
-| 0x1C, 0x20 | `R_CACHE_INVALID_RANGE_SEZE`, `_ADDR` | The same for a range of addresses (*SDK*; spelt so) |
+| 0x1C, 0x20 | `R_CACHE_INVALID_RANGE_SEZE`, `_ADDR` | The same for a range of addresses (*SDK*; spelt so): size, then bit 31, 29:4 address, 1 and 0 as in +0x8 |
+| 0x40, 0x44 | `R_CACHE_ACCESS_COUNT`, `R_CACHE_HIT_COUNT` | Name only (*SDK*) |
+
+**Tags**, while bit 2 of +0x4 is 1: a word for each line at `0xF7000000` + way x `0x100000` + bits
+11:4 of the address. Bits 17:0 are bits 29:12 of the address, 18 locked, 19 valid (*read*; the
+*SDK*'s chips, with half the cache, have one more bit of address and these two one place higher).
 
 A loop of two instructions, 1000 turns, took 4014 cycles with the cache and 68948 through
-`0xA0000000`, which bypasses it (*seen*).
+`0xA0000000`, which bypasses it (*seen*). An ARM7TDMI makes 4 fetches a turn there, as it fetches
+two instructions more after each branch taken. That is 1 cycle for a fetch from the cache, and 17 for
+one past it (*inferred*). What a miss and a write cost is [open](../open-questions.md#chip).
 
 **Around DMA**, with +0x0 = 3 as the stock firmware leaves it:
 
@@ -184,6 +206,19 @@ A loop of two instructions, 1000 turns, took 4014 cycles with the cache and 6894
 
 The address is the normal one, from 0. While bit 2 of +0x0 is 0, forgetting loses nothing.
 
+**What the stock firmware does**: it starts with the cache off, forgets all four ways and sets +0x0
+to 3 (`0x18158`). `0x17FEC` forgets a range, `0x17F5C` writes one to the memory, which does nothing
+without write back. It forgets the destination before each DMA (`0x1A9AC`, `0x1AC04`, `0x1AEAC`,
+`0x1B200`, `0x1B3D4`), the sectors read from the card (`0xF4FC`, `0xF530`, `0xFB6C`) and the buffers
+of codec, scalers and sound (`0x9FE4`, `0xB688`, `0x32034`, `0x34510`, `0x78270`, `0x7BFF4`,
+`0x7D2C8`, `0x7D2FC`, `0x7D550`) (*read*; which buffer is whose is *inferred*). In the emulator it
+never reads old contents, and never reads through `0xA0000000`; with its forget commands ignored,
+photos, videos and music fail (*run*).
+
+**A program of ours**: what it writes at an address from 0 can be run from there at once, as code
+and data share the cache (*data sheet*). Code that DMA, USB or a write through `0xA0000000` put
+there needs its lines forgotten first (*inferred*).
+
 **Example:** [loop](../examples.md#loop-with-the-cache-and-without),
 [dma](../examples.md#dma-a-copy-and-the-cache),
 [forget](../examples.md#forget-see-what-dma-wrote).
@@ -198,8 +233,14 @@ ring. The other registers of the power unit are a memory, zeros without a batter
 counter outlive a power-off. The camera goes off when bit 0 of +0x64 is cleared and neither the
 power key nor a charger supplies it (*inferred*). An alarm switches it on if bits 1 and 2 of `0x50`
 are set (*guess*). The watchdog is modelled, with a period that doubles at each step from 0.5 s for
-2 (a *guess* but for the 0.5 s). The cache is not: a program that forgets it works there and may
-fail on the camera.
+2 (a *guess* but for the 0.5 s).
+
+The cache is modelled for its contents: DMA, codecs, scalers, microphone and USB write the memory
+only, so what was *seen* around DMA happens there too, and `h92emu` lists at its end the
+instructions that read old contents. Of its times only one is: a read through `0xA0000000` costs 16
+cycles more. *Guesses*: each way is replaced in turn; a write that misses brings no line in, but
+does with write back; a forget command takes locked lines too; the lockdown command reads its line in;
+the write buffer is always empty. The two counters are not modelled.
 
 **Sources.** Stock firmware: `0x987DC` (clock), `0x15DF4` (clock change), `0x15284` (flash divider),
 `0x9853C`, `0x9855C`, `0x987C8` and `0x64AA0` (watchdog), `0x14320`, `0x13AD8` and `0x146EC`

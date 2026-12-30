@@ -7,7 +7,7 @@
 | `0x00000000` | | At reset the BootROM; later the SDRAM, for the exception vectors | *read*; SDRAM at 0 *seen* |
 | `0x20000000` | 8 MiB | SDRAM | *seen*; the size from the data sheet |
 | `0x30000000` | 8 MiB | Flash, read-only window; used as the source address of the image | *inferred*, same as `0xB0000000` |
-| `0xA0000000` | 8 MiB | SDRAM again, same contents | *seen*, first 4 KiB. Without the cache: *inferred* |
+| `0xA0000000` | 8 MiB | SDRAM again, same contents, without the [cache](clocks-power.md#cache) | *seen* |
 | `0xB0000000` | 8 MiB | Flash, read-only window | *seen*: the dump was read there |
 | `0xC0000000`–`0xDFFFFFFF` | | Peripherals, below | *read* |
 | `0xF0000000` | 32 KiB | BootROM | *seen* |

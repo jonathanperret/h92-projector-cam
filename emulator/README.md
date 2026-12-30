@@ -78,7 +78,8 @@ cargo test --release -- --ignored                # the whole card update, about 
 ```
 
 Serial output goes to standard output, the rest to standard error. At the end comes a table of the
-accesses to registers that are guessed or not modelled. A changed flash or card is kept only with
+accesses to registers that are guessed or not modelled. Lines that begin with `stale:` name the
+instructions that read old contents of the [cache](#cache): a mistake of the program. A changed flash or card is kept only with
 `--save-flash` or `--save-card`.
 
 ## Parts
@@ -87,6 +88,7 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 |---|---|
 | [src/cpu](src/cpu/mod.rs) | ARM and Thumb interpreter (ARMv4T), modes, exceptions; knows nothing of the camera |
 | [src/bus.rs](src/bus.rs) | Address map, memories, DMA copies, the last picture sent to the display |
+| [src/cache.rs](src/cache.rs) | The CPU's cache: which lines it holds, and the contents of those that differ from the memory |
 | [src/periph](src/periph/mod.rs) | One file per peripheral: what is modelled, and how it is known |
 | [src/jpeg.rs](src/jpeg.rs), [src/pixels.rs](src/pixels.rs) | JPEG compression and decompression, and pixel formats, for the [codec](src/periph/codec.rs) and the [scaler](src/periph/scaler.rs) |
 | [src/scene.rs](src/scene.rs) | What the image sensor sees |
@@ -132,6 +134,22 @@ the camera the check passes: `0xB39C4` is 1 and `0xB36C0` is 128 (*seen*). The n
 the flash dump; [read_identity.py](../tools/read_identity.py) read them from the camera into
 `dumps/flash-identity.bin`, which the page and the command line load by themselves.
 How the check works: [docs/notes/firmware.md](../docs/notes/firmware.md#the-check-of-the-flash-chip).
+
+### Cache
+
+The CPU reads code and data through a model of its
+[cache](../docs/hardware/soc/clocks-power.md#cache), always on; the other parts of the chip read and
+write the memory. A program that forgets to give the command after a DMA therefore fails here as on
+the camera. The stock firmware forgets nothing: it never reads old contents (*run*), its pictures,
+messages and times are the same as without the model, and the [tests](#tests) check that it stays so.
+
+The cache writes through, so the model keeps contents only for the lines that differ from the memory,
+which are few; for the others it keeps the tag. This is exact: a test compares it with a plain cache
+in 400000 random accesses. It takes 5 to 8 % more of this computer's instructions, and up to 7 % more
+time in the page (measured with Node.js: start, home menu, preview, recording).
+
+What the tests or the command line change from outside (`Bus::poke`) is seen by the CPU at once;
+what a part of the chip writes goes through `Bus::master_write`.
 
 ### What the camera sees
 
@@ -249,6 +267,9 @@ period, a guess. Take the charger out first.
 - [tests/examples.rs](tests/examples.rs): the [examples](../docs/hardware/examples.md) of the
   hardware reference, with the results that the camera gave where the emulator models them; and
   [invert.s](../tools/ram/invert.s) beside the stock firmware.
+- [src/cache.rs](src/cache.rs): each command, write back, locked lines, and the comparison with a
+  plain cache. In [tests/examples.rs](tests/examples.rs), `stale_code` shows why
+  [run_ram.py](../tools/run_ram.py) reads other addresses after it has loaded a program.
 - [tests/usb_unlock.rs](tests/usb_unlock.rs): the stock firmware's USB command code refuses memory
   reads as it is, and allows them with the one-byte patch. The routines that drive the USB hardware
   are replaced.
@@ -280,7 +301,12 @@ described so.
 | The alarm comes when the counter reaches it, if enabled then; one already past does not ring | When the alarm rings |
 | Real-time clock: bit 15 of `R_RTC_CTRL` runs it; its seconds change together with the counter's | Up to 1 s between the time shown and the alarm |
 | Fuses, startup straps and every stored register read 0 at first | See the end-of-run table |
-| 2 clock cycles per instruction | All delays, and the speed that the page calls the camera's |
+| 2 clock cycles per instruction, whether the cache has it or not | All delays, and the speed that the page calls the camera's |
+| A data read through `0xA0000000` costs as much as a fetch there (*seen* for a loop: 17 cycles each), a write no more than usual | Speed of programs that use it; the stock firmware does not |
+| Cache: a new line replaces each way in turn, an empty one first | Which old contents are still seen |
+| Cache: a write that misses brings no line in, but does with write back | The same |
+| Cache: addresses below `0x80000000` are cached, the flash at `0x30000000` too; the internal RAM is not | Little: the stock firmware does not read there |
+| Cache: the lockdown command reads its line in; a forget command takes locked lines too; the write buffer is always empty | Little: the stock firmware locks nothing |
 | Interrupts masked at reset; lowest number first | Order of handlers |
 | Flash ID `85 60 17`, from the P25D64SH data sheet; erase and program take no time | Little |
 | DMA, SPI, card and analogue conversions take no time, but for a card command that nothing answers: 112 clocks of the card | Races are hidden |
