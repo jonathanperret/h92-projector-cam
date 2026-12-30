@@ -14,7 +14,8 @@ it (*read*):
 
 Bit 15 is set on the camera, but not in what the stock firmware writes in the emulator, `0x171D`.
 All the code found that writes the register keeps the bit, and none looks at it (*read*): so the
-chip sets it, or it is 1 at reset (*inferred*).
+chip sets it, or it is 1 at reset (*inferred*). One of these writes, of the flash's divider, is made
+at full speed with no precaution (*read*, `0x15284`).
 
 Bits 13:9 are a divider for the flash (*read*). To change the clock, the stock firmware waits until
 `R_SYSTEM_POWER_STATE` (+0x3C) is not 0, before and after (*read*). It read 2 on the camera, with
@@ -107,12 +108,22 @@ driver, `drv_l1_rtc.h`. All *read*, but for what is marked:
 | `0x02` | `R_EXTRTC_RELIABLE` | The stock firmware writes `0x15` if it finds another value |
 | `0x02`, `0x04`, `0x05`, `0x06` | | If all four are 0, the BootROM takes this for a first start and writes the signature `0xA5`, `0x12`, `0x34`, `0x56` |
 | `0x03` | `R_EXTRTC_LVR` | Written by the stock firmware; the name suggests a low-voltage reset (*inferred*) |
+| `0x08`, `0x09`, `0x63`–`0x66` | | On a first start the BootROM writes bits 6:0 of 8, bits 2:0 of 9, `0x63` and `0x64` from the [words at `0xC0150000`](memory-map.md#peripherals), and `0x2D` to `0x65`, `0xC7` to `0x66` |
 | `0x10`–`0x15` | `R_EXTRTC_LOAD_TIME0` to `5` | New value of the counter, lowest byte first |
 | `0x21`–`0x25` | `R_EXTRTC_ALARM0` to `4` | Alarm: bits 47:8 of the counter's value, lowest byte first |
 | `0x30`–`0x35` | `R_EXTRTC_TIME0` to `5` | The counter, 48 bits, 32768 a second, lowest byte first |
 | `0x40` | `R_EXTRTC_INT_STATUS` | Bit 1 alarm; 0 second and 2 wake-up (*SDK*). The handler writes 0 to clear |
 | `0x50` | `R_EXTRTC_INT_ENABLE` | Same bits. With an alarm set, the stock firmware sets bit 2 too before it switches off; its start writes 0 |
 | `0x60` | `R_EXTRTC_PWM_CTRL` | Written by the stock firmware; two PWM outputs in the *SDK*, with periods and preloads at `0x62` to `0x69` |
+
+**The stock firmware shares the window between its tasks**, with interrupts on during an access. Its
+tasks take a semaphore, whose address is at `0xBC86C`, to read or set the counter, and task
+changes are off while an alarm is set; the rest of the code of the alarm (`0x64620`, `0x6464C`,
+`0x64684`), the handler of the interrupt and the start do neither (*read*). It
+waits 100 ms at most for `R_EXT_RTC_READY`. In disk mode, with no key pressed, it does not use the
+window (*run*).
+
+**Example:** [extrtc](../examples.md#extrtc-the-power-units-registers), not yet run on the camera.
 
 Interrupt line `0x23`. The counter holds the time since the start of the year that the stock
 firmware keeps in its settings, in the flash: [the emulator's
