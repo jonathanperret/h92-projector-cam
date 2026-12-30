@@ -33,9 +33,9 @@ python3 doom/build.py --run --card-file doom1.wad --screen a.ppm --limit 700M   
 
 | Key | In the game | In a menu |
 |---|---|---|
-| Projector | Forward. A tap goes on by itself | Up |
+| Projector | Forward, while turning or firing too. A tap goes on by itself | Up |
 | Shutter | Back; stops going forward | Down |
-| Left, Right | Turn, while going forward too | Less or back, more or choose |
+| Left, Right | Turn, while going forward or firing too | Less or back, more or choose |
 | OK | Fire; in front of a door or a switch, use it | Choose |
 | Power, a tap | Next weapon | Back |
 | Power, 0.6 s | Menu | Close the menu |
@@ -46,10 +46,10 @@ With `--wide`, `build.py` makes a version with finer walls and creatures, in 320
 instead of 11.1, and 25.6 instead of 20.3 at most: still 35 pictures a second nearly all the time.
 The detail setting in the options then changes nothing.
 
-The camera sees one key at a time, hence the tap that keeps the player going. He always runs,
-unless the options say otherwise. The map is in the menu. A saved game, in `APPS/doom.sav`, holds
-the map, the weapons and the ammunition, not the place on the map: it starts at the map's
-beginning.
+The camera sees two keys at a time, and Shutter only alone. The tap that keeps the player going
+leaves both for turning and firing. He always runs, unless the options say otherwise. The map is in
+the menu. A saved game, in `APPS/doom.sav`, holds the map, the weapons and the ammunition, not the
+place on the map: it starts at the map's beginning.
 
 ## Licence and origin
 
