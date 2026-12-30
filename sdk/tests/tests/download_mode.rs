@@ -108,6 +108,11 @@ fn trial_then_the_real_mode() {
     println!("{text}");
     assert!(text.contains("the computer came") && text.contains("USB reset true serial true WD 0"));
     c.run(SECOND);
+    // The report could not be seen with the serial port on
+    let writes = c.m.bus.log.entries.iter();
+    let writes = writes.filter(|((a, write, ..), _)| *write && *a == 0xC007_0008);
+    let last = writes.max_by_key(|(_, e)| e.first_step).unwrap().1;
+    assert_eq!(last.values, [0]);
     let before = c.m.bus.screen.rgb();
     assert!(before.iter().any(|v| *v != 0), "the screen is black");
     assert_eq!(c.m.enumerated(15.0).unwrap().id(), DOWNLOAD);

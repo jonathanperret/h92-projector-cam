@@ -117,6 +117,7 @@ dependencies = [
  "h92",
  "launcher",
  "mp3",
+ "versions",
 ]
 
 [[package]]

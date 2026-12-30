@@ -3,10 +3,10 @@ use super::settings::draw_title;
 use super::*;
 use crate::battery::{level, Level};
 use crate::board::{Cable, FileError, Reading};
-use crate::flash::Crc;
 use crate::update::{install, place, Header, Refusal, FILE, HEADER};
 use alloc::vec;
 use h92::keys::Key;
+use versions::Crc;
 
 /// Of the battery's five
 const STEPS_NEEDED: u8 = 3;

@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 #[path = "common/flash.rs"]
 mod flash;
-use flash::{SLOTS, crc32, firmware, image, made, made_as, target};
+use flash::{RESCUE, SLOTS, crc32, firmware, image, made, made_as, target};
 
 /// Key codes of the stock firmware
 const PROJECTOR: u32 = 2;
@@ -66,6 +66,19 @@ fn second(flash: &mut [u8], number: u32) {
     flash[at + 0x100..][..stock.len()].copy_from_slice(&stock);
 }
 
+/// While the serial port is on, it holds a data line of the screen on the camera (`soc/uart.md`). From the chip's reset on nobody
+/// switches it on, and our firmware switches it off itself, whatever ran before.
+#[test]
+fn the_serial_port_stays_off() {
+    let m = switch_on(image(), None);
+    let writes = m.bus.log.entries.iter();
+    let writes: Vec<_> = writes
+        .filter(|((a, write, ..), _)| *write && *a == 0xC007_0008)
+        .collect();
+    assert!(writes.iter().all(|(_, e)| e.values == [0]), "{writes:x?}");
+    assert!(writes.iter().any(|((_, _, pc, ..), _)| *pc < 0x30_0000), "{writes:x?}");
+}
+
 #[test]
 fn the_newest_starts() {
     let mut flash = image();
@@ -73,7 +86,7 @@ fn the_newest_starts() {
     assert_eq!((runs(&m, "ours"), m.bus.per.flash.erases), (Runs::Ours, 0));
     // With one program only, the key changes nothing
     let one = made_as("image-one", "image", &["--one"], Some(firmware()));
-    assert!(one[SLOTS[1]..STAGE].iter().all(|b| *b == 0xFF));
+    assert!(one[SLOTS[1]..RESCUE].iter().all(|b| *b == 0xFF));
     let m = switch_on(one, Some(PROJECTOR));
     assert_eq!(runs(&m, "one-key"), Runs::Ours);
     second(&mut flash, 0);
@@ -148,7 +161,7 @@ fn nothing_whole_leads_to_usb() {
     for slot in SLOTS {
         flash[slot + 0x1000] ^= 1;
     }
-    let mut m = usb(flash);
+    let mut m = usb(without_rescue(flash));
     // It stays there without a computer: no watchdog, and no new look at the flash, which would start the first stage again
     const FIRST_STAGE: u32 = 0x30_0000;
     assert_eq!(m.run(2_000_000_000, &[FIRST_STAGE], |_| {}), Stop::Limit);
@@ -236,9 +249,18 @@ fn the_first_stage_fits() {
     assert!(image()[STAGE + 0x1000..].iter().all(|b| *b == 0xFF));
 }
 
-/// Until the BootROM's USB loop or a program: whether it is the first, and how long it took, in instructions.
-fn to_usb(flash: Vec<u8>, key: Option<u32>, cable: bool, adc: bool) -> (bool, u64) {
+/// What the first stage does, and how long it took, in instructions.
+#[derive(Debug, PartialEq)]
+enum Goes {
+    /// To one of the two versions
+    Version,
+    Rescue,
+    /// To the BootROM's USB mode
+    BootRom,
+}
+fn goes(flash: Vec<u8>, key: Option<u32>, cable: bool, adc: bool) -> (Goes, u64) {
     const CABLE: u32 = 4;
+    let rescue = flash[RESCUE + 0x100..][..0x100].to_vec();
     let mut m = Machine::from_reset(dump("bootrom.bin"), flash);
     m.bus.per.uart.echo = false;
     m.bus.per.adc.dead = !adc;
@@ -248,39 +270,90 @@ fn to_usb(flash: Vec<u8>, key: Option<u32>, cable: bool, adc: bool) -> (bool, u6
         m.bus.per.sys.power |= CABLE;
     }
     // Where every program starts
-    let end = m.run(400_000_000, &[USB_LOOP, 0], |_| {});
-    assert!(matches!(end, Stop::Breakpoint(_)), "{end:?}");
-    (end == Stop::Breakpoint(USB_LOOP), m.cpu.steps)
+    let to = match m.run(400_000_000, &[USB_LOOP, 0], |_| {}) {
+        Stop::Breakpoint(USB_LOOP) => Goes::BootRom,
+        Stop::Breakpoint(0) if m.bus.sdram[..0x100] == rescue => Goes::Rescue,
+        Stop::Breakpoint(0) => Goes::Version,
+        end => panic!("{end:?}"),
+    };
+    (to, m.cpu.steps)
+}
+const CHECK_MARK: u32 = 1;
+/// One bit of the rescue program is wrong.
+fn without_rescue(mut flash: Vec<u8>) -> Vec<u8> {
+    flash[RESCUE + 0x1000] ^= 1;
+    flash
 }
 
-/// The check mark held at the start, with a cable in: the BootROM's USB mode, whatever the flash holds behind the first stage.
+/// The check mark held at the start, with a cable in: the rescue program, whatever the flash holds before it, and the BootROM's
+/// USB mode if it is damaged.
 #[test]
-fn the_check_mark_leads_to_usb() {
-    const CHECK_MARK: u32 = 1;
+fn the_check_mark_leads_to_the_repair() {
     let good = image();
-    assert!(to_usb(good.clone(), Some(CHECK_MARK), true, true).0);
     let mut empty = good.clone();
-    empty[0x1000..STAGE].fill(0);
-    assert!(to_usb(empty, Some(CHECK_MARK), true, true).0);
+    empty[0x1000..RESCUE].fill(0);
+    for flash in [good.clone(), empty] {
+        assert_eq!(goes(flash.clone(), Some(CHECK_MARK), true, true).0, Goes::Rescue);
+        assert_eq!(
+            goes(without_rescue(flash), Some(CHECK_MARK), true, true).0,
+            Goes::BootRom
+        );
+    }
+    // Its place blank, or its record damaged
+    let mut blank = good.clone();
+    blank[RESCUE..STAGE].fill(0xFF);
+    assert_eq!(goes(blank, Some(CHECK_MARK), true, true).0, Goes::BootRom);
+    let mut other = good.clone();
+    other[RESCUE + 12] ^= 4;
+    assert_eq!(goes(other, Some(CHECK_MARK), true, true).0, Goes::BootRom);
     // No cable; another key; no key
-    assert!(!to_usb(good.clone(), Some(CHECK_MARK), false, true).0);
+    assert_eq!(goes(good.clone(), Some(CHECK_MARK), false, true).0, Goes::Version);
     for key in [None, Some(PROJECTOR), Some(RIGHT), Some(7), Some(12)] {
-        assert!(!to_usb(good.clone(), key, true, true).0, "{key:?}");
+        assert_eq!(goes(good.clone(), key, true, true).0, Goes::Version, "{key:?}");
     }
     // A converter that does not answer costs little time
-    let (_, usual) = to_usb(good.clone(), None, true, true);
-    let (usb, steps) = to_usb(good, Some(CHECK_MARK), true, false);
-    assert!(!usb && steps < usual + 10_000_000, "{usual} {steps}");
+    let (_, usual) = goes(good.clone(), None, true, true);
+    let (to, steps) = goes(good, Some(CHECK_MARK), true, false);
+    assert!(to == Goes::Version && steps < usual + 10_000_000, "{usual} {steps}");
 }
 
-/// With a valid header in the flash: held for a moment or for long, the mode stays, for half a minute after. The first stage
-/// leaves the BootROM's variables alone before it goes there.
+/// No version is whole: the rescue program, without a key or a cable. It runs as after any start.
+#[test]
+fn nothing_whole_leads_to_the_repair() {
+    let mut flash = image();
+    for slot in SLOTS {
+        flash[slot + 0x1000] ^= 1;
+    }
+    assert_eq!(goes(flash.clone(), None, false, true).0, Goes::Rescue);
+    let m = switch_on(flash, None);
+    let said = String::from_utf8_lossy(&m.bus.per.uart.out).into_owned();
+    assert!(said.contains("stand-in: fresh true, home false"), "{said}");
+}
+
+/// The first stage from RAM with the check mark held, as for the first trial on a camera: with the rescue program whole, and damaged.
+#[test]
+fn a_rehearsal_of_the_repair() {
+    let damaged = made_as("rehearse-damaged", "rehearse", &["--damaged-rescue"], Some(firmware()));
+    for (elf, whole) in [(our_rehearsal(), true), (damaged, false)] {
+        let mut m = rehearse(&elf);
+        let erases = m.bus.per.flash.erases;
+        m.bus.per.uart.out.clear();
+        m.hold(Some(CHECK_MARK));
+        m.bus.per.sys.power |= 4;
+        let end = m.run(600_000_000, &[USB_LOOP], |_| {});
+        assert_eq!(end == Stop::Breakpoint(USB_LOOP), !whole);
+        let said = String::from_utf8_lossy(&m.bus.per.uart.out).into_owned();
+        assert_eq!(said.contains("stand-in: fresh true"), whole, "{said}");
+        assert_eq!(m.bus.per.flash.erases, erases);
+    }
+}
+
+/// With a valid header in the flash: held for a moment or for long, the mode stays, for half a minute after.
 #[test]
 fn the_usb_mode_stays() {
     const FIRST_STAGE: u32 = 0x30_0000;
-    const VARIABLES: usize = 0xA04;
     for held in [0.0, 10.0] {
-        let mut m = Machine::from_reset(dump("bootrom.bin"), image());
+        let mut m = Machine::from_reset(dump("bootrom.bin"), without_rescue(image()));
         m.bus.per.uart.echo = false;
         m.power_key(true);
         m.hold(Some(1));
@@ -289,11 +362,8 @@ fn the_usb_mode_stays() {
             m.run(400_000_000, &[FIRST_STAGE], |_| {}),
             Stop::Breakpoint(FIRST_STAGE)
         );
-        let before = m.bus.sram[..VARIABLES].to_vec();
-        // The BootROM's timer, the first of its functions that the first stage calls
-        const TIMER: u32 = 0xF000_24C0;
-        assert_eq!(m.run(400_000_000, &[TIMER], |_| {}), Stop::Breakpoint(TIMER));
-        assert!(m.bus.sram[..VARIABLES] == before);
+        // Whatever the first stage finds in the internal RAM, the mode works
+        m.bus.sram.fill(0xA5);
         assert_eq!(m.run(400_000_000, &[USB_LOOP], |_| {}), Stop::Breakpoint(USB_LOOP));
         m.run_for(held);
         m.hold(None);
@@ -311,8 +381,7 @@ fn the_usb_mode_stays() {
 /// The computer sees the BootROM: after a start from the flash, and in a rehearsal, where the stock firmware had the USB port.
 #[test]
 fn the_computer_sees_the_bootrom() {
-    const CHECK_MARK: u32 = 1;
-    let mut m = Machine::from_reset(dump("bootrom.bin"), image());
+    let mut m = Machine::from_reset(dump("bootrom.bin"), without_rescue(image()));
     m.bus.per.uart.echo = false;
     m.power_key(true);
     m.hold(Some(CHECK_MARK));
@@ -328,7 +397,8 @@ fn the_computer_sees_the_bootrom() {
     m.power_key(false);
     assert_eq!(m.enumerated(8.0).unwrap().id(), (0x1b3f, 0x8301));
     m.hold(Some(CHECK_MARK));
-    m.take_over(&our_rehearsal()).unwrap();
+    let damaged = made_as("rehearse-seen", "rehearse", &["--damaged-rescue"], Some(firmware()));
+    m.take_over(&damaged).unwrap();
     let seen = m.usb_until(8.0, |m| {
         m.bus
             .per
@@ -341,10 +411,24 @@ fn the_computer_sees_the_bootrom() {
     assert_eq!(seen, Ok(true));
 }
 
-/// The check mark held when the cable comes, while our firmware runs: the BootROM, and no device of ours before it.
+/// The check mark held when the cable comes, while our firmware runs: the rescue program, for good.
 #[test]
 fn the_check_mark_while_it_runs() {
     let mut m = switch_on(image(), None);
+    m.bus.per.uart.out.clear();
+    m.hold(Some(CHECK_MARK));
+    m.run_for(0.3);
+    m.bus.per.sys.power |= 4;
+    m.run_for(2.0);
+    let said = String::from_utf8_lossy(&m.bus.per.uart.out).into_owned();
+    assert!(said.contains("stand-in: fresh true, home false"), "{said}");
+    assert_eq!(m.bus.per.flash.erases, 0);
+}
+
+/// The same with the rescue program damaged: the BootROM, and no device of ours before it.
+#[test]
+fn the_check_mark_while_it_runs_without_a_rescue() {
+    let mut m = switch_on(without_rescue(image()), None);
     m.hold(Some(1));
     m.run_for(0.3);
     m.plug_in_computer();
