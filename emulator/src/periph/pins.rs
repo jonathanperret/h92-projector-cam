@@ -5,7 +5,8 @@
 //! IOC6, the device "power" (0x20670, 0x206A0): 1 while the projector is on. The firmware turns it over (0x2106C) when
 //! button 2 has been held for 90 ticks of 10 ms (0x71660); it refuses during its first 500 ticks (0x20FE8), and in
 //! Camera and Video, where it also switches the projector off (0x20F50). (Read and run. Holding that key starts
-//! the projector on the camera: seen; that this pin does it is inferred.) Nothing else changes then, so the pin must feed the lamp, and the fan if the processor has a hand in it.
+//! the projector on the camera: seen; that this pin does it is inferred.) Nothing else changes then, so the pin
+//! must feed the lamp, and the fan if the processor has a hand in it.
 //!
 //! The firmware knows one panel only: one table of commands (up to 0xB219C), sent once at the start with one chip
 //! select, and one stream of pictures. So the projector's panel is on the same bus (inferred); it shows what the
