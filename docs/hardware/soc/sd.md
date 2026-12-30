@@ -87,9 +87,6 @@ status meanwhile, so the camera's processor is busy too (*inferred*).
 
 **In the emulator**: modelled, with an SDHC card; commands take no time, but for one that nothing
 answers: 48 clocks of the card for the command, and the 64 that the SD specification gives a card to
-begin its answer. The emulator lets that time pass without running the polling loop. A test can give
-the end of a written block and the card's work after it a time, and then a command that comes too
-early loses the block (a *guess*). The block that begins with zeros is not modelled, as its cause is
-not known.
+begin its answer. The emulator lets that time pass without running the polling loop.
 
 **Sources.** Stock firmware: `0x10FA4` to `0x11870`, `0xBB38` to `0xD54C`, pins `0x11D14`.

@@ -18,7 +18,9 @@
 @ Argument 6: R_CACHE_ACCESS_COUNT, in bits 15:0, and R_CACHE_HIT_COUNT, in 31:16, for a loop of 16 turns with nothing more; with a write
 @   that hits; a write that misses; a read through 0xA0000000; a write through it; a read of a peripheral, R_TIMERF_PRELOAD. 16 more than the
 @   first value: that access is counted; the same: it is not.
-@ Arguments 4 to 6: Not yet run on the camera.
+@ The camera gives 17 1007 0 0 0 0 for argument 4 and 16 0 1008 0 0 0 for argument 5: the invalid tags hold the page of the program, which
+@   invalidated them, whoever reads them. For argument 6: 88 accesses; 16 more for each of the two writes, none for the others; 87 hits, as
+@   the code that measures misses once, then 104 for the write that hits and 88 for the others.
 @ Result: 1 when done, 0x10 unknown argument, 0x11 the cache is not as the stock firmware sets it (R_CACHE_CTRL = 3); then the values.
 @ Uses 5 x 256 bytes from 0x5400 below the program's page, in the free part of the heap that tools/run_ram.py checks, and puts them back.
         .include "example.inc"

@@ -15,14 +15,12 @@
 //! needs clocks to change.
 //!
 //! Commands and transfers take no time, but for a command that nothing answers, see `UNANSWERED`, and the card's own
-//! start after its reset, if a test asks for it: `Sdc::wake_up`. The end of a written block takes time only if a test asks
-//! for it, too: `Sdc::block_end` and `Sdc::programming`. The card is an SDHC
+//! start after its reset, if a test asks for it: `Sdc::wake_up`. The card is an SDHC
 //! card: its answers follow the SD specification, for the commands that this firmware sends.
 use crate::log::Model;
 use std::collections::VecDeque;
 
 const BUSY: u32 = 1;
-const CARD_BUSY: u32 = 1 << 1;
 const COMMAND_OVER: u32 = 1 << 2;
 /// The timeout bit of the SDK of related chips. The stock firmware treats the three error bits alike.
 const NO_ANSWER: u32 = 1 << 9;
@@ -48,10 +46,63 @@ enum State {
     Transfer = 4,
 }
 
+/// Where a card's contents are, if not in the emulator's memory: whole blocks, inside the card's capacity.
+pub trait Storage: Send {
+    fn read(&mut self, at: usize, to: &mut [u8]);
+    fn write(&mut self, at: usize, from: &[u8]);
+}
+
+/// A card's `Storage`, and the block that is being moved in smaller pieces
+struct Stored {
+    storage: Box<dyn Storage>,
+    /// The last block read in pieces, and its place
+    read: Option<(usize, [u8; BLOCK])>,
+    /// The start of a block to be written. Like a card, it writes nothing of a block that does not come whole.
+    begun: Vec<u8>,
+}
+
+impl Stored {
+    fn read(&mut self, mut at: usize, mut to: &mut [u8]) {
+        while !to.is_empty() {
+            let (inside, whole) = (at % BLOCK, to.len() / BLOCK * BLOCK);
+            let n = if inside == 0 && whole > 0 {
+                self.storage.read(at, &mut to[..whole]);
+                whole
+            } else {
+                let start = at - inside;
+                if self.read.is_none_or(|(s, _)| s != start) {
+                    let mut block = [0; BLOCK];
+                    self.storage.read(start, &mut block);
+                    self.read = Some((start, block));
+                }
+                let n = to.len().min(BLOCK - inside);
+                if let Some((_, block)) = &self.read {
+                    to[..n].copy_from_slice(&block[inside..inside + n]);
+                }
+                n
+            };
+            at += n;
+            to = &mut to[n..];
+        }
+    }
+    /// The bytes of a transfer come in order.
+    fn write(&mut self, at: usize, d: &[u8]) {
+        let start = at - self.begun.len();
+        self.begun.extend(d);
+        let whole = self.begun.len() / BLOCK * BLOCK;
+        if whole > 0 {
+            self.storage.write(start, &self.begun[..whole]);
+            self.begun.drain(..whole);
+            self.read = None;
+        }
+    }
+}
+
 pub struct Card {
     /// The start of the card, as far as anything was written; zeros follow. A copy: the file on disk is not
-    /// written.
+    /// written. Empty if the card has a `Storage`.
     pub data: Vec<u8>,
+    stored: Option<Stored>,
     /// Its capacity in bytes, a multiple of 512 KiB
     pub size: usize,
     state: State,
@@ -73,9 +124,56 @@ impl Card {
         Card {
             size: size.max(1).next_multiple_of(0x8_0000),
             data,
+            stored: None,
             state: State::Idle,
             app: false,
         }
+    }
+    /// A card of `size` bytes whose contents are elsewhere: all that is written goes there at once.
+    pub fn with_storage(storage: Box<dyn Storage>, size: usize) -> Self {
+        Card {
+            data: vec![],
+            stored: Some(Stored {
+                storage,
+                read: None,
+                begun: vec![],
+            }),
+            // Not more than there is
+            size: size / 0x8_0000 * 0x8_0000,
+            state: State::Idle,
+            app: false,
+        }
+    }
+    /// The same card after its supply was off
+    pub fn restarted(self) -> Self {
+        match self.stored {
+            Some(s) => Card::with_storage(s.storage, self.size),
+            None => Card::new(self.data),
+        }
+    }
+    fn read(&mut self, at: usize, out: &mut [u8]) {
+        let Some(stored) = &mut self.stored else {
+            if let Some(rest) = self.data.get(at..) {
+                let k = out.len().min(rest.len());
+                out[..k].copy_from_slice(&rest[..k]);
+            }
+            return;
+        };
+        let k = out.len().min(self.size.saturating_sub(at));
+        stored.read(at, &mut out[..k]);
+    }
+    fn write(&mut self, at: usize, d: &[u8]) {
+        let end = at + d.len();
+        if end > self.size {
+            return;
+        }
+        if let Some(stored) = &mut self.stored {
+            return stored.write(at, d);
+        }
+        if self.data.len() < end {
+            self.data.resize(end, 0);
+        }
+        self.data[at..end].copy_from_slice(d);
     }
     fn status(&self) -> u32 {
         (self.state as u32) << 9 | 1 << 8 | (self.app as u32) << 5
@@ -119,18 +217,6 @@ pub struct Sdc {
     /// second; 0 here, unless a test sets it.
     pub wake_up: u64,
     waking: u64,
-    /// Card clocks that the end of a written block takes after its last word is in the controller: the word itself, the
-    /// check code, the card's answer to it. A command, a stop or clocks before that lose the block. What the
-    /// camera's controller does then is not known; 0 here, unless a test sets it.
-    pub block_end: u64,
-    /// CPU clock cycles until that is over, where the block is, and what was there before
-    ending: u64,
-    last: (usize, Vec<u8>),
-    /// CPU clock cycles that the card is busy after the end of a write; 0 here, unless a test sets it.
-    pub programming: u64,
-    busy: u64,
-    /// Blocks lost, and commands with data sent to a busy card
-    pub spoilt: u32,
     /// Commands that the card does not know: (number, after CMD55)
     pub unknown: Vec<(u32, bool)>,
     pub bytes_read: u64,
@@ -140,8 +226,6 @@ pub struct Sdc {
 impl Sdc {
     pub fn advance(&mut self, cycles: u64) {
         self.waking = self.waking.saturating_sub(cycles);
-        self.busy = self.busy.saturating_sub(cycles.saturating_sub(self.ending));
-        self.ending = self.ending.saturating_sub(cycles);
         if self.wait > 0 {
             self.wait = self.wait.saturating_sub(cycles);
             if self.wait == 0 {
@@ -163,16 +247,6 @@ impl Sdc {
         2 * (self.ctrl as u64 & 0xff) + 2
     }
 
-    /// Something is sent to the card: the block that is still on its way is lost.
-    fn cut(&mut self) {
-        let early = std::mem::take(&mut self.ending) > 0;
-        if let (true, Some(card)) = (early, &mut self.card) {
-            let (at, before) = &self.last;
-            card.data[*at..at + BLOCK].copy_from_slice(before);
-            self.spoilt += 1;
-        }
-    }
-
     pub fn read(&mut self, o: u32) -> Option<(u32, Model)> {
         let v = match o {
             4 => u32::from_le_bytes(self.take(4).try_into().unwrap()),
@@ -191,9 +265,6 @@ impl Sdc {
                 if self.has_data() {
                     s |= DATA;
                 }
-                if self.busy > 0 {
-                    s |= CARD_BUSY;
-                }
                 s
             }
             0x18 => self.ctrl,
@@ -207,7 +278,6 @@ impl Sdc {
         match o {
             0 => self.give(&v.to_le_bytes()),
             8 => {
-                self.cut();
                 self.command = v & !0xc0; // "go" and "end" fall at once
                 if v & 0x40 != 0 {
                     self.transfer = Transfer::None;
@@ -237,17 +307,14 @@ impl Sdc {
     /// Bytes from the card, for the data register and the DMA.
     pub fn take(&mut self, n: usize) -> Vec<u8> {
         let mut out = vec![0; n];
-        match (&mut self.transfer, &self.card) {
+        match (&mut self.transfer, &mut self.card) {
             (Transfer::Register(d), _) => {
                 for b in &mut out {
                     *b = d.pop_front().unwrap_or(0);
                 }
             }
             (Transfer::Read(at), Some(card)) => {
-                if let Some(rest) = card.data.get(*at..) {
-                    let k = n.min(rest.len());
-                    out[..k].copy_from_slice(&rest[..k]);
-                }
+                card.read(*at, &mut out);
                 *at += n;
                 self.bytes_read += n as u64;
             }
@@ -258,28 +325,8 @@ impl Sdc {
 
     /// Bytes to the card.
     pub fn give(&mut self, d: &[u8]) {
-        let block_end = self.block_end * self.divisor();
         if let (Transfer::Write(at), Some(card)) = (&mut self.transfer, &mut self.card) {
-            let end = *at + d.len();
-            if block_end > 0 && end <= card.size {
-                let first = (end - 1) / BLOCK * BLOCK;
-                if *at <= first {
-                    let there = card.data.get(first..).unwrap_or_default();
-                    let mut before = there[..there.len().min(BLOCK)].to_vec();
-                    before.resize(BLOCK, 0);
-                    self.last = (first, before);
-                }
-                if end.is_multiple_of(BLOCK) {
-                    self.ending = block_end;
-                }
-            }
-            self.busy = self.programming;
-            if end <= card.size {
-                if card.data.len() < end {
-                    card.data.resize(end, 0);
-                }
-                card.data[*at..end].copy_from_slice(d);
-            }
+            card.write(*at, d);
             *at += d.len();
             self.bytes_written += d.len() as u64;
         }
@@ -306,18 +353,16 @@ impl Sdc {
         let arg = self.arg;
         let card = self.card.as_mut()?;
         let app = std::mem::take(&mut card.app);
-        let programming = self.busy > 0;
-        if programming && !matches!(n, 0 | 12 | 13) {
-            self.spoilt += 1;
-        }
-        // State 7, not ready for data
-        let status = if programming { 7 << 9 } else { card.status() };
+        let status = card.status();
         let words = |d: [u8; 16]| -> Vec<u32> {
             d.chunks(4)
                 .map(|c| u32::from_be_bytes(c.try_into().unwrap()))
                 .collect()
         };
         let block = arg as usize * BLOCK;
+        if let Some(stored) = &mut card.stored {
+            (stored.read, stored.begun) = (None, vec![]);
+        }
         match (app, n) {
             (_, 0) => {
                 card.state = State::Idle;
@@ -373,5 +418,71 @@ impl Sdc {
             }
         }
         Some(vec![status])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    struct Shared(Arc<Mutex<Vec<u8>>>);
+    impl Storage for Shared {
+        fn read(&mut self, at: usize, to: &mut [u8]) {
+            assert!(at.is_multiple_of(BLOCK) && to.len().is_multiple_of(BLOCK));
+            to.copy_from_slice(&self.0.lock().unwrap()[at..][..to.len()]);
+        }
+        fn write(&mut self, at: usize, from: &[u8]) {
+            assert!(at.is_multiple_of(BLOCK) && from.len().is_multiple_of(BLOCK));
+            self.0.lock().unwrap()[at..][..from.len()].copy_from_slice(from);
+        }
+    }
+
+    /// Sends command `n`, with an answer.
+    fn send(s: &mut Sdc, n: u32, arg: u32) {
+        s.write(0xc, arg);
+        s.write(8, 1 << 12 | 0x80 | n);
+    }
+
+    #[test]
+    fn storage() {
+        const SIZE: usize = 0x8_0000;
+        let kept = Arc::new(Mutex::new(vec![0; SIZE]));
+        let mut s = Sdc {
+            card: Some(Card::with_storage(Box::new(Shared(kept.clone())), SIZE)),
+            ..Default::default()
+        };
+        let d: Vec<u8> = (0..4 * BLOCK).map(|i| (i % 251) as u8).collect();
+        send(&mut s, 25, 3);
+        // Words, then more than a block, as the DMA does
+        for w in d[..BLOCK + 8].chunks(4) {
+            s.give(w);
+        }
+        assert_eq!(kept.lock().unwrap()[3 * BLOCK..][..BLOCK], d[..BLOCK]);
+        // Of a block that is not whole, nothing
+        assert!(kept.lock().unwrap()[4 * BLOCK..].iter().all(|b| *b == 0));
+        s.give(&d[BLOCK + 8..]);
+        assert_eq!(kept.lock().unwrap()[3 * BLOCK..][..d.len()], d);
+
+        s.card = s.card.take().map(Card::restarted);
+        send(&mut s, 18, 3);
+        let mut back = s.take(4);
+        back.extend(s.take(2 * BLOCK));
+        back.extend(s.take(2 * BLOCK - 4));
+        assert!(back == d);
+        // A transfer that is cut leaves nothing for the next one
+        send(&mut s, 24, 9);
+        s.give(&[1; 100]);
+        send(&mut s, 24, 10);
+        s.give(&[2; BLOCK]);
+        assert_eq!(kept.lock().unwrap()[9 * BLOCK..][..BLOCK], [0; BLOCK]);
+        assert_eq!(kept.lock().unwrap()[10 * BLOCK..][..BLOCK], [2; BLOCK]);
+        // Past the end
+        send(&mut s, 25, (SIZE / BLOCK) as u32 - 1);
+        s.give(&[3; BLOCK]);
+        s.give(&[4; BLOCK]);
+        send(&mut s, 18, (SIZE / BLOCK) as u32 - 1);
+        let end = s.take(2 * BLOCK);
+        assert!(end[..BLOCK] == [3; BLOCK] && end[BLOCK..] == [0; BLOCK]);
     }
 }
