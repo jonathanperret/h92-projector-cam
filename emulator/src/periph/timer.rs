@@ -263,7 +263,31 @@ mod tests {
                 (want_rises..=want_rises + more).contains(&rises),
                 "source B {b}: {rises}"
             );
-            assert_eq!(m == Model::Unmodelled, b == 7);
+            assert_eq!(m, Model::Modelled);
+        }
+    }
+
+    /// Source B 7: one count for each fall of the projector's refresh signal, none for a rise or a level
+    #[test]
+    fn falls_of_the_projectors_signal() {
+        let mut bases = TimeBases::default();
+        for a in [1, 5] {
+            let mut t = Timers::default();
+            t.write(CTRL, 0x2070 | a, !0, &bases);
+            for (high, want) in [
+                (false, 0),
+                (true, 0),
+                (true, 0),
+                (false, 1),
+                (false, 1),
+                (true, 1),
+                (false, 2),
+            ] {
+                t.refresh(high);
+                let span = bases.advance(100, HZ);
+                t.advance(100, HZ, &span, &bases);
+                assert_eq!(t.read(CTRL + 0x10).unwrap().0, want);
+            }
         }
     }
 
