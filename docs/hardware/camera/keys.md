@@ -105,6 +105,13 @@ calculated value, with the battery's of the moment, is nearest; keys that were a
 for more. The shutter with right counts as the shutter alone. Each time the shutter is held alone,
 its own value is corrected.
 
+*Seen* on one camera, on USB, battery value 511: each single key but the power key; the shutter with
+the projector's key, left and the check mark, either key first; left with right, left with the check
+mark, projector with right. Each was reported as itself, with no other key in between. While a thumb
+went from the shutter to right with the projector's key held, 7 of 8 passes gave these two keys only;
+one ended with the check mark for 57 ms, and whether the thumb touched that key is not known. Right
+is reported only once the shutter is let go.
+
 ## Battery
 
 With no key held, the value is a measure of the battery: 505 to 524 (*seen*, plugged into USB,
