@@ -257,6 +257,16 @@ pub struct Program {
 pub(crate) const TAIL: usize = 32;
 
 impl Program {
+    /// One that lies somewhere as it must be at address 0, where it also starts.
+    pub fn from_image(d: &[u8]) -> Result<Program, Error> {
+        let words = d.len().next_multiple_of(16) / 4 + TAIL;
+        let mut image = Vec::new();
+        image.try_reserve_exact(words).map_err(|_| Error::NoMemory)?;
+        let word = |b: &[u8]| u32::from_le_bytes(core::array::from_fn(|i| b.get(i).copied().unwrap_or(0)));
+        image.extend(d.chunks(4).map(word));
+        image.resize(words, 0);
+        Ok(Program { entry: 0, image })
+    }
     /// Reads the program out of an ELF file.
     pub fn read(mut file: impl Source) -> Result<Program, Error> {
         let layout = layout(&mut file)?;
@@ -317,6 +327,14 @@ mod tests {
         inspected
     }
 
+    #[test]
+    fn a_plain_image() {
+        let p = Program::from_image(&[1, 0, 0, 0, 2]).unwrap();
+        assert_eq!(
+            (p.entry, p.image.len(), &p.image[..4]),
+            (0, 4 + TAIL, &[1, 2, 0, 0][..])
+        );
+    }
     #[test]
     fn a_good_file() {
         let icon: Vec<u8> = (0..2 * 32 * 32).map(|i| i as u8).collect();

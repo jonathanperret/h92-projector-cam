@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """Makes an image for the whole flash, with our firmware in the place of the stock firmware. Writes a file on the computer and nothing else.
-    python3 sdk/image.py image FIRMWARE.elf OUT.bin [--flash FLASH.bin] [--one]
-        the first stage and our firmware, the same in both slots (--one: the second one stays empty). Nothing of the stock firmware stays
+    python3 sdk/image.py image FIRMWARE.elf OUT.bin [--flash FLASH.bin] [--one] [--rescue RESCUE.elf]
+        the first stage, the rescue program, and our firmware, the same in both slots (--one: the second one stays empty). Nothing of the
+        stock firmware stays
     python3 sdk/image.py update FIRMWARE.elf H92.UPD
         a new version for a camera that has ours: the file goes to the card's folder SYSTEM, then Settings, Update
-    python3 sdk/image.py rehearse FIRMWARE.elf OUT.elf
+    python3 sdk/image.py rehearse FIRMWARE.elf OUT.elf [--rescue RESCUE.elf] [--damaged-rescue]
         for tools/run_app.py: the first stage as an app that runs from RAM. It passes over a damaged version, checks our firmware, which it has
-        brought along, and starts it. It does not read the flash
+        brought along, and starts it. With the check mark held and the cable in, it starts the rescue program, brought along too, or, with
+        --damaged-rescue, passes over that and goes to the BootROM's USB mode. It does not read the flash
     python3 sdk/image.py rehearse-flash OUT.elf [--flash FLASH.bin]
         for tools/run_app.py too, before the installation: the first stage reads and checks a program in the flash as it will later. What is there
         is still the stock firmware: that starts
 FLASH.bin is what the camera's flash holds now, as tools/write_flash.py saves it in build/ (default: dumps/flash.bin, of one camera). The image
 takes from it the first day that the clock counts from, so that the date stays right, and the settings of our firmware, if it is there already. FIRMWARE.elf: cargo build --release -p firmware. The first
-stage (boot/) is built if need be.
+stage (boot/) and the rescue program (rescue/, if --rescue names no other) are built if need be.
 Putting an image in the flash needs the owner's go-ahead, each time (AGENTS.md). How it works: firmware/README.md, "In the flash"."""
 import argparse,os,struct,subprocess,sys,zlib
 SDK=os.path.dirname(os.path.abspath(__file__)); TOP=os.path.dirname(SDK)
@@ -20,6 +22,7 @@ sys.path.insert(0,os.path.join(TOP,'tools'))
 from run_app import NotAnApp,parse
 SIZE,SECTOR=0x800000,0x1000
 STAGE=0x7FC000
+RESCUE=0x7DC000                 # with these limits: versions/src/lib.rs
 PLACE=0x300000                  # boot/link.x: the first stage runs there, and programs end below
 STOCK_CODE=0x200                # of its program, in the flash
 SLOTS=(0x100000,0x400000)       # one version of our firmware in each
@@ -55,19 +58,25 @@ def flat(name,values,base=0):
         struct.pack_into(f'<{len(words)}I',b,at,*words)
     b+=bytes(-len(b)%16)
     return bytes(b),entry
-def record(number,source,program):
-    r=struct.pack('<4s4I',b'H92F',number,source,len(program),zlib.crc32(program)); return r+struct.pack('<I',zlib.crc32(r))
+def record(number,source,program,mark=b'H92F'):
+    r=struct.pack('<4s4I',mark,number,source,len(program),zlib.crc32(program)); return r+struct.pack('<I',zlib.crc32(r))
 def update(ours,version):
     """The file that the firmware takes from the card: firmware/src/update.rs."""
     h=struct.pack('<4sI8s16s2I',b'H92U',1,b'H92',version,len(ours),zlib.crc32(ours)).ljust(60,b'\0')
     return h+struct.pack('<I',zlib.crc32(h))+ours
-def slot(number,at,program): return record(number,at+0x100,program).ljust(0x100,b'\xff')+program
-def stage(slots,rehearse=False):
+def slot(number,at,program,mark=b'H92F'): return record(number,at+0x100,program,mark).ljust(0x100,b'\xff')+program
+def build(package,target='target',more=()):
+    try: subprocess.run(['cargo','build','--release','--quiet','-p',package,'--target-dir',target,*more],cwd=SDK,check=True)
+    except subprocess.CalledProcessError: fail(f'{package} was not built')
+    return f'{SDK}/{target}/armv4t-none-eabi/release/{package}'
+def rescue(name):
+    b,entry=flat(name or build('rescue'),{})
+    if entry or len(b)>STAGE-RESCUE-0x100: fail(f'the rescue program must start at address 0 and be no longer than {STAGE-RESCUE-0x100:#x} bytes; it has {len(b):#x}')
+    return b
+def stage(records,rehearse=False):
     """The first stage, with what it must know. The one for a rehearsal is built apart, and never goes to the flash."""
-    target,more=('target/rehearse',['--features','boot/rehearse']) if rehearse else ('target',[])
-    subprocess.run(['cargo','build','--release','--quiet','-p','boot','--target-dir',target]+more,cwd=SDK,check=True)
-    name=f'{SDK}/{target}/armv4t-none-eabi/release/boot'
-    b,entry=flat(name,{'SLOTS':slots},PLACE)
+    name=build('boot','target/rehearse',('--features','boot/rehearse')) if rehearse else build('boot')
+    b,entry=flat(name,{'RECORDS':records},PLACE)
     if len(b)>SECTOR or entry!=PLACE: fail('the first stage is too large, or does not start at its beginning')
     return b
 def header(length):
@@ -84,32 +93,34 @@ def app(parts):
         heads+=struct.pack('<8I',1,at+len(body),a,a,len(d),len(d),7,4); body+=d
     h=b'\x7fELF\1\1\1'.ljust(16,b'\0')+struct.pack('<2H5I6H',2,40,1,next(iter(parts)),52,0,0,52,32,len(parts),40,0,0)
     return h+heads+body
-def rehearsal(ours):
-    """The newer of the two versions is damaged."""
-    good,bad=PLACE+0x10000,PLACE+SECTOR
+def rehearsal(ours,helper,damaged):
+    """The newer of the two versions is damaged. The first stage's stack ends at PLACE+0x10000."""
+    good,bad,saves=PLACE+0x30000,PLACE+SECTOR,PLACE+0x10000
     b=slot(1,RAM+good,ours); r=struct.pack('<4s4I',b'H92F',2,RAM+good+0x100,len(ours),zlib.crc32(ours)^1)
-    return app({PLACE:stage((RAM+good,RAM+bad),True),bad:r+struct.pack('<I',zlib.crc32(r)),good:b})
+    h=bytearray(slot(0,RAM+saves,helper,b'H92R')); h[-1]^=damaged
+    return app({PLACE:stage((RAM+good,RAM+bad,RAM+saves),True),bad:r+struct.pack('<I',zlib.crc32(r)),saves:bytes(h),good:b})
 def flash_rehearsal(flash):
     if len(flash)!=SIZE or flash[:4]!=b'SPII' or u32(flash,4)!=0x30000000+STOCK_CODE: fail('this flash does not start the stock firmware')
     n=u32(flash,0x10); at=PLACE+SECTOR
-    return app({PLACE:stage((RAM+at,0),True),at:record(1,WINDOW+STOCK_CODE,flash[STOCK_CODE:STOCK_CODE+n])})
+    return app({PLACE:stage((RAM+at,0,0),True),at:record(1,WINDOW+STOCK_CODE,flash[STOCK_CODE:STOCK_CODE+n])})
 def settings(flash):
     """The first day of the clock, from the settings in the flash, stock or ours."""
     at=u32(flash,0x1EC) if len(flash)==SIZE and flash[:4]==b'SPII' else SIZE
     if at>SIZE-0x100 or flash[at:at+4]!=b'OJE\0' or sum(flash[at:at+0x41])!=u32(flash,at+0x44): fail('no settings in this flash: the first day of the clock is not known')
     b=flash[at:at+8].ljust(0x44,b'\0'); return b+struct.pack('<I',sum(b[:0x41]))
-def image(ours,one,flash):
+def image(ours,helper,one,flash):
     img=bytearray(b'\xff'*SIZE); a,b=OURS
     if u32(flash,4)==0x30000000+STAGE and b'H92 first stage' in flash[STAGE:STAGE+SECTOR]: img[a:b]=flash[a:b]
     # The whole sector: the BootROM copies by DMA, and is only known to do so for a multiple of 1 KiB, the stock firmware's length
-    s=stage(SLOTS).ljust(SECTOR,b'\xff'); h=header(len(s))
+    s=stage((*SLOTS,RESCUE)).ljust(SECTOR,b'\xff'); h=header(len(s))
     for at,d in ((0,h),(0x1EC,struct.pack('<I',SETTINGS)),(SETTINGS,settings(flash)),(SLOTS[0],slot(2,SLOTS[0],ours)),
-        (SLOTS[1],b'' if one else slot(1,SLOTS[1],ours)),(STAGE,s)): img[at:at+len(d)]=d
+        (SLOTS[1],b'' if one else slot(1,SLOTS[1],ours)),(RESCUE,slot(0,RESCUE,helper,b'H92R')),(STAGE,s)): img[at:at+len(d)]=d
     return img
 def main():
     p=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('what',choices=('image','update','rehearse','rehearse-flash')); p.add_argument('files',nargs='+')
     p.add_argument('--flash',default=TOP+'/dumps/flash.bin'); p.add_argument('--one',action='store_true')
+    p.add_argument('--rescue'); p.add_argument('--damaged-rescue',action='store_true')
     a=p.parse_args()
     if len(a.files)!=(1 if a.what=='rehearse-flash' else 2): p.error('which files?')
     out=a.files[-1]
@@ -123,12 +134,12 @@ def main():
         if entry: fail('our firmware must start at address 0')
         if len(ours)>SLOTS[1]-SLOTS[0]-0x100: fail(f'our firmware is too large: {len(ours):#x} bytes')
         if a.what=='rehearse':
-            b=rehearsal(ours); said='the first stage, which starts our firmware from RAM'
+            b=rehearsal(ours,rescue(a.rescue),a.damaged_rescue); said='the first stage, which starts our firmware from RAM'
         elif a.what=='update':
             at=symbol(open(a.files[0],'rb').read(),'VERSION'); v=ours[at:at+16]
             b=update(ours,v); said=f'our firmware {v.rstrip(bytes(1)).decode()}, for the card: SYSTEM/H92.UPD'
         else:
-            f=old(); b=image(ours,a.one,f); n=sum(b[i:i+SECTOR]!=f[i:i+SECTOR] for i in range(0,SIZE,SECTOR))
+            f=old(); b=image(ours,rescue(a.rescue),a.one,f); n=sum(b[i:i+SECTOR]!=f[i:i+SECTOR] for i in range(0,SIZE,SECTOR))
             said=f'our firmware, {len(ours):#x} bytes, {"once" if a.one else "twice"}; {n} sectors of 4 KiB differ from {a.flash}'
     open(out,'wb').write(b); print(f'{out}: {said}. Nothing was written to a camera.')
 if __name__=='__main__': main()

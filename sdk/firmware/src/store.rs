@@ -7,9 +7,9 @@
 //! | 8 | Length of the text |
 //! | 12 | The text of [`Settings::to_file`] |
 //! | behind it | CRC-32 of all before |
-use crate::flash::{word, Broken, Crc, Flash, Part, SECTOR};
 use crate::settings::Settings;
 use alloc::vec::Vec;
+use versions::{word, Broken, Crc, Flash, Part, SECTOR};
 
 const MARK: &[u8] = b"H92S";
 const TEXT: usize = 12;
@@ -57,7 +57,7 @@ pub fn save(flash: &mut dyn Flash, settings: &Settings) -> Result<(), Broken> {
 mod tests {
     use super::*;
     use crate::settings::Item;
-    use crate::update::tests::{some, Chip};
+    use versions::chip::{some, Chip};
 
     fn ours() -> Chip {
         let mut c = Chip::blank();

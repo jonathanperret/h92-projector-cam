@@ -43,5 +43,10 @@ name = "panics"
 test = false
 bench = false
 
+[[bin]]
+name = "stand_in"
+test = false
+bench = false
+
 [lints]
 workspace = true

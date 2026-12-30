@@ -246,7 +246,7 @@ impl App {
         if cable != self.cable {
             // As the first stage does at the start (`../../boot`)
             if self.cable == Cable::None && self.inputs.holds(Key::Ok) {
-                self.download_mode(board);
+                self.repair(board);
             }
             self.cable = cable;
             self.active = now;
@@ -360,7 +360,7 @@ impl App {
     }
 
     /// The camera with the check mark held when a cable comes: a computer is to repair it.
-    fn download_mode(&mut self, board: &mut dyn Board) {
+    fn repair(&mut self, board: &mut dyn Board) {
         board.set_projector(false);
         if let Some(screen) = self.screens.last_mut() {
             screen.leave(board);
@@ -374,7 +374,7 @@ impl App {
         c.centred(&art::TEXT, W / 2, 176, t.reset_hole, GREY);
         board.show();
         board.set_light(true);
-        board.download_mode();
+        board.repair();
     }
 
     /// The projector first of all.

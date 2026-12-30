@@ -8,6 +8,9 @@ use std::sync::OnceLock;
 /// The two versions of our firmware in the flash
 pub const SLOTS: [usize; 2] = [0x10_0000, 0x40_0000];
 
+/// The rescue program's record and program; the first stage is behind them
+pub const RESCUE: usize = 0x7D_C000;
+
 pub fn target(name: &str) -> PathBuf {
     let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../target/pictures");
     std::fs::create_dir_all(&folder).unwrap();
@@ -33,8 +36,15 @@ pub fn made(what: &str, elf: Option<PathBuf>) -> Vec<u8> {
 }
 pub fn made_as(name: &str, what: &str, options: &[&str], elf: Option<PathBuf>) -> Vec<u8> {
     let out = target(&format!("../{name}.bin"));
+    let rescue = built("test-apps", "--bin", "stand_in");
+    let brought = ["--rescue", rescue.to_str().unwrap()];
+    let options = if matches!(what, "image" | "rehearse") {
+        [options, &brought].concat()
+    } else {
+        options.to_vec()
+    };
     let files: Vec<_> = elf.iter().chain([&out]).map(|f| f.to_str().unwrap()).collect();
-    tool(&[&[what], options, &files[..]].concat()).unwrap();
+    tool(&[&[what], &options[..], &files[..]].concat()).unwrap();
     std::fs::read(out).unwrap()
 }
 pub fn firmware() -> PathBuf {

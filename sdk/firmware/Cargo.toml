@@ -22,6 +22,10 @@ critical-section.workspace = true
 h92 = { path = "../h92", features = ["flash-write"] }
 launcher = { path = "../launcher" }
 mp3 = { path = "../mp3" }
+versions = { path = "../versions" }
+
+[dev-dependencies]
+versions = { path = "../versions", features = ["chip"] }
 
 [lints]
 workspace = true

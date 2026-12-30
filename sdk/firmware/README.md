@@ -202,7 +202,7 @@ Both firmwares can use the same card, each with the other's photos and videos.
 | [app.rs](src/app.rs) | What holds on every screen: bar, projector's and power key, battery, time-outs |
 | [screens](src/screens) | A module for each screen; `Screen` is what the app asks of one |
 | [flash.rs](src/flash.rs), [store.rs](src/store.rs) | What is ours in the flash, and the check before anything is written; the settings there |
-| [update.rs](src/update.rs) | The update: format of the file, choice of the slot, order of the writing |
+| [update.rs](src/update.rs) | The update from the card. Format of the file, choice of the slot and order of the writing are in [versions](../versions/src/lib.rs), shared with the rescue program |
 | [board.rs](src/board.rs) | What the firmware needs from the camera, and stand-ins for drivers that do not exist yet |
 | [text.rs](src/text.rs) | All texts, in English and French; a language is one more column |
 | [make_art.py](tools/make_art.py) | Makes the letters and pictures. The font is Fredoka, under the [Open Font License](assets/Fredoka-OFL.txt). Some of the pictures come from the owner's vision-print-cam project |
@@ -213,7 +213,7 @@ Tests, from the repository's main folder: the logic on the computer, then the fi
 emulator, which leaves pictures of the screens in `sdk/target/pictures`.
 
 ```sh
-cargo test --manifest-path sdk/Cargo.toml --target-dir sdk/target/host -p firmware --lib
+cargo test --manifest-path sdk/Cargo.toml --target-dir sdk/target/host -p firmware -p versions --lib
 (cd sdk/tests && cargo test --test firmware)
 (cd sdk/tests && cargo test --release --test update --test boot)
 ```
@@ -253,53 +253,60 @@ stays, and no key starts it.
 | `0x100000` | 3 MiB | A version of our firmware |
 | `0x400000` | 3 MiB | Another version; the same one after the first installation |
 | `0x700000` | 8 KiB | Our settings: two sectors, written in turn |
+| `0x7DC000` | 128 KiB | The rescue program, which writes versions that come over USB |
 | `0x7FC000` | 4 KiB | The [first stage](../boot/src/main.rs) |
 
 The first stage never changes, and writes nothing. With the check mark held and a cable in, it goes
-to the [BootROM's USB mode](#repair-over-usb) before it looks at any version. Else it takes the
-version with the highest number, or the other one while the projector's key (top left) is held,
-checks its CRC-32, copies it to address 0 and starts it. It passes over a version that is not whole.
-With none left, it goes to the BootROM's USB mode. The chip's security registers are not touched.
+to the [repair](#repair-over-usb) before it looks at any version. Else it takes the version with the
+highest number, or the other one while the projector's key (top left) is held, checks its CRC-32,
+copies it to address 0 and starts it. It passes over a version that is not whole. With none left, it
+goes to the repair by itself. The chip's security registers are not touched.
 
 An [update](#updates) writes one of the two versions, and the settings have their own place. The
-firmware has no access to the first stage, the header or the clock's settings. Before each change it
-checks that the header, the first stage and a version of ours are there; else it writes nothing.
-`image.py` takes our settings over from the `--flash` file, if they are in it.
+firmware has no access to the first stage, the rescue program, the header or the clock's settings.
+Before each change it checks that the header, the first stage and a version of ours are there; else
+it writes nothing. `image.py` takes our settings over from the `--flash` file, if they are in it.
 
 ### Repair over USB
 
-The chip's BootROM has a USB mode in which a computer can write the flash, whatever is in it. **Only
-the needle is known to lead there on a camera.** The one trial by software failed, so do not install
-this firmware before one of the first two ways below has worked on the camera, started from RAM.
+Three things can repair the flash. The first is meant to do in all common cases, the others stand
+behind it:
 
-Three ways are meant to lead there without opening the case:
+1. **The rescue program**, in a place of its own that no update writes. It takes a version of our
+   firmware over USB and writes it into one of the two slots.
+2. **The USB mode of the chip's BootROM**, which the first stage calls if the rescue program is
+   damaged. A computer finds the device `1b3f:8006`, and
+   [write_flash.py](../../tools/write_flash.py) writes the whole flash: an image that `image.py`
+   made, or the copy of the stock firmware that was saved before. It erases the header first and
+   writes it last, so that an interruption leads to the USB mode again.
+3. **[The needle](../../docs/notes/bootrom.md#how-it-chooses-its-mode)**, with the case open. It holds
+   a pin of the flash chip to ground at the start, and leads to the same USB mode whatever the flash
+   holds.
+
+Three ways lead to the first, or to the second in its place:
 
 - **The camera is off:** plug in the cable, hold the check mark (bottom right) and press the power
-  key. Plugging in alone does not switch the camera on. The screen stays dark.
-- **Our firmware runs:** hold the check mark and plug in the cable. The screen says "Repair over
-  USB".
-- By itself, if the flash holds no valid header or no whole version.
+  key. Plugging in alone does not switch the camera on.
+- **Our firmware runs:** hold the check mark and plug in the cable.
+- By itself, if the flash holds no whole version.
 
-The computer then finds the device `1b3f:8006`, and
-[write_flash.py](../../tools/write_flash.py) writes an image: one that `image.py` made, or the copy
-of the stock firmware that was saved before. It erases the header first and writes it last, so that
-an interruption leads to the USB mode again. To leave the mode, or after any hang, press the button
-behind the small hole marked `Reset`, then the power key. The cable can stay in.
+To leave either, or after any hang, press the button behind the small hole marked `Reset`, then the
+power key. The cable can stay in.
 
 | What is wrong | What happens | The repair |
 |---|---|---|
 | One version is damaged, or was written in part | The other one starts by itself | None at once; an [update](#updates) writes the damaged one again |
 | The newest version is whole, but does not work | It starts each time | Switch on with the projector's key held: the other version starts |
-| Both versions are whole, but neither works | One starts each time | Check mark and power key, with the cable in |
-| No version is whole | USB mode | `write_flash.py` |
-| The header is blank or damaged, as when the power fails while an image is written | USB mode | `write_flash.py` |
+| Both versions are whole, but neither works | One starts each time | Check mark and power key, with the cable in: the rescue program |
+| No version is whole | The rescue program starts by itself | A version over USB |
+| The rescue program is damaged | Nothing, until it is wanted; then the BootROM's USB mode | `write_flash.py` |
+| The header is blank or damaged, as when the power fails while an image is written | The BootROM goes to its USB mode by itself | `write_flash.py` |
 | The first stage is damaged or faulty, under a good header | Nothing on the screen, no USB | **Case open, the needle** |
+| The rescue program is whole but does not work, and neither does any version | The rescue program starts each time | **Case open, the needle** |
 | The check mark's button, or its input, does not work, and neither version does | One starts each time | **Case open, the needle** |
 
-[The needle](../../docs/notes/bootrom.md#how-it-chooses-its-mode) holds a pin of the flash chip to
-ground at the start, which leads to the USB mode whatever the flash holds. The last two rows are all
-that needs it. The first stage is written once, with the first installation, and never by our
-firmware.
+The first stage and the rescue program are written once, with the first installation, and never by
+our firmware.
 
 How far each way is known to work:
 
@@ -311,6 +318,7 @@ How far each way is known to work:
 | A blank or damaged header leads to the USB mode | Not tried; the needle gives the BootROM the same thing to read |
 | The first stage starts from the flash, checks, and passes over a damaged version | Not tried |
 | The first stage reads the keys and the cable | Not tried |
+| The rescue program writes a version | Not tried |
 | A program calls the BootROM's USB mode, as the first stage and our firmware do | **Tried once, failed**: the computer saw no `1b3f:8006` |
 | Our firmware writes the flash, for an update or for the settings | Not tried |
 
@@ -334,8 +342,10 @@ that is not running: run the version that is known to be good when starting one.
      stage must pass over that one and start the other.
    - `image.py rehearse-flash` reads what is in the flash, still the stock firmware, checks it and
      starts it, with its sound. It shows that the flash can be read as the first stage does.
-3. Rehearse once more with the check mark held: the computer must find `1b3f:8006`. Check that
-   `write_flash.py`, without `--write`, finds no difference with the copy.
+3. Rehearse twice more with the check mark held and the cable in: after `image.py rehearse` the
+   rescue program must start, and after `image.py rehearse --damaged-rescue` the computer must find
+   `1b3f:8006`. **Do not install this firmware before the first of the two has worked on the
+   camera.** Until the second has worked too, a fault of the rescue program costs opening the case.
 
 The header and the start from the flash itself are the parts that no rehearsal reaches.
 

@@ -1,16 +1,16 @@
 //! The whole firmware on a camera that is only memory.
 use super::*;
 use crate::board::{AppFile, FileError, Files, Lens, Reading, Recorder, Speaker};
-use crate::flash::{Broken, Flash, Part};
 use crate::photo::{Effect, Size};
 use crate::settings::Item;
 use crate::update;
-use crate::update::tests::{file, seal, some, Chip};
 use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
 use h92::clock::DateTime;
 use h92::keys::Event;
 use h92::screen::{Frame, HEIGHT, WIDTH};
+use versions::chip::{file, seal, some, Chip};
+use versions::{Broken, Flash, Part};
 use Key::{Left, Power, Projector, Right};
 
 struct Memory {
@@ -250,7 +250,7 @@ impl Board for Fake {
         self.date = Some(date);
         true
     }
-    fn download_mode(&mut self) {
+    fn repair(&mut self) {
         self.repaired += 1;
     }
     fn lend_card(&mut self) -> bool {

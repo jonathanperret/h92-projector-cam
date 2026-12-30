@@ -157,6 +157,11 @@ pub fn start(program: Program, state: u32) -> ! {
         }
         .write();
     }
+    replace(program)
+}
+
+/// Starts another program for good: when it ends, the camera restarts, also if this one is a home.
+pub fn replace(program: Program) -> ! {
     let Program { entry, mut image } = program;
     let length = 4 * (image.len() - TAIL);
     quiet();

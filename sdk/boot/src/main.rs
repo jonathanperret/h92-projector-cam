@@ -2,10 +2,12 @@
 //! the whole of it, puts it at address 0 and starts it. It is written once and never changes, writes nothing to the
 //! flash, and depends on as little as it can: no interrupts, no variables, every wait ends.
 //!
-//! With the check mark (right, bottom) held and a cable in, it goes to the BootROM's USB mode before all that, to repair the flash.
-//!
 //! The program with the highest number starts. With the projector's key (left, top) held, the next one does. A program that is
-//! not whole is passed over; with none left, the BootROM's USB mode comes, from which the flash can be repaired.
+//! not whole is passed over.
+//!
+//! **To repair the flash** there is the rescue program (`../../rescue`), in a place of its own that no update writes. It starts when the
+//! check mark (right, bottom) is held with a cable in, before anything else is looked at, and when no version is whole. If it is
+//! damaged itself, the BootROM's USB mode comes.
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
 
@@ -35,7 +37,7 @@ _start:
     #[repr(C)]
     #[derive(Clone, Copy)]
     struct Record {
-        /// `H92F`
+        /// `H92F`, or `H92R` for the rescue program
         mark: u32,
         number: u32,
         /// Where the program is ([`place`]), and bytes: multiples of 4
@@ -46,17 +48,19 @@ _start:
         own_crc: u32,
     }
     const WORDS: usize = core::mem::size_of::<Record>() / 4;
-    const MARK: u32 = u32::from_le_bytes(*b"H92F");
+    const VERSION: u32 = u32::from_le_bytes(*b"H92F");
+    const RESCUE: u32 = u32::from_le_bytes(*b"H92R");
 
     /// By this our firmware knows a flash that is laid out for it (`../../firmware/src/flash.rs`)
     #[used]
     #[link_section = ".config"]
     static NAME: [u8; 16] = *b"H92 first stage\0";
 
-    /// Where the two records are ([`place`]), 0 for none. Filled by `image.py`, by this name in the ELF file.
+    /// Where the records of the two versions and of the rescue program are ([`place`]), 0 for none. Filled by `image.py`, by this name
+    /// in the ELF file.
     #[no_mangle]
     #[link_section = ".config"]
-    static SLOTS: [u32; 2] = [0; 2];
+    static RECORDS: [u32; 3] = [0; 3];
 
     const FLASH: u32 = 0xB000_0000;
     const FLASH_SIZE: u32 = 0x80_0000;
@@ -106,8 +110,14 @@ _start:
         }
     }
 
-    /// The record at this address, if it is one.
-    fn record(crc: &Crc, at: u32) -> Option<Record> {
+    /// The record of this number in [`RECORDS`], if it is one with this mark.
+    fn record(crc: &Crc, n: usize, wanted: u32) -> Option<Record> {
+        // SAFETY: a static that `image.py` has changed behind the compiler's back
+        let at = unsafe { addr_of!(RECORDS[n]).read_volatile() };
+        if at == 0 || at % 4 != 0 {
+            return None;
+        }
+        let at = place(at)?;
         let w: [u32; WORDS] = core::array::from_fn(|i| word(at + 4 * i as u32));
         let [mark, number, source, length, program, own_crc] = w;
         let r = Record {
@@ -118,7 +128,7 @@ _start:
             crc: program,
             own_crc,
         };
-        let sound = r.mark == MARK && crc.of(at, 4 * (WORDS as u32 - 1)) == r.own_crc;
+        let sound = r.mark == wanted && crc.of(at, 4 * (WORDS as u32 - 1)) == r.own_crc;
         let fits =
             || (4..=PLACE).contains(&length) && place(source).is_some() && place(source + (length - 1)).is_some();
         (sound && (source | length) % 4 == 0 && source < u32::MAX - PLACE && fits()).then_some(r)
@@ -226,17 +236,12 @@ _start:
         system::feed_watchdog();
         cache::enable();
         let key = key();
-        // Before anything of the programs is looked at: this must work whatever they are
-        if CHECK_MARK.contains(&key) && system::external_power() {
-            usb()
-        }
         let crc = Crc::new();
-        let slot = |n: usize| {
-            // SAFETY: a static that `image.py` has changed behind the compiler's back
-            let at = unsafe { addr_of!(SLOTS[n]).read_volatile() };
-            (at != 0 && at % 4 == 0).then(|| place(at)).flatten()
-        };
-        let mut all = [0, 1].map(|n| slot(n).and_then(|at| record(&crc, at)));
+        // Before anything of the versions is looked at: this must work whatever they are
+        if CHECK_MARK.contains(&key) && system::external_power() {
+            repair(&crc)
+        }
+        let mut all = [0, 1].map(|n| record(&crc, n, VERSION));
         // Highest number first
         all.sort_unstable_by_key(|r| core::cmp::Reverse(r.map_or(0, |r| r.number.saturating_add(1))));
         if PROJECTOR.contains(&key) && all[1].is_some() {
@@ -246,6 +251,14 @@ _start:
             if load(&crc, r) {
                 start()
             }
+        }
+        repair(&crc)
+    }
+
+    /// The rescue program, or the BootROM's USB mode if that is not whole.
+    fn repair(crc: &Crc) -> ! {
+        if record(crc, 2, RESCUE).is_some_and(|r| load(crc, &r)) {
+            start()
         }
         usb()
     }

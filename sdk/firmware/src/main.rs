@@ -9,7 +9,6 @@ mod camera {
     use firmware::app::{App, State};
     use firmware::avi::{self, Avi, Sink};
     use firmware::board::{AppFile, Board, Cable, FileError, Files, Lens, Reading, Recorder, Speaker};
-    use firmware::flash::{is_ours, Broken, Flash, Part};
     use firmware::photo::{self, Effect, Size};
     use h92::card;
     use h92::chip::system;
@@ -19,10 +18,12 @@ mod camera {
     use h92::keys::Event;
     use h92::microphone::Listening;
     use h92::prelude::*;
+    use h92::program::Program;
     use h92::screen::{Frame, Rows, HEIGHT, WIDTH};
     use h92::sensor::Size as SensorSize;
     use h92::sound::Queue;
     use h92::usb::DiskEnd;
+    use versions::{is_ours, Broken, Flash, Part};
 
     // The apps come back to it
     h92::entry!(main, home);
@@ -334,7 +335,12 @@ mod camera {
             self.asked = None;
             self.h.clock.set(date).is_ok()
         }
-        fn download_mode(&mut self) {
+        fn repair(&mut self) {
+            // As in the first stage: the rescue program, if it is whole
+            let rescue = versions::rescue(self.h.flash.contents());
+            if let Some(Ok(p)) = rescue.map(Program::from_image) {
+                exec::replace(p)
+            }
             h92::usb::restart_to_download_mode()
         }
         fn lend_card(&mut self) -> bool {

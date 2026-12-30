@@ -8,8 +8,8 @@ use h92::program::Icon;
 use h92::screen::Frame;
 use h92::Micros;
 
-use crate::flash::Flash;
 use crate::photo::{Effect, Size};
+use versions::Flash;
 
 pub trait Board {
     /// Time since the start
@@ -43,8 +43,9 @@ pub trait Board {
     fn date(&mut self) -> Option<DateTime>;
     /// Whether the clock has taken it
     fn set_date(&mut self, date: DateTime) -> bool;
-    /// Goes to the USB mode of the chip's BootROM, where a computer can repair the flash. The camera does not come back from here.
-    fn download_mode(&mut self);
+    /// Starts the rescue program that the flash holds, or if it is damaged the USB mode of the chip's BootROM: with either a computer can
+    /// repair the flash. Does not return.
+    fn repair(&mut self);
     /// Shows the card to a computer as a disk, until the computer ejects it or a key is pressed: returns only then. False
     /// if USB cannot do it now.
     fn lend_card(&mut self) -> bool;
