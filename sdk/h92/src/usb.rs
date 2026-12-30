@@ -173,6 +173,8 @@ impl Device {
     }
     /// Gives the port what it takes of the text that waits.
     fn pump(&mut self) {
+        // What the port kept, because something that has come was in the way
+        let _ = self.port.flush();
         while self.configured() && !self.out.is_empty() {
             match self.port.write(self.out.front()) {
                 Ok(n) => self.out.skip(n),
