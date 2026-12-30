@@ -37,7 +37,7 @@ and lamp unplugged). Most printed names are in Chinese; the translations are our
 | 摄像头 | Image sensor, flat cable, 20 contacts |
 | 电池 | Battery |
 | 喇叭 | Loudspeaker |
-| `KEY1` | Board with three buttons, left of the screen as the camera is held ([photo](../../../photos/button-boards-screwed-in.jpg)), 7 contacts. Two small parts at its lower end look like LEDs: perhaps the light of `IOC7`, and that of the charger (*inferred*) |
+| `KEY1` | Board with three buttons, left of the screen as the camera is held ([photo](../../../photos/button-boards-screwed-in.jpg)), 7 contacts. Two small parts at its lower end look like LEDs. One is blue, at the lower edge of the power button, and is lit on the charging screen (*seen*, [photo](../../../photos/charging-screen-power-led.jpg)); whether `IOC7` or the charger lights it is not known |
 | `KEY2` | Board with three buttons, right of the screen, 3 contacts |
 | `MIC` | Microphone, on two pads, + at the right |
 

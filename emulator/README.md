@@ -38,7 +38,7 @@ The screen and buttons sit in an original drawing of the camera's back ([skin.sv
 | Screen | The lit area's place in its white frame, from [a photo of it lit](../photos/hello-h92-onscreen.jpg): 344 by 258 units, 4:3, in the middle of the shell within 2 units. The module as a whole reaches further right, by its connector |
 | Glass, its frame, symbols and shape of the keys | [Our camera's rear part](../photos/rear-part-clips.jpg), seen at a slant (*seen*); the glass's height and the keys' size are estimates. The drawing in the top right key is hardly readable: a camera and a video camera with a slash between them, probably |
 | Colours | The same photos, corrected for the warm light by the screen's white frame: approximate |
-| Hole under each group of keys | A shop's picture of the same case ([Amazon listing B0DRJ72MLR](https://www.amazon.com/dp/B0DRJ72MLR)). Behind the left one our camera has two small parts, probably LEDs; not checked on our rear part |
+| Hole under each group of keys | A shop's picture of the same case ([Amazon listing B0DRJ72MLR](https://www.amazon.com/dp/B0DRJ72MLR)). Behind the left one our camera has two small parts, probably LEDs; a blue one is lit at the power button on the charging screen ([photo](../photos/charging-screen-power-led.jpg)) |
 
 On narrow windows the buttons are drawn larger than in proportion.
 
