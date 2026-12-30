@@ -65,7 +65,7 @@ The package's pin numbers are the data sheet's. How to drive a pin: [gpio](../so
 | `IOC4` | 51 | Image sensor: the stock firmware's device `cmos-sensor`; set to 1 at start | *read* |
 | `IOC5` | 52 | Device `lcd`: 1 = on, probably the [screen](screen.md)'s backlight | *read*, *run*; role *inferred* |
 | `IOC6` | 53 | Device `power`: 1 = [projector](screen.md#the-projector) on | *read*, *run*; role *inferred* |
-| `IOC7` | 54 | Device `led`: 1 from start, 0 while a photo is taken, blinks during an update: the blue LED below the power button, lit while the camera is on and off for a moment when a photo is taken | *read*; the LED *seen* |
+| `IOC7` | 54 | Device `led`: 1 from start, 0 while a photo is taken, blinks during an update and, a second each way, while a video is recorded; still 1 after switching off on a charger (*run*): the blue LED below the power button, lit while the camera is on and off for a moment when a photo is taken | *read*; the LED *seen* |
 | `IOD0` | 55 | Chip select of the flash, when SPI0 drives it | *read* |
 | `ADIN0` | 46 | [Buttons and battery](keys.md) | *read* |
 | `PWR_ON0`–`2` | 63, 64, 1 | Power button | *data sheet*; which one is not known |

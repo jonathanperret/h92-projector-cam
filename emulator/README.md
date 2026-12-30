@@ -34,11 +34,11 @@ The screen and buttons sit in an original drawing of the camera's back ([skin.sv
 
 | Part | From |
 |---|---|
-| Outline, end caps, strap lugs, place and spacing of the buttons | Measured on [our camera without its rear part](../photos/button-boards-screwed-in.jpg), the photo straightened by the six switches (*seen*; a few units of error) |
+| Outline, end caps, strap lugs | Measured on [our camera without its rear part](../photos/button-boards-screwed-in.jpg), the photo straightened by the six switches (*seen*; a few units of error) |
 | Screen | The lit area's place in its white frame, from [a photo of it lit](../photos/hello-h92-onscreen.jpg): 344 by 258 units, 4:3, in the middle of the shell within 2 units. The module as a whole reaches further right, by its connector |
-| Glass, its frame, symbols and shape of the keys | [Our camera's rear part](../photos/rear-part-clips.jpg), seen at a slant (*seen*); the glass's height and the keys' size are estimates. The drawing in the top right key is hardly readable: a camera and a video camera with a slash between them, probably |
-| Colours | The same photos, corrected for the warm light by the screen's white frame: approximate |
-| Hole under each group of keys | A shop's picture of the same case ([Amazon listing B0DRJ72MLR](https://www.amazon.com/dp/B0DRJ72MLR)). Behind the left one our camera has two LEDs, blue (`IOC7`) and red (the charger), which shine through this pinhole ([photo](../photos/charging-screen-power-led.jpg)) |
+| Glass and keys: size, place, symbols; the line where the rear part meets the shell | Measured on [the finished camera](../photos/charging-screen-power-led.jpg), the photo straightened by the lit screen (*seen*): glass 506 by 327, keys 72 wide, 75 from one to the next. It was taken from above, so heights are a few units less sure than widths. The top right symbol: a camera and a video camera with a slash between them |
+| Colours, slots of the dome | The same photos; the colours are matched by eye |
+| Hole under the left group of keys | A shop's picture of the same case ([Amazon listing B0DRJ72MLR](https://www.amazon.com/dp/B0DRJ72MLR)). Behind the left one our camera has two LEDs, blue (`IOC7`) and red (the charger), which shine through this pinhole ([photo](../photos/charging-screen-power-led.jpg)). None shows under the right one, so none is drawn there |
 
 On narrow windows the buttons are drawn larger than in proportion.
 
@@ -107,6 +107,7 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | Setting | *run*: all twelve pages. What is chosen takes effect and is there after a power-off; Format makes a FAT32 card that the camera uses. Frequency has [no effect](#oddities-of-the-stock-firmware). With Cyclic Record at 3 minutes the recording goes on in a new file after 180 s |
 | Power-off | *run*: by the power key, by the time-outs of Setting (screen dark, then off), and by an empty battery. [More below](#power-off) |
 | Charger, computer | *run*: the charging screen and icon; the USB screen, but no disk or webcam behind it ([usb.md](../docs/hardware/soc/usb.md)) |
+| Power light | *run*: blue follows `IOC7`: lit from 0.3 s after the start, out for 0.4 s at a photo, a second out and a second lit while a video is recorded, lit on the charging screen. Red is lit while the USB socket gives power, with the camera on or off; both together make purple, as *seen*. The page shows it, and `h92emu` prints it at the end |
 | Home menu | *run*: six icons, the selection moves and blinks. Album, Entertainment, Tool and Setting open and draw their screens |
 | Camera | *run*: live preview, photos of all nine sizes, 1152x864 (1M) to 8000x6000 (48M), that other programs open (those above 1M are enlarged from 640x480), bursts of 3 and 5, self-timers of 3, 5 and 10 s, and one of 5 s with a burst (button 1), zoom (hold 8 or 7), colour and shape effects (short 8 or 7). The camera sees the [scene](#what-the-camera-sees) |
 | Video | *run*: preview, recording and stopping (button 12). The file is an AVI, Motion JPEG at 30 pictures a second, with sound: 960x720 at "720P", and 1440x1080, enlarged from 960x720, at "1080P". The app wants 400 MiB free, and Cyclic Record 200 MiB for each of its minutes (*read*, `0x27CC4`), so a new card has 2 GiB; only the part in use takes memory. With too little space, or in Camera with less than 3 MiB, "Memory card full !"; with Cyclic Record nothing is said |
@@ -236,7 +237,7 @@ first.
   to its sound.
 - [tests/features.rs](tests/features.rs): the year, a theme and the volume set in the menus, and
   what is left after a power-off; music and a button's sound; the wait for a card; charger, computer
-  and empty battery; the alarm of a camera that is off; the watchdog.
+  and empty battery; the power light; the alarm of a camera that is off; the watchdog.
 - [tests/examples.rs](tests/examples.rs): the [examples](../docs/hardware/examples.md) of the
   hardware reference, with the results that the camera gave where the emulator models them.
 - [tests/usb_unlock.rs](tests/usb_unlock.rs): the stock firmware's USB command code refuses memory
@@ -279,6 +280,8 @@ described so.
 | Card controller: status bit 9 is "no answer", as in the SDK of related chips | Little: the stock firmware treats the three error bits alike |
 | The panel gives a pulse on external interrupt line 0 at each refresh, 60 times a second | How often the screen can change |
 | `IOC6` switches the projector, lamp included; its panel hangs on the screen's bus. That it shows the screen's picture, with both lit, is *seen* | When the projector is on |
+| The stock firmware leaves `IOC7` at 1 when it switches off on a charger (*run*), but only red is lit then on the camera (*seen*): the blue LED is out once `0xD0000064` bit 0 is cleared | Power light |
+| The red LED is lit as long as a charger or a computer is in: the emulated battery never gets full. No pin follows the charger (*run*), so its chip, marked `4056E`, should drive the LED (*inferred*). The [data sheet of the TP4056](https://dlnmh9ip6v2uc.cloudfront.net/datasheets/Prototyping/TP4056.pdf) has a red LED on its output CHRG, lit while it charges and out when it has finished | Power light |
 | `IOC5` is the screen's backlight | When the screen is dark |
 | Battery value 512, full | The battery icon |
 | The picture on the display is the image converter's source | The screen shown |
