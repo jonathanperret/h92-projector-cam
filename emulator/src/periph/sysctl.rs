@@ -9,6 +9,8 @@ pub struct SysCtl {
     off: bool,
     /// +0x28: bits 2-0 period, 15 on
     watchdog: u32,
+    /// +0x88 and +0x8C, which unlock +0x28
+    keys: [u32; 2],
     /// Clock cycles since the watchdog was last fed
     hungry: u64,
     /// +0x3C. The code waits for "not 0" around clock changes (BootROM 0x3B70, firmware 0x15DF4). 2 on the camera, with
@@ -26,6 +28,7 @@ const CHARGER: u32 = 1 << 2;
 const PLL_AT_RESET: u32 = 1 << 15;
 const WATCHDOG_ON: u32 = 1 << 15;
 const FEED: u32 = 0xa005;
+const UNLOCKED: [u32; 2] = [0xa12b, 0x2495];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum End {
@@ -44,6 +47,7 @@ impl Default for SysCtl {
             power: KEY,
             off: false,
             watchdog: 0,
+            keys: [0; 2],
             hungry: 0,
             power_state: 2,
             screen: 0,
@@ -106,6 +110,12 @@ impl SysCtl {
                 self.screen = v;
                 Model::Modelled
             }
+            // Without the two values the watchdog did not start (seen on the camera). GUESS: they hold until others are written
+            0x28 if self.keys != UNLOCKED => Model::Guess,
+            0x88 | 0x8c => {
+                self.keys[(o == 0x8c) as usize] = v;
+                Model::Guess
+            }
             0x28 => {
                 self.watchdog = v;
                 self.hungry = 0;
@@ -142,4 +152,20 @@ pub fn sdram_write(o: u32) -> Model {
 /// +0x140 holds the startup pins (read, BootROM 0x39FC); all 0 in the camera's own SRAM dump, at 0xF80001EC (seen).
 pub fn gpio_read(o: u32, _old: u32) -> R {
     (o == 0x140).then_some((0, Model::Modelled))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_watchdog_is_locked() {
+        let mut s = SysCtl::default();
+        s.write(0x28, WATCHDOG_ON);
+        assert!(!s.watchdog_on());
+        s.write(0x88, 0xa12b);
+        s.write(0x8c, 0x2495);
+        s.write(0x28, WATCHDOG_ON);
+        assert!(s.watchdog_on());
+    }
 }

@@ -172,6 +172,15 @@ On 2026-12-30, each write with the owner's go-ahead (*seen*):
 Steps 1c to 1f were left out, by the owner's decision. The check mark needs to be held only when the
 power key is pressed, not during the reset.
 
+## The installation
+
+On 2026-12-30, with the owner's go-ahead (*seen*): 1493 sectors differed and were written in 55 s;
+the whole flash, read back, was equal to the image. The camera was then restarted from the BootROM
+without its buttons ([how](bootrom.md#out-of-the-usb-mode-without-the-buttons)), and our firmware
+started from the flash. With the cable in it begins with the page "Charging"; any button leads to
+the home menu. Reset and power key on the battery, then with the check mark held and the cable in,
+led to the home menu and to the rescue program, which found both versions whole.
+
 ## What the emulator showed
 
 On 2026-12-30, with the tools themselves, the broker's rules, and the camera's own flash as the

@@ -43,8 +43,9 @@ Beside the stock firmware, a program called over USB need not feed it while inte
 more urgent task of that firmware does (`0x6531C`; *read*, *run*). 1 s without giving way does not
 restart the camera (*seen*, [example](../examples.md#projector-lamp-and-fan)).
 
-Both control registers are written after `+0x88` = `0xA12B` and `+0x8C` = `0x2495`, probably a key
-that unlocks them (*inferred*).
+Both control registers are written after `+0x88` = `0xA12B` and `+0x8C` = `0x2495`, a key that
+unlocks them: from the BootROM's USB mode the watchdog did not start without it, and did with it
+(*seen*).
 
 ## SDRAM
 
@@ -468,8 +469,8 @@ other registers of the power unit are a memory, zeros without a battery, so four
 on the camera (*seen*): `0x03` 0 for 2, `0x60` `0x0F` for `0x1F`, `0x66` `0xC7` for `0xFF`, `0x69` 0
 for `0xC0`. They and the counter outlive a power-off. The camera goes off when bit 0 of +0x64 is
 cleared and neither the power key nor a charger supplies it (*inferred*). An alarm switches it on if
-bits 1 and 2 of `0x50` are set (*guess*). The watchdog is modelled, with a period that doubles at
-each step from 0.5 s for 2 (a *guess* but for the 0.5 s).
+bits 1 and 2 of `0x50` are set (*guess*). The watchdog is modelled, its lock too, with a period that
+doubles at each step from 0.5 s for 2 (a *guess* but for the 0.5 s).
 
 The cache is modelled for its contents: DMA, codecs, scalers, microphone and USB write the memory
 only, so what was *seen* around DMA happens there too, and `h92emu` lists at its end the

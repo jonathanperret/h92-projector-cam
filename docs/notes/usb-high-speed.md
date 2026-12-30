@@ -109,3 +109,19 @@ To try still:
 
 1. Behind a hub or a port with full speed only.
 2. Once our firmware starts from the flash, with the clocks of our own start.
+
+## Losses of the connection during copies
+
+On 2026-12-30 the disk was lost during large copies, with the stock firmware and with ours, after
+54 MB to 2.5 GB. The computer found it again within a second.
+
+- One loss came as the computer was moved; others came when the plug at the computer's end was
+  moved, with no copy going on (*seen*). The adapter there holds the cable's plug weakly.
+- Our record during a loss: bit 5 of `rUDC_STATUS` falls, a bus reset follows 0.1 to 0.2 s later.
+  In one the cable's input read 0 for 0.6 s too (*seen*), which no program can cause.
+- So the plug is the cause (*inferred*). A long copy with a firm plug was not made.
+
+After a loss the stock firmware's disk may not answer until the computer resets the device: its
+state byte, `0xBBB6C+0x2C`, stays busy, and the reset request of the disk's class (`0x10A88`) does
+not clear it (*read*). An error of the card in an earlier part of a write is dropped (`0xF500` to
+`0xF518`), so that write can be reported as good (*read*).

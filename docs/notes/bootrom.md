@@ -138,3 +138,16 @@ What the trials showed, in disk mode first (*seen*):
 
 `python3 tools/test_write_flash.py` runs the tool and the broker's rules against the emulated
 BootROM: lost header, blank flash, an interruption, refusals. The stock firmware then starts.
+
+## Out of the USB mode without the buttons
+
+A few instructions in the internal RAM restart the chip with the watchdog, and the program in the
+flash starts (*seen*, 2026-12-30). They go where `flash_rom.bin` goes, `0xF8000640`, and are
+called through the same pointer, `0xF80001BC`:
+
+1. Interrupts off.
+2. `0xA12B` to `0xD0000088`, `0x2495` to `0xD000008C`.
+3. `0x8000` to `0xD0000028`, then a loop without end.
+
+Without step 2 the watchdog did not start, and the camera hung until its Reset button was pressed
+(*seen*). So the two values do unlock the control register.

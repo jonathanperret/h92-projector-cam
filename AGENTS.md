@@ -30,7 +30,8 @@ Start with [README.md](README.md), then [docs/notes/next-steps.md](docs/notes/ne
   included, take your turn with `tools/camqueue/camqueue.py`, and give it back after; no other tool
   checks. How: [tools/camqueue/README.md](tools/camqueue/README.md).
 - The camera is on the owner's bench: ask them to press, plug or open things, on the queue's page
-  too (`camqueue.py ask`).
+  too (`camqueue.py ask`). **Never leave a request lingering there**: take it down as soon as it
+  is done or no longer holds, before anything else, and check the page before you end your turn.
 - Follow [CONTRIBUTING.md](CONTRIBUTING.md) when changing anything, and check that its pre-commit
   hook is enabled before you commit.
 - **Commit your work as you go**, without waiting to be asked: one commit for each finished step,

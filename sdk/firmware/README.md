@@ -314,12 +314,13 @@ How far each way is known to work:
 |---|---|
 | The needle leads to the USB mode | Yes |
 | `write_flash.py` writes a sector | Yes |
-| `write_flash.py` writes a whole image | Not tried |
+| `write_flash.py` writes a whole image | Yes |
 | A blank or damaged header leads to the USB mode | Not tried; the needle gives the BootROM the same thing to read |
-| The first stage starts from the flash, checks, and passes over a damaged version | Not tried |
-| The first stage reads the keys and the cable | Not tried |
+| The first stage starts from the flash and starts our firmware, with the cable and on the battery | Yes |
+| The first stage passes over a damaged version | Not tried |
+| The first stage reads the check mark and the cable, and starts the rescue program | Yes |
 | The rescue program writes a version | Not tried |
-| A program calls the BootROM's USB mode, as the first stage and our firmware do | An earlier way **failed twice**: the computer saw no `1b3f:8006`. The present one, which sets everything up anew: not tried |
+| A program calls the BootROM's USB mode, as the first stage and our firmware do | Yes, from the rescue program |
 | Our firmware writes the flash, for an update or for the settings | Not tried |
 
 All of them work in the emulator. The [tests of the start](../tests/tests/boot.rs) go through the
