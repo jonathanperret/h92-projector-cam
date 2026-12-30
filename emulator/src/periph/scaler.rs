@@ -13,7 +13,8 @@
 //!    (across) or 17 (down) is set, as when the preview is made smaller (0x79124)
 //! +0x18 +0x1C R_SCALER_X_START, _Y_START: where the input starts, 16.16
 //! +0x20 +0x24 R_SCALER_IN_WIDTH, _IN_HEIGHT: input width - 1 and height - 1
-//! +0x28 +0x2C output addresses, used in turn if +0x30 bit 15 is set, for +0x30 bits 12-0 lines each
+//! +0x28 +0x2C output addresses, used in turn if +0x30 bit 15 is set (always for the image processor's pictures), for
+//!    +0x30 bits 12-0 lines each
 //! +0x30 bits 18-16 lines in an input part: 0 all, else 8, 16, 32 ... 256
 //! +0x48 input address
 //! +0x4C +0x78 +0x7C a second output, the input before scaling (*run*: photos and videos are made from it), always as
@@ -75,6 +76,8 @@ pub struct Scaler {
     wait: u64,
     /// The picture that comes from the image processor
     frame: Option<Frame>,
+    /// For each output: where the buffer in use is, for those pictures
+    taken: [u32; 2],
     /// The last line of the image processor's pictures that went to the memory: the step, and the address
     pub last_camera_line: Option<(u64, u32)>,
 }
@@ -101,6 +104,7 @@ impl Default for Scaler {
             paused: false,
             wait: 0,
             frame: None,
+            taken: [NOWHERE; 2],
             last_camera_line: None,
         }
     }
@@ -158,6 +162,8 @@ impl Scaler {
                     self.stop();
                     self.running = true;
                     self.regs[0] |= START;
+                    // GUESS: the first ones are taken at the start
+                    self.taken = [self.reg(0x28), self.reg(0x78)];
                     self.schedule();
                 } else if v & (NEXT_PART | OUTPUT_AGAIN) != 0 {
                     self.paused &= v & OUTPUT_AGAIN == 0;
@@ -384,9 +390,16 @@ impl Scaler {
             _ => all,
         };
         let (which, at) = self.buffers[k];
-        let to = self.reg(addresses + 4 * which);
+        let direct = self.frame.is_some();
+        // For the image processor's pictures, the address of a buffer is taken when the one before is full: what a
+        // program writes at the end of a picture is for the one after the next (seen)
+        let to = if direct {
+            self.taken[k]
+        } else {
+            self.reg(addresses + 4 * which)
+        };
         if to != NOWHERE {
-            if self.frame.is_some() {
+            if direct {
                 self.last_camera_line = Some((bus.step, to));
             }
             for (o, d) in format.write_line(line, at) {
@@ -398,7 +411,10 @@ impl Scaler {
         if (at + 1 == lines || end) && (in_turn || given > 0) {
             // Without taking turns too: the preview starts like that, and waits for it (*run*)
             self.status |= FULL[k][which];
-            self.buffers[k] = (which ^ in_turn as usize, 0);
+            // Those of the image processor's pictures go in turn without the bit too (seen)
+            let next = which ^ (in_turn || direct) as usize;
+            self.buffers[k] = (next, 0);
+            self.taken[k] = self.reg(addresses + 4 * next);
             // The image processor does not wait
             self.paused |= k == 0 && in_turn && !self.is_direct();
         }
@@ -485,6 +501,32 @@ mod tests {
             assert_eq!(s.status, full | END_OF_PICTURE);
             assert_eq!(bus.peek(at, 32), WHITE.repeat(16));
             s.write(0x84, !0);
+        }
+    }
+
+    #[test]
+    fn direct_pictures_go_where_it_was_said_a_picture_before() {
+        const PLACES: [u32; 5] = [0x4000, 0x4800, 0x5000, 0x5800, 0x6000];
+        let mut bus = bus();
+        let mut s = scaler((8, 8), (4, 4));
+        s.write(0xc8, 0x2181);
+        // Not in turn, and yet both addresses are used
+        s.write(0x30, 4);
+        let set = |s: &mut Scaler, to| [0x28, 0x2c].map(|o| s.write(o, to));
+        set(&mut s, PLACES[0]);
+        s.write(0, 4 << 8 | START);
+        for (i, to) in PLACES[1..].iter().enumerate() {
+            let line = Line {
+                yuv: true,
+                pixels: vec![[255, 128, 128]; 8],
+            };
+            s.picture(vec![line; 8], 100);
+            while !s.advance(100) {}
+            s.work(&mut bus);
+            set(&mut s, *to);
+            let written = PLACES.map(|p| bus.peek(p, 32) == WHITE.repeat(16));
+            let last = i.saturating_sub(1);
+            assert_eq!(written, [0, 1, 2, 3, 4].map(|n| n <= last), "picture {i}");
         }
     }
 }

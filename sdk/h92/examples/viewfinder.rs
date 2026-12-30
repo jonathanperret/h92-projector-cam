@@ -45,7 +45,7 @@ fn watch(h: &mut H92, lines: &mut u16) -> Result<Key, Error> {
             );
             (since, pictures) = (Instant::now(), 0);
         }
-        match h.keys.poll() {
+        match h.keys.poll_settled() {
             Some(Event::Pressed(Key::Left)) => {
                 *lines = (*lines + 188) % 940;
                 let by_hand = (*lines > 0).then_some(Exposure {
