@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs an app, an ELF file as cargo makes it. Cargo calls this for `cargo run`.
-    cargo run --release --example hello                      in the emulator, for 5 s of the camera's time
-    cargo run --release --example hello -- --screen a.ppm    other options go to h92emu (../emulator/README.md)
+    cargo run --release --example hello                      in the emulator's window
+    cargo run --release --example hello -- --screen a.ppm    5 s without a window; options go to h92emu (../emulator/README.md)
     cargo run --release --example hello -- --camera          on the camera: ../tools/run_app.py
 As `h92 run` (cli/), but with the emulator of this repository, built if need be."""
 import os,subprocess,sys

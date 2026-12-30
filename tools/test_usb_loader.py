@@ -16,6 +16,12 @@ other=device(u.VID,u.PID,'Another project','/dev/cu.x'); tree[:]=[other,device(0
 assert u.reach() is None,'took a stranger for the camera'
 tree[:]=[other,device(u.VID,u.PID,u.LOADER,'/dev/cu.l')]; assert u.reach()=='/dev/cu.l'
 tree.append(device(u.VID,u.PID,u.LOADER,'/dev/cu.m')); assert 'more than one' in refused(u.reach)
+# An interface that gives the pair again, without the name
+tree[:]=[device(u.VID,u.PID,u.APP,'/dev/cu.a')]; tree[0]['IORegistryEntryChildren'][0].update(idVendor=u.VID,idProduct=u.PID); assert u.port_of(u.APP)=='/dev/cu.a'
+# In a test with a camera of its own, the real USB is left alone
+from h92_tools import usb_link
+for name in 'H92_PORT','H92_LINK':
+    os.environ[name]='/x'; assert u.port_of(u.APP) is None and usb_link.present()==(name=='H92_LINK'); del os.environ[name]
 # An app gives way: to the loader, or to the stock firmware's disk; --look leaves it alone
 for after,want in((device(u.VID,u.PID,u.LOADER,'/dev/cu.l'),'/dev/cu.l'),(device(*u.STOCK,'USB-MSDC DISK A'),None)):
     tree[:]=[device(u.VID,u.PID,u.APP,'/dev/cu.a')]; touched=[]

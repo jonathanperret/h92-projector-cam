@@ -5,6 +5,9 @@ games. It is [gpSP](https://github.com/libretro/gpsp) on the camera's [SDK for C
 
 **It has run in the [emulator](../emulator) only, not on a camera yet.**
 
+⚠️ **Saving a game to a card on the camera can damage the card's file system**, and files can be lost: seen
+once, the cause is not found yet. Until it is, use a card that holds nothing you want to keep.
+
 ## To play
 
 Games are files `NAME.gba`. None comes with the program, and none is in this repository. There are
@@ -26,23 +29,24 @@ They go to the folder `APPS`, and "GBA games" is then in the camera's
 to the camera without the launcher, or run in the emulator:
 
 ```sh
-python3 gba/build.py --run --camera        # on the camera
-# in the emulator; button 1 is OK
+python3 gba/build.py --run --camera                 # on the camera
+python3 gba/build.py --run --card-file game.gba     # in the emulator's window
+# in the emulator, only the picture at the end; button 1 is OK
 python3 gba/build.py --run --card-file game.gba --press 72M:1:7M --limit 700M --screen a.ppm
 ```
 
-It starts with a list of the games. Projector and Shutter choose one, OK starts it.
+It starts with a list of the games. Projector and Left choose one, OK starts it.
 
 | Key | In the game |
 |---|---|
-| Projector, Shutter | Up, down |
-| Left, Right | Left, right |
+| Projector, Left | Up, down |
+| Shutter, Right | Left, right |
 | OK | A |
 | Power | B |
-| Left and Right together | Stops the game and shows a menu |
+| Projector and Left together | Stops the game and shows a menu |
 | Power, 3 s | Ends the program: back to the launcher, or the camera restarts |
 
-The next key after Left and Right does this:
+The next key after Projector and Left does this:
 
 | Key | In the menu |
 |---|---|
@@ -52,12 +56,15 @@ The next key after Left and Right does this:
 | Right | R |
 | Shutter | Back to the game |
 | Power | Ends the program |
+| Power and Projector together | Projector on or off; the menu stays |
+
+In other programs Power and Projector switch the projector at any time. Here they are B and up while
+a game plays, which games need together, so they do it only in the menu and in the list of games.
 
 Start, Select, L and R stay down in the game for as long as the key is held.
 
-The camera sees two keys at a time, and Shutter only alone or with Power. So "down" does not go
-together with A, left or right; the other directions do. A game that needs B held for 3 seconds
-ends.
+The camera sees two keys at a time, and Power with them: two directions, or one with A, and B with
+any of these. A game that needs B held for 3 seconds ends.
 
 What a game saves is written to `APPS/NAME.sav`, half a second after the game has written it, and
 when the menu opens. So wait for a second after saving before you hold Power or switch the camera

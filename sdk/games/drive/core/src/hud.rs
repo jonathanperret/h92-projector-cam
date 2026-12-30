@@ -26,7 +26,7 @@ pub fn draw(g: &Game, buf: &mut Pixels) {
                 LIGHT,
             );
             rect(buf, 0, 184, 320, 56, PANEL);
-            help(g, buf, 188, "◁ ▷ tourner   ✓ klaxon   ⏻ menu");
+            help(g, buf, 188, "▣ ▷ tourner   ✓ klaxon   ⏻ menu");
             if g.time / 40 % 3 != 0 {
                 g.fonts.centred(buf, "✓ JOUER     ⏻ QUITTER", 160, 222, Bold, YELLOW);
             }
@@ -322,7 +322,7 @@ fn menu(g: &Game, buf: &mut Pixels) {
                 "LUMIÈRE",
                 ["JOUR", "CRÉPUSCULE", "NUIT", "24 H EN 12 MIN"][s.light as usize],
             ),
-            Item::Pedals => ("VITESSE", if s.pedals { "△ ENFONCÉ" } else { "RÉGULATEUR" }),
+            Item::Pedals => ("VITESSE", if s.pedals { "⏏ ENFONCÉ" } else { "RÉGULATEUR" }),
             Item::Tow => ("REMORQUAGE", "SUR LA ROUTE"),
             Item::View => ("VUE", ["DERRIÈRE", "DU VOLANT"][g.view as usize]),
         };
@@ -336,14 +336,14 @@ fn menu(g: &Game, buf: &mut Pixels) {
             if here { YELLOW } else { WHITE },
         );
     }
-    let end = help(g, buf, y + 34 + n * 17, "◁ ▷ tourner   ✓ klaxon");
+    let end = help(g, buf, y + 34 + n * 17, "▣ ▷ tourner   ✓ klaxon");
     g.fonts.centred(buf, "⏻ quitter", 160, end, Small, LIGHT);
 }
 
 /// The keys while driving, in two lines from `y` down. Returns where the next would be.
 fn help(g: &Game, buf: &mut Pixels, y: i32, second: &str) -> i32 {
     g.fonts
-        .centred(buf, "△ avancer   ▽ freiner, reculer", 160, y, Small, LIGHT);
+        .centred(buf, "⏏ avancer   ◁ freiner, reculer", 160, y, Small, LIGHT);
     g.fonts.centred(buf, second, 160, y + 17, Small, LIGHT);
     y + 34
 }

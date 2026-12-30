@@ -10,7 +10,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-h92emu = { path = ".." }
+h92emu = { path = "..", default-features = false }
 
 [lints.clippy]
 all = "deny"

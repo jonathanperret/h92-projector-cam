@@ -8,9 +8,9 @@
     ] },
     { "name": "Games", "apps": [
       { "id": "doom", "from": "doom", "card": ["doom1.wad"],
-        "say": "OK: start, fire, open. Projector, Camera: forward, back. Left, Right: turn. Power: weapon, held: menu." },
+        "say": "OK: fire, open. Projector, Left: go, back. Camera, Right: turn. Power: weapon, held: menu, with Projector: lamp." },
       { "id": "windup", "from": "sdk:windup", "title": "Windup Post",
-        "say": "Parcels for a town of toys. Its first screen shows the keys; Left, Right: English or French." },
+        "say": "Parcels for a town of toys. Its first screen shows the keys; Right: English or French." },
       { "id": "pagaille", "from": "sdk:pagaille", "title": "La Grande Pagaille",
         "say": "Races in odd vehicles, in French. Its first screen shows the keys." },
       { "id": "drive", "from": "sdk:drive", "title": "Sunday Drive",

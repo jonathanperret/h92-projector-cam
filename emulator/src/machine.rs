@@ -212,18 +212,25 @@ impl Machine {
 
     #[inline(always)]
     pub fn step(&mut self) -> Event {
-        let pc = self.cpu.pc();
-        if self.cpu.steps & 63 == 0 {
-            self.cpu.steps += self.bus.take_owed();
+        if self.cpu.steps & 63 != 0 {
+            return self.step_only();
         }
+        self.cpu.steps += self.bus.take_owed();
+        self.bus.step = self.cpu.steps;
+        self.bus.pc = self.cpu.pc();
+        self.bus.tick(self.cpu.steps);
+        self.cpu.irq_line = self.bus.per.irq();
+        self.cpu.fiq_line = self.bus.per.fiq();
+        self.step_only()
+    }
+
+    /// An instruction between two of those before which the time passes for the rest of the chip: every 64
+    #[inline(always)]
+    fn step_only(&mut self) -> Event {
+        let pc = self.cpu.pc();
         self.bus.pc = pc;
         self.bus.step = self.cpu.steps;
         self.recent[self.cpu.steps as usize % RECENT] = pc;
-        if self.cpu.steps & 63 == 0 {
-            self.bus.tick(self.cpu.steps);
-            self.cpu.irq_line = self.bus.per.irq();
-            self.cpu.fiq_line = self.bus.per.fiq();
-        }
         self.cpu.step(&mut self.bus)
     }
 
@@ -252,27 +259,60 @@ impl Machine {
                     self.bus.per.sdc.interrupted();
                 }
             }
-            if !self.executable(pc) {
-                return Stop::Lost(pc);
+            if let Some(stop) = self.first_of_64(pc, &mut trace) {
+                return stop;
             }
-            trace(self);
-            match self.step() {
-                Event::Undefined(op) if !self.undefined_handled => return Stop::Undefined(pc, op),
-                Event::Unpredictable(op) => return Stop::Unpredictable(pc, op),
-                _ => {}
-            }
-            if self.cpu.pc() == pc
-                && self.cpu.cpsr() & (crate::cpu::I | crate::cpu::F) == 0xc0
-                && !self.bus.per.sys.watchdog_on()
-            {
-                return Stop::DeadLoop(pc);
-            }
-            // `b .` with interrupts on: the idle task
-            if self.cpu.pc() == pc && self.cpu.cpsr() & crate::cpu::I == 0 {
-                self.hop();
+            // Up to the next multiple of 64 there is nothing else to look at
+            let until = end.min((self.cpu.steps + 63) & !63);
+            while self.cpu.steps < until {
+                let pc = self.cpu.pc();
+                if !breaks.is_empty() && breaks.contains(&pc) {
+                    return Stop::Breakpoint(pc);
+                }
+                if let Some(stop) = self.one::<false>(pc, &mut trace) {
+                    return stop;
+                }
             }
         }
         Stop::Limit
+    }
+
+    /// Apart, so that the loop of the others is small
+    #[inline(never)]
+    fn first_of_64(&mut self, pc: u32, trace: &mut impl FnMut(&mut Machine)) -> Option<Stop> {
+        self.one::<true>(pc, trace)
+    }
+
+    /// One instruction, for `run`; `FIRST` if the number of those before it may be a multiple of 64.
+    #[inline(always)]
+    fn one<const FIRST: bool>(
+        &mut self,
+        pc: u32,
+        trace: &mut impl FnMut(&mut Machine),
+    ) -> Option<Stop> {
+        if !self.executable(pc) {
+            return Some(Stop::Lost(pc));
+        }
+        trace(self);
+        let event = if FIRST { self.step() } else { self.step_only() };
+        match event {
+            Event::Undefined(op) if !self.undefined_handled => {
+                return Some(Stop::Undefined(pc, op))
+            }
+            Event::Unpredictable(op) => return Some(Stop::Unpredictable(pc, op)),
+            _ => {}
+        }
+        if self.cpu.pc() == pc {
+            let masked = self.cpu.cpsr() & (crate::cpu::I | crate::cpu::F);
+            if masked == 0xc0 && !self.bus.per.sys.watchdog_on() {
+                return Some(Stop::DeadLoop(pc));
+            }
+            // `b .` with interrupts on: the idle task
+            if masked & crate::cpu::I == 0 {
+                self.hop();
+            }
+        }
+        None
     }
 
     /// Lets the time pass to the next multiple of 1024 instructions, for code that does nothing but wait; or gives

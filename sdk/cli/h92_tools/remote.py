@@ -12,7 +12,8 @@ Pillow for `show` and `rate`; no root.
         status                 battery, cable, lamp, keys, pictures
         show WHAT SECONDS      a picture, or a folder of them, on the screen and in the projection, each for so long. `-`: until Ctrl-C, a
                                folder over and over, 3 s each. Then the app's screen comes back
-        lamp on, lamp off      THE PROJECTOR'S LAMP: nobody may be looking into the lens. No other command lights it. It goes off when
+        lamp on, lamp off      THE PROJECTOR'S LAMP: nobody may be looking into the lens. So do the keys
+                               `power+projector`, which switch it. It goes off when
                                this program ends, so give it with a `show` or a `sleep`: lamp on show slides -
         time                   the camera's clock, and how far it is from this computer's
         set-time               sets it to this computer's
@@ -35,7 +36,7 @@ def mask(keys):
     for k in keys.split('+'):
         if k not in NAMES: raise SystemExit(f'{k}: no such key; there are '+', '.join(NAMES))
         r|=1<<NAMES.index(k)
-    if r&~4!=8 and (r&8 or bin(r&~4).count('1')>2): raise SystemExit(f'{keys}: the camera tells two keys at a time, the shutter only alone, and the power key with any of these')
+    if r&~4==24 or bin(r&~4).count('1')>2: raise SystemExit(f'{keys}: the camera tells two keys at a time, but not the shutter with right, and the power key with any of these')
     return r
 class Picture:
     """320 x 240 pixels, RGB565, in rows"""

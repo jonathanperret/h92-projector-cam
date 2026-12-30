@@ -16,15 +16,15 @@ def devices():
         for p in glob.glob('/dev/serial/by-id/usb-*'): r+=[(VID,PID,n,p) for n in(LOADER,APP) if n.replace(' ','_') in p]
         return r
     x=subprocess.run(['ioreg','-a','-r','-l','-c','IOUSBHostDevice'],capture_output=True).stdout
-    def walk(n,of):
-        if 'idVendor' in n and 'idProduct' in n: of=(n['idVendor'],n['idProduct'],n.get('USB Product Name') or n.get('kUSBProductString') or ''); r.append(of+(None,))
+    def walk(n,of):      # an interface may give the pair again, without the name
+        if 'idVendor' in n and 'idProduct' in n: of=(n['idVendor'],n['idProduct'],n.get('USB Product Name') or n.get('kUSBProductString') or (of[2] if of and of[:2]==(n['idVendor'],n['idProduct']) else '')); r.append(of+(None,))
         if of and 'IOCalloutDevice' in n: r.append(of+(n['IOCalloutDevice'],))
         for c in n.get('IORegistryEntryChildren',[]): walk(c,of)
     for n in plistlib.loads(x) if x else []: walk(n,None)
     return r
 def port_of(name):
     """The serial port of the camera while it shows this name, or None. Two cameras are a mistake."""
-    if name==LOADER and os.environ.get('H92_PORT'): return os.environ['H92_PORT']
+    if os.environ.get('H92_PORT') or os.environ.get('H92_LINK'): return os.environ.get('H92_PORT') if name==LOADER else None     # a test: never the real USB
     p=sorted({d[3] for d in devices() if d[:3]==(VID,PID,name) and d[3]})
     if len(p)>1: raise SystemExit('more than one camera: '+', '.join(p))
     return p[0] if p else None

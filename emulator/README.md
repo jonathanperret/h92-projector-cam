@@ -98,10 +98,13 @@ The symbols on the keys and the code of each are *seen*
 
 ## Command line
 
-Needs a Rust toolchain; no other crate. The dumps are read from [../dumps](../dumps), never changed.
+Needs a Rust toolchain, and for [the window](#the-window) what its section says. The dumps are read
+from [../dumps](../dumps), never changed.
 
 ```
 cargo build --release
+target/release/h92emu --app hello.elf                                  # an app, in the window
+target/release/h92emu --card-file some.jpg                             # the stock firmware, the same
 target/release/h92emu --limit 400M --debug-print --log off --card-file some.bin --screen home.ppm
 target/release/h92emu --limit 400M --release-power 100M --press 320M:1:15M --debug-print --log off   # OK
 target/release/h92emu --limit 600M --release-power 100M --press 480M:2:90M --projection wall.ppm --log off   # projector
@@ -115,10 +118,52 @@ cargo test --release
 cargo test --release -- --ignored                # the whole card update, about 2 minutes
 ```
 
+**`h92emu` opens the window unless it is asked for something that ends by itself**: a limit, a
+breakpoint, a trace, `--takeover`, keys at given instructions, or a result at the end (a picture, a
+dump of the memory, the tasks, the flash or the card). These options have a `*` in `--help`. With
+one of them, and where there is no display, the program runs without a window, as fast as it can,
+and stops after `--limit` instructions: 200 million if none is given, 360 million with `--app`,
+which are 5 seconds of an app that runs at 144 MHz.
+
 Serial output goes to standard output, the rest to standard error. At the end comes a table of the
 accesses to registers that are guessed or not modelled. Lines that begin with `stale:` name the
 instructions that read stale data from the [cache](#cache): a mistake of the program. A changed
 flash or card is kept only with `--save-flash` or `--save-card`.
+
+### The window
+
+It shows the camera's picture, plays its sound and takes its keys, at the camera's speed:
+
+| Camera, left side | Key | Camera, right side | Key |
+|---|---|---|---|
+| Projector | F | Shutter | C |
+| Left | Left arrow | Right | Right arrow |
+| Power | P | OK | Enter |
+
+These are the keys of the web page. On macOS and Windows the letters are taken by their place on a
+US keyboard; on a French one these three are in the same place. The camera takes two of its keys at
+a time, power aside. The picture is always enlarged by a whole factor; make the window larger for a
+larger one. The small square below it is the power light, and the title says when the projector is
+on: it shows the same picture. When the computer is too slow for the camera's speed, all goes on
+evenly at the speed that the title gives, the sound at a lower pitch.
+
+The stock firmware is started with a press on the power key, an app without. As on the camera, the
+stock firmware starts when an app ends, and switches the camera off unless the power key is held.
+The window closes when the camera goes off; closing it ends the program. The table of registers and
+`--log` are off here unless asked for.
+
+The code is in [src/window.rs](src/window.rs) and [src/window/sound.rs](src/window/sound.rs), behind
+the cargo feature `window`, which is on by default. It takes two crates and what they need, 21 on
+macOS, 16 on Linux and 24 on Windows: [minifb](https://crates.io/crates/minifb) for the window and
+[cpal](https://crates.io/crates/cpal) for the sound. The page and the SDK's tests do without, and so
+does the program built with `--no-default-features`: it needs no other crate and always runs without
+a window.
+
+| System | What it needs | Tried |
+|---|---|---|
+| macOS | Xcode's command line tools | Yes |
+| Linux | A C compiler, `pkg-config` and ALSA's development package (`libasound2-dev` on Debian, `alsa-lib-devel` on Fedora). An X server, also that of a Wayland desktop | Checked by the compiler for x86-64; not linked or run |
+| Windows | Nothing more | The same |
 
 ### Apps of our own
 
@@ -173,6 +218,7 @@ For tests in Rust, `Machine` ([src/machine.rs](src/machine.rs)) has `app`, `star
 | [src/computer.rs](src/computer.rs) | What a program on the computer does with the camera over USB, for tests |
 | [src/debug.rs](src/debug.rs) | Task list; the debug messages, which the camera itself discards |
 | [src/main.rs](src/main.rs) | Command line |
+| [src/window.rs](src/window.rs), [src/window](src/window/sound.rs) | The window, its keys and the pace; the sound |
 | [src/bin/usbhost.rs](src/bin/usbhost.rs) | The BootROM's USB mode, for a program that plays the computer |
 | [web-core](web-core/src/lib.rs), [web](web), [serve.py](serve.py) | The web page: WebAssembly module, page, local server |
 | [apps.json](apps.json), [build-apps.py](build-apps.py) | The apps that the page offers |
@@ -396,6 +442,8 @@ period, a guess. Take the charger out first.
 - [tests/unicorn.rs](tests/unicorn.rs): 10000 random instructions compared with Unicorn's ARMv4T
   model ([tools/gen_vectors.py](tools/gen_vectors.py)); [tests/cpu.rs](tests/cpu.rs): by hand, what
   that cannot show.
+- The window: how the picture is enlarged, the keys, and the sound without gaps, beside the code. The
+  tests never open one.
 
 ## Guesses
 

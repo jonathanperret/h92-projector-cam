@@ -1,9 +1,6 @@
 //! Rocks drift in from the right. The ship flies up and down, and fires while the check mark is held. Big rocks split in
 //! two. Three ships; the rocks get faster every 250 points.
 //!
-//! "Down" is the key below the projector's: the camera cannot see the shutter's together with the check mark. The shutter
-//! alone works too.
-//!
 //! [`Game::step`] advances by 1/64 s, [`Game::draw`] draws 320 x 240 palette indices, [`colour`] gives their colours.
 //! Positions are in 1/32 pixel.
 #![cfg_attr(target_os = "none", no_std)]
@@ -232,7 +229,7 @@ impl Game {
     }
 
     fn ship(&mut self, held: Held) {
-        self.vy += 3 * (held.has(Held::DOWN | Held::LEFT) as i32 - held.has(Held::UP) as i32);
+        self.vy += 3 * (held.has(Held::DOWN) as i32 - held.has(Held::UP) as i32);
         self.vy -= self.vy / 16 + self.vy.signum();
         self.y = (self.y + self.vy).clamp(TOP + 9 * P, BOTTOM - 9 * P);
         self.safe = self.safe.saturating_sub(1);
@@ -427,7 +424,7 @@ impl Game {
         disc(b, 256, 56, 3, ROCKS + 1);
         disc(b, 268, 66, 4, ROCKS + 1);
         self.fonts.centred(b, "R O C K S", 160, 52, Big, ORANGE);
-        self.fonts.centred(b, "△ up     ◁ down", 160, 106, Bold, TEXT);
+        self.fonts.centred(b, "⏏ up     ◁ down", 160, 106, Bold, TEXT);
         self.fonts.centred(b, "✓ held: fire", 160, 134, Bold, TEXT);
         self.fonts.centred(b, "⏻ pause", 160, 162, Bold, TEXT);
         self.fonts.centred(b, "✓ PLAY     ⏻ LEAVE", 160, 204, Bold, YELLOW);
