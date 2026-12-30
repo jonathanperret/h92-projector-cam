@@ -21,7 +21,7 @@ pub struct Flash {
     /// How many times the status reads "busy" after an erase or a program: 0, no busy time, unless a test sets it
     pub busy_reads: u32,
     busy: u32,
-    /// Erase and program take the time that the data sheet gives as usual, and meanwhile the chip obeys nothing but the
+    /// Erase and program take the time that the datasheet gives as usual, and meanwhile the chip obeys nothing but the
     /// reading of its status, and the window at 0xB0000000 reads 0xFF. Off unless a test sets it: an update writes the
     /// whole chip, which would take more than a minute of the camera's time.
     pub timed: bool,
@@ -44,7 +44,7 @@ pub struct Flash {
     pub programs: u32,
 }
 
-/// From the P25D64SH data sheet, not read from the chip.
+/// From the P25D64SH datasheet, not read from the chip.
 pub const ID: [u8; 3] = [0x85, 0x60, 0x17];
 
 impl Flash {

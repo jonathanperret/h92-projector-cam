@@ -54,7 +54,7 @@ run_ram.run(c,wait=0); assert rd(run_ram.HOOK)==run_ram.STOCK and all(a==run_ram
 print('PASS: wrote only the code and the pointer, and put the pointer back')
 FB=0x12cfc0; c.writes.clear(); w(screen.FRAME,FB); w(0xd05002c0,0x20d4); w(FB-4,0x5a5a5a5a); w(FB+screen.SIZE,0x5a5a5a5a)
 screen.show(c,0,wait=0)
-assert rd(FB-4)==rd(FB+screen.SIZE)==0x5a5a5a5a,'drew outside the frame buffer'
+assert rd(FB-4)==rd(FB+screen.SIZE)==0x5a5a5a5a,'drew outside the framebuffer'
 assert rd(0xd05002c0)==0x20d5,'the frame was not sent to the panel'
 assert rd(run_ram.HOOK)==run_ram.STOCK and all(a==run_ram.HOOK or a in gpbroker.CODE for a in c.writes)
 fb=b''.join(struct.pack('<I',rd(FB+i)) for i in range(0,screen.SIZE,4)); px=lambda x,y:struct.unpack_from('<H',fb,2*(x*240+239-y))[0]

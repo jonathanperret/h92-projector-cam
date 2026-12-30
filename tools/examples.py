@@ -43,7 +43,7 @@ def rtc(c,at):
     print(f'{(f(b)-f(a))%86400} s for {t:.1f} s of the computer')
 def square(c,at):
     fb=run_ram.word(c,screen.FRAME)&0x7fffff
-    assert run_ram.word(c,run_ram.HEAP+4)<=fb<=0x800000-screen.SIZE and not any(a<fb+screen.SIZE and fb<b for a,b in run_ram.gaps(c)),f'frame buffer {fb:#x} is not in a used part of the heap'
+    assert run_ram.word(c,run_ram.HEAP+4)<=fb<=0x800000-screen.SIZE and not any(a<fb+screen.SIZE and fb<b for a,b in run_ram.gaps(c)),f'framebuffer {fb:#x} is not in a used part of the heap'
     assert run_ram.word(c,screen.SENDING)==0,'the firmware is drawing: not touched'
     p=fb+(160*240+120)*2&~3; old=c.read(p,4)
     for want in(bytes(255-b for b in old),old):

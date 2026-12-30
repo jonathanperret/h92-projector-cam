@@ -5,7 +5,7 @@
 @ a new one (0x77890), that of "picture sent" at 0x63E18. So their two interrupts, 0x26 and 0x3B, are masked in the
 @ interrupt controller meanwhile, for (1) the first only. All others stay on, and with them the ticks and the audio
 @ task that feeds the watchdog. What is lost: the stock firmware shows no new picture for that time; its next one goes
-@ out at the first edge after the end. It gives up waiting for the line only after 100 attempts to get a frame buffer
+@ out at the first edge after the end. It gives up waiting for the line only after 100 attempts to get a framebuffer
 @ without any edge (0x76F30), and takes to it again at the next edge (0x778A0).
 @ (2) begins only when the stock firmware has no picture on its way; it then starts none, as its starts come from line
 @ 0. At the end the flag "picture sent" is left to its handler, as square.s leaves it.

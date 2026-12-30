@@ -1,5 +1,5 @@
 @ Draws on the screen: command F1F1 + frame number (4 bytes). Colour bars, a text, and a pattern that moves with the frame number.
-@ Loaded and called like hello.s, same answer. The frame buffer is 240 x 320, RGB565, the picture turned a quarter turn:
+@ Loaded and called like hello.s, same answer. The framebuffer is 240 x 320, RGB565, the picture turned a quarter turn:
 @ the pixel (x, y) of the screen as it is held, 320 x 240, is at x * 240 + 239 - y.
 @ Position-independent. No access to the flash. Build: python3 tools/ram/build.py
         .syntax unified
@@ -7,7 +7,7 @@
         .equ    STATE, 0xbbb6c
         .equ    STOCK, 0x10700
         .equ    SEND, 0x5cfd0
-        .equ    FRAME, 0xd05001e0       @ register: address of the frame buffer
+        .equ    FRAME, 0xd05001e0       @ register: address of the framebuffer
         .equ    CONTROL, 0xd05002c0     @ register: bit 0 sends a frame to the panel, and clears itself at the end
         .equ    PUSH, 0x15f4c           @ stock function: writes r0 (0 or 1) to that bit
         .equ    LEN, 24
@@ -81,7 +81,7 @@ put:    strh    r0, [r5], #2
         ldr     r0, [r6, #4]
         add     r0, r0, #1
         str     r0, [r6, #4]
-        str     r5, [r6, #8]            @ end of the frame buffer
+        str     r5, [r6, #8]            @ end of the framebuffer
         adr     r0, entry
         str     r0, [r6, #12]
         mrs     r0, cpsr

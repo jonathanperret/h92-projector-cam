@@ -51,7 +51,7 @@ fn edges_refusals_and_the_window_afterwards() {
             "{said}"
         );
         assert_eq!(said.matches(": good").count(), 16);
-        // The usual times of the data sheet, and the reading back: the camera takes 6 ms for a sector, byte by byte
+        // The usual times of the datasheet, and the reading back: the camera takes 6 ms for a sector, byte by byte
         assert!((16_000..24_000).contains(&time(&said, "\nerase: ")), "{said}");
         assert!((6_400..12_000).contains(&time(&said, "edges: ")), "{said}");
         unharmed(&mut c, 0..0);

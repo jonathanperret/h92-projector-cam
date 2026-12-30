@@ -1,4 +1,4 @@
-//! The CPU's cache: 16 KiB for code and data together (data sheet), 4 ways of 256 lines of 16 bytes (read in the
+//! The CPU's cache: 16 KiB for code and data together (datasheet), 4 ways of 256 lines of 16 bytes (read in the
 //! stock firmware's routines, 0x17D64 to 0x17F58). Registers at 0xFF000000, tags at 0xF7000000. Only the CPU goes
 //! through it: DMA and the other bus masters read and write the memory, so a line can be stale (seen).
 //!

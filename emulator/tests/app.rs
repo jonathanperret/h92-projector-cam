@@ -28,7 +28,7 @@ fn started(flags: u32) -> Machine {
     Machine::app(vec![0; image::ROM_SIZE], flash, &app(flags)).unwrap()
 }
 
-/// The columns, and the pixel at the right of the top line: the frame buffer is turned
+/// The columns, and the pixel at the right of the top line: the framebuffer is turned
 fn corners(m: &Machine) -> [[u8; 3]; 5] {
     [(0, 0), (15, 239), (16, 0), (319, 239), (319, 0)].map(|(x, y)| m.bus.screen.pixel(x, y))
 }

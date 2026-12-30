@@ -2,7 +2,7 @@
 @ Result: 1 when done, 0 when a picture stays on its way or timer F is in use, 2 when ours is not sent within 20 ms; address of the frame
 @ buffer; time until the picture is sent, and until bit 0 of R_TFT2_CTRL falls, in units of 256 cycles.
         .include "example.inc"
-        .equ    R_TV_FBI_ADDR, 0xd05001e0       @ address of the frame buffer
+        .equ    R_TV_FBI_ADDR, 0xd05001e0       @ address of the framebuffer
         .equ    R_TFT2_CTRL, 0xd05002c0         @ bit 0 sends it
         .equ    R_PPU_IRQ_STATUS, 0xd050018c
         .equ    SENT, 1 << 19                   @ write 1 to clear

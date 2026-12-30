@@ -11,14 +11,14 @@ def draw(c,n):
     return struct.unpack('<5I',d[4:])
 def show(c,seconds,wait=1):
     fb=run_ram.word(c,FRAME)
-    assert run_ram.word(c,run_ram.HEAP+4)<=fb<=0x800000-SIZE and not any(a<fb+SIZE and fb<b for a,b in run_ram.gaps(c)),f'frame buffer {fb:#x} is not in a used part of the heap'
+    assert run_ram.word(c,run_ram.HEAP+4)<=fb<=0x800000-SIZE and not any(a<fb+SIZE and fb<b for a,b in run_ram.gaps(c)),f'framebuffer {fb:#x} is not in a used part of the heap'
     assert run_ram.word(c,SENDING)==0,'the firmware is drawing: not touched'
     with run_ram.loaded(c,'screen.bin',wait):
         n,t=0,time.time()
         while not n or time.time()-t<seconds:
-            assert draw(c,n)[1]==fb+SIZE,'the frame buffer has moved'
+            assert draw(c,n)[1]==fb+SIZE,'the framebuffer has moved'
             n+=1
-        t=time.time()-t; print(f'frame buffer {fb:#x}: {n} frames in {t:.1f} s, {n/t:.1f} frames per second')
+        t=time.time()-t; print(f'framebuffer {fb:#x}: {n} frames in {t:.1f} s, {n/t:.1f} frames per second')
 if __name__=='__main__':
     from gpmem import Cam
     c=Cam()

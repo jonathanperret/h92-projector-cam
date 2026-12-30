@@ -1,13 +1,13 @@
 //! 0xD0500000: the display controller, as far as the end of a picture, and the panel, an NV3030A (its name is in the
 //! firmware's settings, 0xB219C). Read in the stock firmware: start at 0x15F4C, commands at 0x63FA8 and 0x63FE8,
 //! interrupt
-//! handler at 0x63E18, which gives the frame buffer back (0x77960).
+//! handler at 0x63E18, which gives the framebuffer back (0x77960).
 //!
 //! The stock firmware starts a picture on each edge of external line 0 (0x77890, set up at 0x77924): the panel's
-//! tearing-effect output, IOC12, once per refresh (seen). Without it, it stops once its three frame buffers are full.
+//! tearing-effect output, IOC12, once per refresh (seen). Without it, it stops once its three framebuffers are full.
 //! The projector's panel has a refresh of its own, on IOC13 and external line 1 (seen).
 //!
-//! Here a picture is taken from the frame buffer at once when it is started, and the panel gets it if its set-up (see
+//! Here a picture is taken from the framebuffer at once when it is started, and the panel gets it if its set-up (see
 //! `panel`) and the settings of this controller are those of the stock firmware. If not, none is shown, the log marks
 //! the start as not modelled, and `Bus::refused` says why.
 //!

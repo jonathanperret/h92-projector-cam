@@ -4,14 +4,14 @@
 //! must be plain outputs (direction 1, attribute 1), and R_TFT2_CTRL 0, or the display controller has them (inferred).
 //! The projector's panel takes the same commands (seen).
 //!
-//! The meanings are those of the MIPI standard and of the data sheet of the NV3030B, a near relative; 0x20 and 0x21 are
+//! The meanings are those of the MIPI standard and of the datasheet of the NV3030B, a near relative; 0x20 and 0x21 are
 //! seen on the camera. GUESS: the state at power-on (asleep, off, not inverted, whole window, not 16 bits a pixel), and
 //! that a panel asleep or off is black.
 //!
 //! Not modelled: the voltages and the gamma curves of the other commands, the time that a command takes (the stock
 //! firmware waits 200 ms after 0x11 and 10 ms after 0x29), pixels sent through the pins.
 
-/// The memory write: pictures are taken only after it, until another command (data sheet of the NV3030B)
+/// The memory write: pictures are taken only after it, until another command (datasheet of the NV3030B)
 const WRITE: u8 = 0x2c;
 /// Columns 0 to 239 and rows 0 to 319, as the parameters of 0x2A and 0x2B
 const WHOLE: [u8; 8] = [0, 0, 0, 239, 0, 0, 1, 63];

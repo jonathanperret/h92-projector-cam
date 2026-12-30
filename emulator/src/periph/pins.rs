@@ -20,7 +20,7 @@
 //! chip still runs then; on the camera only the red LED is lit (seen). So the blue one needs the 3.3 V too (inferred).
 //!
 //! The red LED: no pin changes when a charger comes or goes (run), and it is lit with the camera off (seen). So the
-//! charger chip drives it (inferred): the TP4056's data sheet has a red LED on its output CHRG, lit while it charges.
+//! charger chip drives it (inferred): the TP4056's datasheet has a red LED on its output CHRG, lit while it charges.
 //! On the camera it goes out when the battery is full (seen). Not modelled: the battery here
 //! never fills up, so the red LED stays lit. GUESS: a computer charges like a charger.
 //!

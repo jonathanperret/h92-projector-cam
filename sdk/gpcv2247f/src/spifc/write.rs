@@ -31,7 +31,7 @@ const BUSY: u32 = 1;
 const PROTECTED: u32 = 0x7C;
 /// Of the second: CMP, which turns those round
 const REVERSED: u32 = 1 << 6;
-/// An erase takes 25 ms at most and a page 2.5 ms (data sheet); a chip that has aged gets more.
+/// An erase takes 25 ms at most and a page 2.5 ms (datasheet); a chip that has aged gets more.
 const WORK: Micros = Micros(400_000);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

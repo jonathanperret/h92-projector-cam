@@ -466,7 +466,7 @@ impl Bus {
         }
     }
 
-    /// The display controller begins a picture: the panel gets it from the frame buffer. False if it cannot take it.
+    /// The display controller begins a picture: the panel gets it from the framebuffer. False if it cannot take it.
     /// GUESS: the whole picture is read at that moment.
     fn send_picture(&mut self) -> bool {
         self.per.display.begun = false;

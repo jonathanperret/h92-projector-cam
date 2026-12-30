@@ -13,7 +13,7 @@ pub fn cpu_hz() -> u32 {
     hz_of(R_SYSTEM_PLLEN.read())
 }
 
-/// 144 MHz, the most that the data sheet allows. The BootROM has set it already when it starts an image.
+/// 144 MHz, the most that the datasheet allows. The BootROM has set it already when it starts an image.
 pub fn set_144_mhz() {
     let settled = || {
         for _ in 0..1_000_000 {

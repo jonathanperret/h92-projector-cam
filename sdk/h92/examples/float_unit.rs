@@ -1,4 +1,4 @@
-//! Is there a floating-point co-processor, as the data sheet says? Reads the identity register of a VFP and the status of
+//! Is there a floating-point co-processor, as the datasheet says? Reads the identity register of a VFP and the status of
 //! an FPA. Where no co-processor answers, the instruction is undefined, and the app catches that. It plays no sound.
 #![no_std]
 #![no_main]

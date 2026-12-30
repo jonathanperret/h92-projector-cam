@@ -33,7 +33,7 @@ impl Palette {
     }
 }
 
-/// Puts a picture of palette indices into the frame buffer, turned.
+/// Puts a picture of palette indices into the framebuffer, turned.
 fn turn(from: &Picture, palette: &Palette, to: &mut Frame) {
     // Four columns at a time, from the bottom up: a word read is four indices, a word written two pixels
     let from = from.0.as_ptr().cast::<u32>();

@@ -1,7 +1,7 @@
 @ Reads the flash chip's unique number, status registers and three security registers into this code's own buffers, for the F1F1 command.
 @ All other commands go on to the stock firmware. The pointer at 0xBBBC4 leads here, as for hello.s.
 @ It calls the firmware's own routines, with the commands that its check at 0x71250 sends at each start, 0x4B and 0x48,
-@ and with 0x05 and 0x35, which read the status registers (data sheet, 10.5). All four only read. Interrupts are masked meanwhile, so that nothing else uses the flash controller.
+@ and with 0x05 and 0x35, which read the status registers (datasheet, 10.5). All four only read. Interrupts are masked meanwhile, so that nothing else uses the flash controller.
 @ Position-independent. Build: python3 tools/ram/build.py
         .syntax unified
         .arm

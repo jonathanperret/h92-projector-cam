@@ -1,6 +1,6 @@
-//! 0xC0240000: the image converter, the data sheet's rotation engine (read in the stock firmware, 0x137A0 to 0x13AB8,
+//! 0xC0240000: the image converter, the datasheet's rotation engine (read in the stock firmware, 0x137A0 to 0x13AB8,
 //! with its one caller at 0x64080; its seven modes seen on the camera: docs/hardware/examples.md, turn). The stock
-//! firmware turns its upright picture with it for the frame buffer.
+//! firmware turns its upright picture with it for the framebuffer.
 //!
 //! +0 and +0x20 source, +4 destination, +8 width, +0xC height, both of the source. +0x10: bits 2-0 mode, 5-4 and 13-12
 //! pixel format, 9 interrupt enable, 11 to be set, 16 without effect (seen). +0x14 bit 0 start, reads 1 while busy,
@@ -62,7 +62,7 @@ impl Conversion {
     }
 }
 
-/// The way back, from a frame buffer to a picture of `width` by `height`
+/// The way back, from a framebuffer to a picture of `width` by `height`
 pub fn upright(buffer: &[u8], width: usize, height: usize) -> Vec<u8> {
     let buffer = buffer.as_chunks::<2>().0;
     let mut out = Vec::with_capacity(2 * width * height);

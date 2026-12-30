@@ -10,7 +10,7 @@ import contextlib,os,struct,sys,time
 import gpbroker,run_ram
 from gpbroker import BUFFER
 SIZE,SECTOR,WINDOW=0x800000,0x1000,0xB0000000
-ID=bytes([0x85,0x60,0x17])     # from the data sheet of the P25D64SH
+ID=bytes([0x85,0x60,0x17])     # from the datasheet of the P25D64SH
 WHY={1:'refused by our code',2:'the flash controller did not answer',3:'the flash stayed busy'}
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def checksum(b):
