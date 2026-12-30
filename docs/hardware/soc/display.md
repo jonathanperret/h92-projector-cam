@@ -73,23 +73,41 @@ look the same.
 
 ## Timing
 
-**The panel refreshes 49.76 times a second**, every 20.10 ms, and tells it on `IOC12`, its
+**The panel refreshes about 49 times a second**, every 20 ms or so, and tells it on `IOC12`, its
 tearing-effect output: the pin rises once per refresh and stays at 1 for 1.9 ms. External interrupt
-line 0 gets an edge each time, with the pin at 1 (*seen*, 24 periods, 20.08 to 20.10 ms; that the
-line is fed by this pin is *inferred* from it). The flag is bit 6 of `R_INT_KECON`
-([interrupts](interrupts.md)), and is set with the line's interrupt masked too (*seen*).
+line 0 gets an edge each time, with the pin at 1 (*seen*; that the line is fed by this pin is
+*inferred* from it). The flag is bit 6 of `R_INT_KECON` ([interrupts](interrupts.md)), and is set
+with the line's interrupt masked too (*seen*).
 
-The stock firmware starts a picture on each of these edges (*read*).
+**The rate is not fixed**: 48.84, 49.57 and 49.76 Hz were measured at different times (*seen*),
+steady within 0.1 % over half a second. The lowest was soon after a cold start, so it may rise with
+the temperature (*inferred*). Follow the signal, and pace a program with a [timer](timers.md).
 
-A picture takes 16.03 ms to send, less than a refresh. So one started at each edge gives 49.76
-pictures a second, probably without tearing (*inferred*, not looked at). More can be sent without
-waiting for the edge, up to 62 a second, but the panel does not show them all.
+A picture takes 16.03 ms to send, less than a refresh.
+
+**To send without tearing**: draw in one buffer while the other is sent, wait for the end of the
+sending, then for the edge, and start at once. What a white bar moving up and down looks like, at
+300 pixels a second (*seen*):
+
+| Pictures started | On the screen | [Projected](../camera/screen.md#the-projector) |
+|---|---|---|
+| **At each edge** | **Whole** | Broken, in places that change |
+| As soon as the one before is sent, 62 a second | Broken, in places that change | The same |
+| 3 ms after each edge | Broken in one place, 2/3 from the left | The same |
+
+The third fits a panel that is read out from left to right, as held, during nearly the whole
+refresh: the writing, which is faster, then catches up with it at 0.7 of the width (*inferred*).
+
+**What moves fast up or down looks slightly slanted**, one way going up and the other going down,
+even without tearing (*seen*). The right side of the screen is shown up to 20 ms after the left, so
+for the eye that follows the object it is late: 6 pixels at 300 a second (*inferred*).
 
 **A start while a picture is on its way is ignored** (*seen*): a second one 4.98 ms after the first
 changed nothing, bit 19 of `R_PPU_IRQ_STATUS` came once, at 16.03 ms, and the next picture was sent
 as usual. To send another, wait for that bit.
 
-**Example:** [refresh](../examples.md#refresh-the-panels-pace).
+**Examples:** [refresh](../examples.md#refresh-the-panels-pace),
+[tear](../examples.md#tear-a-moving-bar).
 
 ## Image converter
 
@@ -131,10 +149,10 @@ Interrupt `0x40`.
 **In the emulator**: the picture shown is the *source* of the image converter; nothing is written to
 its destination, so a program that draws straight into the frame buffer shows nothing there. A
 picture takes 16.04 ms, as on the camera. A start during a picture is ignored, as there. The panel
-refreshes 60 times a second, **not 49.76 as on the camera**: to be corrected. The random number is a
-*guess*: 15 bits, since the stock firmware divides it as a signed number and uses the remainder as a
-place in a table. With a register that kept its value, the falling-block game gave square pieces
-only (*run*).
+refreshes 60 times a second, **not about 49 as on the camera**: to be corrected. The random number
+is a *guess*: 15 bits, since the stock firmware divides it as a signed number and uses the remainder
+as a place in a table. With a register that kept its value, the falling-block game gave square
+pieces only (*run*).
 
 **Sources.** Stock firmware: `0x15F4C`, `0x16114` to `0x1626C`, `0x778D0`, `0x63E18` to `0x64004`,
 `0x77890`, `0x77924`, `0x77960`; converter `0x137A0` to `0x13AB8`.
