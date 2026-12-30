@@ -76,7 +76,7 @@ The project's journal: what was tried and when, and how each fact is known.
 
 The code and documents of this project are under the [MIT licence](LICENSE), except:
 
-- [doom](doom/README.md): GNU General Public License, version 2 or later
+- [doom](doom/README.md) and [gba](gba/README.md): GNU General Public License, version 2 or later
 - [sdk/mp3](sdk/mp3/README.md): Apache License 2.0
 - the font in [sdk/firmware/assets](sdk/firmware/assets/Fredoka-OFL.txt): SIL Open Font License
 - the third-party material below, which none of these licences covers

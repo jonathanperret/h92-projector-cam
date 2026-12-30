@@ -1,0 +1,202 @@
+//! The Game Boy Advance (../../../gba), with a cartridge of our own (../../../gba/test/rom.c): what it finds in its
+//! console, picture, keys, sound, saved data, and the way back to the launcher.
+use fatfs::FatType;
+use h92_app_tests::{Camera, SECOND, amplitude, built, close, empty_card, files, fill, read, section};
+use std::path::Path;
+use std::process::Command;
+
+const OK: u32 = 1;
+const PROJECTOR: u32 = 2;
+const LEFT: u32 = 7;
+const RIGHT: u32 = 8;
+const SHUTTER: u32 = 12;
+
+const WHITE: [u8; 3] = [255; 3];
+const RATE: f64 = 16384.0;
+
+fn made(tool: &str, file: &str) -> Vec<u8> {
+    let gba = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gba");
+    let done = Command::new("python3").arg(gba.join(tool)).status().unwrap();
+    assert!(done.success(), "{tool}");
+    std::fs::read(gba.join(file)).unwrap()
+}
+
+/// The console's pixel (x, y) in the camera's picture, or its mean with a neighbour.
+fn pixel(c: &Camera, x: usize, y: usize) -> [u8; 3] {
+    c.m.bus.screen.pixel(x * 4 / 3, 14 + y * 4 / 3)
+}
+
+/// Left and upper edge of the cartridge's white square, exact to one pixel.
+fn square(c: &Camera) -> (usize, usize) {
+    for y in 0..144 {
+        if let Some(x) = (18..220).find(|x| close(pixel(c, *x, y), WHITE, 8)) {
+            return (x, y);
+        }
+    }
+    panic!("no white square");
+}
+
+fn press(c: &mut Camera, key: u32, seconds: f64) {
+    c.m.hold(Some(key));
+    c.run((seconds * SECOND as f64) as u64);
+    c.m.hold(None);
+    c.run(SECOND / 5);
+}
+
+/// The menu that Left and Right open, and a key in it.
+fn menu(c: &mut Camera, key: u32) {
+    c.m.hold_two([LEFT, RIGHT]);
+    c.run(SECOND / 5);
+    c.m.hold(None);
+    c.run(SECOND / 5);
+    c.m.hold(Some(key));
+    c.run(SECOND / 5);
+}
+
+/// The keys' colour, and how loud 512 and 1024 Hz are.
+fn state(c: &mut Camera) -> ([u8; 3], f64, f64) {
+    c.run(SECOND / 5);
+    c.m.take_sound();
+    c.run(SECOND / 4);
+    let sound = c.m.take_sound();
+    assert!(sound.len() > 3500, "{} samples", sound.len());
+    let loud = |hz| amplitude(&sound, hz, RATE);
+    (pixel(c, 120, 152), loud(512.0), loud(1024.0))
+}
+
+#[test]
+fn a_cartridge_from_the_launcher() {
+    let (app, rom) = (
+        made("build.py", "build/gba.elf"),
+        made("test/build.py", "build/test.gba"),
+    );
+    let about = section(&app, ".h92.about").unwrap();
+    assert!(about.starts_with(b"\x09\x20GBA games"));
+    let mut card = empty_card(40, FatType::Fat32);
+    fill(
+        &mut card,
+        &[
+            ("APPS/GBA.ELF", &app),
+            ("APPS/another one.gba", &[0; 4096]),
+            ("APPS/._test.gba", &[0; 4096]),
+            ("APPS/test.gba", &rom),
+        ],
+    );
+    let launcher = std::fs::read(built("launcher", "--bin", "launcher")).unwrap();
+    let mut c = Camera::with_app(Some(card), &launcher);
+
+    for time in 1..=2 {
+        c.until_said(8 * SECOND, "launcher: 1 apps in APPS, 0 is selected\n");
+        c.m.bus.per.uart.out.clear();
+        c.run(SECOND / 2);
+        press(&mut c, OK, 0.1);
+        c.run(SECOND);
+        // The second of two games
+        press(&mut c, SHUTTER, 0.1);
+        press(&mut c, OK, 0.1);
+        c.until_said(8 * SECOND, "APPS/test.sav: written");
+        assert!(c.said().contains("test.gba: 32 KiB"), "{}", c.said());
+        c.run(SECOND / 5);
+        let mut card = c.card().to_vec();
+        let saved = read(&files(&mut card), "APPS/test.sav");
+        assert_eq!(saved.len(), 32 * 1024);
+        let text = String::from_utf8_lossy(saved.split(|b| *b == 0xFF).next().unwrap()).into_owned();
+        assert!(text.ends_with("timer ok\nall is well ok\n"), "{text}");
+        assert_eq!(saved[0x1000], time, "times it was started");
+
+        // Green, black, blue, and the square in its place
+        assert!(close(pixel(&c, 4, 20), [0, 255, 0], 8) && close(pixel(&c, 235, 20), [0, 0, 255], 8));
+        assert_eq!(pixel(&c, 120, 20), [0; 3]);
+        let (x, y) = square(&c);
+        assert!((112..114).contains(&x) && (72..74).contains(&y), "{x} {y}");
+        let (colour, a, b) = state(&mut c);
+        assert!(colour == [0; 3] && a < 20.0 && b < 20.0, "{colour:?} {a} {b}");
+
+        if time == 1 {
+            for (key, dx, dy) in [(RIGHT, 1, 0), (LEFT, -1, 0), (PROJECTOR, 0, -1), (SHUTTER, 0, 1)] {
+                let from = square(&c);
+                press(&mut c, key, 0.5);
+                let to = square(&c);
+                let moved = |from: usize, to: usize, by: i32| {
+                    let d = (to as i32 - from as i32) * by;
+                    if by == 0 { to == from } else { (25..36).contains(&d) }
+                };
+                assert!(
+                    moved(from.0, to.0, dx) && moved(from.1, to.1, dy),
+                    "{key}: {from:?} {to:?}"
+                );
+            }
+            // A: white, and the console's own tone; B: yellow, and a sound by DMA
+            c.m.hold(Some(OK));
+            let (colour, a, b) = state(&mut c);
+            assert!(
+                close(colour, WHITE, 8) && a > 500.0 && b < a / 10.0,
+                "{colour:?} {a} {b}"
+            );
+            c.m.hold(None);
+            c.m.power_key(true);
+            let (colour, a, b) = state(&mut c);
+            assert!(
+                close(colour, [255, 255, 0], 8) && b > 500.0 && a < b / 10.0,
+                "{colour:?} {a} {b}"
+            );
+            c.m.power_key(false);
+            for (key, expected) in [
+                (OK, [255, 0, 255]),
+                (PROJECTOR, [0, 255, 255]),
+                (LEFT, [132, 132, 255]),
+                (RIGHT, [255, 123, 0]),
+            ] {
+                menu(&mut c, key);
+                let (colour, ..) = state(&mut c);
+                assert!(close(colour, expected, 8), "{key} in the menu: {colour:?}");
+                c.m.hold(None);
+                let (colour, ..) = state(&mut c);
+                assert_eq!(colour, [0; 3], "{key} let go");
+            }
+            menu(&mut c, SHUTTER);
+            c.m.hold(None);
+            assert_eq!(state(&mut c).0, [0; 3]);
+        }
+        if let Some(folder) = std::env::var_os("PICTURES") {
+            std::fs::write(Path::new(&folder).join("gba.ppm"), c.m.bus.screen.ppm()).unwrap();
+        }
+        // The end: by the menu, then by Power for 3 s
+        c.m.bus.per.uart.out.clear();
+        if time == 1 {
+            c.m.hold_two([LEFT, RIGHT]);
+            c.run(SECOND / 5);
+            c.m.hold(None);
+            c.run(SECOND / 5);
+        }
+        c.m.power_key(true);
+        c.run(if time == 1 { SECOND / 5 } else { 32 * SECOND / 10 });
+        c.m.power_key(false);
+    }
+    c.until_said(8 * SECOND, "launcher: 1 apps in APPS, 0 is selected\n");
+}
+
+/// The processor and the memories, by jsmolka's cartridges (<https://github.com/jsmolka/gba-tests>), if `GBA_TESTS` says
+/// where they are. They are not here because their header holds a logo that is not theirs.
+#[test]
+fn cartridges_of_others() {
+    let Some(folder) = std::env::var_os("GBA_TESTS") else {
+        println!("not tested: GBA_TESTS is not set");
+        return;
+    };
+    let app = made("build.py", "build/gba.elf");
+    for name in ["arm/arm.gba", "thumb/thumb.gba", "memory/memory.gba", "save/none.gba"] {
+        let mut card = empty_card(40, FatType::Fat32);
+        let rom = std::fs::read(Path::new(&folder).join(name)).unwrap();
+        fill(&mut card, &[("APPS/test.gba", &rom)]);
+        let mut c = Camera::with_app(Some(card), &app);
+        c.run(SECOND);
+        press(&mut c, OK, 0.1);
+        c.run(2 * SECOND);
+        // The dark places of the words "All tests passed"; "Failed test 123" has others
+        let dark = (0..320 * 20).filter(|i| c.m.bus.screen.pixel(i % 320, 110 + i / 320)[0] < 100);
+        let sum = dark.fold(0u32, |sum, i| sum.wrapping_mul(31).wrapping_add(i as u32));
+        assert_eq!(sum, ALL_PASSED, "{name}");
+    }
+}
+const ALL_PASSED: u32 = 3_057_656_744;

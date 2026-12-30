@@ -42,12 +42,12 @@ void plat_forget_keys(void) {
 }
 
 static const struct { int key; u16 button; const char *text; } menu[] = {
-    { H92_KEY_OK, BUTTON_START, "OK           Start" },
-    { H92_KEY_PROJECTOR, BUTTON_SELECT, "Projector    Select" },
-    { H92_KEY_LEFT, BUTTON_L, "Left         L" },
-    { H92_KEY_RIGHT, BUTTON_R, "Right        R" },
-    { H92_KEY_SHUTTER, 0, "Shutter      Back to the game" },
-    { H92_KEY_POWER, 0, "Power        End the game" },
+    { H92_KEY_OK, BUTTON_START, "OK         Start" },
+    { H92_KEY_PROJECTOR, BUTTON_SELECT, "Projector  Select" },
+    { H92_KEY_LEFT, BUTTON_L, "Left       L" },
+    { H92_KEY_RIGHT, BUTTON_R, "Right      R" },
+    { H92_KEY_SHUTTER, 0, "Shutter    Back to the game" },
+    { H92_KEY_POWER, 0, "Power      End the game" },
 };
 enum { LINES = sizeof menu / sizeof *menu };
 
@@ -58,8 +58,8 @@ static u16 menu_button;
 static bool show_menu(void) {
     plat_pause_sound(true);
     plat_keep_save(true);
-    h92_fill(50, 50, 220, 20 + 20 * LINES, 0x0000);
-    for (int i = 0; i < LINES; i++) h92_text(60, 60 + 20 * i, menu[i].text, 0xFFFF, true);
+    h92_fill(15, 50, 290, 20 + 20 * LINES, 0x0000);
+    for (int i = 0; i < LINES; i++) h92_text(25, 60 + 20 * i, menu[i].text, 0xFFFF, true);
     h92_show();
     plat_forget_keys();
     int key;

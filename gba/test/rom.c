@@ -144,9 +144,9 @@ static void try_all(void) {
     say(failed ? "all" : "all is well", !failed);
 }
 
-__attribute__((aligned(4))) static const u32 wave[8] = {
-    0x40404040, 0x40404040, 0xC0C0C0C0, 0xC0C0C0C0, 0x40404040, 0x40404040, 0xC0C0C0C0, 0xC0C0C0C0,
-};
+/* Four seconds of a tone: 16 samples a turn, at 16384 a second */
+#define WAVE (EWRAM + 0x4000)
+enum { WAVE_WORDS = 0x4000 };
 
 __attribute__((used)) void start(void) {
     /* How often the cartridge was started, kept from one time to the next, comes after the text */
@@ -177,6 +177,7 @@ __attribute__((used)) void start(void) {
     IO16(0x84) = 0x80;
     IO16(0x80) = 0x2277;
     IO16(0x82) = 0x0B0E;
+    for (int i = 0; i < WAVE_WORDS; i++) WAVE[i] = i & 2 ? 0xC0C0C0C0 : 0x40404040;
     int x = 112, y = 72;
     u32 before = 0;
     for (;;) {
@@ -203,8 +204,7 @@ __attribute__((used)) void start(void) {
             IO32(0xC4) = 0;
             IO32(0x100) = 0;
             if (keys & 2) {
-                /* 16 samples a turn at 16384 a second */
-                IO32(0xBC) = (u32)wave;
+                IO32(0xBC) = (u32)WAVE;
                 IO32(0xC0) = 0x040000A0;
                 IO32(0xC4) = 0xB6400000;
                 IO32(0x100) = (0x10000 - 1024) | 0x80u << 16;

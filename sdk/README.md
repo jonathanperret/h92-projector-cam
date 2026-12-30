@@ -226,7 +226,8 @@ python3 h92-c/build.py h92-c/examples/hello.c --run --camera  # or on the camera
 ```
 
 It needs clang beside rustup; on a Mac, the one of Xcode's command line tools will do. Its
-[README](h92-c/README.md) says more. A large program in C is [DOOM](../doom).
+[README](h92-c/README.md) says more. Large programs in C are [DOOM](../doom) and the
+[Game Boy Advance](../gba).
 
 ## The computer looks and presses keys
 
@@ -426,4 +427,6 @@ time). The games come from vision-print-cam, a similar project for another camer
 - Apps are tested in the emulator by [tests](tests), a crate for the computer:
   `cd sdk/tests && cargo test`. It needs the dumps. It runs the examples, in Rust and in C, the
   games, and apps made only for tests, in [test-apps](test-apps). [DOOM](../doom) is tested too if
-  `DOOM_WAD` holds the whole path of `doom1.wad`.
+  `DOOM_WAD` holds the whole path of `doom1.wad`. The [Game Boy Advance](../gba) is tested with a
+  cartridge made here, and with others if `GBA_TESTS` holds the path of
+  [gba-tests](https://github.com/jsmolka/gba-tests).

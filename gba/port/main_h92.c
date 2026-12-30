@@ -55,7 +55,7 @@ static int choose(int games) {
             h92_text(10, 9 + 22 * (i - first), name, 0xFFFF, true);
         }
         show_keys();
-        words(222, games > 1 ? "Projector, Shutter: choose    OK: start    Power: end" : "OK: start    Power: end", 0xFFFF);
+        words(222, games > 1 ? "Projector, Shutter: choose  OK: start  Power: end" : "OK: start    Power: end", 0xFFFF);
         h92_show();
         int key;
         while (!(key = plat_key())) h92_sleep_ms(4);

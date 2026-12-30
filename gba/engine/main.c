@@ -51,6 +51,18 @@ void rand_seed(u32 data) {
 }
 
 
+#ifdef H92
+/* Changed for the H92 port: a timer that only paces the direct sound does not
+ * end the run of the CPU at each sample, that is some hundred times a picture.
+ * It is caught up at the next event, one line later at most; the FIFO holds
+ * more than that. */
+#define timer_can_wait(i)                                                     \
+  (!timer[i].irq && (i) < 2 && timer[i].direct_sound_channels &&              \
+   timer[(i) + 1].status != TIMER_CASCADE)
+#else
+#define timer_can_wait(i) false
+#endif
+
 static unsigned update_timers(irq_type *irq_raised, unsigned completed_cycles)
 {
    unsigned i, ret = 0;
@@ -89,6 +101,16 @@ static unsigned update_timers(irq_type *irq_raised, unsigned completed_cycles)
       }
 
       timer[i].count += (timer[i].reload << timer[i].prescale);
+
+      /* The overflows since, of a timer that has waited */
+      while(timer[i].count <= 0 && timer_can_wait(i))
+      {
+         if(timer[i].direct_sound_channels & 0x01)
+            ret += sound_timer(timer[i].frequency_step, 0);
+         if(timer[i].direct_sound_channels & 0x02)
+            ret += sound_timer(timer[i].frequency_step, 1);
+         timer[i].count += (timer[i].reload << timer[i].prescale);
+      }
    }
    return ret;
 }
@@ -304,7 +326,7 @@ u32 function_cc update_gba(int remaining_cycles)
     for (i = 0; i < 4; i++)
     {
        if (timer[i].status == TIMER_PRESCALE &&
-           timer[i].count < execute_cycles)
+           timer[i].count < execute_cycles && !timer_can_wait(i))
           execute_cycles = timer[i].count;
     }
   } while(reg[CPU_HALT_STATE] != CPU_ACTIVE && !frame_complete);
