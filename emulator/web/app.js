@@ -80,7 +80,7 @@ const show = {
 worker.onmessage = ({ data }) => { for (const k in show) if (k in data) return show[k](data); };
 worker.onerror = (e) => say(`Error: ${e.message}`);
 
-const KEYS = { ArrowLeft: 7, ArrowRight: 8, Enter: 1, c: 12, 2: 2, p: 9 };
+const KEYS = { ArrowLeft: 7, ArrowRight: 8, Enter: 1, c: 12, f: 2, 2: 2, p: 9 };
 const held = new Set();
 function button(code, down) {
   if (held.has(code) === down) return;
