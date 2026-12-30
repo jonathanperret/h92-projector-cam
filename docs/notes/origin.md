@@ -9,18 +9,18 @@ supplier found for it; whether it makes the camera or only resells it is not est
 ## What the camera says
 
 *Seen* on the camera's "about" screen, on the owner's photo of 2026-12-29
-([photos/about-screen.jpg](../photos/about-screen.jpg)): an "i" icon and one line of text,
+([photos/about-screen.jpg](../../photos/about-screen.jpg)): an "i" icon and one line of text,
 
     U80-H92-H63P-3030A-260730
 
 - "H92" is the model name of the listings below.
 - *Inferred*: "260730" is a build date, 2026-07-30. "3030A" is the screen's controller, NV3030A, which the
   firmware names. "H63P" is probably the sensor: its module's cable is marked `HLW-H92-63P`
-  ([photo](../photos/engine-screwed-in-lower-shell.jpg)). The meaning of "U80" is not known.
+  ([photo](../../photos/engine-screwed-in-lower-shell.jpg)). The meaning of "U80" is not known.
 
 ## What the box says
 
-Read on the owner's photo of the box ([photos/box.jpg](../photos/box.jpg)):
+Read on the owner's photo of the box ([photos/box.jpg](../../photos/box.jpg)):
 
 - Brand "vision", "Projector Camera for Kids", "Caméra-projecteur pour enfants", "+5 games/jeux",
   age 3+.

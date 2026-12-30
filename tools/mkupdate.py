@@ -8,7 +8,7 @@ WHOLE chip, so the file must hold the whole image: anything left out would be bl
 
 The patch: code 0x10794 `mov r0,#1` -> `mov r0,#2`, i.e. flash/file offset 0x10994, 0x01 -> 0x02.
 It makes the F0F0 handshake set the USB command lock to 2 instead of 1; the memory commands
-(FD28/FD2A/FF28/FF2A) require 2 (checked at code 0x107c8). See docs/firmware.md.
+(FD28/FD2A/FF28/FF2A) require 2 (checked at code 0x107c8). See docs/notes/firmware.md.
 
 This tool only writes OUT. It does NOT touch the camera or any card. Writing the file to a card and
 letting the camera flash it needs the owner's explicit go-ahead (AGENTS.md)."""

@@ -1,8 +1,8 @@
 # Stock firmware
 
-Read in [dumps/flash.bin](../dumps/flash.bin) (not run on the camera unless said). The code is ARM,
+Read in [dumps/flash.bin](../../dumps/flash.bin) (not run on the camera unless said). The code is ARM,
 loaded to `0x20000000` and mirrored at 0; an address in the code is its offset in `flash.bin` minus
-`0x200`. Disassemble with [tools/disasm.py](../tools/disasm.py) (`fw`, `rom`, `refs`, `callers`,
+`0x200`. Disassemble with [tools/disasm.py](../../tools/disasm.py) (`fw`, `rom`, `refs`, `callers`,
 `str`), which reads the size from the `SPII` header.
 
 - Header at 0: `SPII`, source `0x30000200`, destination `0x20000000`, start address 0, code size
@@ -47,7 +47,7 @@ The only test is a comparison of each block read back from flash with the block 
 2. If that byte is `0x5E` or `0xEF`, it erases 4 KiB sectors one at a time, as it goes. **For any
    other maker it erases the whole chip first** (`0x725d0` -> `0x64a18` -> `0x1582c`, command
    `60h`). This camera's flash is a Puya, whose manufacturer ID is `85h`
-   ([data sheet](../datasheets/P25D64SH_ds.pdf), 10.26; the ID has not been read from the chip), so
+   ([data sheet](../../datasheets/P25D64SH_ds.pdf), 10.26; the ID has not been read from the chip), so
    **here the whole 8 MiB are erased** (*inferred* from the two).
 3. Writes and verifies `ceil(length / 0x1000)` blocks of 4 KiB: blocks 1 to the last, then block 0
    (the `SPII` header) at the very end. File offset = flash offset.
@@ -66,7 +66,7 @@ Consequences on this camera:
 - From the chip erase to the write of block 0, a loss of power leaves no boot header. The BootROM
   should then come up over USB (*inferred* from the entry with the SO pin grounded).
 
-[tools/mkupdate.py](../tools/mkupdate.py) builds the file: our whole dump with one byte changed.
+[tools/mkupdate.py](../../tools/mkupdate.py) builds the file: our whole dump with one byte changed.
 
 ## `SYSTEM/forva.bat`: the list of favourite photos
 
@@ -114,7 +114,7 @@ The file is only read as names and flags; nothing in it is run, and the updater 
 ## The check of the flash chip
 
 At start, `0x71250` checks that the flash chip was prepared by the manufacturer (*read*). The chip
-has two areas outside its 8 MiB ([data sheet](../datasheets/P25D64SH_ds.pdf), pages 37 to 39 and
+has two areas outside its 8 MiB ([data sheet](../../datasheets/P25D64SH_ds.pdf), pages 37 to 39 and
 44): a read-only unique number of 16 bytes, and three security registers of 1024 bytes, which the
 maker of the product can write. The registers hold the unique number, encrypted:
 
@@ -130,7 +130,7 @@ maker of the product can write. The registers hold the unique number, encrypted:
    first: bit `(0x47 * r + k + 13) mod 8`, where k is 1, then 2.
 
 When the check passes, `0xB39C4` is 1. When it fails, the camera still starts, but the home menu
-shows only two of its six icons ([emulator/README.md](../emulator/README.md)).
+shows only two of its six icons ([emulator/README.md](../../emulator/README.md)).
 
 - On the owner's chip all three places hold the right value (*computed* from
   `dumps/flash-identity.bin` with the steps above). The other bytes of the first 256 look random;
@@ -144,7 +144,7 @@ shows only two of its six icons ([emulator/README.md](../emulator/README.md)).
 - Chips whose manufacturer code is not `0x85` (Puya) take other paths in `0x8AB28`, which knows
   `0x68`, `0x5E`, `0xEF`, `0x0B` and `0x0E`; the steps above were not tried for them.
 - The card updater does not touch the registers. They are not locked on the owner's chip (*seen*:
-  [dumps/README.md](../dumps/README.md)), so an erase command (`44H`) would wipe them.
+  [dumps/README.md](../../dumps/README.md)), so an erase command (`44H`) would wipe them.
 
 ## Unlocking the USB memory commands
 
@@ -170,14 +170,14 @@ memory commands become reachable over USB, but only the word commands are of use
 
 **On the camera since 2026-12-29**, flashed with the card updater: first the stock image, then the
 patched one, and the camera started after each. The owner saw the second update succeed
-([the screen during an update](../photos/update-write-onscreen.jpg)). *Seen* over USB in disk mode,
+([the screen during an update](../../photos/update-write-onscreen.jpg)). *Seen* over USB in disk mode,
 after the handshake:
 
 | Command | Result |
 |---|---|
 | `FD28` | Works. The word at `0x10794` is `02 00 a0 e3`, the patched instruction; the same at `0x20010794`, so RAM shows at both addresses |
 | `FF28` | Accepted, but no data comes and the read times out: 512 bytes and 4 KiB, at `0x10600` and `0x10000` and the same plus `0x20000000`. `FD28` works again afterwards |
-| `FD2A` | Works: the word at `0x14` (a reserved exception vector, never run) was written, read back and restored ([tools/test_ram_write.py](../tools/test_ram_write.py)) |
+| `FD2A` | Works: the word at `0x14` (a reserved exception vector, never run) was written, read back and restored ([tools/test_ram_write.py](../../tools/test_ram_write.py)) |
 | `FF2A` | Not tried; the broker does not pass it |
 
 **Why `FF28` gives nothing**: its handler (`0x10490`) only stores the address and the count and sets
@@ -187,14 +187,14 @@ seems never to run (*inferred*). `FF2A` (`0x104e4`, request 4) depends on the sa
 count on it either. `FD28` sends its word in the handler itself (`0x10538`), and `FD2A` (`0x105b0`)
 installs its own receive function (`0x1003c`), so neither has this problem.
 
-The [emulator](../emulator/README.md) confirms the patch: the command code then reads and writes
+The [emulator](../../emulator/README.md) confirms the patch: the command code then reads and writes
 memory after the handshake. Writing the flash from the BootROM, to
 repair a camera that no longer starts: [bootrom.md](bootrom.md#writing-the-flash).
 
 ## Running our own code from RAM
 
-*Seen* on the camera on 2026-12-29, in disk mode with the patch: [tools/run_ram.py](../tools/run_ram.py)
-loaded [hello.s](../tools/ram/hello.s) (196 bytes) at `0x7FE000`, called it three times with the
+*Seen* on the camera on 2026-12-29, in disk mode with the patch: [tools/run_ram.py](../../tools/run_ram.py)
+loaded [hello.s](../../tools/ram/hello.s) (196 bytes) at `0x7FE000`, called it three times with the
 right results, and put the pointer and the memory back.
 
 - The disk code (`0xf300`) sends commands from `0xF0` up to the pointer at `0xBBBC4` (stock value
@@ -206,19 +206,19 @@ right results, and put the pointer and the memory back.
   at `0xB52AC`. In disk mode the largest gap was `0x2B0710` to `0x7FFFF8` (*seen*).
 - Cache control `0xFF000000` reads 3 (*seen*). The tool reads other addresses that
   share the code's cache lines before it runs it, so that the code is in RAM and not only in the
-  [cache](hardware/soc/clocks-power.md#cache); whether that is needed is not known.
+  [cache](../hardware/soc/clocks-power.md#cache); whether that is needed is not known.
 - The broker passes `FD2A` only for `0x14`, the pointer (two values) and the 4 KiB at `0x7FE000`.
 
-[tools/test_run_ram.py](../tools/test_run_ram.py) tests the loader, the screen program and the
+[tools/test_run_ram.py](../../tools/test_run_ram.py) tests the loader, the screen program and the
 broker's rules against the firmware's own command code in an emulator, without the cache.
 
 ## The screen
 
-[tools/screen.py](../tools/screen.py) draws with our own code,
-[screen.s](../tools/ram/screen.s), in disk mode with the patch: 91 frames started per second (*seen* on
+[tools/screen.py](../../tools/screen.py) draws with our own code,
+[screen.s](../../tools/ram/screen.s), in disk mode with the patch: 91 frames started per second (*seen* on
 2026-12-29, from the computer's side; sending one takes 16 ms, so not all can have been shown:
-[display](hardware/soc/display.md)). The picture shows on the panel, upright (*seen*,
-[photo](../photos/hello-h92-onscreen.jpg)).
+[display](../hardware/soc/display.md)). The picture shows on the panel, upright (*seen*,
+[photo](../../photos/hello-h92-onscreen.jpg)).
 
 - The frame buffer's address is in register `0xD05001E0` (*read*: `0x63ef8` writes it): `0x12CFC0`
   in disk mode (*seen*).

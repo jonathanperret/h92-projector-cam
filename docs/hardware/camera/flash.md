@@ -13,7 +13,7 @@ board. Its controller: [spi-flash](../soc/spi-flash.md).
 
 **What it must hold for the camera to start**: the [image header](../soc/boot.md#image-header) and
 the image. The stock firmware also compares the security registers with the unique number, and
-limits its menus if they do not match: [firmware.md](../../firmware.md#the-check-of-the-flash-chip).
+limits its menus if they do not match: [firmware.md](../../notes/firmware.md#the-check-of-the-flash-chip).
 **Never erase the security registers.**
 
-**In the emulator**: modelled, with the numbers of the owner's chip; erase and write take no time.
+**In the emulator**: modelled, with the numbers of one real chip; erase and write take no time.

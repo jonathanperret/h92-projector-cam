@@ -7,7 +7,7 @@ The camera is a small handheld: one chip with an ARM7TDMI at up to 144 MHz, 8 Mi
 of flash, a 320 x 240 screen, a second connector for the projector's panel, a lamp and a fan, six
 buttons, an image sensor, a memory card, USB, a loudspeaker and a microphone. The chip's maker
 publishes a [data sheet](../../datasheets/GPCV2247FV10_ds.pdf) with the pins and the electrical
-values, but no description of the registers; we found none in public (searched on 2026-12-29).
+values, but no description of the registers; none is known to be public.
 For related chips from the same maker, a software kit (SDK) is public, and one of its header files
 names the registers. Many are the same here, but not all: see
 [the SDK of related chips](#the-sdk-of-related-chips).
@@ -30,7 +30,7 @@ names the registers. Many are the same here, but not all: see
 from the same file, with both results recorded there.
 
 Tests on the camera follow [AGENTS.md](../../AGENTS.md): take a turn in the queue first, and write
-nothing to the flash without the owner's go-ahead.
+nothing to the flash without explicit permission.
 
 ## What is where
 
@@ -93,9 +93,9 @@ nothing to the flash without the owner's go-ahead.
 | *inferred* | It fits what is known; nobody has tried it |
 | *guess* | A value the emulator needs, with nothing behind it |
 
-This reference holds only what is known now. How it was found is in the research notes:
-[firmware.md](../firmware.md), [usb-and-card.md](../usb-and-card.md),
-[bootrom.md](../bootrom.md), [dumps](../../dumps/README.md).
+This reference holds only what is known now. How it was found is in the [research notes](../../README.md#research-notes):
+[firmware.md](../notes/firmware.md), [usb-and-card.md](../notes/usb-and-card.md),
+[bootrom.md](../notes/bootrom.md), [dumps](../../dumps/README.md).
 
 ## The SDK of related chips
 

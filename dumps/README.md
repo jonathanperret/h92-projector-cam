@@ -20,7 +20,7 @@ still erase and program them ([data sheet](../datasheets/P25D64SH_ds.pdf), pages
 not a 4 MiB image seen twice; the last 4 KiB block that holds data is at `0x5EE000`; the version
 string `U80-H92-H63P-3030A-260730` is at `0x2C8E0`; the string `C:\xno_upgrade.bin` is at
 `0x724F4`: the update file the firmware looks for on the card (*read*,
-[docs/firmware.md](../docs/firmware.md#the-update-from-the-sd-card)).
+[docs/notes/firmware.md](../docs/notes/firmware.md#the-update-from-the-sd-card)).
 
 ## Getting into the BootROM (seen)
 

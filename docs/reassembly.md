@@ -12,9 +12,9 @@ You need a small Phillips screwdriver. To take the camera apart, follow the
 
 ## Before you start
 
-- Unplug USB **and the battery**, and take away the wire used on the flash's pin.
+- Unplug USB **and the battery**, and remove any wire you added to the board.
 - Take the card out, and make sure that it holds no `xno_upgrade.bin`: with that file the camera
-  flashes itself again at the next start on battery ([next steps](next-steps.md)).
+  flashes itself again at the next start on battery.
 
 ## Flat cables: the ZIF sockets
 

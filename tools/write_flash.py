@@ -5,7 +5,7 @@
                                                   there, reads them back, erases it again. The broker must run with --allow-flash-write
 Every write to the flash needs the owner's go-ahead (AGENTS.md). The flash as it was is saved in build/ first.
 The header's sector is erased first and written last: if the work stops half-way, the BootROM finds no valid header and comes back to
-its USB mode by itself, so it can be done again. The code that runs on the camera is ram/flash.inc. How it works: docs/bootrom.md."""
+its USB mode by itself, so it can be done again. The code that runs on the camera is ram/flash.inc. How it works: docs/notes/bootrom.md."""
 import contextlib,os,struct,sys,time
 import gpbroker,run_ram
 from gpbroker import BUFFER

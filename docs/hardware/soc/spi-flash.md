@@ -14,7 +14,7 @@ next time. `CMD` bit 13 (`SPIFC_CMD_ONCE`): the firmware sets it with an enhance
 | 0x4 | `CMD` | 7:0 command, 9 command alone, 13 see below. **Writing it starts the transaction** |
 | 0x8 | `PARA` | 7:0 enhance value, 11:8 dummy clocks, 12 no address, 13 address alone, 14 no enhance byte |
 | 0xC, 0x10 | `ADDRL`, `ADDRH` | Address, low and high 16 bits |
-| 0x14 | `TX_WD` | Data to write, one byte at a time: [how](../../bootrom.md#writing-the-flash). *Seen* to work |
+| 0x14 | `TX_WD` | Data to write, one byte at a time: [how](../../notes/bootrom.md#writing-the-flash). *Seen* to work |
 | 0x18 | `RX_RD` | Data read, 4 bytes at a time |
 | 0x1C, 0x20 | `TX_BC`, `RX_BC` | Number of bytes to write, to read |
 | 0x24 | `TIMING` | Set to `0x700` at start |
@@ -28,7 +28,7 @@ read +0x18. At the end, the firmware puts the registers back as they were, for t
 **To write the bytes one by one**, after +0x4: write a byte to `TX_WD`, wait until bits 0 and 15 of
 `CTRL` are 1, set bit 15 to clear it, then the next byte. The firmware has this code but we found no
 use of it (*read*); our own did it on the camera (*seen*):
-[Writing the flash](../../bootrom.md#writing-the-flash).
+[Writing the flash](../../notes/bootrom.md#writing-the-flash).
 
 Reads of the unique number and of the security registers in this way were *seen* to work on the
 camera, through the firmware's own routines.

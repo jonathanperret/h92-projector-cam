@@ -21,7 +21,7 @@ not look at bit 3. DMA request `0x18` serves both directions.
 
 A second controller is at `0xC0250000`; the firmware only writes its +0x18 at start (*run*).
 
-The camera's card works with FAT32, 32 GB (*seen*): [usb-and-card.md](../../usb-and-card.md).
+The camera's card works with FAT32, 32 GB (*seen*): [usb-and-card.md](../../notes/usb-and-card.md).
 
 The card's clock is the CPU's divided by 2 x (divisor + 1) (*read*, `0x11268`).
 

@@ -57,4 +57,5 @@ it** (queues, flags): look at its page first.
 | Which voltage does each battery step stand for? | [keys](camera/keys.md#battery) | Bench: meter on the battery while the ADC is read, at several charges |
 | Are there LEDs on the left button board, and what lights each? | [board](camera/board.md#connectors): two parts that look like it; `IOC7` is the firmware's `led` | Bench: look at them with the camera off, on, taking a photo (`IOC7` goes to 0), charging, and charged |
 | What does the button behind the `Reset` hole do? | [board](camera/board.md#connectors): a push button beside the USB socket | Bench: press it with the camera on, and look for a restart; then press it again with USB plugged in, and look for `1b3f:8006` |
+| Does the USB-C socket lack the 5.1 kΩ resistors on CC1 and CC2? | *inferred*: a USB-C to USB-C cable gives nothing, a USB-A one works ([notes](../notes/usb-and-card.md#the-cable)) | Bench: USB and battery unplugged, a meter from each CC pin to ground; about 5.1 kΩ means that the resistor is there |
 | Which circuit is each converter on the board? | markings only | Bench: follow the traces, measure the outputs |

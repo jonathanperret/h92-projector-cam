@@ -89,7 +89,7 @@ Which pins they are is not known; probably among `IOA0` to `IOA7` (*inferred*).
 **In the emulator**: the BootROM runs from its reset vector, its USB download mode too, with the
 enumeration skipped. The straps read 0.
 
-The BootROM's modes, commands and use of memory: [bootrom.md](../../bootrom.md).
+The BootROM's modes, commands and use of memory: [bootrom.md](../../notes/bootrom.md).
 
 **Sources.** BootROM: `0x39FC` (straps), `0x20C4` (pins of the flash), `0x33D8` (header), `0x3390`
 (pairs), `0x19E2` (commands), `0x2502` (delay), `0x2610` (copy).

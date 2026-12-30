@@ -15,3 +15,17 @@ warning when they are off.
 - Code must pass rustfmt and have no clippy warnings. The hook checks both; do not skip it.
 - Give each new crate the `[lints.clippy]` table of [emulator/Cargo.toml](emulator/Cargo.toml).
 - Suppress a lint only on a single item, with `#[allow(...)]` and a comment saying why.
+
+## Documentation
+
+| Kind | Where | What it holds |
+|---|---|---|
+| Guides, for users of the camera | [README.md](README.md), the files directly in [docs/](docs/) | What is true now and what to do, in plain instructions |
+| Reference, for programmers | [docs/hardware/](docs/hardware/README.md), [emulator/README.md](emulator/README.md) | What is known now, each fact marked with how it is known |
+| Research notes, the journal | [docs/notes/](docs/notes/), [dumps/README.md](dumps/README.md) | What was tried and when, by whom, with what result |
+
+- A guide does not mention the owner, a date of our work, past events or how a fact was found, and
+  has no *seen*, *read* or *inferred* marks. If something is uncertain and matters to the reader,
+  say so in plain words ("most likely").
+- A finding goes into the notes first. If it changes what a user should do, update the guide too, in
+  the same piece of work.

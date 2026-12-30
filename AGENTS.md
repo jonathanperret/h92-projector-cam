@@ -1,6 +1,6 @@
 # H92 projector camera: rules for every session
 
-Start with [README.md](README.md), then [docs/next-steps.md](docs/next-steps.md).
+Start with [README.md](README.md), then [docs/notes/next-steps.md](docs/notes/next-steps.md).
 
 - **Nothing is written to the camera's flash without the owner's explicit go-ahead, each time.**
   Until the stock firmware's updater is understood, that includes giving the camera a card with a
@@ -9,9 +9,11 @@ Start with [README.md](README.md), then [docs/next-steps.md](docs/next-steps.md)
   [k27-print-cam](https://github.com/jonathanperret/k27-print-cam) are similar projects on two
   print cameras, with their own processors: a source of ideas for methods, tools and Rust code.
   Nothing known about those cameras is assumed to hold for this one.
-- Each fact in the notes says how it is known: *seen* on the camera, *read* in the code of a dump,
-  read on a named web page, or *inferred*. Keep it so, and correct a note when it proves wrong.
-  Check in the dumps or on the camera rather than from memory.
+- **Guides and journal are kept apart** ([which file is which](CONTRIBUTING.md#documentation)). The
+  guides and the main README never mention the owner, a date of our work, or how a fact was found.
+- Each fact in the research notes and the hardware reference says how it is known: *seen* on the
+  camera, *read* in the code of a dump, read on a named web page, or *inferred*. Keep it so, and
+  correct a note when it proves wrong. Check in the dumps or on the camera rather than from memory.
 - The [hardware reference](docs/hardware/README.md) holds what is known of the chip and the board.
   **Keep it in sync with the emulator, always**: a hardware fact learned or corrected goes into both
   in the same piece of work. **Check every unknown on the camera itself**: a run in the emulator

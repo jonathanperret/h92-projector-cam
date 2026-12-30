@@ -38,7 +38,7 @@ The screen and buttons sit in an original drawing of the camera's back ([skin.sv
 | Screen | The lit area's place in its white frame, from [a photo of it lit](../photos/hello-h92-onscreen.jpg): 344 by 258 units, 4:3, in the middle of the shell within 2 units. The module as a whole reaches further right, by its connector |
 | Glass, its frame, symbols and shape of the keys | [Our camera's rear part](../photos/rear-part-clips.jpg), seen at a slant (*seen*); the glass's height and the keys' size are estimates. The drawing in the top right key is hardly readable: a camera and a video camera with a slash between them, probably |
 | Colours | The same photos, corrected for the warm light by the screen's white frame: approximate |
-| Hole under each group of keys | A shop's picture of the same case ([Amazon listing B0DRJ72MLR](https://www.amazon.com/dp/B0DRJ72MLR), read on 2026-12-30). Behind the left one our camera has two small parts, probably LEDs; not checked on our rear part |
+| Hole under each group of keys | A shop's picture of the same case ([Amazon listing B0DRJ72MLR](https://www.amazon.com/dp/B0DRJ72MLR)). Behind the left one our camera has two small parts, probably LEDs; not checked on our rear part |
 
 On narrow windows the buttons are drawn larger than in proportion.
 
@@ -125,7 +125,7 @@ menu's six icons fit (*run*). It looks like a protection against copied flash ch
 the camera the check passes: `0xB39C4` is 1 and `0xB36C0` is 128 (*seen*). The numbers are not in
 the flash dump; [read_identity.py](../tools/read_identity.py) read them from the camera into
 `dumps/flash-identity.bin`, which the page and the command line load by themselves.
-How the check works: [docs/firmware.md](../docs/firmware.md#the-check-of-the-flash-chip).
+How the check works: [docs/notes/firmware.md](../docs/notes/firmware.md#the-check-of-the-flash-chip).
 
 ### What the camera sees
 
@@ -244,7 +244,7 @@ here it does only if the camera was off when the charger came. Take the charger 
   replaced.
 - [../tools/test_write_flash.py](../tools/test_write_flash.py): the BootROM in USB mode, with the
   real tool that rewrites the flash at the other end
-  ([docs/bootrom.md](../docs/bootrom.md#writing-the-flash)). Build with `cargo build --release`
+  ([docs/notes/bootrom.md](../docs/notes/bootrom.md#writing-the-flash)). Build with `cargo build --release`
   first.
 - [tests/unicorn.rs](tests/unicorn.rs): 10000 random instructions compared with Unicorn's ARMv4T
   model ([tools/gen_vectors.py](tools/gen_vectors.py)); [tests/cpu.rs](tests/cpu.rs): by hand, what

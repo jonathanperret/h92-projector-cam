@@ -9,8 +9,8 @@ BootROM's download mode (*seen*).
 | `1b3f:8301` | Stock firmware, a card in | The card as a disk, and vendor commands |
 | `1b3f:8006` | BootROM | Download mode |
 
-What the camera does over USB: [usb-and-card.md](../../usb-and-card.md). The commands:
-[firmware.md](../../firmware.md#unlocking-the-usb-memory-commands).
+What the camera does over USB: [usb-and-card.md](../../notes/usb-and-card.md). The commands:
+[firmware.md](../../notes/firmware.md#unlocking-the-usb-memory-commands).
 
 ## Registers
 

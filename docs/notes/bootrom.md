@@ -5,7 +5,7 @@ that of the K27, another print camera, so what was *read* in the code there hold
 
 How each fact is known: *read* in the code of the dump (addresses are offsets in it, the code is
 Thumb), *seen* on this camera, *seen on the K27* (and not on this camera), *run* in
-[our emulator](../emulator/README.md), or *inferred*.
+[our emulator](../../emulator/README.md), or *inferred*.
 
 ## How it chooses its mode
 
@@ -32,7 +32,7 @@ So **a flash whose header is wrong leads to USB by itself** (*run*; the needle b
 Where the straps are is a lead only: [next-steps.md](next-steps.md), step 5.
 
 To force it, hold pin 2 (DO) of the flash to ground while the processor starts, and lift the needle
-once `1b3f:8006` appears (*seen*, [dumps/README.md](../dumps/README.md)). On the K27 the mode then
+once `1b3f:8006` appears (*seen*, [dumps/README.md](../../dumps/README.md)). On the K27 the mode then
 stayed for as long as USB was plugged in, 16 minutes at least (*seen on the K27*; not timed on this
 camera).
 
@@ -41,7 +41,7 @@ camera).
 | Address | What |
 |---|---|
 | `0xF0000000` | BootROM, also at 0 |
-| `0xF8000000` | Internal RAM: 4 KiB, from "4KB SRAM for local data buffer" in the [data sheet](../datasheets/GPCV2247FV10_ds.pdf) (*inferred* to be this one) |
+| `0xF8000000` | Internal RAM: 4 KiB, from "4KB SRAM for local data buffer" in the [data sheet](../../datasheets/GPCV2247FV10_ds.pdf) (*inferred* to be this one) |
 | `0xB0000000` | The flash, read as memory, with no preparation (*seen*: our dump) |
 | `0x20000000`, `0xA0000000` | Main RAM, not set up in this mode |
 | `0xC0000000`, `0xD0000000` and up | Registers |
@@ -91,10 +91,10 @@ stops USB (from the K27's notes, after other people's work on the C100; not trie
 (`0x7F0000`) was erased, programmed, read back and erased again; the rest of the flash was unchanged
 (*seen*). Rewriting many sectors, the header's included, was done in the emulator (*run*).
 
-[write_flash.py](../tools/write_flash.py) makes the flash equal to an image, so a camera that no
+[write_flash.py](../../tools/write_flash.py) makes the flash equal to an image, so a camera that no
 longer starts can be repaired without opening it if its header is blank, or with the needle.
 
-1. The tool puts [our code](../tools/ram/flash.inc) (892 bytes) at `0xF8000640` with `FD2A`, and its
+1. The tool puts [our code](../../tools/ram/flash.inc) (892 bytes) at `0xF8000640` with `FD2A`, and its
    address in the pointer at `0xF80001BC`. The code answers one more command, `F1F1`, and passes the
    others to the stock dispatcher. The method is the one used in
    [the firmware](firmware.md#running-our-own-code-from-ram).

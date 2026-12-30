@@ -20,7 +20,7 @@ VENDOR={b'\xf0\xf0':'handshake',b'\xf0\x01':'F001',b'\xf0\x10':'F010 (may drop t
 SPARE=0x14                      # reserved exception vector, never run: for tools/test_ram_write.py
 HOOK,STOCK=0xBBBC4,0x10700      # pointer to the vendor command dispatcher, and its stock value
 CODE=range(0x7FE000,0x7FF000)   # near the top of the heap, for our own code: tools/run_ram.py checks that it is free
-# The same in the BootROM, whose RAM is the chip's internal one: docs/bootrom.md
+# The same in the BootROM, whose RAM is the chip's internal one: docs/notes/bootrom.md
 ROM_HOOK,ROM_STOCK=0xF80001BC,0xF0001731
 ROM_CODE=range(0xF8000640,0xF8000A00)
 ROM_REPLY,ROM_REPLY_AT=0xF8000178,0xF8000600     # pointer to the command buffer, and its value at start: each inquiry moves it on

@@ -1,7 +1,7 @@
 # Next steps
 
-**State on 2026-12-29:** the case is open, the parts are identified ([README.md](../README.md)),
-the flash is backed up through the BootROM ([dumps/README.md](../dumps/README.md)), and the
+**State on 2026-12-29:** the case is open, the parts are identified ([README.md](../../README.md)),
+the flash is backed up through the BootROM ([dumps/README.md](../../dumps/README.md)), and the
 firmware is read far enough to unlock USB memory access ([firmware.md](firmware.md)); steps 4 to 7
 below are done or no longer needed.
 
@@ -29,7 +29,7 @@ To flash another image (each time **with the owner's explicit go-ahead**, AGENTS
 Risk to weigh each time: on this camera's Puya flash the updater erases the whole chip, then writes
 the file, and the `SPII` header last. If power is lost before the end, or 3 blocks fail their
 verify, the camera should start only into the BootROM (`1b3f:8006`). The tool to repair it from
-there is [write_flash.py](../tools/write_flash.py): writing the flash from the BootROM works
+there is [write_flash.py](../../tools/write_flash.py): writing the flash from the BootROM works
 ([bootrom.md](bootrom.md#writing-the-flash), with what was tried). So a failed update can be
 repaired.
 
@@ -59,14 +59,14 @@ the order that costs least:
    - **Fail the flash boot**: hold flash pin 2 (DO) to ground while it powers up (card out, USB
      in) so the boot-header read fails and the BootROM falls into USB MSDC mode. Needs the case
      open. This is the method that worked here (*seen*,
-     [dumps/README.md](../dumps/README.md#getting-into-the-bootrom-seen)).
+     [dumps/README.md](../../dumps/README.md#getting-into-the-bootrom-seen)).
    - **IOTRAP strap**: at reset the BootROM reads a strap register (`0xc0000140`, mask `0x1D`,
      printed as `IOTRAP = 0x%x` on its serial console) and, before any flash read, enters USB
      download directly for some values (bit 3 set → USB MSDC; bits 3+4 → ISP mode; bits 0+2 →
      ICE mode). The bits are active-high (set → that mode), matching the older GPL162004A, whose
      BootROM "goes to USB when a pin is high at reset": the trap pin wants to be pulled *high*,
      not grounded. **The trap sits on the LCD (screen) data bus.** The GPCV2247F datasheet
-     ([datasheets/GPCV2247FV10_ds.pdf](../datasheets/GPCV2247FV10_ds.pdf), this camera's
+     ([datasheets/GPCV2247FV10_ds.pdf](../../datasheets/GPCV2247FV10_ds.pdf), this camera's
      chip, *seen* on its marking) shows "IO Trap Latch at rising
      edge of SYSTEM RESETB" in its power sequence, and its signal table puts the TFT data bus on
      `IOA0`–`IOA7` = **TFT D0–D7 = QFN64 pins 31–38**. That table does not label which is the
@@ -86,4 +86,4 @@ the order that costs least:
 ## Open questions
 
 - Does the projector show the screen's picture on a panel of its own, as the firmware suggests
-  ([screen](hardware/camera/screen.md#the-projector))?
+  ([screen](../hardware/camera/screen.md#the-projector))?

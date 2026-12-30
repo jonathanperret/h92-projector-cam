@@ -8,7 +8,9 @@ requests, and the one vendor command told below.
 
 The owner reports: with a USB-C to USB-C cable nothing happens; with a USB-C to USB-A cable and
 an A to C adapter the camera is seen. *Inferred* from that: the camera's socket has no pull-down
-resistors on its CC pins. Not checked on the board.
+resistors on its CC pins. Not checked on the board
+([open question](../hardware/open-questions.md#camera)). Whether a USB-C charger was tried is not
+recorded. For users: [usb.md](../usb.md).
 
 ## What the camera is over USB
 
@@ -52,7 +54,7 @@ without a card, and `1b3f:8301` with the same inquiry strings in its disk mode, 
 that mode.
 
 **This camera answers the `F0F0` handshake** (*seen* on 2026-12-29, sent once with
-[tools/handshake.py](../tools/handshake.py)): to `F0 F0`, the 7 bytes `EA C1 46 CD 5B CF 2F`, zeros
+[tools/handshake.py](../../tools/handshake.py)): to `F0 F0`, the 7 bytes `EA C1 46 CD 5B CF 2F`, zeros
 and `GP`, it gave the 2 bytes `43 47`, the sum of the 7 bytes XOR `0x4750`, then status 0. The
 card was mounted again by macOS afterwards. No other vendor command was sent that time.
 
@@ -64,7 +66,7 @@ generic not-ready failure, consistent with a closed lock. The firmware's code co
 these commands need a lock word to be 2, the handshake sets it to 1, and nothing in the stock
 firmware sets it to 2.
 
-**No over-read leak from the handshake** (*seen* 2026-12-29, [tools/overread.py](../tools/overread.py)):
+**No over-read leak from the handshake** (*seen* 2026-12-29, [tools/overread.py](../../tools/overread.py)):
 asking for 16, 64 or 512 bytes in the handshake's IN transfer gives back only its 2 bytes and a
 stall, status 0. The reply is a fixed size, not sized from the host's length.
 
@@ -74,7 +76,7 @@ firmware** in which the handshake opens it, and `FD28` reads RAM (*seen*):
 are those of the stock firmware.
 
 Because the IDs are the same, tools made for the K27 take this camera for a K27: do not use them
-here. This project has its own broker, [tools/gpbroker.py](../tools/gpbroker.py), which passes only
+here. This project has its own broker, [tools/gpbroker.py](../../tools/gpbroker.py), which passes only
 commands that read, and word writes to a few RAM addresses.
 
 ## What the camera writes to a card

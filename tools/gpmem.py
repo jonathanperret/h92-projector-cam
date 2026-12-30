@@ -1,4 +1,4 @@
-"""Read the camera's memory through the broker, with Generalplus's vendor commands (docs/bootrom.md, docs/firmware.md). As a program it only reads.
+"""Read the camera's memory through the broker, with Generalplus's vendor commands (docs/notes/bootrom.md, docs/notes/firmware.md). As a program it only reads.
     python3 tools/gpmem.py OUT ADDR LEN          one 32-bit word at a time (FD28)
     python3 tools/gpmem.py OUT ADDR LEN CHUNK    blocks of CHUNK bytes, a multiple of 512 (FF28): BootROM only
 OUT `-` prints a hex dump instead of writing a file."""

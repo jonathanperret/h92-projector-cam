@@ -11,7 +11,7 @@ The code below is the part that matters; the whole is in
 
 ## Results
 
-Camera: night of 2026-12-29 to 30, stock firmware with the USB patch, disk mode, a card in.
+Camera: stock firmware with the USB patch, disk mode, a card in.
 
 | Example | In the emulator | On the camera |
 |---|---|---|
@@ -29,7 +29,7 @@ In the emulator: `cargo test --release --test examples -- --nocapture`, in
 [emulator](../../emulator) ([the test](../../emulator/tests/examples.rs)).
 
 On the camera, in disk mode with the USB patch and the broker running
-([firmware.md](../firmware.md#running-our-own-code-from-ram)), once it is
+([firmware.md](../notes/firmware.md#running-our-own-code-from-ram)), once it is
 [your turn](../../tools/camqueue/README.md):
 
 ```sh
