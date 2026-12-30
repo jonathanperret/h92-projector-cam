@@ -6,6 +6,11 @@
 *SDK* has the block, `PPU`: a picture processor (sprites and text layers) and **two** screen
 controllers, `TFT` from +0x140 and `TFT2` from +0x2C0. The stock firmware uses the second.
 
+**This chip has no sprites and no text layers**: at the addresses of their registers in the *SDK*,
++0x0 to +0xDC, +0x108 to +0x13C, +0x1C0 to +0x1C8 and +0x310 to +0x35C, there is nothing (*seen*, by
+[reading](#registers-that-exist); that a switch hides them is unlikely, *inferred*). Nor is there the
+first screen controller, +0x140 to +0x174. A program draws with the CPU and the [DMA](dma.md).
+
 | Offset | Name | Meaning | Known |
 |---|---|---|---|
 | 0x188 | `R_PPU_IRQ_EN` | Interrupt enable; bit 19 picture sent | *read* |
@@ -21,8 +26,8 @@ controllers, `TFT` from +0x140 and `TFT2` from +0x2C0. The stock firmware uses t
 | 0x2EC | | The command or its data. `R_TFT_MEM_BUFF_WR` in the first controller, at the same distance | *read* |
 | 0x2F0 | | The value read, 16 bits. There, `R_TFT_MEM_BUFF_RD` | *read* |
 | 0x2F4, 0x2F8, 0x2FC | | Scaling: ratios, start, source size. The *SDK* has `R_TFT2_VS_START`, `R_TFT2_VS_END`, `R_TFT2_HS_START` there: **not the same use** | *read*; roles *inferred* |
-| 0x380 | `R_RANDOM0` | Read for a random number (`0x70F7C`): the games' pieces and places, which of three tunes the alarm plays. Also written to pass the time | *read*; that it changes by itself *inferred* from this use and the name |
-| 0x384 | `R_RANDOM1` | A second one | *SDK* |
+| 0x180, 0x184 | `R_TFT_TE_CTRL`, `R_TFT_TE_HS_WIDTH` | Tearing effect (*SDK*). They read `0x2000000` and `0x14596` with the stock firmware running (*seen*) | *read*, *SDK* |
+| 0x380, 0x384 | `R_RANDOM0`, `R_RANDOM1` | Random numbers of 15 bits, a new one at each read (*seen*: 26 readings of each, all different, none above `0x7FFF`). The stock firmware reads the first (`0x70F7C`): the games' pieces and places, which of three tunes the alarm plays. It also writes it to pass the time (*read*) | *seen* |
 
 | Mode, 7:4 of +0x2C0 | Name | What is sent |
 |---|---|---|
@@ -56,6 +61,15 @@ does while a picture is on its way is not known.
 
 The stock firmware clears bit 31 of the address first (*read*), which turns an address at
 `0xA0000000` into the same one at `0x20000000` ([memory map](memory-map.md)).
+
+## Registers that exist
+
+**An address of this block that has no register gives the value read just before in the block**
+(*seen*). So a register exists if it reads the same after two others with different values. Below
++0x400, all read this way but +0x2EC and +0x2F0, these have none: 0x0 to 0xDC, 0xE4, 0xEC, 0x100,
+0x108 to 0x174, 0x190 to 0x1C8, 0x1D0, 0x1D8, 0x1DC, 0x1E8, 0x1EC, 0x200 to 0x234, 0x2B8, 0x2BC,
+0x310 to 0x35C, 0x374, 0x378, 0x39C and 0x3F0 to 0x3FC. A register that can only be written would
+look the same.
 
 ## Timing
 

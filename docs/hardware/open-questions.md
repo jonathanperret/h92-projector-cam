@@ -20,13 +20,12 @@ peripherals included: [coverage.md](coverage.md).
 ## For apps
 
 What a game needs first ([coverage](coverage.md#what-an-app-needs)). Of the questions below, those on
-external line 0, on a start during a picture, on `R_RANDOM0` and on the image converter count too.
+external line 0, on a start during a picture and on the image converter count too.
 
 | Question | What is known | Test |
 |---|---|---|
 | Which pairs of buttons can be told apart when held together? | [keys](camera/keys.md): five share one ADC input, so a pair gives one value, not known | Word or RAM: record the ADC while the owner holds each of the ten pairs, and each button with the power button |
 | Does our own code get sound out? | [audio](soc/audio.md): *read*, *run* | RAM: a tone of 440 Hz for half a second, at a low volume, with the DMA; the owner listens, or an oscilloscope on the loudspeaker |
-| Has this chip the *SDK*'s picture processor, with sprites and text layers? | [display](soc/display.md#display-controller): the stock firmware does not use it | Word: read `0xD0500000` to `+0x3FC`. RAM: write a register of it, read it back; then one sprite over a picture |
 | Can the DMA copy a sprite with a transparent colour? | [dma](soc/dma.md): *SDK* | RAM: a small copy with +0x10, +0x14 and bit 12 of +0x18 set |
 
 ## Chip
@@ -47,7 +46,6 @@ external line 0, on a start during a picture, on `R_RANDOM0` and on the image co
 | How do the scalers interpolate? Does Cb come before Cr in packed 4:2:0? | [scaler](soc/scaler.md): *guesses* | RAM: scale a small picture of known pixels on `SCALER1`, in each format and with both outputs |
 | Does the alarm switch the camera on? Does it keep to its weekdays, and ring again the next day? | the code says no to all three ([clocks-power](soc/clocks-power.md#switching-off-and-on-again), [emulator](../../emulator/README.md#date-and-time)) | Owner: in Tool, Alarm clock, set an alarm two minutes ahead for today, switch off, wait; then one for another weekday, camera on; then leave it on until the same time the next day |
 | Does the power key restart a camera that was switched off on its charger, when the charger came while it was on? | yes when it was off as the charger came (*seen*, [clocks-power](soc/clocks-power.md#switching-off-and-on-again)); in the other case the emulator says no: another task still feeds the watchdog every 0.3 s, so it depends on the period | Owner: camera on, plug in the charger, switch off, press the key for a second |
-| Does `R_RANDOM0` change by itself, and has it 16 bits or more? | [display](soc/display.md): *inferred* | Word: read `0xD0500380` ten times |
 | Do all the registers of the power unit survive a power-off? | its time does, and starts from 0 when the battery has been unplugged (*seen*, [clocks-power](soc/clocks-power.md#power-unit)) | RAM: read the signature after a power-off, and after the battery was unplugged |
 | What do bits 1, 2 and 5 of `0xD0000068` mean? | a second power key (*SDK*), the charger (*inferred*), unknown; `0x24` with USB in, `0x25` with the power button held too | USB off: a program that keeps the reading in RAM |
 | What is bit 15 of `R_SYSTEM_PLLEN`? | set on the camera, not in the emulator | Code first: who writes it. RAM: write it 0 and read it back, without a change of the other bits |
