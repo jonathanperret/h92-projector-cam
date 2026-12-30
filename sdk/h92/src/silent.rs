@@ -1,5 +1,4 @@
-//! The stock firmware without sound: words to change in a copy of its program in RAM. The first stage's rehearsal has them too:
-//! `../../boot/src/main.rs` includes this file, so it depends on nothing.
+//! The stock firmware without sound: words to change in a copy of its program in RAM.
 
 /// A word changed in the copy: its place, what the flash holds there, what the copy gets
 #[repr(C)]

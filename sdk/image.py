@@ -4,13 +4,13 @@
         the first stage and our firmware, with room for a second version of it. Nothing of the stock firmware stays
     python3 sdk/image.py rehearse FIRMWARE.elf OUT.elf [--number N]
         for tools/run_app.py: the first stage as an app that runs from RAM. It passes over a damaged version, checks our firmware, which it has
-        brought along, and starts it. It does not read the flash. FIRMWARE.elf must be built mute
+        brought along, and starts it. It does not read the flash
     python3 sdk/image.py rehearse-flash OUT.elf [--flash FLASH.bin]
         for tools/run_app.py too, before the installation: the first stage reads and checks a program in the flash as it will later. What is there
-        is still the stock firmware: that starts, after its sound was taken out of the copy in RAM
+        is still the stock firmware: that starts, with its sound
 FLASH.bin is what the camera's flash holds now, as tools/write_flash.py saves it in build/ (default: dumps/flash.bin, of one camera). The image
 takes from it the first day that the clock counts from, so that the date stays right. FIRMWARE.elf: cargo build --release -p firmware. The first
-stage (boot/) is built if need be.
+stage (boot/) is built if need be. run_app.py asks for --sound where a sound may come.
 Putting an image in the flash needs the owner's go-ahead, each time (AGENTS.md). How it works: firmware/README.md, "In the flash"."""
 import argparse,os,struct,subprocess,sys,zlib
 SDK=os.path.dirname(os.path.abspath(__file__)); TOP=os.path.dirname(SDK)
@@ -60,7 +60,6 @@ def stage(slots,rehearse=False):
     target,more=('target/rehearse',['--features','boot/rehearse']) if rehearse else ('target',[])
     subprocess.run(['cargo','build','--release','--quiet','-p','boot','--target-dir',target]+more,cwd=SDK,check=True)
     name=f'{SDK}/{target}/armv4t-none-eabi/release/boot'
-    if silent(open(name,'rb').read())!=rehearse: fail(f'{name}: not the build that was asked for')
     b,entry=flat(name,{'SLOTS':slots},PLACE)
     if len(b)>SECTOR or entry!=PLACE: fail('the first stage is too large, or does not start at its beginning')
     return b
@@ -69,27 +68,27 @@ def header(length):
     source=0x30000000+STAGE
     h=struct.pack('<6I',0x49495053,source,0x20000000+PLACE,PLACE,length,source^0x49495053)+bytes([0x10,len(PAIRS),0,1,1,0,1,0])
     return h+b''.join(struct.pack('<2I',*p) for p in PAIRS)
-def silent_app(parts):
-    """Programs without sound as an ELF file that starts with the first of them, {address: bytes}, and has the section by which run_app.py knows
-    that it is mute."""
+def app(parts,mute):
+    """An ELF file that starts with the first of these programs, {address: bytes}, and says whether it is mute, in the section that run_app.py
+    looks at."""
     names=b'\0.h92.sound\0.names\0'; at=52+32*len(parts); heads=body=b''
     for a,d in parts.items():
         d+=bytes(-len(d)%4)
         if a+len(d)>MOST: fail('too large for a rehearsal')
         heads+=struct.pack('<8I',1,at+len(body),a,a,len(d),len(d),7,4); body+=d
-    mute=at+len(body); table=mute+4+len(names)
+    mark=at+len(body); table=mark+8+len(names)
     h=b'\x7fELF\1\1\1'.ljust(16,b'\0')+struct.pack('<2H5I6H',2,40,1,next(iter(parts)),52,table,0,52,32,len(parts),40,3,2)
-    h+=heads+body+b'mute'+names+bytes(40)
-    return h+struct.pack('<10I',1,1,0,0,mute,4,0,0,1,0)+struct.pack('<10I',12,3,0,0,mute+4,len(names),0,0,1,0)
-def rehearsal(ours,number):
+    h+=heads+body+(b'mute' if mute else b'sound').ljust(8,b'\0')+names+bytes(40)
+    return h+struct.pack('<10I',1,1,0,0,mark,8,0,0,1,0)+struct.pack('<10I',12,3,0,0,mark+8,len(names),0,0,1,0)
+def rehearsal(ours,number,mute):
     """The newer of the two versions is damaged."""
     good,bad=PLACE+0x10000,PLACE+SECTOR
     b=slot(number,RAM+good,ours); r=struct.pack('<4s4I',b'H92F',number+1,RAM+good+0x100,len(ours),zlib.crc32(ours)^1)
-    return silent_app({PLACE:stage((RAM+good,RAM+bad),True),bad:r+struct.pack('<I',zlib.crc32(r)),good:b})
+    return app({PLACE:stage((RAM+good,RAM+bad),True),bad:r+struct.pack('<I',zlib.crc32(r)),good:b},mute)
 def flash_rehearsal(flash):
     if len(flash)!=SIZE or flash[:4]!=b'SPII' or u32(flash,4)!=0x30000000+STOCK_CODE: fail('this flash does not start the stock firmware')
     n=u32(flash,0x10); at=PLACE+SECTOR
-    return silent_app({PLACE:stage((RAM+at,0),True),at:record(1,WINDOW+STOCK_CODE,flash[STOCK_CODE:STOCK_CODE+n])})
+    return app({PLACE:stage((RAM+at,0),True),at:record(1,WINDOW+STOCK_CODE,flash[STOCK_CODE:STOCK_CODE+n])},False)
 def settings(flash):
     """The first day of the clock, from the settings in the flash, stock or ours."""
     at=u32(flash,0x1EC) if len(flash)==SIZE and flash[:4]==b'SPII' else SIZE
@@ -113,13 +112,12 @@ def main():
     def old():
         try: return open(a.flash,'rb').read()
         except OSError as x: fail(str(x))
-    if a.what=='rehearse-flash': b=flash_rehearsal(old()); said='the first stage, which starts the stock firmware from the flash, without sound'
+    if a.what=='rehearse-flash': b=flash_rehearsal(old()); said='the first stage, which starts the stock firmware from the flash, with sound'
     else:
         ours,entry=flat(a.files[0],{'FROM_FLASH':[a.what=='image']}); mute=silent(open(a.files[0],'rb').read())
         if entry: fail('our firmware must start at address 0')
         if a.what=='rehearse':
-            if not mute: fail(f'{a.files[0]} may make a sound: build it with --features mute')
-            b=rehearsal(ours,a.number); said='the first stage, which starts our firmware from RAM, without sound'
+            b=rehearsal(ours,a.number,mute); said=f'the first stage, which starts our firmware from RAM, {"mute" if mute else "with sound"}'
         else:
             f=old(); b=image(ours,a.number,f); n=sum(b[i:i+SECTOR]!=f[i:i+SECTOR] for i in range(0,SIZE,SECTOR))
             said=f'our firmware, {"mute" if mute else "with sound"}, {len(ours):#x} bytes, number {a.number}; {n} sectors of 4 KiB differ from {a.flash}'

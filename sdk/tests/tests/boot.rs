@@ -1,6 +1,6 @@
 //! Images for the flash, made by `../../image.py`: which program starts, from the chip's reset on. Pictures go to
 //! `sdk/target/pictures`.
-use h92_app_tests::{assert_loud, assert_silent, built, built_mute, dump, open_music, song};
+use h92_app_tests::{assert_loud, built, built_mute, dump, open_music, section, song};
 use h92emu::machine::{Machine, Stop};
 use std::path::PathBuf;
 use std::process::Command;
@@ -223,8 +223,7 @@ fn play_music(m: &mut Machine) {
     open_music(m);
 }
 
-/// The stock firmware runs, and no sound can leave the camera, whatever is opened: nothing is sent to the output, whose volume
-/// stays 0 and whose last stage stays off.
+/// The stock firmware runs, with its music.
 #[test]
 fn rehearsal_with_the_flash() {
     let mut m = rehearse(&flash_rehearsal());
@@ -238,14 +237,6 @@ fn rehearsal_with_the_flash() {
     let mut m = rehearse(&flash_rehearsal());
     play_music(&mut m);
     std::fs::write(target("boot-rehearsal-music.ppm"), m.bus.screen.ppm()).unwrap();
-    assert_silent(&mut m);
-
-    // With the same keys, as it is in the flash
-    let mut m = switch_on(dump("flash.bin"), None);
-    m.restart();
-    m.take_sound();
-    m.bus.log.entries.clear();
-    play_music(&mut m);
     assert_loud(&mut m);
 }
 
@@ -263,43 +254,17 @@ fn rehearsal() {
         assert_eq!(m.bus.per.flash.erases, 0);
         assert!(m.take_sound().iter().all(|s| *s == 0));
     }
-    // Only a mute build
-    let out = target("../refused.bin");
-    let (elf, out) = (firmware(), out.to_str().unwrap().to_string());
-    let why = tool(&["rehearse", elf.to_str().unwrap(), &out]).unwrap_err();
-    assert!(why.contains("mute"), "{why}");
 }
 
-/// `run_app.py` takes the rehearsal for silent; the first stage as it goes to the flash is not marked so, nor changed: it has none of
-/// the words that silence the stock firmware.
+/// `run_app.py` is told what may sound.
 #[test]
-fn only_the_rehearsal_is_silent() {
-    let check = |elf: &[u8]| {
-        let file = target(&format!("../silent-{}.elf", elf.len()));
-        std::fs::write(&file, elf).unwrap();
-        let tools = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tools");
-        let ask = "import sys; sys.path.insert(0,sys.argv[1]); import run_app as r; b=open(sys.argv[2],'rb').read(); r.parse(b); print(r.silent(b))";
-        let done = Command::new("python3")
-            .args(["-B", "-c", ask])
-            .arg(tools)
-            .arg(&file)
-            .output()
-            .unwrap();
-        std::fs::remove_file(file).unwrap();
-        assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
-        String::from_utf8(done.stdout).unwrap().trim() == "True"
-    };
-    let rehearsal = flash_rehearsal();
-    assert!(check(&rehearsal) && check(&our_rehearsal()));
-    assert!(!check(&std::fs::read(built("boot", "--bin", "boot")).unwrap()));
-    let has = |d: &[u8], word: u32| d.windows(4).any(|w| w == word.to_le_bytes());
-    // What it looks for in the stock firmware
-    for word in [0xE59F_0328, 0x1381_100F] {
-        assert!(has(&rehearsal, word) && !has(&image()[STAGE..], word), "{word:#x}");
-    }
+fn a_rehearsal_tells_whether_it_is_mute() {
+    let mute = |elf: &[u8]| section(elf, ".h92.sound").unwrap().starts_with(b"mute");
+    assert!(mute(&our_rehearsal()) && !mute(&flash_rehearsal()));
+    assert!(!mute(&made("rehearse", Some(firmware()))));
 }
 
-/// A stock firmware that is not whole does not start, silent or not.
+/// A stock firmware that is not whole does not start.
 #[test]
 fn rehearsal_with_a_damaged_flash() {
     let elf = flash_rehearsal();

@@ -7,15 +7,8 @@
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
 
-/// The same list as in the crate `h92`, which this program does not depend on
-#[cfg(all(target_os = "none", feature = "rehearse"))]
-#[path = "../../h92/src/silent.rs"]
-mod silent;
-
 #[cfg(target_os = "none")]
 mod stage {
-    #[cfg(feature = "rehearse")]
-    use crate::silent::SILENT;
     use core::arch::{asm, global_asm};
     use core::ptr::addr_of;
     use gpcv2247f::regs::adc::*;
@@ -75,11 +68,7 @@ _start:
     fn place(at: u32) -> Option<u32> {
         const RAM_SIZE: u32 = 0x80_0000;
         let ours = RAM + PLACE + 0x1000..RAM + RAM_SIZE;
-        (ours.contains(&at) || in_flash(at)).then_some(at)
-    }
-    #[cfg(feature = "rehearse")]
-    fn in_flash(at: u32) -> bool {
-        (FLASH..FLASH + FLASH_SIZE).contains(&at)
+        (ours.contains(&at) || (FLASH..FLASH + FLASH_SIZE).contains(&at)).then_some(at)
     }
 
     fn word(at: u32) -> u32 {
@@ -141,24 +130,6 @@ _start:
         cache::drain();
         crc.of(RAM, r.length) == r.crc
     }
-
-    /// For the rehearsal that starts the stock firmware from the flash: makes the copy silent, whatever is opened in it. False if it
-    /// is another program than the one known.
-    #[cfg(feature = "rehearse")]
-    fn silence() -> bool {
-        if SILENT.iter().any(|c| word(RAM + c.0 as u32) != c.1) {
-            return false;
-        }
-        for c in SILENT {
-            // SAFETY: in the copy that `load` has just made
-            unsafe { ((RAM + c.0 as u32) as *mut u32).write_volatile(c.2) }
-        }
-        true
-    }
-    #[cfg(feature = "rehearse")]
-    #[used]
-    #[link_section = ".h92.sound"]
-    static SOUND: [u8; 4] = *b"mute";
 
     /// Whether the projector's key is held: eight equal answers in a row, since the input rises through the values of other keys.
     /// Without an answer from the converter, no.
@@ -249,11 +220,7 @@ _start:
             all.swap(0, 1);
         }
         for r in all.iter().flatten() {
-            let whole = load(&crc, r);
-            #[cfg(feature = "rehearse")]
-            // What is not from the flash is ours, and built mute: `image.py` sees to it
-            let whole = whole && (!in_flash(r.source) || silence());
-            if whole {
+            if load(&crc, r) {
                 start()
             }
         }

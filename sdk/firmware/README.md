@@ -275,13 +275,11 @@ chip's reset, for every row of the first table where it does not take the needle
 1. Save the flash of the camera itself: `write_flash.py` does it. Keep the file: it is the only way
    back to the stock firmware. Give it to `image.py` as `--flash`, for the date.
 2. Rehearse from RAM, which writes nothing. Both files are apps for
-   [run_app.py](../../tools/run_app.py), and make no sound:
-   - `image.py rehearse` brings along our firmware, built with `mute`, and a newer version that is
-     damaged. The first stage must pass over that one and start the other.
+   [run_app.py](../../tools/run_app.py), which asks for `--sound` where one may be heard:
+   - `image.py rehearse` brings along our firmware, built with `mute` or not, and a newer version
+     that is damaged. The first stage must pass over that one and start the other.
    - `image.py rehearse-flash` reads what is in the flash, still the stock firmware, checks it and
-     starts it. It shows that the flash can be read as the first stage does. This build takes the
-     sound out of the copy in RAM; the stock firmware is then silent until the camera is switched
-     off.
+     starts it, with its sound. It shows that the flash can be read as the first stage does.
 3. Check the entry into the USB mode, and that `write_flash.py` finds no difference with the copy.
 
 The header and the start from the flash itself are the parts that no rehearsal reaches.
