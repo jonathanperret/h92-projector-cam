@@ -135,11 +135,13 @@ impl Video {
     /// What cannot go on ends; what there is of the film is kept.
     fn told(&mut self, done: Result<(), FileError>, cx: &mut Context) -> Action {
         let Err(why) = done else { return Action::Draw };
+        let filming = matches!(self.now, Now::Filming { .. });
         let kept = self.stop(cx);
         Action::Say(match (why, kept) {
             (FileError::NoCard, _) => |t| t.no_card,
             (FileError::Full, _) => |t| t.card_full,
-            _ => |t| t.video_fails,
+            (_, Ok(())) if filming => |t| t.video_fails,
+            _ => |t| t.video_lost,
         })
     }
 }

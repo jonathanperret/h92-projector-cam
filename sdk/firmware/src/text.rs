@@ -139,6 +139,7 @@ texts! {
     card_full: "The card is full", "La carte est pleine";
     photo_fails: "No photo was taken", "La photo a échoué";
     video_fails: "The video broke off", "La vidéo s'est coupée";
+    video_lost: "Video not saved", "Vidéo non enregistrée";
     lens_fails: "The camera does not work", "L'appareil ne marche pas";
     // Album
     photos: "Photos", "Photos";
