@@ -1,0 +1,18 @@
+[package]
+name = "h92-c"
+description = "The crate h92 for programs in C: a static library, with include/h92.h"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["staticlib"]
+bench = false
+test = false
+
+[dependencies]
+h92 = { path = "../h92" }
+critical-section.workspace = true
+
+[lints]
+workspace = true

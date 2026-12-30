@@ -1,5 +1,5 @@
 [workspace]
-members = ["gpcv2247f", "h92"]
+members = ["gpcv2247f", "h92", "h92-c"]
 resolver = "2"
 
 [workspace.package]
