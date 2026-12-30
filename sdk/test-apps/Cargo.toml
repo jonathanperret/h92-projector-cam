@@ -28,5 +28,10 @@ name = "files"
 test = false
 bench = false
 
+[[bin]]
+name = "sensor_on"
+test = false
+bench = false
+
 [lints]
 workspace = true
