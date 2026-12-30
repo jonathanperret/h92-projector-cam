@@ -47,9 +47,15 @@ first two parameters and a and b not given. The third, the divider, was left at 
 - **Do not go below the stock values.** During such a test (h down to 0, about 50 Hz) the screen's
   picture went dim, and stayed so for some 3 minutes after the stock values were sent again; then it
   was bright again (*seen*). The cause is not known, nor whether the setting is to blame.
-- **The rates also move by themselves**: after that test, with the stock values, they fell to 45.3
-  and 45.2 Hz. Once the screen was bright its rate rose to 47.9 in half a minute, the projector's
-  stayed at 45.1 (*seen*). So always follow the signal, never a fixed rate.
+- **Both rates fell at the same time**, from about 49 Hz to 45.3 and 45.2 within 3 minutes, though
+  the stock values were set (*seen*). Within 4 more minutes they were back near 48.8, without a
+  restart. The cause is not known either. So always follow the signal, never a fixed rate.
+
+**Each panel has a clock of its own**, by that data sheet an RC oscillator, so the two are never in
+step for long. **The screen's own light slows the screen a little** (*seen*): with the light off for
+90 s its rate rose from 48.9 to 49.4 Hz, and with it on again fell back to 48.9 in 2 minutes. The
+projector's stayed within 0.1 Hz of 48.9. As the change is gradual, it is probably the warmth of the
+light (*inferred*).
 
 **Example:** [pace](../examples.md#pace-the-panels-refresh-rate).
 

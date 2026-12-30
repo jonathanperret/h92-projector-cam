@@ -25,7 +25,7 @@ What a game needs first ([coverage](coverage.md#what-an-app-needs)).
 |---|---|---|
 | Do the values of the keys move with the battery? | [keys](camera/keys.md#two-keys-at-once): measured on USB only | RAM: each key held once with the battery low, [key_pairs.py](../../tools/key_pairs.py) for the pairs |
 | Which pin feeds external line 2? | It stayed silent while `IOC12` and `IOC13` changed ([interrupts](soc/interrupts.md#external-lines)) | No safe test known: drive no pin whose use is unknown |
-| Why did the screen go dim after `0xB1` with small values, and why do both refresh rates move by several Hz? | [screen](camera/screen.md#the-panel). `IOC5` was at 1 while it was dim | First without sending anything: log both rates and `IOC5` for some minutes across the time the stock firmware switches the light off, with a webcam on the screen |
+| Why did the screen go dim, and both refresh rates fall by some 4 Hz for several minutes, after `0xB1` with small values? | [screen](camera/screen.md#the-panel). It was not the light: `IOC5` was at 1, and with the light off the picture cannot be seen at all. A log of 5 minutes without any command did not show it again | With the owner there: the supply voltage of the panels on an oscilloscope, during the same commands |
 
 ## Chip
 
