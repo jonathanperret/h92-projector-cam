@@ -53,8 +53,8 @@ fn a_player_does_better_than_nobody() {
                 key = first.map_or(0, |r| {
                     let (off, close) = ((r.y - g.y) / 32, r.x < 90 * 32);
                     match off {
-                        ..-4 => Held::OK | [Held::UP, Held::LEFT][close as usize],
-                        5.. => Held::OK | [Held::LEFT, Held::UP][close as usize],
+                        ..-4 => Held::OK | [Held::UP, Held::DOWN][close as usize],
+                        5.. => Held::OK | [Held::DOWN, Held::UP][close as usize],
                         _ => Held::OK,
                     }
                 });
@@ -105,7 +105,7 @@ fn fires_while_it_flies() {
     assert_eq!(play(0), (0, 0));
     assert_eq!(play(Held::OK), (6, 0));
     assert_eq!(play(Held::OK | Held::UP), (6, -1));
-    assert_eq!(play(Held::OK | Held::LEFT), (6, 1));
+    assert_eq!(play(Held::OK | Held::DOWN), (6, 1));
 }
 
 #[test]

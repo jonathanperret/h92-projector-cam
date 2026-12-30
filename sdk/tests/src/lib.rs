@@ -87,6 +87,10 @@ impl App {
         app.m.bus.per.sdc.card = Some(h92emu::periph::sdc::Card::new(card));
         app
     }
+    /// Any ELF file, as [`App::cold`].
+    pub fn of(elf: &[u8]) -> App {
+        App::on_chip(elf)
+    }
     fn on_chip(elf: &[u8]) -> App {
         let mut m = Machine::app(dump("bootrom.bin"), dump("flash.bin"), elf).unwrap();
         m.power_key(false);

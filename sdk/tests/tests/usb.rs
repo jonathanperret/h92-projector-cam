@@ -273,8 +273,8 @@ fn the_disk_whatever_the_card() {
         assert_eq!(stop, Stop::Breakpoint(0));
         c.m.hold(None);
         let start = c.m.cpu.steps;
-        let mode = c.m.cpu.cpsr() & 0x1f;
-        assert_eq!(mode, if from_main { 0x13 } else { 0x12 });
+        // The program leaves by the interrupt too
+        assert_eq!(c.m.cpu.cpsr() & 0x1f, 0x12);
         c.m.bus.poke(0x12_b000, &vec![0xa5; 0x70_0000]);
         c.m.bus.poke32(0x6_5b0c, 0xe3a0_0000);
         c.m.bus.poke32(0x6_5b10, 0xea00_0021);
@@ -301,6 +301,37 @@ fn the_disk_whatever_the_card() {
         assert_eq!(scsi_at(&mut c, 2, &[0; 6], Ok(0)).1, has);
         c.m.take_over(&elf("usb_serial")).unwrap();
         assert_eq!(after_an_unplug(&mut c, 3.0).id(), OURS);
+    }
+}
+/// Between the end of the connection and the stock firmware's start nothing uses the controller any more, whose transceiver is
+/// off: neither after the computer's request nor after a call of the program. On the camera only the first is known to work.
+#[test]
+fn the_controller_is_left_alone_before_the_restart() {
+    const TRANSCEIVER: u32 = 0xD000_0008;
+    const CONTROLLER: std::ops::Range<u32> = 0xD110_0000..0xD110_1000;
+    let app = std::fs::read(h92_app_tests::built("test-apps", "--bin", "leaves")).unwrap();
+    for from_main in [false, true] {
+        let mut c = stock(stock_firmware());
+        c.m.plug_in_computer();
+        assert_eq!(c.m.enumerated(4.0).unwrap().id(), DISK);
+        c.m.take_over(&app).unwrap();
+        c.run(SECOND);
+        assert_eq!(c.m.enumerated(3.0).unwrap().id(), OURS);
+        c.m.bus.log.record = Some(vec![]);
+        if from_main {
+            c.m.hold(Some(2));
+        } else {
+            // The link's request to leave for the loader
+            c.m.control_out([0x41, 3, 1, 0, 0, 0], &[]).unwrap();
+        }
+        assert_eq!(c.m.run(3 * SECOND, &[0], |_| {}), Stop::Breakpoint(0));
+        let all = c.m.bus.log.record.take().unwrap();
+        let off = |a: &h92emu::log::Access| a.write && a.addr == TRANSCEIVER && a.value & 0x8100 == 0x8100;
+        let after = &all[all.iter().rposition(off).expect("the transceiver goes off")..];
+        assert!(all.iter().any(|a| CONTROLLER.contains(&a.addr)));
+        let used = after.iter().filter(|a| CONTROLLER.contains(&a.addr)).count();
+        println!("from main: {from_main}, {used} accesses of {}", after.len());
+        assert_eq!(used, 0, "from main: {from_main}");
     }
 }
 /// The stock firmware's vendor commands: the greeting, a word written and read back

@@ -144,7 +144,7 @@ NEW=sections((b'.text',b'code'),(b'.h92.link',b'link')); assert run_app.parse(NE
 # main, with a stand-in for the module that opens the camera: nothing here can reach a real one
 class Opened(Exception): pass
 def opened(): raise Opened
-run_app.usb_loader.reach=lambda look=False:None    # no look at the real USB bus
+run_app.usb_loader.reach=lambda look=False:None; run_app.usb_link.present=lambda:False    # no look at the real USB bus
 real=sys.modules.get('h92_tools.gpmem'); sys.modules['h92_tools.gpmem']=types.SimpleNamespace(Cam=opened)
 with tempfile.TemporaryDirectory() as t:
     for b,args,want in((NEW,[],Opened),(NEW,['--look'],Opened),(APP,[],'USB link'),(OLD,[],'USB link'),(b'x',[],'not an app')):

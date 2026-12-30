@@ -17,7 +17,7 @@ for c in 'run','leave','remote','install','icon','broker': assert f'h92 {c}' in 
 # The emulator: told how to get it, then found on the PATH or where cargo puts it
 assert 'cargo install' in h92('run','app.elf',code=1)
 for place in t+'/.cargo/bin/h92emu',t+'/bin/h92emu':
-    program(place); assert h92('run','app.elf','--screen','a.ppm',code=7).split()=='--app app.elf --power 0 --log off --summary off --limit 360M --screen a.ppm'.split()
+    program(place); assert h92('run','app.elf','--screen','a.ppm',code=7).split()=='--app app.elf --power 0 --log off --summary off --screen a.ppm'.split()
     os.remove(place)
 # --camera: no app, no USB
 open(t+'/x','w').write('x'); assert 'not an app' in h92('run','x','--camera',code=1)

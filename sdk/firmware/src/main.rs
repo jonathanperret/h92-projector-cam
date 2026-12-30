@@ -553,6 +553,8 @@ mod camera {
                 system::stand_by()
             }
         }
+        // The projector's key does it alone here, held for 0.9 s
+        h.keys.set_projector_keys(false);
         let mut camera = Camera {
             speaker: None,
             film: None,

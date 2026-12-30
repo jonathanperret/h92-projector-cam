@@ -53,5 +53,10 @@ name = "no_memory"
 test = false
 bench = false
 
+[[bin]]
+name = "leaves"
+test = false
+bench = false
+
 [lints]
 workspace = true

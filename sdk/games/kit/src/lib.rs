@@ -27,16 +27,18 @@ pub struct Picture(pub Pixels);
 /// Steps of the simulation per second.
 pub const STEPS: i32 = 64;
 
-/// The keys that are down, as bits. On the camera at most two of the first five, and `DOWN` without
-/// another of them.
+/// The keys that are down, as bits. On the camera at most two of the first five, and `LEFT` without `RIGHT`. Up and down
+/// are under the left thumb, left and right under the right one.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub struct Held(pub u8);
 impl Held {
     /// The key with the projection screen
     pub const UP: u8 = 1;
-    /// The key with the camera
+    /// The triangle below it
     pub const DOWN: u8 = 2;
+    /// The key with the camera
     pub const LEFT: u8 = 4;
+    /// The triangle below it
     pub const RIGHT: u8 = 8;
     /// The check mark
     pub const OK: u8 = 16;
