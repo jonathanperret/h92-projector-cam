@@ -36,8 +36,8 @@ watchdog or clear bit 15**. A comment in the *SDK* gives 0.5 s for a period of 2
 uses 5, whose time is not known.
 
 In the stock firmware the audio task (`0x6531C`, priority 1, the most urgent) feeds it at each turn
-of a loop, 50 ms apart at most (*read*, *run*). A program called over USB runs in a task of priority 11
-(`0x10DB0`), so the feeding goes on while it runs, if interrupts are on: 1 s without giving way does
+of a loop, 50 ms apart at most (*read*, *run*). A program called over USB runs in a task of
+priority 11 (`0x10DB0`), so the feeding goes on while it runs, if interrupts are on: 1 s without giving way does
 not restart the camera (*seen*, [example](../examples.md#projector-lamp-and-fan)).
 
 Both control registers are written after `+0x88` = `0xA12B` and `+0x8C` = `0x2495`, probably a key
