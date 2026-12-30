@@ -82,20 +82,40 @@ target = "armv4t-none-eabi"
 build-std = ["core", "alloc"]
 
 [target.armv4t-none-eabi]
-runner = "python3 /path/to/h92-projector-cam/sdk/run.py"
+runner = "h92emu --power 0 --limit 360M --log off --summary off --app"
 rustflags = ["-Clink-arg=-Tlink.x"]
 ```
 
 `src/main.rs`: the program at the top of this page, for a start. The crate `h92` brings the linker
 script `link.x` with it: there is nothing to copy.
 
-`cargo build --release` needs nothing else, and makes `target/armv4t-none-eabi/release/my-app`. To
-start the app, the emulator and the tools are needed too: clone this repository, and put its place
-in the line `runner`. Then, in the app's folder:
+`cargo build --release` makes `target/armv4t-none-eabi/release/my-app`.
+
+**In the emulator.** Cargo installs it too, once, outside the app's folder:
 
 ```sh
-cargo run --release                                # in the emulator
-cargo run --release -- --camera                    # on the camera
+cargo install --locked --git https://github.com/jonathanperret/h92-projector-cam h92emu
+```
+
+Then, in the app's folder:
+
+```sh
+cargo run --release                                            # 5 seconds of the camera's time
+cargo run --release -- --screen a.ppm                          # the last picture, in a file
+cargo run --release -- --card-file level.bin --press 100M:1:15M  # a file on the card, a key pressed
+```
+
+`h92emu --help` lists the options; [its README](../emulator/README.md#command-line) says more. It
+reads the dumps from Cargo's copy of the repository: after `cargo clean gc` or the like, install it
+again with `--force`. To see the app move, hear it and press its keys, open the ELF file with the
+"App…" button of the [emulator's page](https://code.jonathanperret.net/h92-projector-cam/), which
+runs in the browser and sends the file nowhere.
+
+**On the camera, or on a card.** This takes the tools of this repository: clone it, set up the
+[broker](../README.md#tools), then:
+
+```sh
+python3 /path/to/h92-projector-cam/tools/run_app.py target/armv4t-none-eabi/release/my-app
 python3 /path/to/h92-projector-cam/sdk/install.py /Volumes/CARD target/armv4t-none-eabi/release/my-app
 ```
 
