@@ -4,7 +4,7 @@
 
 `0xD0500000`. It reads a picture in RAM and sends it to the panel on an 8-bit bus. It has
 no sprites and no text layers: the whole picture must be made in RAM first. Besides the CPU, these
-blocks can write there:
+peripherals can write there:
 
 - the [DMA](dma.md#copy-a-sprite): copies, sprites with a transparent colour, filled rectangles;
 - the [image converter](#image-converter): turns and mirrors a picture;
@@ -14,9 +14,9 @@ blocks can write there:
 The [image processor](camera-input.md#image-processor) treats the sensor's pictures, which reach RAM
 through a scaler; no use of it to draw is known.
 
-The register names come from the *Generalplus SDK*, which describes a larger block, `PPU`, at this
-address. This chip has the second of its two screen controllers and some of the registers around
-it, in the table further down, but not the rest:
+The register names come from the *Generalplus SDK*, which describes a larger peripheral, `PPU`, at
+this address. This chip has the second of its two screen controllers and some of the registers
+around it, in the table further down, but not the rest:
 
 | Part of `PPU` in the *Generalplus SDK* | Registers | On this chip |
 |---|---|---|
@@ -79,7 +79,7 @@ The stock firmware clears bit 31 of the address first (*read*), which turns an a
 
 ## Registers that exist
 
-**An address of this block that has no register gives the value read just before in the block**
+**An address of this peripheral that has no register gives the value read just before in it**
 (*seen*). So a register exists if it reads the same after two others with different values. Below
 +0x400, all read this way but +0x2EC and +0x2F0, these have none: 0x0 to 0xDC, 0xE4, 0xEC, 0x100,
 0x108 to 0x174, 0x190 to 0x1C8, 0x1D0, 0x1D8, 0x1DC, 0x1E8, 0x1EC, 0x200 to 0x234, 0x2B8, 0x2BC,

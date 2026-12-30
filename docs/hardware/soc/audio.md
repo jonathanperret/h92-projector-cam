@@ -5,8 +5,8 @@
 `0xC00E0000`. The stock firmware sends 16-bit samples by [DMA](dma.md), request `0x0A`, to +0x4, and
 sets [timer 4](timers.md) to twice the sample rate (*read*, `0x19774`; the *Generalplus SDK* does
 the same). So one sample is taken every second time timer 4 overflows (*seen*: 16000.1 samples a
-second with a preload of `0xF736`, clock / 2). The *Generalplus SDK* has this block at `0xC00D0000`,
-with the same offsets and bits.
+second with a preload of `0xF736`, clock / 2). The *Generalplus SDK* has this peripheral at
+`0xC00D0000`, with the same offsets and bits.
 
 | Offset | Name | Meaning | Known |
 |---|---|---|---|
@@ -19,9 +19,9 @@ with the same offsets and bits.
 | 0x3C | `R_DAC_FILTER` | Not used by the stock firmware | *Generalplus SDK* |
 
 **Set-up, once after power-on** (*read*, `0x1927C` and `0x19494`; *run*): bit 8 of
-`R_SYSTEM_POWER_CTRL0`, probably the block's supply (*inferred*); `0x30` in `R_DAC_CHA_CTRL`, 0 in
-channel B's; their flags cleared, interrupts off; bit 12 of A; volume 0; bits 13 and 11 of A; bit 4
-of A to 0; bits 13 and 12 of B; wait for bit 8 of `R_DAC_PGA`; `0x10` there; both queues emptied,
+`R_SYSTEM_POWER_CTRL0`, probably the peripheral's supply (*inferred*); `0x30` in `R_DAC_CHA_CTRL`, 0
+in channel B's; their flags cleared, interrupts off; bit 12 of A; volume 0; bits 13 and 11 of A; bit
+4 of A to 0; bits 13 and 12 of B; wait for bit 8 of `R_DAC_PGA`; `0x10` there; both queues emptied,
 level 8. Then bits 3:0 of A go through 1, 3, 5 to 15, each step held by a loop of 40000 writes,
 about 3 ms, probably against a click (*inferred*), and bits 5:4 to 0. The last stage stays on until
 the end of the first sound.

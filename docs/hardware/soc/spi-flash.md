@@ -78,8 +78,8 @@ Faster is not tried. The chip takes this command at up to 55 MHz, and has reads 
 
 `0xC0090000`: an ordinary SPI, on the same pins. Only the BootROM uses it, by [DMA](dma.md). The
 chip select is then `IOD0`, and `R_FUNPOS0` bits 15:14 choose the pins. The BootROM numbers this one
-0 and the one at `0xC00A0000` 1 (*read*). The *Generalplus SDK* has the same block at `0xC0080000`
-and `0xC0090000`.
+0 and the one at `0xC00A0000` 1 (*read*). The *Generalplus SDK* has the same peripheral at
+`0xC0080000` and `0xC0090000`.
 
 | Offset | Name | Meaning |
 |---|---|---|

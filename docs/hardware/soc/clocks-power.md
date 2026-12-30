@@ -95,13 +95,13 @@ come without the write.
 `0xC0050000`, `EXT_RTC`, is a window on 8-bit registers, among them a clock that goes on while the
 camera is off. *Seen*: after the battery had been unplugged and put back, the stock firmware's time
 counted from 0, within a minute of when the battery was put back, and a power-off in between did not
-stop it. The BootROM keeps a signature there (*read*). The block is the *Generalplus SDK*'s external
-real-time clock, with the same registers in the same order, but at `0xC0090000` there; its names are
-in the driver, `drv_l1_rtc.h`. All *read*, but for what is marked:
+stop it. The BootROM keeps a signature there (*read*). The peripheral is the *Generalplus SDK*'s
+external real-time clock, with the same registers in the same order, but at `0xC0090000` there; its
+names are in the driver, `drv_l1_rtc.h`. All *read*, but for what is marked:
 
 | Offset | Name | Meaning |
 |---|---|---|
-| 0x0 | `R_EXT_RTC_CTRL` | The BootROM and the stock firmware set bit 0: clock of the block on (*Generalplus SDK*) |
+| 0x0 | `R_EXT_RTC_CTRL` | The BootROM and the stock firmware set bit 0: clock of the peripheral on (*Generalplus SDK*) |
 | 0x4 | `R_EXT_RTC_ADDR` | Number of the register |
 | 0x8 | `R_EXT_RTC_WR_DATA` | Value to write |
 | 0xC | `R_EXT_RTC_REQ` | Command: set bit 0 to write, `0x2` to read |

@@ -1,7 +1,7 @@
 # ADC
 
 `0xC00D0000`: one converter, 12 bits, six inputs (data sheet). Input 0 is the pin `ADIN0`, inputs 1
-to 5 are `IOC0` to `IOC4`. The *Generalplus SDK* has this block at `0xC00C0000`, with the same
+to 5 are `IOC0` to `IOC4`. The *Generalplus SDK* has this peripheral at `0xC00C0000`, with the same
 offsets and bits (*read* here, meanings from the *Generalplus SDK*).
 
 | Offset | Name | Meaning |

@@ -21,7 +21,7 @@ board, marked `GPCV2247F -QVM31 MPGHE16.00 2623`.
 | Display | TFT and STN controllers, two scalers | TFT controller, in part; scalers at `0xD1300000` and `0xD1400000` (*read*) | [display](display.md), [scaler](scaler.md) |
 | Sound | 16-bit mono DAC; 16-bit ADC with microphone input | Both by DMA | [audio](audio.md) |
 | Sensor input | CSI parallel, MIPI CSI one lane, image signal processor to 720p | MIPI input and image processor, in part | [camera-input](camera-input.md) |
-| JPEG | Two codecs, 720p at 30 frames per second | Two copies of one block: `CODEC0` at `0xD0700000`, `CODEC1` at `0xD0400000` (*read*) | [jpeg](jpeg.md) |
+| JPEG | Two codecs, 720p at 30 frames per second | Two copies of one peripheral: `CODEC0` at `0xD0700000`, `CODEC1` at `0xD0400000` (*read*) | [jpeg](jpeg.md) |
 | Rotation engine | 90, 180, 270 degrees, mirror, flip | The image converter: all of these work (*seen*) | [display](display.md#image-converter) |
 | Real-time clock | With its own supply | Runs (*seen*); registers known in part | [clocks-power](clocks-power.md#real-time-clock) |
 | Battery charger | Up to 200 mA | The board has another one | [board](../camera/board.md) |

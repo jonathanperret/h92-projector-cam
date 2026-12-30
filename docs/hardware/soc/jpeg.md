@@ -1,11 +1,11 @@
 # JPEG codecs
 
-Two copies of one block, numbered as in the stock firmware's driver: `CODEC0`, `0xD0700000`,
+Two copies of one peripheral, numbered as in the stock firmware's driver: `CODEC0`, `0xD0700000`,
 interrupt line `0x37`, and `CODEC1`, `0xD0400000`, line `0x34` (*read*). It does the compressed data
 only: the program reads or writes the file's headers and gives it the tables. The *Generalplus SDK*
-has one such block, `JPG`, at `0xD0700000`; the names below are its, and fit what the stock firmware
-does. All *read* in the stock firmware's driver; decompression is also *run*, with pictures that
-come out right.
+has one such peripheral, `JPG`, at `0xD0700000`; the names below are its, and fit what the stock
+firmware does. All *read* in the stock firmware's driver; decompression is also *run*, with pictures
+that come out right.
 
 | Offset | Name | Meaning |
 |---|---|---|

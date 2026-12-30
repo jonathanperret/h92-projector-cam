@@ -1,8 +1,8 @@
 # Memory card
 
-`0xC0260000` (*read*, *run*). The *Generalplus SDK* has this block at `0xC00A0000`, with the same
-offsets and bits. The meanings of bits 3, 4, 5, 8, 9 and 13 of the status, and 9, 10 and 12 of the
-control, are the *Generalplus SDK*'s. `CMMAND` is spelt so there.
+`0xC0260000` (*read*, *run*). The *Generalplus SDK* has this peripheral at `0xC00A0000`, with the
+same offsets and bits. The meanings of bits 3, 4, 5, 8, 9 and 13 of the status, and 9, 10 and 12 of
+the control, are the *Generalplus SDK*'s. `CMMAND` is spelt so there.
 
 | Offset | Name | Meaning |
 |---|---|---|

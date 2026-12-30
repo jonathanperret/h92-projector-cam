@@ -1,6 +1,6 @@
 # Picture scalers
 
-Two copies of one block, numbered as in the stock firmware's driver: `SCALER0`, `0xD1300000`,
+Two copies of one peripheral, numbered as in the stock firmware's driver: `SCALER0`, `0xD1300000`,
 interrupt line `0x20`, and `SCALER1`, `0xD1400000`, line `0x1F` (*read*). The *Generalplus SDK*'s
 chips have them at `0xD0600000` and `0xD1000000`, with the same registers from +0x4 to +0x24 and
 other bits in +0x0; from +0x28 on they differ, so those have no name here. All *read* in the stock
