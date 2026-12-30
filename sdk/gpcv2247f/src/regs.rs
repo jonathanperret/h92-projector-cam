@@ -96,5 +96,7 @@ pub mod cache {
     regs!(0xFF00_0000;
         R_CACHE_CTRL = 0x0, R_CACHE_CFG = 0x4, R_CACHE_INVALID_LINE = 0x8, R_CACHE_LOCKDOWN = 0xC,
         R_CACHE_DRAIN_WRITE_BUFFER = 0x10, R_CACHE_INVALID_BANK = 0x18,
+        /// Spelt so in the *SDK*
+        R_CACHE_INVALID_RANGE_SEZE = 0x1C, R_CACHE_INVALID_RANGE_ADDR = 0x20,
     );
 }
