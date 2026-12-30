@@ -38,7 +38,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 28vw, 5
 .hint strong { color: CanvasText; font-size: 16px; font-weight: 600; }
 .hint small { margin-top: 6px; font-size: 12px; }
 .projecting .hint { visibility: hidden; opacity: 0; }
-.stage.off .when-on, .stage:not(.off) .when-off { display: none; }
+/* What the keys do is up to an app */
+.stage:is(.off, .app) .when-on, .stage:not(.off) .when-off { display: none; }
 .table { position: absolute; inset: 86% -100vw -100vh; border-top: 1px solid #00001f1f;
   background: linear-gradient(#0000201f, #00002008 200px); }
 .camera { position: relative; }

@@ -99,6 +99,12 @@ endian, ARM, linked at address 0, whose vectors come first. Its segments are cop
   144 MHz, watchdog on, panel set up. [load.s](../tools/ram/load.s), the loader for the camera,
   leaves the same state.
 
+The page runs apps the first way, with its "App…" button, and the key that switches the camera on is
+not passed to the app. When the app restarts the chip, as one of the SDK does at its end, the stock
+firmware starts; with the power key not held, it switches the camera off. The page goes on with the
+app at the next start, until "Stock firmware" is chosen. An app that never waits for an interrupt
+may run slower than on the camera: only the time spent waiting is skipped.
+
 The power key counts as held until `--release-power`. When a picture that was sent is not shown, a
 line at the end says why. The cache is not modelled: a program that forgets it works here and may
 fail on the camera.
@@ -324,13 +330,12 @@ described so.
 | A DMA channel left enabled goes on with the next buffer when its count is written, the last of the three registers that the stock firmware writes | Sound |
 | One sound sample is taken every second time timer 4 overflows | Speed of the sound |
 | Card controller: status bit 9 is "no answer", as in the SDK of related chips | Little: the stock firmware treats the three error bits alike |
-| The panel gives a pulse on external interrupt line 0 at each refresh, 60 times a second | How often the screen can change |
 | `IOC6` switches the projector, lamp included. That its panel is on the screen's bus and shows the same picture, with both lit, is *seen* | When the projector is on |
 | The stock firmware leaves `IOC7` at 1 when it switches off on a charger (*run*), but only red is lit then on the camera (*seen*): the blue LED is out once `0xD0000064` bit 0 is cleared | Power light |
 | The red LED is lit as long as a charger or a computer is in: the emulated battery never gets full. No pin follows the charger (*run*), so its chip, marked `4056E`, should drive the LED (*inferred*). The [data sheet of the TP4056](https://dlnmh9ip6v2uc.cloudfront.net/datasheets/Prototyping/TP4056.pdf) has a red LED on its output CHRG, lit while it charges and out when it has finished | Power light |
 | Battery value 512, full | The battery icon |
-| The image converter's setting `0x12A00` is the quarter turn of the frame buffer; it is over at once | The screen shown |
-| A picture is read whole from the frame buffer when it is started; a start during one is ignored | Tearing is hidden |
+| The image converter takes 2.66 ms for a whole screen in modes 2, 5 and 6, 1.94 ms in mode 4, and less in proportion for a smaller picture; it writes its result whole at the end, and nothing without bit 11 of +0x10 | Speed of an app's pictures |
+| A picture is read whole from the frame buffer when it is started | Tearing is hidden |
 | Mode `0xC` sends pictures without end, sets bit 19 after each, and ends with any other write to `R_TFT2_CTRL` | Apps that use it |
 | The panel at power-on is asleep, off, not inverted and not set to 16 bits a pixel; asleep or off it is black; a command sent during a picture is lost | An app's own set-up of the panel |
 | A pin that nothing drives counts as 1 for the panel | Little |

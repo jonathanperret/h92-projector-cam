@@ -77,6 +77,21 @@
       <option value="0">Empty</option><option value="1">Charger</option><option value="2">Computer</option>
     </select></label>
     <fieldset>
+      <legend>Program</legend>
+      <p class="now" id="app" role="status">Stock firmware</p>
+      <div class="row">
+        <button id="app-none">Stock firmware</button>
+        <button id="app-file">App…</button>
+      </div>
+      <details>
+        <summary>An app is an ELF file, and runs in the place of the stock firmware. More</summary>
+        <p>Choosing one restarts the camera. When the app ends, the stock firmware starts, and switches the camera off
+          unless the power key is held; switch it on to run the app again. After a new build, choose the file again. What the app sends on the serial
+          port appears in the messages.</p>
+      </details>
+      <input type="file" id="app-input" hidden>
+    </fieldset>
+    <fieldset>
       <legend>Memory card</legend>
       <p class="now" id="card">Empty card</p>
       <div class="row">
@@ -115,7 +130,7 @@
         Camera and Video. The camera’s screen goes dark by itself while the projector goes on.</p>
     </details>
     <div class="messages">
-      <h2 id="log-title">Stock firmware messages</h2>
+      <h2 id="log-title">Messages</h2>
       <pre id="log" tabindex="0" role="region" aria-labelledby="log-title"></pre>
     </div>
   </section>
