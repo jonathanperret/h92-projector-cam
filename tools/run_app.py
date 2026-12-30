@@ -2,7 +2,6 @@
 Disk mode, patched firmware, broker running.
     python3 tools/run_app.py APP.elf             load, check, start
     python3 tools/run_app.py APP.elf --look      only reads: the state of the camera and where the app would go
-    python3 tools/run_app.py APP.elf --sound     takes also an app that may make a sound: one whose section .h92.sound does not say "mute"
 The app goes to the top of the largest free gap of the firmware's heap, 8 bytes a command, by ram/load.s; its CRC is checked there; then load.s
 moves it to address 0 and jumps to it. Until then, any failure puts the pointer and the loader's memory back; what was written in the free
 gap stays there. Once the app runs, the camera no longer answers over USB. Does not touch the flash: the stock firmware
@@ -45,7 +44,7 @@ def section(b,name):
     for s in h:
         if s[1]!=8 and b[h[names][4]+s[0]:].split(b'\0',1)[0]==name: return b[s[4]:s[4]+s[5]]    # 8: not in the file
 def silent(b):
-    """Only an app that says so is taken for mute. Zeros may fill the section up."""
+    """For sdk/image.py alone: is this the first stage's rehearsal, whose section .h92.sound says `mute`?"""
     return (section(b,b'.h92.sound') or b'').rstrip(b'\0')==b'mute'
 def blocks(segments):
     """What to send: {offset: 8 bytes}. Between the segments nothing is sent, and zeros fill up a block that a segment shares."""
@@ -101,11 +100,10 @@ def run(c,segments,entry,look=False,wait=1):
         print('the app has started; the camera no longer answers over USB' if sure else 'the camera is gone: the app probably runs, look at its screen')
         raise run_ram.Started
 def main(args):
-    look,sound=('--look' in args),('--sound' in args); files=[a for a in args if a not in('--look','--sound')]
+    look='--look' in args; files=[a for a in args if a!='--look']
     if len(files)!=1 or files[0].startswith('-'): sys.exit(__doc__)
     try: b=open(files[0],'rb').read(); segments,entry=parse(b)
     except (OSError,NotAnApp) as x: sys.exit(f'{files[0]}: {x}')
-    if not sound and not silent(b): sys.exit(f'{files[0]}: refused, nothing sent: this app may make a sound (its section .h92.sound does not say "mute"). Build it mute, or give --sound')
     from gpmem import Cam
     c=Cam(); run(c,segments,entry,look); c.c.close()
 if __name__=='__main__': main(sys.argv[1:])

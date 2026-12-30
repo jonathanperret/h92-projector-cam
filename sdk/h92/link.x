@@ -6,9 +6,7 @@ SECTIONS
 {
   .text 0 : { KEEP(*(.vectors)) *(.text .text.*) } > RAM
   .rodata : ALIGN(16) { *(.rodata .rodata.*) } > RAM
-  /* `mute` or `sound`: how the app was built. In the image, so that no tool strips it */
-  .h92.sound : { KEEP(*(.h92.sound)) } > RAM
-  /* Title and icon, for the launcher: `about!` */
+  /* Title and icon, for the launcher: `about!`. In the image, so that no tool strips it */
   .h92.about : { KEEP(*(.h92.about)) } > RAM
   .data : ALIGN(16) { *(.data .data.*) . = ALIGN(16); } > RAM
   __image_end = .;

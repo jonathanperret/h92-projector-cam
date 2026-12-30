@@ -1,7 +1,7 @@
-//! DOOM (../../../doom), if `DOOM_WAD` says where doom1.wad is: started from the launcher, silent when muted, and back.
+//! DOOM (../../../doom), if `DOOM_WAD` says where doom1.wad is: started from the launcher, with its sound, and back.
 //! `doom/test.py` tests the game itself.
 use fatfs::FatType;
-use h92_app_tests::{Camera, SECOND, Silence, built_mute, empty_card, fill, section};
+use h92_app_tests::{Camera, SECOND, built, empty_card, fill, section};
 use std::path::Path;
 use std::process::Command;
 
@@ -14,10 +14,10 @@ fn installed() -> Vec<u8> {
         let done = Command::new("python3").arg(top.join(tool)).args(args).status().unwrap();
         assert!(done.success(), "{tool}");
     };
-    run("doom/build.py", &["--mute"]);
+    run("doom/build.py", &[]);
     let card = std::env::temp_dir().join(format!("sdk-tests-{}-doom", std::process::id()));
     std::fs::create_dir_all(&card).unwrap();
-    let elf = top.join("doom/build/mute/doom.elf");
+    let elf = top.join("doom/build/doom.elf");
     run("sdk/install.py", &[card.to_str().unwrap(), elf.to_str().unwrap()]);
     let elf = std::fs::read(card.join("APPS/DOOM.ELF")).unwrap();
     std::fs::remove_dir_all(&card).unwrap();
@@ -25,17 +25,16 @@ fn installed() -> Vec<u8> {
 }
 
 #[test]
-fn doom_from_the_launcher_without_a_sound() {
+fn doom_from_the_launcher() {
     let Some(wad) = std::env::var_os("DOOM_WAD") else {
         println!("not tested: DOOM_WAD is not set");
         return;
     };
     let (wad, doom) = (std::fs::read(wad).unwrap(), installed());
-    assert_eq!(section(&doom, ".h92.sound"), Some(&b"mute"[..]));
     let about = section(&doom, ".h92.about").unwrap();
     assert!(about.starts_with(b"\x04\x20DOOM") && about.len() == 6 + 2 * 32 * 32);
 
-    let launcher = std::fs::read(built_mute("launcher", "--bin", "launcher")).unwrap();
+    let launcher = std::fs::read(built("launcher", "--bin", "launcher")).unwrap();
     for start in [Camera::with_app, Camera::taken_over] {
         let mut card = empty_card(40, FatType::Fat32);
         fill(&mut card, &[("APPS/DOOM.ELF", &doom), ("APPS/doom1.wad", &wad)]);
@@ -43,11 +42,14 @@ fn doom_from_the_launcher_without_a_sound() {
         c.until_said(8 * SECOND, "launcher: 1 apps in APPS, 0 is selected\n");
         // The stock firmware's own sound, if any, is over
         c.run(SECOND / 2);
-        let mut silence = Silence::from_now_on(&mut c.m);
+        c.m.take_sound();
+        let (mut samples, mut heard) = (0, 0);
         let mut wait = |c: &mut Camera, tenths: u32| {
             for _ in 0..tenths * 5 {
                 c.run(SECOND / 50);
-                silence.check(&mut c.m);
+                let sound = c.m.take_sound();
+                samples += sound.len();
+                heard += sound.iter().filter(|s| **s != 0).count();
             }
         };
         let press = |c: &mut Camera, wait: &mut dyn FnMut(&mut Camera, u32), key, tenths| {
@@ -81,8 +83,8 @@ fn doom_from_the_launcher_without_a_sound() {
             c.said()
         );
         picture(&c, "doom-back");
-        println!("{} samples, all 0", silence.samples);
-        assert!(silence.samples > 100_000);
+        println!("{samples} samples, {heard} not 0");
+        assert!(samples > 100_000 && heard > samples / 4);
     }
 }
 
