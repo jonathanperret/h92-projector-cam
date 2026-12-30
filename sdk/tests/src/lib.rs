@@ -1,4 +1,7 @@
 //! Runs an app of the SDK in the emulator, for the tests.
+mod apps;
+pub use apps::*;
+
 use h92emu::image::dumps_dir;
 use h92emu::machine::{Machine, Stop};
 use h92emu::periph::sdc::Card;

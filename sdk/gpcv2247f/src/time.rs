@@ -80,26 +80,33 @@ static TICKS: Mutex<Cell<u64>> = Mutex::new(Cell::new(0));
 type Hook = Cell<Option<fn()>>;
 static HOOK: Mutex<Hook> = Mutex::new(Cell::new(None));
 
-/// Counts an overflow that has not been counted yet, whether or not interrupts are on.
-fn catch_up(cs: CriticalSection) -> bool {
-    let over = R_TIMERA_CTRL.any(OVERFLOW);
-    if over {
-        R_TIMERA_CTRL.write(CTRL | OVERFLOW);
-        let t = TICKS.borrow(cs);
-        t.set(t.get() + 1);
-    }
-    over
+/// While an overflow waits for its interrupt: how many more came after it, and the count last read.
+static AHEAD: Mutex<Cell<(u64, u32)>> = Mutex::new(Cell::new((0, 0)));
+
+fn count() -> u32 {
+    R_TIMERA_UPCOUNT.read() & 0xFFFF
 }
 
+/// The time, whether or not interrupts are on. An overflow is left to the interrupt, which does more than count it: a
+/// loop that waits for a time would take most of them away from it. With interrupts off, the time goes on as long as it
+/// is asked for every 10 ms.
 fn now(cs: CriticalSection) -> u64 {
-    loop {
-        catch_up(cs);
-        let count = R_TIMERA_UPCOUNT.read() & 0xFFFF;
-        // The count was read before any overflow that is still to be counted
-        if !R_TIMERA_CTRL.any(OVERFLOW) {
-            return micros(TICKS.borrow(cs).get(), count.saturating_sub(PRELOAD));
-        }
+    let ticks = TICKS.borrow(cs).get();
+    let before = count();
+    if !R_TIMERA_CTRL.any(OVERFLOW) {
+        return micros(ticks, before.saturating_sub(PRELOAD));
     }
+    // Read again: the first may be of before the overflow
+    let count = count();
+    let ahead = AHEAD.borrow(cs);
+    let missed = missed(ahead.get(), count);
+    ahead.set((missed, count));
+    micros(ticks + 1 + missed, count.saturating_sub(PRELOAD))
+}
+
+/// Overflows after the one that waits, now that the count is `count`.
+fn missed((missed, last): (u64, u32), count: u32) -> u64 {
+    missed + (count < last) as u64
 }
 
 /// 562500 counts a second are 16 microseconds for 9 counts.
@@ -108,7 +115,12 @@ fn micros(ticks: u64, count: u32) -> u64 {
 }
 
 fn tick() {
-    critical_section::with(catch_up);
+    critical_section::with(|cs| {
+        let missed = missed(AHEAD.borrow(cs).take(), count());
+        R_TIMERA_CTRL.write(CTRL | OVERFLOW);
+        let ticks = TICKS.borrow(cs);
+        ticks.set(ticks.get() + 1 + missed);
+    });
     system::feed_watchdog();
     if let Some(hook) = critical_section::with(|cs| HOOK.borrow(cs).get()) {
         hook()
@@ -174,6 +186,12 @@ impl embedded_hal::delay::DelayNs for Delay {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn overflows_while_one_waits() {
+        assert_eq!(missed((0, 0), PRELOAD), 0);
+        assert_eq!(missed((0, 0xF000), 0xF001), 0);
+        assert_eq!(missed((1, 0xF000), PRELOAD), 2);
+    }
     #[test]
     fn counts_to_microseconds() {
         assert_eq!(micros(0, 0), 0);

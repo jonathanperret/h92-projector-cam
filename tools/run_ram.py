@@ -35,9 +35,13 @@ def call(c,x):
     n,y,pc,cpsr,sp=struct.unpack('<5I',d[4:]); print(f'F1F1 {x:#x}: call {n}, result {y:#x}, code at {pc:#x}, cpsr {cpsr:#x}, sp {sp:#x}')
     assert y==(x*x+92)&0xffffffff,'wrong result'
     return n,pc
+def put_back(c,at,old): write(c,at,old); assert c.read(at,len(old))==old; print('pointer and memory put back')
+class Started(Exception):
+    """Raised in `loaded`: the code has taken the camera over, and there is nothing left to put back."""
 @contextlib.contextmanager
 def loaded(c,name,wait=1,look=False):
     """Puts the code in RAM and the pointer on it; puts both back at the end. Gives the code's address."""
+    started=False
     code=open(os.path.join(DIR,name),'rb').read(); n=len(code)
     assert word(c,HOOK)==STOCK,'the dispatcher pointer is not the stock one: nothing written'
     at=place(c,n); old=c.read(at,n); print(f'cache control {word(c,0xff000000):#x}')
@@ -47,11 +51,17 @@ def loaded(c,name,wait=1,look=False):
         write(c,at,code); flush(c,at,n); assert c.read(at,n)==code,'code read back wrong'
         assert place(c,n)==at,'the heap has changed'
         try: c.write_word(HOOK,struct.pack('<I',at)); yield at
-        finally: c.write_word(HOOK,struct.pack('<I',STOCK))
+        except Started: started=True
+        finally:
+            if not started: c.write_word(HOOK,struct.pack('<I',STOCK))
+        if started: return
         assert word(c,HOOK)==STOCK
     except BaseException:
+        try:
+            if word(c,HOOK)==STOCK: put_back(c,at,old)    # not while the pointer leads there
+        except Exception as x: print('memory not put back:',x)
         print('failed: if the camera no longer answers, unplug it and switch it off'); raise
-    write(c,at,old); assert c.read(at,n)==old; print('pointer and memory put back')
+    put_back(c,at,old)
 def run(c,look=False,wait=1):
     with loaded(c,'hello.bin',wait,look) as at:
         if look: return

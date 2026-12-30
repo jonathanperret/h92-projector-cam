@@ -17,8 +17,8 @@ test = false
 bench = false
 
 [features]
-# No sound at all. The firmware makes none yet; with the sound driver this becomes ["h92/mute"].
-mute = []
+# The loudspeaker gets nothing
+mute = ["h92/mute"]
 
 [dependencies]
 h92 = { path = "../h92" }

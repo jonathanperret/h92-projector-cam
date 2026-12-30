@@ -49,6 +49,13 @@ pub mod sdc {
         R_SDC_STATUS = 0x14, R_SDC_CTRL = 0x18, R_SDC_INTEN = 0x1C, SDC_24 = 0x24, SDC_28 = 0x28,
     );
 }
+pub mod dac {
+    //! `soc/audio.md`
+    regs!(0xC00E_0000;
+        R_DAC_CHA_CTRL = 0x0, R_DAC_CHA_DATA = 0x4, R_DAC_CHA_FIFO = 0x8,
+        R_DAC_CHB_CTRL = 0x20, R_DAC_CHB_DATA = 0x24, R_DAC_CHB_FIFO = 0x28, R_DAC_PGA = 0x2C,
+    );
+}
 pub mod system {
     //! `soc/clocks-power.md`
     regs!(0xD000_0000;
@@ -103,5 +110,7 @@ pub mod cache {
     regs!(0xFF00_0000;
         R_CACHE_CTRL = 0x0, R_CACHE_CFG = 0x4, R_CACHE_INVALID_LINE = 0x8, R_CACHE_LOCKDOWN = 0xC,
         R_CACHE_DRAIN_WRITE_BUFFER = 0x10, R_CACHE_INVALID_BANK = 0x18,
+        /// Spelt so in the *SDK*
+        R_CACHE_INVALID_RANGE_SEZE = 0x1C, R_CACHE_INVALID_RANGE_ADDR = 0x20,
     );
 }
