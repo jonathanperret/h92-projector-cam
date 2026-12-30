@@ -251,13 +251,30 @@ to 0: the disk comes back with nobody at the camera (*run*).
 
 Two more changes in the copy, both tried in the emulator (*run*):
 
-- **The disk whatever the timing**: `0xE3500001`, `0xE2404002`, `0xEA000017` from `0x2A7E8` on.
-  The USB screen then waits as long as the card is being prepared (state 1), and chooses after
-  that. With no card in, the webcam still comes.
+- **The disk, never the webcam** (words from `0x2A7E8` on, at `0x2A8B4` and from `0x2A8C0` on; the
+  list is `CHANGES` in [rt.rs](../../../sdk/h92/src/rt.rs)). The USB screen waits until the card is
+  ready (state 2), but for 250 looks, some 7 s, at most, and then always starts the disk. The disk's
+  set-up and its vendor commands need no card, and the disk looks for one itself once a second
+  (*read*, `0x50D0`, `0x10700`, `0xF644`), so a card that comes later is found (*run*). The branch
+  at `0x245CC` changes too: the task that watches the card (`0x245BC`) then leaves it alone while
+  USB is in use, or it would mount a card that comes late, and make folders on it, while the
+  computer uses it (*run*). Without the start-up sound the disk comes 1 to 2 s after the jump with a
+  card in, and after 8 s without one (*run*); the sound adds up to 4 s.
 - **No start-up sound**: `0xE3A00000`, `0xEA000021` from `0x65B0C` on. The player of
   sounds (`0x65AF0`) then returns 0 without playing, as it does by itself for a sound left out.
   Music does not play either; [four more changes](audio.md#output), which the SDK
   makes too for a muted app, are for what does not use this player.
+
+An earlier change waited only in state 1. On the camera, with a card in, the restart then gave the
+disk once, after 3.9 s, and the webcam twice of two when the start-up sound was left out (*seen*).
+The likely cause: the screen opened while the state was still 0, before the card's first answer
+(*inferred*; *run* with a card that takes 400 ms to get ready).
+
+The state of the chip at the jump matters little: the image's first instructions set supervisor
+mode with interrupts off, switch the cache off, mask the interrupts, reset the four DMA channels,
+clear the variables and set all the stacks (*read*, `0x3C` to `0x150`). So a jump from an interrupt
+and one from the main program start alike (*run*), and what lies above the variables, from
+`0x12B000` on, need not be 0 (*run*).
 
 Without the stock firmware in the flash there is nothing to copy: the
 [SDK](../../../sdk/README.md) then brings a loader of its own.

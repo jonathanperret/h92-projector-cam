@@ -28,6 +28,7 @@ fn main(mut h: H92) {
                     .disk(&mut h.card, || h.keys.poll() == Some(Event::Pressed(Key::Right)));
                 println!("home: disk {end:?}");
             }
+            Some(Event::Pressed(Key::Projector)) => h92::usb::restart_to_loader(),
             Some(Event::Pressed(Key::Left)) => h92::usb::restart_to_download_mode(),
             _ => {}
         }

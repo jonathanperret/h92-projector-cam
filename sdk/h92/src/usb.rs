@@ -304,8 +304,8 @@ pub(crate) fn print(args: Arguments) {
 /// Which one depends on what the flash holds, all of which is checked first; it is only read.
 ///
 /// - **The stock firmware**, whole and with its USB commands unlocked: a copy of it starts from RAM, as if the power key
-///   were held, and shows its disk. A card must be in: without one it is a webcam, which takes no app. With the
-///   feature `mute`, the copy makes no sound.
+///   were held, and shows its disk, never its webcam, which takes no app. Without a card that takes 7 seconds more. With
+///   the feature `mute`, the copy makes no sound.
 /// - **Anything else**: the SDK's own loader. It is part of every app, and needs neither the flash nor a card. The screen
 ///   says that it waits. The power key, or ten seconds without a cable, end it as an app ends.
 ///
