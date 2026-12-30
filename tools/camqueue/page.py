@@ -90,9 +90,11 @@ PAGE = r'''<!DOCTYPE html>
 body { background: var(--paper); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; padding: 20px 24px 48px; max-width: 1080px; margin: auto; overflow-wrap: anywhere; font-variant-numeric: tabular-nums }
 header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; margin-bottom: 16px; font-size: 14px }
 header b { font-weight: 600 }
+header b, #usb, h2, .meta { display: flex; align-items: center; gap: 8px }
+.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+.meta .i { width: 15px; height: 15px }
 #usb { color: var(--soft) }
-#usb::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--soft); margin-right: 8px }
-#usb.on::before { background: var(--on); border-color: var(--on) }
+#usb.on .i { color: var(--on) }
 h1 { font-size: 24px; line-height: 1.25; font-weight: 650; text-wrap: balance }
 h2 { font-size: 14px; font-weight: 600; color: var(--soft); margin-bottom: 10px }
 ol { list-style: none; padding: 0 }
@@ -100,6 +102,12 @@ ol { list-style: none; padding: 0 }
 .who { font-weight: 600 }
 #you, .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 22px }
 #you { margin-bottom: 20px }
+#top { display: flex; align-items: center; gap: 16px }
+#badge { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--paper); color: var(--on) }
+#badge .i { width: 24px; height: 24px }
+.stopped #badge { color: var(--soft) }
+.call #badge { width: 60px; height: 60px; background: var(--call-ink); color: var(--call) }
+.call #badge .i { width: 34px; height: 34px }
 .call #you { background: #fff3c4; border: 3px solid var(--call-ink); padding: 22px 26px }
 .call h1 { font-size: 32px }
 .ask { margin-top: 16px }
@@ -107,8 +115,11 @@ ol { list-style: none; padding: 0 }
 .steps { padding-left: 1.4em; list-style: decimal }
 .steps.one { padding: 0; list-style: none }
 #asks .steps { font-size: 20px; line-height: 1.4 }
-#asks .steps li + li { margin-top: 8px }
-#asks .soft { margin-top: 8px }
+#asks .steps li + li { margin-top: 10px }
+#asks .steps:not(.one) { padding: 0; list-style: none; counter-reset: step }
+#asks .steps:not(.one) li { counter-increment: step; display: flex; gap: 12px }
+#asks .steps:not(.one) li::before { content: counter(step); flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--call-ink); color: #fff3c4; font-size: 15px; font-weight: 600; line-height: 28px; text-align: center }
+#asks .soft { margin-top: 12px }
 main { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); gap: 20px; align-items: start }
 #left { display: grid; gap: 20px }
 #turn .who { font-size: 22px; line-height: 1.3 }
@@ -118,6 +129,9 @@ main { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); gap:
 .head .soft { flex: none; line-height: 24px }
 .later { margin-top: 8px; padding: 8px 12px; border-radius: 6px; background: var(--paper); font-size: 15px }
 .call .later { background: none; border: 1px solid var(--line) }
+.job { display: flex; gap: 10px } .job > div { min-width: 0 } .job > .i { margin-top: 2px; color: var(--soft) } .job.run > .i { color: var(--on) }
+#bar { height: 6px; margin-top: 8px; border-radius: 3px; background: var(--line); overflow: hidden }
+#bar i { display: block; height: 100%; border-radius: 3px; background: var(--on) } #bar.full i { background: #d9822b }
 #load { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line) }
 code { font: 13px/1.5 ui-monospace, monospace }
 #more { margin-bottom: 20px }
@@ -125,20 +139,52 @@ code { font: 13px/1.5 ui-monospace, monospace }
 [hidden] { display: none !important }
 @media (max-width: 760px) { body { padding: 16px 16px 40px } main { grid-template-columns: minmax(0, 1fr) } }
 </style></head><body>
-<header><b>H92 projector camera</b><span id="usb"></span></header>
-<div id="you"><h1 role="status"></h1><p id="note" class="soft"></p><div id="asks"></div></div>
-<section class="card" id="more" hidden><h2>The test in detail</h2><div id="detail"></div></section>
+<svg hidden>
+<symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l1.6-2.5h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.4"/></symbol>
+<symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 12.5V6a1.5 1.5 0 0 1 3 0v5m0-6.5a1.5 1.5 0 0 1 3 0V11m0-5a1.5 1.5 0 0 1 3 0v7m0-3.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.5a6 6 0 0 1-4.7-2.3L4.3 14.5a1.5 1.5 0 0 1 2.3-1.9L8 14"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
+<symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></symbol>
+<symbol id="i-unplugged" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M8 8h10v3a6 6 0 0 1-.8 3M14.5 16.5A6 6 0 0 1 6 11V8M12 17v4M3 3l18 18"/></symbol>
+<symbol id="i-card" viewBox="0 0 24 24"><path d="M7 3h8l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM10 6.5v3M13 6.5v3"/></symbol>
+<symbol id="i-webcam" viewBox="0 0 24 24"><circle cx="12" cy="10" r="7"/><circle cx="12" cy="10" r="2.6"/><path d="M8 21h8M12 17v4"/></symbol>
+<symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></symbol>
+<symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6h.01M4 12h.01M4 18h.01M9 6h11M9 12h11M9 18h11"/></symbol>
+<symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="1.5"/><path d="M4 10h16M8 3v4M16 3v4"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></symbol>
+<symbol id="i-wait" viewBox="0 0 24 24"><path d="M6 3h12M6 21h12M7 3v3.5L12 12l5-5.5V3M7 21v-3.5L12 12l5 5.5V21"/></symbol>
+<symbol id="i-test" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6L4.5 19a1.3 1.3 0 0 0 1.2 2h12.6a1.3 1.3 0 0 0 1.2-2L14 9V3M7.5 15h9"/></symbol>
+<symbol id="i-build" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M7 9l3 3-3 3M13 15h4"/></symbol>
+<symbol id="i-run" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol>
+<symbol id="i-free" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" stroke-dasharray="3 3.3"/></symbol>
+</svg>
+<header><b><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg>H92 projector camera</b><span id="usb"></span></header>
+<div id="you"><div id="top"><span id="badge"></span><div><h1 role="status"></h1><p id="note" class="soft"></p></div></div><div id="asks"></div></div>
+<section class="card" id="more" hidden><h2><svg class="i" aria-hidden="true"><use href="#i-test"/></svg>The test in detail</h2><div id="detail"></div></section>
 <main>
 <div id="left">
-<section class="card"><h2>Has the camera</h2><div id="turn"></div></section>
-<section class="card" id="waiting"><h2>Next in the queue</h2><ol id="queue" class="rows"></ol></section>
-<section class="card" id="others"><h2>Requests for later</h2><ol id="lasks" class="rows"></ol></section>
+<section class="card"><h2><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg>Has the camera</h2><div id="turn"></div></section>
+<section class="card" id="waiting"><h2><svg class="i" aria-hidden="true"><use href="#i-queue"/></svg>Next in the queue</h2><ol id="queue" class="rows"></ol></section>
+<section class="card" id="others"><h2><svg class="i" aria-hidden="true"><use href="#i-calendar"/></svg>Requests for later</h2><ol id="lasks" class="rows"></ol></section>
 </div>
-<section class="card" id="heavy"><h2>Builds and tests on the Mac</h2><ol id="slots" class="rows"></ol><div id="load" class="soft"></div></section>
+<section class="card" id="heavy"><h2><svg class="i" aria-hidden="true"><use href="#i-build"/></svg>Builds and tests on the Mac</h2><ol id="slots" class="rows"></ol><div id="load" class="soft"><span></span><div id="bar"><i></i></div></div></section>
 </main>
 <script>
 const $ = id => document.getElementById(id), root = document.documentElement, title = document.querySelector('h1');
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e };
+const icon = name => {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS(e.namespaceURI, 'use');
+  e.setAttribute('class', 'i'); e.setAttribute('aria-hidden', 'true'); u.setAttribute('href', '#i-' + name); e.append(u); return e;
+};
+const meta = (name, text) => { const d = el('div', '', 'soft meta'); d.append(icon(name), el('span', text)); return d };
+// the tab's icon and the badge beside the title: 'hand' when the owner is needed, 'check' when not, 'pause' when the page has stopped
+let badge;
+const sign = name => {
+  if (name === badge) return;
+  badge = name; $('badge').replaceChildren(icon(name));
+  const [back, front] = { hand: ['#ffcf3f', '#221a00'], check: ['#2b8a4b', '#fff'], pause: ['#8a8d92', '#fff'] }[name];
+  document.querySelector('link[rel=icon]').href = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 32 32"><rect x="-4" y="-4" width="32" height="32" rx="7" fill="${back}"/><g fill="none" stroke="${front}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${$('i-' + name).innerHTML}</g></svg>`);
+};
 const minutes = s => s < 60 ? 'less than a minute' : Math.round(s / 60) === 1 ? '1 minute' : Math.round(s / 60) + ' minutes';
 const clock = t => new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const say = text => { if (title.textContent !== text) title.textContent = text };   // read aloud only when it changes
@@ -152,6 +198,7 @@ function draw(s) {
   const queued = new Set(s.queue.map(q => q.who)), others = later.filter(a => !queued.has(a.who));
   document.title = now.length ? '\u25cf Your turn - H92 camera' : 'H92 camera';
   root.className = now.length ? 'call' : '';
+  sign(now.length ? 'hand' : 'check');
   say(now.length ? 'Your turn' : 'Nothing for you to do');
   note(!now.length && later.length ? 'Something will be asked of you later, when another session has the camera.' : '');
   $('asks').replaceChildren(...now.map(a => {
@@ -159,16 +206,17 @@ function draw(s) {
     d.append(steps(a), el('p', `Asked by ${a.who}, ${minutes(s.now - a.since)} ago. Answer in that session.`, 'soft'));
     return d;
   }));
-  $('usb').textContent = s.usb || 'Not connected to the Mac';
+  const mode = !s.usb ? 'unplugged' : s.usb.includes('disk') ? 'card' : s.usb.includes('webcam') ? 'webcam' : s.usb.includes('BootROM') ? 'chip' : 'plug';
+  $('usb').replaceChildren(icon(mode), el('span', s.usb || 'Not connected to the Mac'));
   $('usb').className = s.usb ? 'on' : '';
   $('turn').replaceChildren(...(s.turn ? [el('div', s.turn.who, 'who'), el('div', s.turn.what),
-    el('div', `Until ${clock(s.turn.until)} at the latest, ${minutes(s.turn.until - s.now)} from now`, 'soft')] : [el('div', 'Nobody: it is free', 'who')]));
+    meta('clock', `Until ${clock(s.turn.until)} at the latest, ${minutes(s.turn.until - s.now)} from now`)] : [el('div', 'Nobody: it is free', 'who')]));
   $('waiting').hidden = !s.queue.length;
   $('queue').replaceChildren(...s.queue.map(q => {
     const l = el('li');
-    l.append(head(q.who, `about ${minutes(q.minutes * 60)}`), el('div', q.what), el('div', `Waiting for ${minutes(s.now - q.since)}`, 'soft'));
+    l.append(head(q.who, `about ${minutes(q.minutes * 60)}`), el('div', q.what), meta('wait', `Waiting for ${minutes(s.now - q.since)}`));
     for (const a of later.filter(a => a.who === q.who)) {
-      const d = el('div', '', 'later'); d.append(el('div', 'Will ask you, when it has the camera:', 'soft'), steps(a)); l.append(d);
+      const d = el('div', '', 'later'); d.append(meta('hand', 'Will ask you, when it has the camera:'), steps(a)); l.append(d);
     }
     return l;
   }));
@@ -178,9 +226,13 @@ function draw(s) {
   if (s.detail !== shown) $('detail').innerHTML = shown = s.detail;
   $('heavy').hidden = !s.builds;
   if (s.builds) {
-    const job = (e, how) => { const l = el('li'); l.append(el('code', e.command), el('div', `${e.where}, ${how} ${minutes(s.now - e.since)}`, 'soft')); return l };
-    $('slots').replaceChildren(...s.builds.slots.map(e => e ? job(e, 'running for') : el('li', 'Free slot', 'soft')), ...s.builds.waiting.map(e => job(e, 'waiting for')));
-    $('load').textContent = `Load of the Mac: ${s.builds.load.toFixed(1)}, for ${s.builds.cores} cores`;
+    const row = (name, cls, ...what) => { const l = el('li'), d = el('div', '', 'job ' + cls), t = el('div'); t.append(...what); d.append(icon(name), t); l.append(d); return l };
+    const job = (e, name, cls, how) => row(name, cls, el('code', e.command), el('div', `${e.where}, ${how} ${minutes(s.now - e.since)}`, 'soft'));
+    $('slots').replaceChildren(...s.builds.slots.map(e => e ? job(e, 'run', 'run', 'running for') : row('free', '', el('div', 'Free slot', 'soft'))),
+      ...s.builds.waiting.map(e => job(e, 'wait', '', 'waiting for')));
+    const part = s.builds.load / s.builds.cores;
+    $('load').firstElementChild.textContent = `Load of the Mac: ${s.builds.load.toFixed(1)}, for ${s.builds.cores} cores`;
+    $('bar').className = part > 1 ? 'full' : ''; $('bar').firstElementChild.style.width = Math.min(100, 100 * part) + '%';
   }
 }
 async function turn() {
@@ -192,7 +244,7 @@ async function turn() {
     if (key !== last) draw(s);
     last = key;
   } catch {
-    last = ''; document.title = 'H92 camera (page stopped)'; root.className = 'stopped';
+    last = ''; document.title = 'H92 camera (page stopped)'; root.className = 'stopped'; sign('pause');
     say('This page has stopped following'); note('It comes back by itself when a session next uses the camera.'); $('asks').replaceChildren();
   }
   setTimeout(turn, 1000);
