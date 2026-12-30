@@ -25,6 +25,7 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [rtcbits](#rtcbits-what-runs-the-real-time-clock) | The same | **Bit 15 alone runs the clock; a write keeps the second**: written 0.30 s after a new second, the next came 0.70 s later |
 | [extrtc](#extrtc-the-power-units-registers) | The registers as the emulator has them, mostly plain memory; the words at `0xC0150000` are not modelled | **The trimming is where the BootROM copies it**: `0x26`, 6, 0, 1. An access takes 5 µs. After Reset and a restart every register was the same, and the counter had gone on |
 | [alarmflags](#alarmflags-the-alarms-flag) | A 0 clears the flag, a 1 leaves it, an alarm already past does not ring; the alarm comes on time | **The same for the flag and the past alarm, but not on time**: set 0.25 s ahead, it came after 0.03, 0.09 and 0.11 s, and once not within 0.4 s |
+| [wake](#wake-an-alarm-left-on) | The alarm starts the camera; the stock firmware switches it off again, with nothing lit | Nothing lit up: not decided |
 | [pllen](#pllen-bit-15-of-r_system_pllen) | The same | **A plain bit**: `0x171D` read back at once, no visible effect, then `0x971D` again |
 | [square](#square-draw-on-the-screen) | The same, corrected after the camera | The square blinks in the middle of the screen, inverting the USB logo behind it; a picture takes 16.0 ms to send |
 | [turn](#turn-a-picture-turned) | The same, corrected after the camera; 1792 to 2560 cycles | All seven modes right, each pixel compared; 1792 to 2048 cycles for 32 x 16 pixels |
@@ -32,7 +33,8 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [lines](#lines-the-external-interrupt-lines) | The same, corrected after the camera | **Line 1 follows `IOC13`**, 13 flags for 13 rises, or 12 for 12 falls; line 0 follows `IOC12`; line 2 stays silent |
 | [handler](#handler-an-interrupt-at-each-projector-refresh) | One interrupt for each rise, 11 or 12, the pin at 1 | **13 interrupts for 13 rises of `IOC13`**, then 12 for 12, each with the pin at 1 |
 | [pace](#pace-the-panels-refresh-rate) | The bytes sent, all shown on the pins, and 47.9 and 45.1 Hz; the rates do not change | **Both panels obey**: 48.8 Hz down to 37.9; see the [warning](camera/screen.md#the-panel) |
-| [timers](#timers-source-b-width-time-bases-which-irq) | Source B is ignored, a count of 16 bits, the lowest IRQ wins: all guesses; the test makes the time base | Not yet run |
+| [timers](#timers-source-b-width-time-bases-which-irq) | The same, corrected after the camera | **Source B is a gate**: three square waves, time bases, constant values, the projector's refresh; **the count has 16 bits**; time base B at 8, 16, 32 and 64 Hz; **the highest IRQ wins** |
+| [panel](#panel-counting-the-projectors-refreshes) | The same, corrected after the camera | **Source B 7 counts the falls of `IOC13`**, the projector's refresh: 99 of 99 |
 | [tear](#tear-a-moving-bar) | The sequence only: tearing is not modelled | **The bar is whole on the panel whose refresh the pictures follow**, screen or projector, and broken otherwise |
 | [tone](#tone-a-sound) | 8000 samples, each as computed, at 16000 a second | 16000.1 samples a second; everything put back. **The tone is heard**, softly |
 | [sprite](#sprite-a-small-picture-into-a-larger-one) | Its sequence only: rectangles are not modelled yet | **Rectangle, transparent colour and fill all right**, each of 864 pixels compared; 10752 to 13568 cycles for 512 pixels |
@@ -439,6 +441,10 @@ Four questions on parts that the stock firmware does not start: timers F, G, H a
 - How often bit 15 of a time base comes, and whether writing 1 clears it.
 - Which number `R_INT_IRQNUM` gives when three timers' interrupts wait, then two, then one.
 
+*Seen*: [the table of source B](soc/timers.md), a count of 16 bits, 7.999 to 63.993 Hz for time base
+B, whose bit 15 a 1 clears at once, and the [highest number first](soc/interrupts.md), in the four
+orders tried. Time base A runs on the camera, so its rate is not measured.
+
 ```asm
         ldr     r0, [r10, #IRQMASK_LOW] @ the CPU's interrupts are off
         bic     r0, r0, r11
@@ -449,6 +455,22 @@ For the last, the three are unmasked in the controller only while the CPU's inte
 are stopped, cleared and masked again before that ends. This part runs alone, as
 `examples.py --owner-there irqs`, and `timers` runs the others: if reading the number did more than
 it seems, the camera could hang.
+
+## panel: counting the projector's refreshes
+
+Has timer F count the rises of source B 7 for a quarter of a second, and looks at `IOC12` and
+`IOC13` in the same turns: which edge comes just before each count?
+[timers.s](../../tools/ram/examples/timers.s), argument `0x500`, [timers](soc/timers.md)
+
+```asm
+        ldr     r3, =0xa075             @ clear the flag, run, source B 7, source A 5
+        str     r3, [r4]
+        ldr     r3, [r4, #UPCOUNT]
+```
+
+The two panels' refreshes drift past each other, so over eight runs an edge that only happens to be
+close falls out. *Seen*: 99 counts, all just after a fall of `IOC13`, none just after another edge.
+Run it as `examples.py --owner-there panel`.
 
 ## extrtc: the power unit's registers
 
@@ -505,6 +527,25 @@ set. The alarm, the enable bits and the mask are put back; if that fails, the IR
 
 **Stay beside the camera**, and leave its keys alone: nothing read shows that an alarm leaves a
 running camera on, and the stock firmware's code for the alarm does not take the semaphore.
+
+## wake: an alarm left on
+
+Sets the alarm of the power unit 90 s ahead, enables it and leaves it on, for a camera that is then
+switched off. [extrtc.s](../../tools/ram/examples/extrtc.s), argument `0x6005A`,
+[switching off](soc/clocks-power.md#switching-off-and-on-again)
+
+```asm
+        mov     r0, #INT_ENABLE
+        mov     r1, #RINGS
+        bl      put
+```
+
+Run it as `examples.py --owner-there wake`, eject the camera's disk, and pull the cable: the stock
+firmware then switches off, and sets bit 2 of `R_EXTRTC_INT_ENABLE` as well (*run*). In the emulator
+the alarm starts the camera, and the stock firmware switches it off again before anything lights up.
+On the camera nothing lit up either (*seen*), so whether it started is
+[not known](open-questions.md#chip). `wakeoff` takes the alarm off again; so does a start of the stock
+firmware (*read*).
 
 ## pllen: bit 15 of R_SYSTEM_PLLEN
 

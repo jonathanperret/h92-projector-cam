@@ -22,6 +22,7 @@ pub mod sdc;
 pub mod spi;
 pub mod spifc;
 pub mod sysctl;
+pub mod timebase;
 pub mod timer;
 pub mod uart;
 pub mod usb;
@@ -47,6 +48,7 @@ pub struct Peripherals {
     pub flash: flash::Flash,
     pub sys: sysctl::SysCtl,
     pub timer: timer::Timers,
+    pub timebase: timebase::TimeBases,
     pub intc: intc::IntC,
     pub uart: uart::Uart,
     pub spifc: spifc::Spifc,
@@ -83,6 +85,7 @@ impl Peripherals {
             flash: flash::Flash::new(flash),
             sys: Default::default(),
             timer: Default::default(),
+            timebase: Default::default(),
             intc: Default::default(),
             uart: Default::default(),
             spifc: Default::default(),
@@ -129,7 +132,9 @@ impl Peripherals {
         let cycles = step.saturating_sub(self.last_step) * CYCLES_PER_INSTRUCTION;
         self.last_step = step.max(self.last_step);
         self.sys.advance(cycles);
-        self.timer.advance(cycles, self.sys.cpu_hz());
+        let span = self.timebase.advance(cycles, self.sys.cpu_hz());
+        self.timer
+            .advance(cycles, self.sys.cpu_hz(), &span, &self.timebase);
         self.rtc
             .advance(self.pmu.advance(cycles, self.sys.cpu_hz()));
         self.usb.advance(cycles, self.sys.cpu_hz());
@@ -139,6 +144,7 @@ impl Peripherals {
         for (line, high) in self.display.refreshes().into_iter().enumerate() {
             self.intc.level(line as u32, high);
         }
+        self.timer.refresh(self.display.refreshes()[1]);
         self.memory_work |= (self.display.begun as u32) << 6;
         self.memory_work |= (self.conv.advance(cycles) as u32) << 7;
         for (i, c) in self.codec.iter_mut().enumerate() {
@@ -172,6 +178,7 @@ impl Peripherals {
             0xc000 => sysctl::gpio_read(o, old).or_else(|| self.input(o, old)),
             0xc001 => self.spifc.read(o, old),
             0xc002 => self.timer.read(o),
+            0xc003 => self.timebase.read(o),
             0xc004 => self.rtc.read(o),
             0xc005 => self.pmu.read(o, old),
             0xc007 => self.uart.read(o, old),
@@ -235,7 +242,8 @@ impl Peripherals {
                 Model::Unmodelled
             }
             0xc001 => self.spifc.write(&mut self.flash, o, v),
-            0xc002 => self.timer.write(o, v, mask),
+            0xc002 => self.timer.write(o, v, mask, &self.timebase),
+            0xc003 => self.timebase.write(o, v, mask),
             0xc004 => self.rtc.write(o, v, mask),
             0xc005 => self.pmu.write(o, v),
             0xc007 => self.uart.write(o, v),
@@ -320,7 +328,7 @@ impl Peripherals {
     }
 
     fn pending(&self) -> u64 {
-        let mut p = self.timer.pending() | self.intc.external();
+        let mut p = self.timer.pending() | self.timebase.pending() | self.intc.external();
         if self.rtc.pending() {
             p |= 1 << 0x11;
         }

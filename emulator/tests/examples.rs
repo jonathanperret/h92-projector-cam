@@ -36,7 +36,7 @@ impl Example {
         let size = code.len() as u32;
         m.bus.poke(CODE, &code);
         // The stock firmware's clock setting
-        m.bus.per.write(0xd000_005c, 0x171d, !0, 0);
+        m.bus.per.write(0xd000_005c, 0x971d, !0, 0);
         // Its cache: on, with the write buffer, writing through
         m.bus.write32(R_CACHE_CTRL, 3);
         // As ../tools/run_ram.py reads the program back, which has the cache hold it
@@ -108,7 +108,7 @@ fn clock() {
     for (source, hz) in [(2, 32768.), (3, 8192.), (4, 4096.)] {
         let r = e.ask(source);
         println!("clock, source {source}: {r:x?}");
-        assert_eq!((r[0], r[3]), (1, 0x171d));
+        assert_eq!((r[0], r[3]), (1, 0x971d));
         let got = 144e6 * r[1] as f64 / (r[2] as f64 * 256.);
         assert!((got / hz - 1.).abs() < 0.01, "{got} Hz");
         assert_eq!((e.reg(0xc002_00a0), e.reg(0xc002_00c0)), (0, 0));
@@ -1723,52 +1723,79 @@ fn milliseconds(m: &Machine, start: u64) -> u64 {
     (m.cpu.steps - start) * CYCLES_PER_INSTRUCTION / 144_000
 }
 
-/// Beside the stock firmware. The emulator ignores source B, has counts of 16 bits and lets the lowest IRQ win, all
-/// guesses, and it has no time bases: the test makes a gate and a time base itself. Shows that the program measures
-/// them and puts everything back, not what the chip does.
+/// Lets time base A, at 2 Hz, begin a half of its period: `high`, or not
+fn wait_for_base_a(c: &mut camera::Camera, high: bool) {
+    const HALF: u64 = 8192;
+    for wanted in [!high, high] {
+        while c.m.bus.per.timebase.is_high(HALF) != wanted {
+            c.run(0.005);
+        }
+    }
+}
+
+/// Beside the stock firmware, with the results of the camera, and everything put back.
 #[test]
 fn timers() {
     let mut c = disk_mode("timers");
-    let m = &mut c.m;
     // So that what is put back is not only zeros
     for i in 0..3 {
-        let a = TIMERF_CTRL + i * 0x20;
+        let (m, a) = (&mut c.m, TIMERF_CTRL + i * 0x20);
         m.bus.per.write(a, 0x61 + i, !0, m.cpu.steps);
         m.bus.per.write(a + 8, 0x1234_5600 + i, !0, m.cpu.steps);
     }
+    let m = &mut c.m;
     m.bus.per.write(TIMEBASEA_CTRL + 4, 2, !0, m.cpu.steps);
     let before = timers_state(m);
+    // Time base A runs, as on the camera
+    assert_eq!(before[6..8], [0x2002, 2]);
 
-    // Always on, then a gate of 256 Hz made by the test: source A 15 has the emulated timer stand still
-    for gate in [false, true] {
+    // Source B, with source A 1, clock / 256, then 5, constantly 1
+    for b in 0..16 {
+        // Time base A was at 1 for the whole of the first, and gave no count in the second
+        if b == 4 {
+            wait_for_base_a(&mut c, true);
+        }
+        let m = &mut c.m;
         let start = m.cpu.steps;
-        let r = ask_over_usb(m, 0x112, |m| {
-            let ctrl = m.bus.per.read(TIMERF_CTRL, m.cpu.steps).0;
-            if gate && ctrl & 1 << 13 != 0 {
-                let open = (m.cpu.steps * CYCLES_PER_INSTRUCTION / 281_250).is_multiple_of(2);
-                let v = ctrl & 0x7ff0 | if open { 1 } else { 15 };
-                if v != ctrl & 0x7fff {
-                    m.bus.per.write(TIMERF_CTRL, v, !0, m.cpu.steps);
-                }
-            }
-        });
-        println!("timers, source B, gate {gate}: {r:x?}");
+        let r = ask_over_usb(m, 0x110 | b, |_| ());
+        println!("timers, source B {b}: {r:x?}");
         let part = r[1] as f64 / r[2] as f64;
-        assert_eq!(r[0], 1);
+        assert_eq!((r[0], r[5] & 0x7fff), (1, 0x2001 | b << 4));
         assert!((35156..35400).contains(&r[2]) && milliseconds(m, start) < 200);
-        if gate {
-            assert!((part - 0.5).abs() < 0.04, "{part}");
-            assert!((15..=17).contains(&r[3]) && r[4].abs_diff(1098) < 12);
-        } else {
-            assert!((part - 1.0).abs() < 0.001, "{part}");
-            assert_eq!((r[3], r[4], r[5] & 0x7fff), (0, 0, 0x2021));
+        let periods = [128, 64, 16].get(b as usize).copied();
+        match (b, periods) {
+            (_, Some(n)) => {
+                assert!((part - 0.5).abs() < 0.04, "{part}");
+                assert!((n - 1..=n + 1).contains(&r[3]));
+                assert!(r[4].abs_diff(35156 / n / 2) < 12);
+            }
+            (4 | 6 | 12 | 13 | 15, _) => {
+                assert!((part - 1.0).abs() < 0.001, "{part}");
+                assert_eq!((r[3], r[4]), (0, 0));
+            }
+            (7, _) => assert!((2..=4).contains(&r[1])),
+            _ => assert_eq!((r[1], r[3]), (0, 0)),
+        }
+        assert_eq!(timers_state(m), before);
+
+        if b == 4 {
+            wait_for_base_a(&mut c, false);
+        }
+        let m = &mut c.m;
+        let r = ask_over_usb(m, 0x150 | b, |_| ());
+        println!("timers, source B {b}, source A 5: {r:x?}");
+        assert_eq!(r[0], 1);
+        match (b, periods) {
+            // One more if the wave is at 1 at the start
+            (_, Some(n)) => assert!((n..=n + 1).contains(&r[1])),
+            (6 | 12 | 13 | 15, _) => assert_eq!(r[1], 1),
+            (7, _) => assert!((2..=4).contains(&r[1])),
+            _ => assert_eq!(r[1], 0),
         }
         assert_eq!(timers_state(m), before);
     }
-    // Source A 5 is not modelled: the timer stands still
-    assert_eq!(ask_over_usb(m, 0x150, |_| ())[..2], [1, 0]);
-    assert_eq!(timers_state(m), before);
 
+    let m = &mut c.m;
     for arg in 0x200..=0x202 {
         let r = ask_over_usb(m, arg, |_| ());
         println!("timers, width: {r:x?}");
@@ -1779,51 +1806,34 @@ fn timers() {
         assert_eq!(timers_state(m), before);
     }
 
-    // Time base B at 32 Hz, then A, whose flag cannot be cleared. The mark is gone after each write of the program
-    const MARK: u32 = 1 << 31;
-    for (arg, a, stuck) in [
-        (0x312, TIMEBASEA_CTRL + 4, false),
-        (0x303, TIMEBASEA_CTRL, true),
-    ] {
+    // Time base B. The first flag comes at any moment of a period, as the divider goes on
+    for setting in 0..4 {
         let start = m.cpu.steps;
-        let (mut shown, mut flag, mut since) = (m.bus.per.read(a, start).0, false, None);
-        let r = ask_over_usb(m, arg, |m| {
-            let v = m.bus.per.read(a, m.cpu.steps).0;
-            if v != shown {
-                flag &= v & 1 << 15 == 0 || stuck;
-                since = (v & 1 << 13 != 0).then(|| since.unwrap_or(m.cpu.steps));
-            }
-            if let Some(s) = &mut since {
-                if (m.cpu.steps - *s) * CYCLES_PER_INSTRUCTION >= 4_500_000 {
-                    *s += 4_500_000 / CYCLES_PER_INSTRUCTION;
-                    flag = true;
-                }
-            }
-            flag &= since.is_some();
-            shown = v & 0x7fff | (flag as u32) << 15 | if since.is_some() { MARK } else { 0 };
-            if shown != v {
-                m.bus.per.write(a, shown, !0, m.cpu.steps);
-            }
-        });
-        println!("timers, time base: {r:x?}, {} ms", milliseconds(m, start));
-        assert_eq!((r[0], r[6] & 0x7fff), (1, 0x2000 | arg & 3));
+        let r = ask_over_usb(m, 0x310 | setting, |_| ());
+        println!("timers, time base B: {r:x?}, {} ms", milliseconds(m, start));
+        let period = 562_500 / (8 << setting);
+        assert_eq!((r[0], r[4], r[6]), (1, 0, 0x2000 | setting));
         assert!(milliseconds(m, start) < 600);
-        assert!(r[2].abs_diff(17578) < 30);
-        if stuck {
-            assert!(r[1] > 100 && r[4] == r[1]);
-        } else {
-            assert_eq!((r[1], r[4]), (8, 0));
-            assert!(r[3].abs_diff(7 * 17578) < 30);
-        }
+        assert!(r[2] <= period + 30);
+        assert!(r[1] == (146_250 - r[2]) / period + 1);
+        assert!(r[3].abs_diff((r[1] - 1) * period) < 30);
         assert_eq!(timers_state(m), before);
     }
+    // A runs, so its own test does nothing; once it is off, 4 Hz, a flag or two in 0.26 s
+    assert_eq!(ask_over_usb(m, 0x303, |_| ())[0], 0x11);
+    m.bus.per.write(TIMEBASEA_CTRL, 0x8000, !0, m.cpu.steps);
+    let r = ask_over_usb(m, 0x303, |_| ());
+    println!("timers, time base A: {r:x?}");
+    assert_eq!((r[0], r[4], r[6]), (1, 0, 0x2003));
+    assert!((1..=2).contains(&r[1]));
+    m.bus.per.write(TIMEBASEA_CTRL, 0x2002, !0, m.cpu.steps);
 
-    // The emulator's rule is the lowest number, whatever the order
+    // The highest number, whatever the order in which they were raised
     for (arg, numbers) in [
-        (0x400, 0x001c_1817),
-        (0x401, 0x001c_1817),
-        (0x402, 0x0017_1717),
-        (0x403, 0x0017_1717),
+        (0x400, 0x001c_1c1c),
+        (0x401, 0x001c_1c1c),
+        (0x402, 0x0017_181c),
+        (0x403, 0x0017_181c),
     ] {
         m.bus.log.entries.clear();
         let mut waiting = 0;
@@ -1864,9 +1874,9 @@ fn timers_limits() {
         ];
         beside_registers("timers", &set)
     };
-    let groups = [0x116, 0x200, 0x310, 0x400];
+    let groups = [0x116, 0x200, 0x310, 0x400, 0x500];
     for arg in [
-        0, 1, 0xff, 0x106, 0x126, 0x203, 0x210, 0x304, 0x320, 0x404, 0x500, 0x1_0116, 0xff_ffff,
+        0, 1, 0xff, 0x106, 0x126, 0x203, 0x210, 0x304, 0x320, 0x404, 0x501, 0x1_0116, 0xff_ffff,
     ] {
         let mut e = new();
         assert_eq!(e.ask(arg)[0], 0x10, "argument {arg:#x}");
@@ -1940,7 +1950,7 @@ fn timers_limits() {
             assert_eq!(e.m.cpu.cpsr() & 0xc0, 0);
         }
     }
-    // Another interrupt waits, the external line 1's, and wins: its number is given, and all is put back
+    // Another interrupt waits, the external line 1's, with a lower number: it is given last, and all is put back
     let mut e = new();
     e.m.bus.per.write(KECON, 0xb, !0, e.m.cpu.steps);
     e.m.bus.per.intc.edge(1);
@@ -1952,7 +1962,7 @@ fn timers_limits() {
         let mask = ours & !other;
         m.bus.per.write(IRQMASK_LOW, mask, !0, m.cpu.steps);
     });
-    assert_eq!((r[0], r[1], r[2], r[5]), (1, 0, 0x1616_1616, 7));
+    assert_eq!((r[0], r[1], r[2], r[5]), (1, 0, 0x161c_1c1c, 7));
     assert_eq!(e.reg(IRQMASK_LOW), !0);
 
     // An edge of external line 0 waits and is never served: nothing raised
@@ -2046,7 +2056,6 @@ fn extrtc() {
         (0, 1),
         (2, 5),
         (8, 2),
-        (0x10, 6),
         (0x21, 5),
         (0x40, 1),
         (0x50, 1),
@@ -2067,9 +2076,12 @@ fn extrtc() {
         assert_eq!(bytes[20..], [old, (first + n - 1) as u8, old, 1]);
         assert!(r[5] < 4);
     }
-    let r = ask_over_usb(m, 0x2_0630, |_| ());
-    let seconds = m.bus.per.pmu.seconds() as u32;
-    assert_eq!((r[0], r[3] >> 15 | (r[4] & 0xffff) << 17), (1, seconds));
+    // The counter, which 0x10 to 0x15 give too
+    for arg in [0x2_0630, 0x2_0610] {
+        let r = ask_over_usb(m, arg, |_| ());
+        let seconds = m.bus.per.pmu.seconds() as u32;
+        assert_eq!((r[0], r[3] >> 15 | (r[4] & 0xffff) << 17), (1, seconds));
+    }
     assert_eq!(written_by_program(m), [EXT_RTC_ADDR, EXT_RTC_REQ]);
     assert_eq!(window(m)[..2], before[..2]);
     // R_EXTRTC_TIME0 to 5 are copies that a read brings up to date
@@ -2111,7 +2123,7 @@ fn extrtc_limits() {
     let read = 0x2_0540;
     for arg in [
         0, 1, 0x1_0001, 0x2_0000, 0x2_0021, 0x2_0921, 0x2_0480, 0x2_0183, 0x3_0001, 0x4_0003,
-        0x5_0001, 0x6_0000, 0xff_ffff,
+        0x5_0001, 0x6_0e11, 0xff_ffff,
     ] {
         let mut e = extrtc_alone();
         assert_eq!(e.ask(arg)[0], 0x10, "{arg:#x}");
@@ -2325,16 +2337,13 @@ fn alarmflags_limits() {
     }
 }
 
-/// The emulator keeps what is written, bit 15 too: a guess.
+/// The emulator keeps what is written, bit 15 too, as the camera does.
 #[test]
 fn pllen() {
     let mut c = disk_mode("extrtc");
     let m = &mut c.m;
-    // Not as on the camera: the emulator's bit 15 starts at 0, and the stock firmware keeps it
-    m.bus.log.entries.clear();
-    assert_eq!(ask_over_usb(m, 0x5_0000, |_| ())[0], 0x11);
-    assert_eq!(written_by_program(m), []);
-    m.bus.per.write(PLLEN, 0x971d, !0, m.cpu.steps);
+    // As on the camera: 1 at reset, and the stock firmware keeps it
+    assert_eq!(m.bus.per.read(PLLEN, m.cpu.steps).0, 0x971d);
     for kept in [false, true] {
         m.bus.log.entries.clear();
         let mut without = 0;
@@ -2542,4 +2551,65 @@ fn tone_refusals() {
             (DAC_PGA, 0x106, 0x12),
         ],
     );
+}
+
+/// Source B 7 counts the falls of IOC13, the projector's refresh signal, and no other edge.
+#[test]
+fn panel() {
+    let mut c = disk_mode("timers");
+    let m = &mut c.m;
+    let before = timers_state(m);
+    let (mut n, mut near) = (0, [0; 4]);
+    for _ in 0..4 {
+        let r = ask_over_usb(m, 0x500, |_| ());
+        println!("panel: {r:x?}");
+        assert_eq!((r[0], r[5]), (1, 0x2075));
+        let edges = r[2].to_le_bytes();
+        assert!(edges.iter().all(|e| (10..14).contains(e)));
+        assert!(r[1].abs_diff(edges[3] as u32) <= 1);
+        n += r[1];
+        for (sum, k) in near.iter_mut().zip(r[3].to_le_bytes()) {
+            *sum += k as u32;
+        }
+        assert_eq!(timers_state(m), before);
+    }
+    assert!(near[3] == n && near[..3].iter().all(|k| *k <= n / 2));
+}
+
+/// The alarm that `wake` leaves on starts a camera that went off as its cable was pulled; the stock firmware then goes
+/// off again by itself. `wakeoff` takes the alarm off.
+#[test]
+fn wake() {
+    let mut c = disk_mode("extrtc");
+    let before = c.m.bus.per.pmu.seconds();
+    let r = ask_over_usb(&mut c.m, 0x6_003c, |_| ());
+    println!("wake: {r:x?}");
+    assert_eq!((r[0], r[2] - r[1], r[3]), (1, 60 * 128, 2));
+    assert_eq!(ask_over_usb(&mut c.m, 0x6_003c, |_| ())[0], 0x11);
+    let r = ask_over_usb(&mut c.m, 0x6_0000, |_| ());
+    assert_eq!((r[0], r[2], r[3]), (1, 0, 0));
+    assert_eq!(c.m.bus.per.pmu.regs[0x21..0x26], [0; 5]);
+    assert_eq!(ask_over_usb(&mut c.m, 0x6_0e11, |_| ())[0], 0x10);
+
+    assert_eq!(ask_over_usb(&mut c.m, 0x6_003c, |_| ())[0], 1);
+    c.m.bus.per.sys.power = 0;
+    assert_eq!(c.go(10.0), Stop::Off, "{}", c.out);
+    let left = 60 - (c.m.bus.per.pmu.seconds() - before);
+    println!(
+        "wake: off with {left} s left, enable {:#x}",
+        c.m.bus.per.pmu.regs[0x50]
+    );
+    assert!(!c.m.bus.per.pmu.sleep(left as f64 - 2.0));
+    assert!(c.m.bus.per.pmu.sleep(5.0));
+    c.m.restart();
+    // Nothing outside shows it: off again before the blue LED would be lit
+    let (mut off, mut lit) = (false, false);
+    for _ in 0..100 {
+        off = c.go(0.01) == Stop::Off;
+        lit |= c.m.bus.per.blue_led() || c.m.bus.per.drives(pins::BACKLIGHT);
+        if off {
+            break;
+        }
+    }
+    assert!(off && !lit);
 }
