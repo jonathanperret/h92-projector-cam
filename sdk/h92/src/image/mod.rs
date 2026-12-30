@@ -108,6 +108,9 @@ impl Image {
     pub fn pixels_mut(&mut self) -> &mut [u16] {
         self.pixels.as_mut_slice()
     }
+    pub(crate) fn into_pixels(self) -> Pixels {
+        self.pixels
+    }
     /// The largest area of this picture's proportions that fits in the middle of `area`.
     pub fn fit(&self, area: Rectangle) -> Rectangle {
         let (w, h) = fit(

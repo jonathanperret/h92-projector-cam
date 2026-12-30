@@ -6,7 +6,7 @@ use crate::regs::ppu::*;
 use crate::time::{wait_until, Instant, Micros};
 use crate::{cache, mem, peripherals, TimedOut};
 use core::cell::Cell;
-use critical_section::Mutex;
+use critical_section::{CriticalSection, Mutex};
 
 const SENT: u32 = 1 << 19;
 /// Memory mode, one picture for each start; speed and polarity as in the stock firmware
@@ -23,6 +23,11 @@ const LINE_0_FLAG: u32 = 1 << 6;
 
 /// Address of the picture that waits for the refresh, and since when.
 static WAITING: Mutex<Cell<Option<(u32, Instant)>>> = Mutex::new(Cell::new(None));
+/// The picture last started, until its end was seen; 0 for none
+static STARTED: Mutex<Cell<u32>> = Mutex::new(Cell::new(0));
+/// The picture last given to [`Display::send`], and the one that goes in its place, by [`cover`]; 0 for none
+static GIVEN: Mutex<Cell<u32>> = Mutex::new(Cell::new(0));
+static COVER: Mutex<Cell<u32>> = Mutex::new(Cell::new(0));
 
 /// The panel begins a refresh. A picture is sent faster than the panel shows it, so one that starts now stays ahead,
 /// and no picture is shown half old, half new.
@@ -35,13 +40,52 @@ fn refresh() {
 fn start_waiting(least: Micros) {
     critical_section::with(|cs| {
         let waiting = WAITING.borrow(cs);
-        if let Some((address, _)) = waiting.get().filter(|(_, since)| since.elapsed() >= least) {
+        if waiting.get().is_none() || on_its_way(cs) != 0 || !R_TFT2_CTRL.any(!START) {
+            return;
+        }
+        if let Some((given, _)) = waiting.get().filter(|(_, since)| since.elapsed() >= least) {
             waiting.set(None);
+            let address = match COVER.borrow(cs).get() {
+                0 => given,
+                cover => cover,
+            };
+            STARTED.borrow(cs).set(address);
             R_TV_FBI_ADDR.write(address);
             R_PPU_IRQ_STATUS.write(SENT);
             R_TFT2_CTRL.set(START);
         }
     })
+}
+
+/// The address of the picture that is being sent, or 0.
+fn on_its_way(cs: CriticalSection) -> u32 {
+    let started = STARTED.borrow(cs);
+    if started.get() != 0 && R_PPU_IRQ_STATUS.any(SENT) {
+        started.set(0);
+    }
+    started.get()
+}
+
+/// Shows `picture`, RGB565, in the place of all that the [`Display`]'s owner sends, who notices nothing; with `None`, the
+/// owner's last picture comes back. Can be called in an interrupt: the change is on the panel after its next refresh.
+///
+/// # Safety
+/// `picture` must have all its pixels, and must stay until another call of this function has changed it and
+/// [`is_sending`] says no.
+pub unsafe fn cover(picture: Option<*const u16>) {
+    cache::drain();
+    critical_section::with(|cs| {
+        COVER.borrow(cs).set(picture.map_or(0, mem::bus_address));
+        let (given, waiting) = (GIVEN.borrow(cs).get(), WAITING.borrow(cs));
+        if waiting.get().is_none() && (given != 0 || picture.is_some()) {
+            waiting.set(Some((given, Instant::now())));
+        }
+    })
+}
+
+/// Whether the controller still reads this picture.
+pub fn is_sending(picture: *const u16) -> bool {
+    critical_section::with(|cs| on_its_way(cs) == mem::bus_address(picture))
 }
 
 /// Nothing is read from the memory any more when this returns: before another program starts, whoever has the
@@ -54,8 +98,6 @@ pub fn finish() {
 
 pub struct Display {
     _token: peripherals::Display,
-    /// A picture has been given, and its end not been seen
-    sending: bool,
     /// Pictures start with the panel's refresh
     in_step: bool,
 }
@@ -63,7 +105,12 @@ pub struct Display {
 impl Display {
     /// The controller lets go of the pins until [`Display::start`].
     pub fn new(token: peripherals::Display) -> Display {
-        critical_section::with(|cs| WAITING.borrow(cs).set(None));
+        critical_section::with(|cs| {
+            WAITING.borrow(cs).set(None);
+            for address in [&STARTED, &GIVEN, &COVER] {
+                address.borrow(cs).set(0);
+            }
+        });
         R_PPU_ENABLE.write(0);
         R_PPU_IRQ_EN.write(0);
         PPU_3C8.clear(1 << 13);
@@ -73,7 +120,6 @@ impl Display {
         interrupt::listen(Irq::External0, refresh);
         Display {
             _token: token,
-            sending: false,
             in_step: true,
         }
     }
@@ -102,12 +148,18 @@ impl Display {
     pub fn busy(&self) -> bool {
         // Without a signal from the panel the picture goes out all the same, only later
         start_waiting(NO_REFRESH);
-        self.sending && (critical_section::with(|cs| WAITING.borrow(cs).get().is_some()) || !R_PPU_IRQ_STATUS.any(SENT))
+        critical_section::with(|cs| WAITING.borrow(cs).get().is_some() || on_its_way(cs) != 0)
     }
     /// Waits until the last picture is sent.
     pub fn wait(&mut self) -> Result<(), TimedOut> {
         let r = wait_until(PICTURE, || !self.busy());
-        self.sending = false;
+        if r.is_err() {
+            // Its end will not come: the next one must not wait for it
+            critical_section::with(|cs| {
+                WAITING.borrow(cs).set(None);
+                STARTED.borrow(cs).set(0);
+            });
+        }
         r
     }
     /// Sends a picture, RGB565, after the one on its way. Returns before it is sent.
@@ -118,8 +170,10 @@ impl Display {
         self.wait()?;
         cache::drain();
         let waiting = (mem::bus_address(picture), Instant::now());
-        critical_section::with(|cs| WAITING.borrow(cs).set(Some(waiting)));
-        self.sending = true;
+        critical_section::with(|cs| {
+            GIVEN.borrow(cs).set(waiting.0);
+            WAITING.borrow(cs).set(Some(waiting));
+        });
         if !self.in_step {
             start_waiting(Micros(0));
         }

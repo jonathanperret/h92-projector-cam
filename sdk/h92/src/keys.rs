@@ -1,6 +1,9 @@
 //! The six keys and the battery (`camera/keys.md`).
 //!
 //! Five keys share one analogue input, so of those only one is seen at a time. The power key has its own.
+//!
+//! A program on the computer can press them too ([`crate::remote`]); a real key comes first.
+use crate::remote;
 use gpcv2247f::adc::Adc;
 use gpcv2247f::time::{sleep, Instant, Micros};
 use gpcv2247f::{peripherals, system};
@@ -80,13 +83,16 @@ impl Keys {
     }
     /// What has changed since the last call. Call it often, at least every 20 ms: it never waits.
     pub fn poll(&mut self) -> Option<Event> {
+        remote::turn();
         let now = Instant::now();
         if now - self.at < PACE {
             return None;
         }
         self.at = now;
         let value = self.adc.read(INPUT).ok()?;
-        let key = key_of(value).or(system::power_key().then_some(Key::Power));
+        let (key, power) = remote::pressed(now);
+        let key = key_of(value).or(key);
+        let key = key.or((power || system::power_key()).then_some(Key::Power));
         if key != self.last {
             (self.last, self.times) = (key, 0);
         }
@@ -96,8 +102,9 @@ impl Keys {
         }
         if key.is_none() {
             self.battery = value;
+            remote::battery(value);
         }
-        match (self.held, key) {
+        let event = match (self.held, key) {
             (Some((old, since)), new) if new != Some(old) => {
                 self.held = None;
                 Some(Event::Released(old, now - since))
@@ -107,7 +114,11 @@ impl Keys {
                 Some(Event::Pressed(new))
             }
             _ => None,
+        };
+        if let Some(event) = event {
+            remote::key_event(event);
         }
+        event
     }
     /// As [`Keys::poll`], for a program that calls it only once a picture: while a key is changing it waits until that is
     /// certain, some 10 ms.

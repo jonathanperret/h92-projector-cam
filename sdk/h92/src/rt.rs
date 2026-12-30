@@ -183,9 +183,11 @@ const RESTART_AFTER: u16 = 300;
 /// The way out of any app.
 fn watch_power_key() {
     crate::usb::tick();
+    crate::remote::tick();
+    let power_key = system::power_key() || crate::remote::pressed(time::Instant::now()).1;
     let restart = critical_section::with(|cs| {
         let (held, armed) = (HELD.borrow(cs), ARMED.borrow(cs));
-        if !system::power_key() {
+        if !power_key {
             held.set(0);
             armed.set(true);
         } else if armed.get() {
@@ -238,6 +240,7 @@ fn panic(info: &PanicInfo) -> ! {
         // The computer reads the message, or brings the loader; the interrupts would do it otherwise
         crate::usb::serve();
         crate::usb::tick();
+        crate::remote::tick();
     }
 }
 
@@ -395,6 +398,7 @@ pub(crate) fn start_loader() -> ! {
 extern "C" fn loader() -> ! {
     critical_section::with(|cs| LOADER.borrow(cs).set(true));
     crate::usb::forget();
+    crate::remote::forget();
     let to = exec::forget_drivers() as usize;
     // SAFETY: what was on the heap is not used any more: the drivers that kept something there are stopped, forgotten, and
     // without interrupts

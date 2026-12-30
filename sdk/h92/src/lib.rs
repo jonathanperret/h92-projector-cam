@@ -31,6 +31,7 @@ pub mod lamp;
 pub mod microphone;
 mod panel;
 pub mod program;
+pub mod remote;
 #[cfg(target_os = "none")]
 mod rt;
 pub mod screen;
