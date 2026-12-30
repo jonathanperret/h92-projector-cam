@@ -65,3 +65,13 @@ The project's journal: what was tried and when, and how each fact is known.
 - [dumps](dumps/README.md): the flash and BootROM dumps, and how the BootROM was entered
 - [origin.md](docs/notes/origin.md): what the box and the shops say, and who may make the camera
 - [next-steps.md](docs/notes/next-steps.md): what to do next
+
+## Licence
+
+The code and documents of this project are under the [MIT licence](LICENSE), except:
+
+- [doom](doom/README.md): GNU General Public License, version 2 or later
+- [sdk/mp3](sdk/mp3/README.md): Apache License 2.0
+- the font in [sdk/firmware/assets](sdk/firmware/assets/Fredoka-OFL.txt): SIL Open Font License
+- [dumps](dumps/README.md) and [datasheets](datasheets): works of the camera's and the chips'
+  makers, to whom they belong
