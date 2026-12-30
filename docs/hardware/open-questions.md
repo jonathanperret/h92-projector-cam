@@ -8,13 +8,26 @@ goes to its page, marked *seen*, and into the emulator, in the same piece of wor
 program of ours in RAM ([run_ram.py](../../tools/run_ram.py)). *Bench*: a meter, an oscilloscope or
 the owner's hands. None needs the flash to be written. The USB broker passes few
 writes, so a test that writes a register needs a program in RAM. **Reading a register can change
-it** (queues, flags): look at its page first.
+it** (queues, flags): look at its page first. What is missing beside these questions, whole parts of
+peripherals included: [coverage.md](coverage.md).
 
 ## First, because others depend on them
 
 | Question | What is known | Test |
 |---|---|---|
 | How long does the watchdog leave, for each period? | [clocks-power](soc/clocks-power.md#watchdog): it is on, period 5 | RAM: with interrupts off, loop without feeding it and time the restart; then again with bit 15 clear |
+
+## For apps
+
+What a game needs first ([coverage](coverage.md#what-an-app-needs)). Of the questions below, those on
+external line 0, on a start during a picture, on `R_RANDOM0` and on the image converter count too.
+
+| Question | What is known | Test |
+|---|---|---|
+| Which pairs of buttons can be told apart when held together? | [keys](camera/keys.md): five share one ADC input, so a pair gives one value, not known | Word or RAM: record the ADC while the owner holds each of the ten pairs, and each button with the power button |
+| Does our own code get sound out? | [audio](soc/audio.md): *read*, *run* | RAM: a tone of 440 Hz for half a second, at a low volume, with the DMA; the owner listens, or an oscilloscope on the loudspeaker |
+| Has this chip the *SDK*'s picture processor, with sprites and text layers? | [display](soc/display.md#display-controller): the stock firmware does not use it | Word: read `0xD0500000` to `+0x3FC`. RAM: write a register of it, read it back; then one sprite over a picture |
+| Can the DMA copy a sprite with a transparent colour? | [dma](soc/dma.md): *SDK* | RAM: a small copy with +0x10, +0x14 and bit 12 of +0x18 set |
 
 ## Chip
 
