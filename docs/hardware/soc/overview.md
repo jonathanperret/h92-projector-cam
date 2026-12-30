@@ -11,7 +11,7 @@ board, marked `GPCV2247F -QVM31 MPGHE16.00 2623`.
 | On-chip RAM | 4 KiB | At `0xF8000000` | [memory-map](memory-map.md) |
 | Boot | | BootROM, from the flash or USB | [boot](boot.md) |
 | Pins | 38 | Registers known | [gpio](gpio.md) |
-| Timers | Eight, 32 bits, with PWM | Eight; the stock firmware uses 16 bits of them; PWM not found | [timers](timers.md) |
+| Timers | Eight, 32 bits, with PWM | Eight; the count has 16 bits (*seen*); PWM not found | [timers](timers.md) |
 | DMA | 4 channels | 4 used; the stock firmware has code for 8, but channel 4 does not run (*seen*) | [dma](dma.md) |
 | ADC | 12 bits, 6 inputs, 100 thousand samples a second | One input used | [adc](adc.md) |
 | Serial | 2 UART, 2 I2C, SPI | One UART, one I2C, two SPI | [uart](uart.md), [i2c](i2c.md) |

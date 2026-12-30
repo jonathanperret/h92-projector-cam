@@ -19,6 +19,9 @@
 @   external line 0 waiting. R_INT_IRQNUM just before, and in bits 15:8 after all is masked again; its four values, the
 @   first in the lowest byte; the same, read a second time; time with interrupts off; flags that were up: bits 0 to 2 for
 @   F to H.
+@ - 0x500: timer F counts the rises of source B 7 (source A 5) for 0.25 s, with IOC12 (screen) and IOC13 (projector)
+@   looked at in the same turns. Counts; a byte each, rises of IOC12, falls of IOC12, rises of IOC13, falls of IOC13; of
+@   the counts, those that came less than 4 units after each of these four; time; the control register as read back.
 @ First word: 1 when done, 2 when time ran out. Nothing changed: 0x10 unknown argument, 0x11 the timers, the time bases or
 @ their interrupts are not as expected, 0x12 timer D or the CPU clock is not, 0x13 interrupts or the change of task are off,
 @ or the camera has just started.
@@ -58,7 +61,12 @@
         @ on the stack
         .equ    OLD, 0                  @ control register and preload of F, G, H
         .equ    LAST, 24                @ when timer F last moved, or the count seen last
-        .equ    LOCALS, 28
+        .equ    PINS, 28
+        .equ    EDGES, 32               @ time of the last of each of the four edges
+        .equ    LOCALS, 48
+        .equ    R_IOC_I_DATA, 0xc0000040
+        .equ    NEAR, 4
+        .equ    REFRESH_LENGTH, 140625  @ 0.25 s
 
         @ adds what timer D counted to r9; r0 is its count
         .macro  elapsed
@@ -99,6 +107,8 @@ example:
         beq     is_width
         cmp     r2, #3
         beq     is_base
+        cmp     r2, #5
+        beq     is_refresh
         cmp     r2, #4
         bne     out
         cmp     r1, #3
@@ -113,6 +123,10 @@ is_gate:
 is_width:
         cmp     r1, #2
         bhi     out
+        b       known
+is_refresh:
+        cmp     r1, #0
+        bne     out
         b       known
 is_base:
         tst     r1, #0xec
@@ -181,6 +195,8 @@ known:  mov     r3, #0x13
         beq     width
         cmp     r2, #3
         beq     base
+        cmp     r2, #5
+        beq     refresh
         b       several
         .ltorg
 
@@ -232,6 +248,84 @@ gate_look:
 2:      until   GATE_LENGTH, gate_look
         str     r9, [r5, #8]
         b       restore
+
+@ Which panel's refresh source B 7 is
+refresh: add    r11, r11, #30
+        ldr     r3, =0xa075             @ clear the flag, run, source B 7, source A 5 (counts the rises of source B)
+        ldr     r6, =TURNS
+        ldr     r10, =R_IOC_I_DATA
+        mvn     r0, #0xff00             @ no edge yet: long ago
+        str     r0, [sp, #EDGES]
+        str     r0, [sp, #EDGES + 4]
+        str     r0, [sp, #EDGES + 8]
+        str     r0, [sp, #EDGES + 12]
+        ldr     r0, [r10]
+        str     r0, [sp, #PINS]
+        irq_off r2
+        ldr     r12, [r7, #UPCOUNT]
+        str     r3, [r4]
+        ldr     r3, [r4, #UPCOUNT]
+        irq_back r2
+        str     r3, [sp, #LAST]
+        ldr     r0, [r4]
+        str     r0, [r5, #20]
+refresh_look:
+        irq_off r2                      @ the count before the pins: the edge that made it has then been seen
+        ldr     r0, [r7, #UPCOUNT]
+        ldr     r3, [r4, #UPCOUNT]
+        ldr     lr, [r10]
+        irq_back r2
+        elapsed
+        ldr     r0, [sp, #PINS]
+        str     lr, [sp, #PINS]
+        eor     r0, r0, lr              @ changed
+        mov     r1, #0
+        tst     r0, #1 << 12
+        beq     1f
+        tst     lr, #1 << 12
+        moveq   r1, #1
+        bl      edge
+1:      ldr     lr, [sp, #PINS]
+        tst     r0, #1 << 13
+        beq     1f
+        tst     lr, #1 << 13
+        mov     r1, #2
+        moveq   r1, #3
+        bl      edge
+1:      ldr     r0, [sp, #LAST]
+        str     r3, [sp, #LAST]
+        sub     r0, r3, r0
+        lsls    r0, r0, #16
+        beq     3f
+        ldr     r1, [r5, #4]
+        add     r1, r1, r0, lsr #16
+        str     r1, [r5, #4]
+        mov     r1, #0
+2:      add     r0, sp, #EDGES
+        ldr     r0, [r0, r1, lsl #2]
+        sub     r0, r9, r0
+        cmp     r0, #NEAR
+        bhs     1f
+        add     r0, r5, #12
+        ldrb    r2, [r0, r1]
+        add     r2, r2, #1
+        strb    r2, [r0, r1]
+1:      add     r1, r1, #1
+        cmp     r1, #4
+        blo     2b
+3:      until   REFRESH_LENGTH, refresh_look
+        str     r9, [r5, #16]
+        b       restore
+edge:   push    {r0, r2}                @ notes edge r1, 0 to 3, now
+        add     r2, sp, #EDGES + 8
+        str     r9, [r2, r1, lsl #2]
+        add     r0, r5, #8
+        ldrb    r2, [r0, r1]
+        add     r2, r2, #1
+        strb    r2, [r0, r1]
+        pop     {r0, r2}
+        bx      lr
+        .ltorg
 
 @ How far it counts
 width:  add     r11, r11, #5

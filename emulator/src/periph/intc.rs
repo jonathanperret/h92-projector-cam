@@ -32,12 +32,14 @@ type R = Option<(u32, Model)>;
 
 impl IntC {
     /// Number of the IRQ to serve. `pending` has bit n set for IRQ n (bit 0 stands for IRQ 64).
-    /// GUESS: the lowest number wins when several are pending.
+    /// The highest number wins when several are pending: seen with 0x17, 0x18 and 0x1C, in whatever order they came;
+    /// for the other lines inferred.
     pub fn irq(&self, pending: u64) -> u32 {
         if self.all || pending == 0 {
             return 0;
         }
         (1..=64u32)
+            .rev()
             .find(|n| pending >> (n & 63) & 1 != 0 && self.mask >> (64 - n) & 1 == 0)
             .unwrap_or(0)
     }

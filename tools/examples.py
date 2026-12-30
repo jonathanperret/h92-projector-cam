@@ -2,7 +2,7 @@
     python3 tools/examples.py [NAME ...]     clock timer loop adc dma rtc square turn refresh lines sprite invalidate; all of them if none is named
                                              sensor, projector, backlight, alternate, tone, handler, pace, rtcbits and timers run only if named
                                              cache, cost, replace and extrtc likewise, and what the first three left open: single tags counters cost2 buffer window sram writeback flashcache lock readahead
-    python3 tools/examples.py --owner-there NAME     irqs alarmflags pllen: could freeze the camera or switch it off, so only when the owner is there
+    python3 tools/examples.py --owner-there NAME     panel irqs alarmflags pllen wake wakeoff: could freeze the camera or switch it off, so only when the owner is there
     python3 tools/examples.py extrtc --save=FILE       keeps the registers of the power unit in a new file
     python3 tools/examples.py extrtc --compare=FILE    compares them with those of a file
     python3 tools/examples.py --look         only reads: the state of the camera and where the code would go
@@ -273,6 +273,14 @@ def timers(c,at):
     for b,s in((1,0),(1,1),(1,2),(1,3)):    # B only: A runs already, started before any program of ours
         r=go(0x300|b<<4|s); print(f'time base {"AB"[b]}, setting {s} ({(8<<s) if b else 4} Hz in the SDK), control {r[6]:#x}: {r[1]} flags in {ms(r[5]):.1f} ms'+(f', the first after {ms(r[2]):.2f} ms' if r[1] else '')+(f', {(r[1]-1)/(r[3]*UNIT):.3f} Hz' if r[1]>1 and r[3] else '')+f'; {r[4]} still at 1 after being cleared',flush=True)
     assert not late,'time ran out: '+' '.join(map(hex,late))
+def panel(c,at):    # which panel's refresh source B 7 is
+    go,ms,late=timers_ask(c); four=lambda w:struct.unpack('4B',struct.pack('<I',w)); fits=[0]*4; n=0; edges=[0]*4
+    for _ in range(8):    # the two panels drift past each other, so that chance matches do not last
+        r=go(0x500); n+=r[1]; e,f=four(r[2]),four(r[3]); fits=[a+b for a,b in zip(fits,f)]; edges=[a+b for a,b in zip(edges,e)]
+        print(f'{r[1]} counts in {ms(r[4]):.1f} ms; rises and falls of IOC12, then of IOC13: {" ".join(map(str,e))}; counts just after each of them: {" ".join(map(str,f))}')
+    assert not late and n>8*8,'too few counts, or time ran out'
+    best=[k for k in range(4) if fits[k]>=.97*n and abs(edges[k]-n)<=8]
+    print('source B 7 is '+' and '.join(('the rise of IOC12, the screen','the fall of IOC12, the screen','the rise of IOC13, the projector','the fall of IOC13, the projector')[k] for k in best) if best else 'source B 7 follows neither pin')
 def irqs(c,at):    # with the owner beside the camera: a wrong guess about the interrupt controller could hang it
     go,ms,late=timers_ask(c)
     rules=dict(lowest=min,highest=max,first=lambda w:w[0],last=lambda w:w[-1]); fits=set(rules); clean=0
@@ -356,6 +364,12 @@ def alarmflags(c,at):    # with the owner beside the camera: nothing read shows 
         print(f'  {s[5]:#x} at the end; R_EXTRTC_CTRL {s[6]:#x}; IRQ 0x23 was {"masked" if s[7] else "not masked"}; the counter went on by {(r[5]-r[3]&0xffffffff)/128:.2f} s in {(r[6]>>16)*10} ms; longest access {(r[6]&0xffff)*UNIT*1e6:.0f} us')
         assert mask()==before,'the mask of IRQ 0x23 is not put back'
     print('an alarm already past '+('rings' if came[1] else 'does not ring')+' within 0.4 s'); assert came[0],'the alarm ahead did not come: this shows nothing'
+AHEAD=90    # seconds
+def wake(c,at):    # leaves the alarm on: unplug the cable, and the stock firmware switches off with it
+    r=extrtc_ask(c,0x60000|AHEAD); assert r[3]&255==2,'the alarm is not on'
+    print(f'the alarm is {(r[2]-r[1])/128:.0f} s ahead, at {time.strftime("%H:%M:%S",time.localtime(time.time()+AHEAD))} by the computer; `wakeoff` takes it off')
+def wakeoff(c,at):
+    r=extrtc_ask(c,0x60000); print(f'R_EXTRTC_INT_ENABLE {r[3]&255:#x}, R_EXTRTC_INT_STATUS {r[3]>>8&255:#x}'); assert not r[3]&0xffff
 def pllen(c,at):    # with the owner beside the camera: the register sets the CPU's clock
     r=extrtc_ask(c,0x50000,(1,4)); p=[r[5]>>8*i&255 for i in range(3)]
     print(f'R_SYSTEM_PLLEN {r[1]:#x}; {r[6]>>16:#x} (bits 15:0) after its own value was written; with bit 15 written 0: {r[2]:#x} at once, {r[3]:#x} once R_SYSTEM_POWER_STATE was not 0; {r[4]:#x} after the old value was written')
@@ -471,8 +485,8 @@ def lock(c,at):
     assert r[0]==1,'still locked: switch the camera off and on' if r[0]==2 else 'result '+hex(r[0])
 ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square,turn=turn,refresh=refresh,lines=lines,sprite=sprite,invalidate=invalidate)
 NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate,tone=tone,handler=handler,pace=pace,rtcbits=rtcbits,timers=timers,extrtc=extrtc,cache=cache,replace=replace,cost=cost,single=single,tags=tags,counters=counters,cost2=cost2,buffer=buffer,window=window,sram=sram,writeback=writeback,flashcache=flashcache,lock=lock,readahead=readahead)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment, or make a sound
-OWNER=dict(irqs=irqs,alarmflags=alarmflags,pllen=pllen)    # only with --owner-there as well: not known to be harmless
-FILE=dict(irqs='timers',alarmflags='extrtc',pllen='extrtc',single='replace',tags='cache',counters='cache',cost2='cost',buffer='cost',window='cost',sram='cost',writeback='modes',flashcache='modes',lock='modes')    # the others have a program of their own name
+OWNER=dict(panel=panel,irqs=irqs,alarmflags=alarmflags,pllen=pllen,wake=wake,wakeoff=wakeoff)    # only with --owner-there as well: not known to be harmless
+FILE=dict(irqs='timers',panel='timers',alarmflags='extrtc',pllen='extrtc',wake='extrtc',wakeoff='extrtc',single='replace',tags='cache',counters='cache',cost2='cost',buffer='cost',window='cost',sram='cost',writeback='modes',flashcache='modes',lock='modes')    # the others have a program of their own name
 def run(c,names,wait=1,look=False):
     failed=[]
     for n in names:

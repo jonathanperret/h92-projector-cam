@@ -160,8 +160,9 @@ The stock firmware packs the days since then in 12 bits (*read*, `0x70EF8`), so 
 it. With a charger in, or the power key held, the chip goes on running (*inferred*: the stock
 firmware provides for it): the program must then wait, or restart it with the [watchdog](#watchdog).
 
-An alarm of the power unit, enabled in its register `0x50`, may start the chip (a *guess*); not
-checked on the camera: [open questions](../open-questions.md#chip). In passing: the stock firmware
+An alarm of the power unit, enabled in its register `0x50`, may start the chip (a *guess*).
+Tried with [wake](../examples.md#wake-an-alarm-left-on), nothing lit up at the alarm's time (*seen*),
+which decides nothing: [open questions](../open-questions.md#chip). In passing: the stock firmware
 switches itself off again after such a start ([how it switches off and
 on](../../notes/firmware.md#switching-off-and-on)).
 
@@ -420,16 +421,18 @@ put there needs its lines invalidated first: the old code runs otherwise (*seen*
 [more of it](../examples.md#the-cache-more-of-it).
 
 **In the emulator**: the clock is modelled, with 2 cycles for each instruction (a *guess*); +0x3C
-reads 2 and bit 15 of +0x5C stays as written. The real-time clock and the power unit keep the time
-and raise their interrupts; the alarm of the first is not modelled, that of the second is.
-*Guesses*: bit 15 of `R_RTC_CTRL` alone runs the real-time clock; both clocks change second
-together; neither is ever busy; writing register `0x15` loads the counter, and reading `0x30` holds
-the other five bytes; a 0 clears a bit of `0x40` and a 1 leaves it; an alarm already past does not
-ring. The other registers of the power unit are a memory, zeros without a battery; they and the
-counter outlive a power-off. The camera goes off when bit 0 of +0x64 is cleared and neither the
-power key nor a charger supplies it (*inferred*). An alarm switches it on if bits 1 and 2 of `0x50`
-are set (*guess*). The watchdog is modelled, with a period that doubles at each step from 0.5 s for
-2 (a *guess* but for the 0.5 s).
+reads 2 and bit 15 of +0x5C stays as written, 1 at reset (*inferred*). The real-time clock and the
+power unit keep the time and raise their interrupts; the alarm of the first is not modelled, that of
+the second is. *Guesses*: bit 15 of `R_RTC_CTRL` alone runs the real-time clock; both clocks change
+second together; neither is ever busy; writing register `0x15` loads the counter, and reading `0x30`
+holds the other five bytes; a 0 clears a bit of `0x40` and a 1 leaves it; an alarm already past does
+not ring. **The alarm rings at the exact count, unlike the camera's**, whose rule is not known. The
+other registers of the power unit are a memory, zeros without a battery, so four read otherwise than
+on the camera (*seen*): `0x03` 0 for 2, `0x60` `0x0F` for `0x1F`, `0x66` `0xC7` for `0xFF`, `0x69` 0
+for `0xC0`. They and the counter outlive a power-off. The camera goes off when bit 0 of +0x64 is
+cleared and neither the power key nor a charger supplies it (*inferred*). An alarm switches it on if
+bits 1 and 2 of `0x50` are set (*guess*). The watchdog is modelled, with a period that doubles at
+each step from 0.5 s for 2 (a *guess* but for the 0.5 s).
 
 The cache is modelled for its contents: DMA, codecs, scalers, microphone and USB write the memory
 only, so what was *seen* around DMA happens there too, and `h92emu` lists at its end the

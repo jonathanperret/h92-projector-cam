@@ -63,10 +63,10 @@ _g->freehead = &_g->freetail;     // killough
 //s_sounds.c
 //******************************************************************************
 
-_g->snd_SfxVolume = 15;
+_g->snd_SfxVolume = 5; /* Changed for the H92 port: 15, the loudest, is too loud */
 
 // Maximum volume of music. Useless so far.
-_g->snd_MusicVolume = 15;
+_g->snd_MusicVolume = 5; /* Changed for the H92 port, as above */
 
 
 //******************************************************************************
