@@ -232,6 +232,8 @@ pub fn amplitude(samples: &[i16], hz: f64, rate: f64) -> f64 {
 /// (bits of the control register), and the output's supply.
 pub struct Silence {
     before: (u32, u32),
+    /// The output's volume at the last look: a muted app may only lower it
+    pub volume: u32,
     pub samples: usize,
 }
 impl Silence {
@@ -250,28 +252,32 @@ impl Silence {
         m.bus.log.entries.clear();
         Silence {
             before: Silence::now(m),
+            volume: m.bus.per.latched(Self::VOLUME) & 0x3F,
             samples: 0,
         }
     }
-    /// Looks at every value written to the registers since the last look, and at every sample.
+    /// Looks at every value written to the registers since the last look, and at every sample. The log keeps four
+    /// different values of a register at most: look often while the volume goes down.
     pub fn check(&mut self, m: &mut Machine) {
         let sound = m.take_sound();
         assert!(sound.iter().all(|s| *s == 0));
         self.samples += sound.len();
         assert_eq!(Silence::now(m), self.before);
         for ((a, write, ..), e) in &m.bus.log.entries {
-            let kept = match *a {
-                _ if !write => continue,
-                Self::CONTROL => (0x107F, self.before.0),
-                Self::SUPPLY => (0x100, self.before.1),
-                Self::VOLUME => (0x3F, 0),
-                _ => continue,
+            let right = |v: u32| match *a {
+                Self::CONTROL => v & 0x107F == self.before.0,
+                Self::SUPPLY => v & 0x100 == self.before.1,
+                _ => v & 0x3F <= self.volume,
             };
+            if !write || ![Self::CONTROL, Self::SUPPLY, Self::VOLUME].contains(a) {
+                continue;
+            }
             assert!(!e.more_values, "values were left out: {a:#x} {e:?}");
             for v in &e.values {
-                assert_eq!(v & kept.0, kept.1, "{a:#x} {v:#x}");
+                assert!(right(*v), "{a:#x} {v:#x}");
             }
         }
+        self.volume = m.bus.per.latched(Self::VOLUME) & 0x3F;
         m.bus.log.entries.clear();
     }
 }

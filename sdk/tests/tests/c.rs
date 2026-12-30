@@ -1,6 +1,6 @@
 //! Apps in C.
 use fatfs::FatType;
-use h92_app_tests::{App, empty_card, files, fill, frequency, heard, noise, read, section};
+use h92_app_tests::{App, Silence, empty_card, files, fill, frequency, heard, noise, read, run, section};
 use h92emu::periph::sdc::Card;
 
 #[test]
@@ -39,13 +39,15 @@ fn a_tone_and_a_stream() {
 
 #[test]
 fn a_muted_app_in_c_is_silent() {
-    let mut app = App::in_c_muted("examples/sound.c");
-    app.run(1.0);
-    app.press(1, 0.5);
-    app.run(0.1);
-    assert!(app.sound.iter().all(|s| *s == 0));
-    // The output's volume
-    assert_eq!(app.m.bus.per.latched(0xC00E_002C) & 63, 0);
+    let mut m = App::in_c_muted("examples/sound.c").m;
+    let mut silence = Silence::from_now_on(&mut m);
+    for step in 0..80 {
+        // The first tone, then another
+        m.hold((50..55).contains(&step).then_some(1));
+        run(&mut m, 0.02);
+        silence.check(&mut m);
+    }
+    assert!(silence.volume == 0 && silence.samples > 10_000, "{}", silence.samples);
 }
 
 #[test]
