@@ -4,8 +4,7 @@ The [teardown photos](../photos/teardown-01-shells-split.jpg) in reverse, replac
 reassembly where there is one (from picture 2 on). Yellow marks are screws,
 blue marks are parts and plugs. The positions are *seen* in the photos; what is *inferred* says so.
 Pictures 1 to 8 are all turned the same way: lens up, battery socket on the left, USB socket on the
-right. No photo shows the rear part of the case, or the camera before its shells were split:
-[what is missing](#what-the-photos-do-not-show).
+right. What no photo shows is listed [at the end](#what-the-photos-do-not-show).
 
 Screws counted: 4 for the board, 4 for the projector unit, 6 for the tray, 2 for the battery strap,
 2 for the fan, 2 for each blue cap, 1 for each button board. Lengths were not noted: keep each group
@@ -228,17 +227,22 @@ This is a view from the front, with the lens towards you.
 
 ![The button boards, each held by one screw in its tab](../photos/reassembly/9-buttons.jpg)
 
-9. Fit the rear part. The slots along the edge of the shells are probably for its clips
-   (*inferred*).
+![The rear part, almost on, seen from above](../photos/reassembly/9-rear-part.jpg)
+
+9. Fit the rear part, with the window over the screen and the power key at the bottom left, seen
+   from the rear. Clips hold it: along the top edge there is one in the middle and one at each end. The
+   slots along the bottom edge are probably for clips too (*inferred*). Line the clips up with their
+   slots, then press along the edges until no gap is left. Do not press on the window.
+10. Press each of the six keys: it must click and come back up.
 
 ![The front ring, beside the open shells](../photos/reassembly/9-ring.jpg)
 
-10. Put the blue ring back over the lens. The slots in the shells' front edge suggest that it is
+11. Put the blue ring back over the lens. The slots in the shells' front edge suggest that it is
     pushed on and turned (*inferred*).
 
 ## What the photos do not show
 
-- The rear part of the case: how it fits on the shells, and its screws if it has any.
+- The inside of the rear part, and its bottom edge.
 - Any other screws between the two shells. The front corners of the shell have two holes that could
   take some (*inferred*).
 
