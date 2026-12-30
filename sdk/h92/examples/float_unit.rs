@@ -46,6 +46,7 @@ macro_rules! read {
 
 fn main(mut h: H92) {
     let _serial = h.usb.serial();
+    h92::usb::print_too(true);
     let mut lines = String::from("Floating-point unit\n\n");
     // mrc p10, 7, r0, c0, c0, 0 and mrc p1, 1, r0, c0, c0, 0
     let answers = [
