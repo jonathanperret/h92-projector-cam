@@ -1,0 +1,18 @@
+[workspace]
+
+[package]
+name = "play"
+description = "Plays a Game Boy Advance game in the emulator from a script of keys, and measures it"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-2.0-or-later"
+publish = false
+
+[dependencies]
+h92emu = { path = "../../emulator", default-features = false }
+
+[lints.clippy]
+all = "deny"
+
+[profile.dev]
+opt-level = 2

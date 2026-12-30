@@ -67,7 +67,10 @@ a game plays, which games need together, so they do it only in the menu and in t
 Start, Select, L and R stay down in the game for as long as the key is held.
 
 The camera sees two keys at a time, and Power with them: two directions, or one with A, and B with
-any of these. A game that needs B held for 3 seconds ends.
+any of these. A game that needs B held for 3 seconds ends: where B is for running, let it go now and
+then. Games that need L or R in the middle of the action are awkward, since the menu stops them each
+time. Those that wait for the player, and those that need only the directions, A and B, suit the
+camera best.
 
 What a game saves is written to `APPS/NAME.sav`, half a second after the game has written it, and
 when the menu opens. So wait for a second after saving before you hold Power or switch the camera
@@ -76,6 +79,8 @@ The file has the format of other emulators: 32, 64 or 128 KiB, or 512 bytes or 8
 
 ## What is missing
 
+- Some games that save to RAM never get past a white, silent screen. The cause is not known; other
+  games with such saves work. Most games start: of 21 of 4 to 32 MiB, 19 do, with correct pictures.
 - Save states, cheats, and all that joins two consoles. Tilt sensors and the like.
 - Speed in heavy games: below.
 - The emulated console is not exact to the clock cycle, and a few games depend on that. A write of
@@ -111,6 +116,12 @@ screen's own use of the memory, so expect a camera to be slower.
 The older Skyland is a hard case: it changes the picture at each line and has all four timers
 running.
 
+Many larger games are too slow in their heavy scenes: races on a tilted plane, video over the whole
+screen and scenes with many layers run at 64 to 86 % of the console's pace in the emulator, with 10
+to 12 pictures shown a second. The time goes to many things, none of them much larger than the
+others: the game's translated code takes 10 to 33 %, the larger picture 4 to 11 %. In one game the
+translation itself takes a quarter; the cause is not known.
+
 ## Licence and origin
 
 **All of this folder is under the GNU General Public License, version 2 or later**, but for what
@@ -129,6 +140,7 @@ comes with gpSP, by Normmatt and the VBA-M team, with its [source](engine/bios).
 | [engine](engine) | gpSP at commit `e887ade1761fbd7622ad0f41e7966741b8e7e8ba` of <https://github.com/libretro/gpsp>, without the parts for other processors and systems. What was changed is marked "Changed for the H92 port" or is under `#ifdef H92` |
 | [port](port) | The camera's side, new |
 | [test](test) | A cartridge that tests the program, new |
+| [play](play) | Plays a game in the emulator from a script and measures it, new |
 
 ## Why gpSP
 
@@ -163,5 +175,20 @@ which came after ARMv4T, `BLX` and `CLZ`.
 - With `GBA_TESTS=/path/to/gba-tests`, a copy of
   [jsmolka's tests](https://github.com/jsmolka/gba-tests), it also runs those for the processor and
   the memories. They are not in this repository because their header holds Nintendo's logo.
+
+- [play](play) tries a game in the emulator without a hand on the keys:
+
+  ```sh
+  python3 gba/build.py
+  cd gba/play
+  cargo run --release -- ../build/gba.elf game.gba /tmp/game w8 p S w3 A*3/2 p RA:1 p
+  ```
+
+  This waits for 8 s, takes a picture, presses Start, waits, presses A three times and so on;
+  without arguments it lists the steps. It writes the pictures and the saved game, and prints the
+  pace, the sound's peak and the functions that take the most time. `--sav` gives the game a saved
+  one to begin with, `--date` sets the clock. The keys are pressed whatever the screen shows, so
+  look at the pictures: a run without an error does not mean that the game works. With `--live
+  FOLDER`, `python3 gba/play/watch.py FOLDER` shows the screens of running games in the browser.
 
 The icon was drawn for this port.

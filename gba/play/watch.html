@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Games in the emulator</title>
+<style>
+body { font: 15px system-ui; background: #16181c; color: #ddd; margin: 24px }
+h1 { font-size: 19px }
+#games { display: flex; flex-wrap: wrap; gap: 24px }
+.game { width: 640px; max-width: 100% }
+.game.ended canvas { opacity: .45 }
+canvas { width: 100%; image-rendering: pixelated; background: #000; display: block }
+.name { font-weight: 600; margin: 8px 0 2px }
+.state, #none { color: #aaa; font-variant-numeric: tabular-nums }
+</style>
+<h1>Games in the emulator</h1>
+<p id="none"></p>
+<div id="games"></div>
+<script>
+const shown = new Map(), box = document.getElementById("games"), none = document.getElementById("none");
+let version;
+
+function draw(canvas, bytes) {   // a binary PPM file
+  let at = 0;
+  const words = [];
+  while (words.length < 4) {
+    while (bytes[at] <= 32) at++;
+    let word = "";
+    while (bytes[at] > 32) word += String.fromCharCode(bytes[at++]);
+    words.push(word);
+  }
+  at++;
+  const image = new ImageData(+words[1], +words[2]);
+  for (let to = 0; to < image.data.length; to += 4) {
+    image.data.set(bytes.subarray(at, at += 3), to);
+    image.data[to + 3] = 255;
+  }
+  if (canvas.width != image.width || canvas.height != image.height)
+    [canvas.width, canvas.height] = [image.width, image.height];
+  canvas.getContext("2d").putImageData(image, 0, 0);
+}
+
+function add(id) {
+  const part = document.createElement("div");
+  part.className = "game";
+  const canvas = part.appendChild(document.createElement("canvas"));
+  const [name, state] = ["name", "state"].map(kind =>
+    Object.assign(part.appendChild(document.createElement("div")), { className: kind }));
+  box.append(part);
+  shown.set(id, { part, canvas, name, state, picture: 0 });
+}
+
+async function look() {
+  try {
+    const games = await (await fetch("games")).json();
+    for (const [id, old] of shown)
+      if (!games.some(g => g.id == id)) { old.part.remove(); shown.delete(id); }
+    for (const game of games) {
+      if (!shown.has(game.id)) add(game.id);
+      const to = shown.get(game.id), ended = game.age > 5;
+      to.part.classList.toggle("ended", ended);
+      to.name.textContent = game.game;
+      to.state.textContent = [game.time.toFixed(1) + " s", game.pace == null ? "" : "pace " + game.pace + " %",
+        game.step, game.note, ended ? "no change for " + Math.round(game.age) + " s" : ""].filter(Boolean).join(" · ");
+      if (game.picture != to.picture) {
+        const got = await fetch("picture/" + game.id);
+        if (got.ok) { draw(to.canvas, new Uint8Array(await got.arrayBuffer())); to.picture = game.picture; }
+      }
+    }
+    none.textContent = games.length ? "" : "No game is running.";
+    const now = await (await fetch("version")).text();
+    if (version && version != now) location.reload();
+    version = now;
+  } catch { none.textContent = "watch.py does not answer."; }
+  setTimeout(look, 50);
+}
+look();
+</script>
+</html>
