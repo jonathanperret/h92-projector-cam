@@ -37,10 +37,14 @@ use usb_device::bus::UsbBusAllocator;
 use usb_device::device::{StringDescriptors, UsbDevice, UsbDeviceBuilder, UsbDeviceState, UsbVidPid};
 use usbd_serial::SerialPort;
 
+use crate::sensor::{self, Sensor, Size};
+use gpcv2247f::i2c::I2c;
+
 mod composite;
 mod disk;
 mod link;
 mod loader;
+mod webcam;
 
 pub use disk::{Blocks, DiskEnd};
 pub use driver::{disconnect, Speed, Usb as Bus};
@@ -73,11 +77,16 @@ static PRINT_TOO: Mutex<core::cell::Cell<bool>> = Mutex::new(core::cell::Cell::n
 /// The socket. One thing at a time can be behind it.
 pub struct Usb {
     token: Option<peripherals::Usb>,
+    /// Of the webcam's pictures, while the sensor is on for them
+    quality: Option<webcam::Quality>,
 }
 
 impl Usb {
     pub(crate) fn new(token: peripherals::Usb) -> Usb {
-        Usb { token: Some(token) }
+        Usb {
+            token: Some(token),
+            quality: None,
+        }
     }
 
     /// The bus for the classes of [`usb_device`], once: `None` if it was taken before. The app must call
@@ -101,6 +110,53 @@ impl Usb {
     /// Takes what a program on the computer has sent to the app, up to the length of `to`; 0 if nothing has come.
     pub fn read(&mut self, to: &mut [u8]) -> usize {
         composite::with(|d| d.functions.link.received().take(to)).unwrap_or(0)
+    }
+
+    /// Whether a computer takes the pictures of the webcam.
+    pub fn webcam_is_on(&mut self) -> bool {
+        composite::with(|d| d.functions.webcam.is_on()).unwrap_or(false)
+    }
+    /// The pictures of the sensor for the webcam, if a computer wants them: to be called again and again, from
+    /// [`Usb::connect`] on. The sensor is switched on and off here, and the quality of the pictures follows the speed of the
+    /// bus. A call takes about as long as a picture, or no time if none is wanted. While the sensor is on it needs 2.5 MB of
+    /// the heap.
+    pub fn webcam(&mut self, sensor: &mut Sensor, i2c: &mut I2c) -> Result<(), sensor::Error> {
+        if !self.webcam_is_on() {
+            if self.quality.take().is_some() {
+                sensor.stop(i2c);
+            }
+            return Ok(());
+        }
+        let quality = match self.quality {
+            Some(q) => q,
+            None => {
+                sensor.start(i2c, Size::Middle)?;
+                if sensor.start_film().is_err() {
+                    sensor.stop(i2c);
+                    return Err(sensor::Error::NoMemory);
+                }
+                *self.quality.insert(webcam::Quality::FIRST)
+            }
+        };
+        // The interrupt starts the next picture too, but not at once
+        let ready = composite::with(|d| {
+            d.serve();
+            d.functions.webcam.is_ready()
+        });
+        if ready == Some(true) {
+            // The exposure follows the live pictures
+            let _ = sensor.next_frame(i2c);
+            let file = sensor.film_picture(quality.value()).map_err(|e| match e {
+                crate::image::Error::NoMemory => sensor::Error::NoMemory,
+                _ => sensor::Error::NoPictures,
+            })?;
+            self.quality = Some(quality.next(file.len(), gpcv2247f::usb::speed()));
+            composite::with(|d| {
+                d.functions.webcam.give(file);
+                d.serve();
+            });
+        }
+        Ok(())
     }
 
     /// Makes the camera a serial port (CDC-ACM), which needs no driver on the computer. It works in the interrupt from

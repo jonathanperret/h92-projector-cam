@@ -7,6 +7,7 @@
 //!
 //! All of it runs in the USB interrupt, so nothing here may wait. What takes longer belongs in the app's own time.
 use super::link::Link;
+use super::webcam::Webcam;
 use super::{identity, interrupt, Bus, Irq, Speed};
 use alloc::boxed::Box;
 use alloc::vec::Vec;
@@ -33,15 +34,19 @@ pub(crate) trait Function: UsbClass<Bus> {
 }
 
 pub(crate) struct Functions {
+    pub webcam: Webcam,
     pub link: Link,
 }
 impl Functions {
-    fn new(_: &'static UsbBusAllocator<Bus>) -> Functions {
-        Functions { link: Link::new() }
+    fn new(bus: &'static UsbBusAllocator<Bus>) -> Functions {
+        Functions {
+            webcam: Webcam::new(bus),
+            link: Link::new(),
+        }
     }
     /// In the order of their interfaces
-    fn all(&mut self) -> [&mut dyn Function; 1] {
-        [&mut self.link]
+    fn all(&mut self) -> [&mut dyn Function; 2] {
+        [&mut self.webcam, &mut self.link]
     }
 }
 
@@ -63,7 +68,6 @@ impl Descriptors {
         }
     }
     /// The speed of the bus that they are for
-    #[allow(dead_code)] // for the functions to come
     pub fn speed(&self) -> Speed {
         self.speed
     }
@@ -73,7 +77,6 @@ impl Descriptors {
         self.bytes.extend(body);
     }
     /// The next `count` interfaces are one function: needed for more than one.
-    #[allow(dead_code)] // for the functions to come
     pub fn association(&mut self, first: u8, count: u8, [class, subclass, protocol]: [u8; 3]) {
         self.write(11, &[first, count, class, subclass, protocol, 0]);
     }
@@ -84,7 +87,6 @@ impl Descriptors {
         self.write(4, &[number, setting, 0, class, subclass, protocol, 0]);
     }
     /// `largest` packet and `interval` for the speed of this bus. `more`: what the class adds
-    #[allow(dead_code)] // for the functions to come
     pub fn endpoint<D: EndpointDirection>(&mut self, e: &Endpoint<Bus, D>, largest: u16, interval: u8, more: &[u8]) {
         self.bytes[self.endpoints] += 1;
         let [low, high] = largest.to_le_bytes();
@@ -242,11 +244,11 @@ impl Composite {
     pub fn configured(&self) -> bool {
         self.device.state() == UsbDeviceState::Configured
     }
-    fn serve(&mut self) {
+    pub fn serve(&mut self) {
         loop {
             // No heap here: this also runs after a panic
-            let [link] = self.functions.all();
-            if !self.device.poll(&mut [&mut self.layout, link]) {
+            let [webcam, link] = self.functions.all();
+            if !self.device.poll(&mut [&mut self.layout, webcam, link]) {
                 break;
             }
         }

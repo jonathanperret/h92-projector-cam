@@ -59,3 +59,35 @@ fn leave() {
     assert!(put(&mut c, &d, 3, 1, &[]));
     assert!(c.m.usb_until(1.0, |m| m.bus.per.usb.host.device.is_none()).unwrap());
 }
+
+/// The choice of pictures, the pictures themselves, and the sensor off again when the computer has enough.
+#[test]
+fn webcam() {
+    let mut c = Camera::with_app(None, &elf("usb_webcam", true));
+    c.m.plug_in_computer();
+    let d = c.m.enumerated(3.0).unwrap();
+    println!("{:x?}", d.configuration);
+    let ends: Vec<_> = d.endpoints().iter().map(|e| (e.address, e.kind, e.largest)).collect();
+    assert_eq!(ends, [(0x85, 1, 256), (0x85, 1, 512)]);
+    let choice = c.m.control_in([0xa1, 0x81, 0, 1, 1, 0, 26, 0]).unwrap();
+    assert_eq!(choice.len(), 26);
+    assert_eq!(c.m.control_in([0xa1, 0x86, 0, 1, 1, 0, 1, 0]).unwrap(), [3]);
+    for what in [1, 2] {
+        c.m.control_out([0x21, 1, 0, what, 1, 0], &choice).unwrap();
+    }
+    assert!(c.m.control_in([0xa1, 0x81, 0, 2, 0, 1, 1, 0]).is_err());
+    for time in 0..2 {
+        c.m.set_interface(1, 2).unwrap();
+        let pictures = c.m.usb_pictures(0x85, 3.0).unwrap();
+        println!("{:?}", pictures.iter().map(Vec::len).collect::<Vec<_>>());
+        assert!(pictures.len() > 5, "time {time}");
+        for p in &pictures {
+            assert!(p.starts_with(&[0xff, 0xd8]) && p.ends_with(&[0xff, 0xd9]));
+        }
+        c.m.set_interface(1, 0).unwrap();
+        c.run(SECOND / 2);
+        // The link works all the time
+        let text = get(&mut c, &d, 1, 4096).unwrap();
+        assert_eq!(text, b"pictures: true\r\npictures: false\r\n");
+    }
+}
