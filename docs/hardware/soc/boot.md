@@ -135,9 +135,6 @@ measured with its rate were 5 s (*seen*).
 
 The SDRAM may stay at address 0 (*seen*).
 
-**In the emulator**: the BootROM runs from its reset vector, its USB download mode too, with the
-enumeration skipped. The straps read 0.
-
 The BootROM's modes, commands and use of memory: [bootrom.md](../../notes/bootrom.md).
 
 **Sources.** BootROM: `0x39FC` (straps), `0x20C4` (pins of the flash), `0x33D8` (header), `0x3390`

@@ -60,8 +60,8 @@ came with the rises of `IOC12`, its edge bit being 1. Line 2 gave no flag in eit
 had to be chosen in the pin registers, and the projector may be off.
 
 The flag is set with the interrupt masked in the controller too (*seen*), so a program can wait for
-it in a loop. **Line 1 raises IRQ `0x16`** (*seen*): a routine for it was called once for each
-of 13 rises of `IOC13`, with the pin still at 1, and line 0 went on beside it.
+it in a loop. **Line 1 raises IRQ `0x16`** (*seen*): its routine was called once for each of 13
+rises of `IOC13`, with the pin still at 1, and line 0 went on beside it.
 
 **Beside the stock firmware**, its routine for line 0 writes back the whole register, and so clears
 the flags of the other lines too (*read*, `0x1B520`). To wait for the flag of line 1, mask IRQ
@@ -74,15 +74,6 @@ a line that is switched off (*read*, *run*).
 
 **Examples:** [lines](../examples.md#lines-the-external-interrupt-lines),
 [handler](../examples.md#handler-an-interrupt-at-each-projector-refresh).
-
-**In the emulator**: lines 0 and 1 follow `IOC12` and `IOC13`, each with the edge asked for, with
-the interrupt masked too; line 2 never gets an edge. *Guesses*: the edge bit of line 0 works like
-that of line 1, and a flag comes also while its line's enable bit is 0.
-
-## Emulator and sources
-
-**In the emulator**: modelled, but for FIQ, `0x1B`, `0x27`, `0x2F` and `0x30`. The highest number
-wins, on all lines. That everything is masked at reset is a *guess*.
 
 **Sources.** Stock firmware: `0x1C880`, `0x1C8FC`, `0x1CA78`, `0x1CB10`, `0x1B520` to `0x1B740`,
 `0x16D98` (timers), `0x1300C` (ADC), `0x560E0` (codecs), `0x628C8` (scalers), `0x1430C` (`0x23`),

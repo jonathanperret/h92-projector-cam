@@ -514,3 +514,95 @@ The games take their pieces and places from
 [`R_RANDOM0`](../hardware/soc/display.md#display-controller), and the alarm which of three tunes it
 plays (`0x70F7C`). So does the code that drops sounds after a
 [failed check of the flash chip](#what-a-failed-check-does). The register is also written, to pass the time (*read*).
+
+## Webcam or disk
+
+The stock firmware chooses when its USB screen opens, by the state of the card, the byte at
+`0xBCED3`: 0 none, 1 being prepared, 2 ready, 3 error. Only 2 gives the disk; anything else gives
+the webcam, which then stays, even if the card becomes ready later (*read*, `0x2A7E4` to
+`0x2A8CC`). The webcam has no bulk endpoint, so none of the vendor commands: tools that
+need them find nothing to talk to.
+
+When the camera starts with a cable and a card in, the two are in a race. In our emulator the card
+is ready some 0.7 s after the start, and the USB screen opens after the start-up sound, at 4.3 s:
+the disk comes. If the sound is left out, the screen opens at 0.68 s, just too early: the webcam
+comes (*run*). The sound is left out only if the numbers of the flash chip are refused, and then
+one time in four, at random ([firmware.md](#the-check-of-the-flash-chip)).
+So a camera with its own flash chip should give the disk, unless its card takes more than some 4 s
+to be ready (*inferred*); on the camera, how long that takes was not measured.
+
+## Restart with a computer on the cable
+
+After a reset, with a cable in and the power key up, the stock firmware switches itself off
+(*run*; *read*, `0x20298` to `0x202C8`): it stays on only if the key is held, or for an alarm. So
+a program that restarts the chip does not bring the disk back by itself. The branch at `0x202B0`
+is the test of the key. A program can copy the stock firmware's image from the flash's window to
+address 0 itself, as the BootROM does, write `0xEA000005` ("always") there in the copy, and jump
+to 0: the disk comes back with nobody at the camera (*run*).
+
+Two more changes in the copy (*run*):
+
+- **The disk, never the webcam** ([words below](#words-of-the-restart)). The USB screen waits until
+  the card is ready (state 2), but for 250 looks, some 7 s, at most, and then always starts the
+  disk. The disk's set-up and its vendor commands need no card, and the disk looks for one itself
+  once a second (*read*, `0x50D0`, `0x10700`, `0xF644`), so a card that comes later is found
+  (*run*). The branch at `0x245CC` changes too: the task that watches the card (`0x245BC`) then
+  leaves it alone while USB is in use, or it would mount a card that comes late, and make folders on
+  it, while the computer uses it (*run*). Without the start-up sound the disk comes 1 to 2 s after
+  the jump with a card in, and after 8 s without one (*run*); the sound adds up to 4 s. On the
+  camera, with a card in: four times of four, after 4.0, 4.4 and 5.1 s without the sound, 5.7 s with
+  it (*seen*).
+- **No start-up sound**: `0xE3A00000`, `0xEA000021` from `0x65B0C` on. The player of
+  sounds (`0x65AF0`) then returns 0 without playing, as it does by itself for a sound left out.
+  Music does not play either; [four more changes](#to-silence-it) are for what does not use this
+  player.
+
+An earlier change waited only in state 1. On the camera, with a card in, the restart then gave the
+disk once, after 3.9 s, and the webcam twice of two when the start-up sound was left out (*seen*).
+The likely cause: the screen opened while the state was still 0, before the card's first answer
+(*inferred*; *run* with a card that takes 400 ms to get ready).
+
+The state of the chip at the jump matters little: the image's first instructions set supervisor
+mode with interrupts off, switch the cache off, mask the interrupts, reset the four DMA channels,
+clear the variables and set all the stacks (*read*, `0x3C` to `0x150`). So a jump from an interrupt
+and one from the main program start alike (*run*), and what lies above the variables, from
+`0x12B000` on, need not be 0 (*run*).
+
+Before the jump, nothing should use the controller once its transceiver is off, an interrupt
+included: the two restarts that did so ended with the camera off USB (*seen*; whether that is the
+cause is an [open question](../hardware/open-questions.md)).
+
+Without the stock firmware in the flash there is nothing to copy.
+
+### Words of the restart
+
+| Place | Word | New | Effect |
+|---|---|---|---|
+| `0x202B0` | `0x1A000005` | `0xEA000005` | Stays on as if the power key were held |
+| `0x245CC` | `0x1A000002` | `0x1A0000FA` | The card's task leaves the card alone while USB is in use |
+| `0x2A7E8` | `0xE2504002` | `0xE3500002` | Is the card ready? |
+| `0x2A7EC` | `0x13A04001` | `0x12866001` | If not, counts the look |
+| `0x2A7F0` | `0xEA000018` | `0xEA000032` | Goes on at `0x2A8C0` |
+| `0x2A8B4` | `0x1A000001` | `0xE1A00000` | The disk, whatever the choice |
+| `0x2A8C0` | `0xE3A01002` | `0x135600FA` | Not ready: were there 250 looks? |
+| `0x2A8C4` | `0xE3A00002` | `0x1AFFFFC1` | If not, looks again |
+| `0x2A8C8` | `0xEBFFDEF8` | `0xE3A06000` | Puts the counter back to 0 |
+| `0x2A8CC` | `0xEB00E446` | `0xEAFFFFE1` | Goes on to the choice |
+
+## To silence it
+
+In a copy of its program in RAM (*run*; the volume and the last
+stage are for a sound that would come another way):
+
+| Place | Word | New | Effect |
+|---|---|---|---|
+| `0x65B0C` | `0xE59F0328` | `0xE3A00000` | The player of files, `0x65AF0`, returns 0 and plays nothing: keys, start, music. Nothing was sent for a photo and the voices of the alphabet either |
+| `0x65B10` | `0xEB000745` | `0xEA000021` | The same |
+| `0x19320` | `0xE3A01010` | `0xE3A01000` | Volume 0 at the set-up, instead of 16 |
+| `0x197DC` | `0xE1820000` | `0xE1A00002` | Volume 0 whatever is asked for: `0x197C8` is the only other writer (*read*) |
+| `0x19494` | `0xE52DE004` | `0xE1A0F00E` | No rise of bits 3:0 of `R_DAC_CHA_CTRL` at the set-up |
+| `0x19474` | `0x1381100F` | `0xE1A00000` | Nor for a sound |
+
+Two callers send samples from the memory to the output themselves, not through that player:
+`0x2137C` and `0x21F48` (*read*). Which sounds they are for is not known. My music, opened with
+these changes, shows its player and stays at 00:00 (*run*).

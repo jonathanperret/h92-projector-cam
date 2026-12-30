@@ -19,10 +19,10 @@ Start with [README.md](README.md), then [docs/notes/next-steps.md](docs/notes/ne
 - The [hardware reference](docs/hardware/README.md) holds what is known of the chip and the board.
   What the stock firmware does with them is mentioned there only in passing, and always clearly as
   the stock firmware's; the rest goes into [docs/notes/firmware.md](docs/notes/firmware.md). **It
-  never mentions the software written against it**, the H92 SDK, our firmware and apps
-  ([rule](docs/hardware/README.md#the-hardware-not-the-software)): that goes with the software, or
-  into [docs/notes/our-software.md](docs/notes/our-software.md). **Keep it in sync with the
-  emulator, always**: a hardware fact learned or corrected goes into both in the same piece of work.
+  reads like a manufacturer's reference, and never mentions our code, drivers, tools or emulator**;
+  only the assembly examples are part of it ([rule, and where the rest
+  goes](CONTRIBUTING.md#documentation)). **Keep it in sync with the emulator, always**: a hardware
+  fact learned or corrected goes into both in the same piece of work.
   **Check every unknown on the camera itself**: a run in the emulator proves nothing about the
   hardware. List it in [open-questions.md](docs/hardware/open-questions.md) with its test until that
   is done.

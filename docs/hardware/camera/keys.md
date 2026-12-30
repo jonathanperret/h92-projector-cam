@@ -8,7 +8,7 @@ of `0xD0000000+0x68` (*read*, *seen*).
 The keys, as the camera is held. Values from 0 to 4095, *seen*: two presses of each, the values the
 same within 1 ([adc](../examples.md#adc-buttons-and-battery)). Symbols *seen*
 ([photo](../../../photos/rear-part-clips.jpg)). The last column is the number that the stock
-firmware gives the key, which the emulator uses too (*read*, *seen*).
+firmware gives the key (*read*).
 
 | Key | Symbol | Board | Value | Code in the stock firmware |
 |---|---|---|---|---|
@@ -110,8 +110,5 @@ firmware changes its battery icon at 435, 455, 465, 485 and 495, and shuts down 
 (*read*).
 
 **Example:** [adc](../examples.md#adc-buttons-and-battery).
-
-**In the emulator**: modelled. A button reads the value above, at once, and two together the value
-of the formula; the battery reads 512 unless told otherwise.
 
 **Sources.** Stock firmware: `0x203E0`, `0x63CA0`, `0x202E4`; battery `0x206E0`, `0xB12C0`.

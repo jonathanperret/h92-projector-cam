@@ -35,8 +35,8 @@ something that a program needs is not known.
 ## By peripheral
 
 How many of the registers that the stock firmware uses are described, by their offsets. The numbers
-are approximate: they come from its code and from runs in the emulator, addresses computed while it
-runs may be missing, and a register described may still have unknown bits.
+are approximate: they come from its code and from its execution, addresses computed while it runs
+may be missing, and a register described may still have unknown bits.
 
 | Peripheral | Registers | Weight for programs |
 |---|---|---|

@@ -21,8 +21,8 @@ The set-up is a table of 31 commands at `0xB1FB2`, from `0xFD` to `0x2C` (*read*
   camera `0x21` inverts the colours and `0x20` brings the normal ones back (*seen*).
 - **A panel that has had the table may show inverted colours after another set-up**; the cause is
   not known. `0x20`, then `0x2C`, brings the normal ones back. *Seen*, each time without a reset:
-  - The table sent by another program, then `0x20` and `0x2C`; later the stock firmware started
-    again, and sent its table: normal colours. Twice, after two programs.
+  - The table, then `0x20` and `0x2C`; later the stock firmware started again, and sent its table:
+    normal colours. Twice, after two programs.
   - The same without `0x20` after it: inverted. They stayed so after the stock firmware had started
     again, until `0x20` and `0x2C`. Before that, the stock firmware had started again at least once
     with the [serial port](../soc/uart.md) on, so the panel had got a table with bit 7 of every byte
@@ -32,9 +32,9 @@ The set-up is a table of 31 commands at `0xB1FB2`, from `0xFD` to `0x2C` (*read*
 
 **To send a command** between two pictures, as the stock firmware does at start (*read*, `0x77118`),
 with `R_TFT2_CTRL` at 0: chip select `IOB2` low, `IOB1` low, `IOB0` high, the command on `IOA0` to
-`IOA7`, `IOB3` low then high, `IOB2` high. For the command's data, `IOB1` is high (`0x770BC`).
-[invert.s](../../../tools/ram/invert.s) does this beside the running stock firmware (*seen*). `IOB0`
-then reads 0 though it is set to 1; the other pins read as they are set (*seen*).
+`IOA7`, `IOB3` low then high, `IOB2` high. For the command's data, `IOB1` is high (`0x770BC`). This
+works beside the running stock firmware (*seen*). `IOB0` then reads 0 though it is set to 1; the
+other pins read as they are set (*seen*).
 
 **The refresh rate can be changed** with command `0xB1` (*seen*), and both panels obey. The data
 sheet above gives rate = oscillator / (divider x (240 + a + h) x (320 + b + v)), with h and v the
@@ -90,9 +90,7 @@ With the stock firmware having set up the panel, from code run in RAM (*seen*):
 
 **Example:** [square](../examples.md#square-draw-on-the-screen).
 
-[screen.s](../../../tools/ram/screen.s) draws a whole picture. It waits for bit 0 of +0x2C0, so it
-does not know when a picture is sent: it started 91 a second, more than the 62 that can be. The
-picture stays until the next one.
+The picture stays until the next one.
 
 ## The projector
 
@@ -143,23 +141,6 @@ projector is switched off (*seen*).
 **Any picture** can be projected the same way (*seen*): write it to the frame buffer, send
 it to the screen, then set `IOC6`. The projection is upright, like the screen
 ([how](../examples.md#projector-lamp-and-fan)).
-
-**In the emulator**: the projector shows the screen's picture while `IOC6` is 1. The picture comes
-from the frame buffer ([display](../soc/display.md)). The panel takes commands through the pins, if
-`IOA0` to `IOA7` and `IOB1` to `IOB3` are plain outputs and `R_TFT2_CTRL` is 0: `0x01`, `0x10`,
-`0x11`, `0x20`, `0x21`, `0x28`, `0x29`, `0x2A`, `0x2B`, `0x2C`, `0x36` and `0x3A`, with the meanings
-of the NV3030B's data sheet. Pictures get into its memory only after `0x2C`, with 16 bits a pixel,
-the whole window and `0x36` at 0. It shows them once it is awake and on, else it is black: a program
-that leaves the set-up out shows nothing. While the [serial port](../soc/uart.md) is on, commands
-and pictures get there with bit 7 of each byte at 1.
-
-The set-up table sent again changes nothing there, so the inverted colours described
-[above](#the-panel) do not come: send `0x20` after a set-up.
-
-*Guesses*: the panel's state at power-on (asleep, off, colours not inverted), and that `0x01` and a
-reset of the chip bring that state back; black while it is off; that a command sent during a picture
-is lost. The other commands (voltages, gamma curves, `0xB1`) and the waits after `0x11` and `0x29`
-do nothing there, so a set-up without them works there and may fail on the camera.
 
 **Sources.** Stock firmware: `0xB219C` (name of the panel), `0x63EF8`, `0x15F4C`, `0x76FFC`;
 set-up of the panel `0x35608`; pin of the projector `0x20670`, `0x206A0`.

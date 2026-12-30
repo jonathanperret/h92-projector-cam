@@ -53,13 +53,7 @@ The numbers differ between input and output:
 |---|---|---|---|
 | 0 | 4 | RGB565 | output *run*; input *inferred* |
 | 4 | 0 | YUYV: Y0, Cb, Y1, Cr | input *run*; output *inferred* |
-| 4, with 6 in bits 19:16 | 6 | Packed 4:2:0, the *Generalplus SDK*'s `GP420`. Three lines of bytes for two of pixels: the luminance of the first, the chrominance of both, the luminance of the second | *read* in the date stamp `0x6BC8` and the crop `0x26878`; *run*. That Cb comes before Cr is a *guess* |
-
-**In the emulator**: modelled. *Guesses*: linear interpolation; one output pixel per CPU clock
-cycle; colours use the full range, as in JPEG files; a buffer filled in part at the end of a picture
-counts as full; the first addresses are taken at the start. From memory the scaler waits at each
-full buffer, and is charged only the time of the lines up to there; from the image processor it does
-not.
+| 4, with 6 in bits 19:16 | 6 | Packed 4:2:0, the *Generalplus SDK*'s `GP420`. Three lines of bytes for two of pixels: the luminance of the first, the chrominance of both, the luminance of the second | *read* in the date stamp `0x6BC8` and the crop `0x26878`; *run*. Whether Cb or Cr comes first is not verified |
 
 **Sources.** Stock firmware: `0x6247C` to `0x62E60`, handler `0x97DD4`, address by number `0x982C0`,
 address in use `0x62DC0` and `0x7A348`, input from the image processor `0x79124` and `0x79D24`.

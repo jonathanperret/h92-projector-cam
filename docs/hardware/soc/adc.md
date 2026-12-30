@@ -26,7 +26,5 @@ Registers from +0x40 belong to the [microphone](audio.md#microphone).
 
 **Example:** [adc](../examples.md#adc-buttons-and-battery).
 
-**In the emulator**: modelled, for input 0; conversions take no time.
-
 **Sources.** Stock firmware: `0x1300C`, `0x12F50`, `0x12F84`, `0x13148`, `0x13170`, `0x63BAC`,
 `0x63CA0`.

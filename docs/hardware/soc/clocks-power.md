@@ -164,21 +164,19 @@ switch off, clear it. With a charger in, or the power key held, the chip goes on
 (*inferred*: the stock firmware provides for it): the program must then wait, or restart it with the
 [watchdog](#watchdog).
 
-An alarm of the power unit, enabled in its register `0x50`, may start the chip (a *guess*).
-Tried with [wake](../examples.md#wake-an-alarm-left-on), nothing lit up at the alarm's time (*seen*),
-which decides nothing: [open questions](../open-questions.md#chip). In passing: the stock firmware
-switches itself off again after such a start ([how it switches off and
-on](../../notes/firmware.md#switching-off-and-on)).
+Whether an alarm of the power unit, enabled in its register `0x50`, starts the chip is not known.
+Tried with [wake](../examples.md#wake-an-alarm-left-on), nothing lit up at the alarm's time
+(*seen*), which decides nothing: [open questions](../open-questions.md#chip). In passing: the stock
+firmware switches itself off again after such a start
+([how it switches off and on](../../notes/firmware.md#switching-off-and-on)).
 
 ## Register 0x74: the screen
 
-**Bits 6 and 7 of `0xD0000000+0x74` must be 1 for the screen** (*seen*): after a reset, a program that
-sets up the panel and the display controller but not these bits has a lit, blank screen; with `0xC0`
-there, the same program shows its pictures. The stock firmware sets both before its first picture
-(*read*, `0x63F6C` and `0xDF68`), and leaves them on, so a program started after it never sees the
+**Bits 6 and 7 of `0xD0000000+0x74` must be 1 for the screen** (*seen*): after a reset, setting up
+the panel and the display controller but not these bits gives a lit, blank screen; with `0xC0`
+there, the pictures are shown. The stock firmware sets both before its first picture (*read*,
+`0x63F6C` and `0xDF68`), and leaves them on, so a program started after it never sees the
 difference. What each does alone is not known. The register is not in the *Generalplus SDK*.
-
-**In the emulator**: without both bits the pictures are blank (a *guess* for one bit alone).
 
 ## Power inputs
 
@@ -395,23 +393,6 @@ line, which also is the only word fetched there.
 3728 stale words need these to be uses; without that they would be 3752. Whether it is the last word
 that matters, or that the fetch is a branch's, is [open](../open-questions.md#chip).
 
-The rules tried in the emulator with the same programs and with
-[invalidate](../examples.md#invalidate-see-what-dma-wrote):
-
-| Rule | replace, argument 2 | Stale words of 4096 | Of 1024 |
-|---|---|---|---|
-| **Camera** (*seen*) | 16 0 16 16 | 3728 | 996 |
-| **The way after the last used one**; hits are uses, and the line fill of a branch to the last word of a line | The same | 3728 | 992 to 1024 |
-| The same, but the line fill of every fetch is a use; against `single` | The same | 3728 | 992 to 1024 |
-| The same, but no line fill is a use | The same | 3752 | 996 to 1024 |
-| The same, but every line fill is a use | 16 0 0 16 | 3728 | 992 to 1024 |
-| The way without a use for longest, or a tree that pairs ways 0 and 2; only if their order starts anew at an invalidation or a line fill of an invalid way | The same | 3728 | 1024 |
-| The lowest way without a recent use | The same | 1384 to 2728 | 1024 |
-| The way after the last used one of all sets | The same | 876 to 980 | 1012 to 1024 |
-
-The range for 1024 words depends on what other code left in the cache before, which on the camera is
-not known: 996 is within it, but not predicted.
-
 So single reads of other addresses may not evict a line, as they all replace the same way
 (*inferred*). Invalidate the line instead.
 
@@ -445,8 +426,8 @@ does nothing without write back. It invalidates the destination before each DMA 
 `0x1AC04`, `0x1AEAC`, `0x1B200`, `0x1B3D4`), the sectors read from the card (`0xF4FC`, `0xF530`,
 `0xFB6C`) and the buffers of codec, scalers and sound (`0x9FE4`, `0xB688`, `0x32034`, `0x34510`,
 `0x78270`, `0x7BFF4`, `0x7D2C8`, `0x7D2FC`, `0x7D550`) (*read*; which buffer is whose is
-*inferred*). In the emulator it never reads stale data, and never reads through `0xA0000000`; with
-its invalidate commands ignored, photos, videos and music fail (*run*).
+*inferred*). It never reads through `0xA0000000`; with its invalidate commands ignored, photos,
+videos and music fail (*run*).
 
 **Code that a program writes**: what it writes at an address from 0 can be run from there at once,
 as code and data share the cache (*data sheet*, *seen*). Code that DMA, USB or a write through
@@ -459,37 +440,6 @@ write through
 [invalidate](../examples.md#invalidate-see-what-dma-wrote),
 [cache](../examples.md#cache-how-it-works), [cost](../examples.md#cost-of-an-access),
 [more of it](../examples.md#the-cache-more-of-it).
-
-**In the emulator**: the clock is modelled, with 2 cycles for each instruction (a *guess*); +0x3C
-reads 2 and bit 15 of +0x5C stays as written, 1 at reset (*inferred*). The real-time clock and the
-power unit keep the time and raise their interrupts; the alarm of the first is not modelled, that of
-the second is. *Guesses*: bit 15 of `R_RTC_CTRL` alone runs the real-time clock; both clocks change
-second together; neither is ever busy; writing register `0x15` loads the counter, and reading `0x30`
-holds the other five bytes; a 0 clears a bit of `0x40` and a 1 leaves it; an alarm already past does
-not ring. **The alarm rings at the exact count, unlike the camera's**, whose rule is not known. The
-other registers of the power unit are a memory, zeros without a battery, so four read otherwise than
-on the camera (*seen*): `0x03` 0 for 2, `0x60` `0x0F` for `0x1F`, `0x66` `0xC7` for `0xFF`, `0x69` 0
-for `0xC0`. They and the counter outlive a power-off. The camera goes off when bit 0 of +0x64 is
-cleared and neither the power key nor a charger supplies it (*inferred*). An alarm switches it on if
-bits 1 and 2 of `0x50` are set (*guess*). The watchdog is modelled, its lock too, with a period that
-doubles at each step from 0.5 s for 2 (a *guess* but for the 0.5 s).
-
-The cache is modelled for its contents: DMA, codecs, scalers, microphone and USB write the memory
-only, so what was *seen* around DMA happens there too, and `h92emu` lists at its end the
-instructions that read stale data. Its line fills replace as described above, an invalidated way
-keeps the page of the code that gave the command, and write back and lockdown do what was *seen*.
-*Guesses*: the command on a line leaves the same in the tags as the others; that and the one on a
-way take locked lines too; of several invalid ways the lowest is filled. The two counters and the
-write buffer are not modelled.
-
-The table's last column is added to the 2 cycles of the instruction: 17.6 for a line fill, 16.2 for
-a read or a fetch through `0xA0000000`, 6 for a write there, 5 for each access to the internal RAM.
-The window on the flash is not modelled as slow: a read costs nothing more, a line fill what one
-from the SDRAM does. All peripherals below `0xD0000000` cost what the timer's register does, 5 for a
-read and 4 for a write; those from there on 4 for both (*guesses*, but for the registers in the
-table). So a load still takes 1 cycle too few, this multiplication 3 too few, and a branch 1 too
-few. Without a write buffer, more than 11 writes in a row through the cache take less time than on
-the camera.
 
 **Sources.** Stock firmware: `0x987DC` (clock), `0x15DF4` (clock change), `0x15284` (flash divider),
 `0x9853C`, `0x9855C`, `0x987C8` and `0x64AA0` (watchdog), `0x14320`, `0x13AD8` and `0x146EC`

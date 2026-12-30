@@ -23,7 +23,7 @@ BootROM and the stock firmware do with them. Unless marked otherwise, uses and o
 | Endpoint | Type | Largest packet | Known |
 |---|---|---|---|
 | 0 | Control | 64 | *seen*, both programs |
-| 1 in, 2 out | Bulk, one pair | 512; 64 at full speed | *seen*, the disk of both; at full speed with another driver too, 629 kB/s on 2 |
+| 1 in, 2 out | Bulk, one pair | 512; 64 at full speed | *seen*, the disk of both; 629 kB/s on 2 at full speed |
 | 3 in | Interrupt | 64 | the webcam's descriptor names it; no use of it was found |
 | 4 in | Interrupt | 32 | *read* in driver code that nothing calls |
 | 5 in | Isochronous, video | 1024 in the webcam's descriptor; queue of 4096 (*Generalplus SDK*) | *seen*, the webcam |
@@ -35,8 +35,9 @@ and nothing passes (*seen*). The stock firmware has code for both, and nothing c
 each bus reset empties the DMA of 8 and 9 and waits for bit 30 of `rEP89_DMA`: since the disk works,
 that comes (*inferred*). So the camera receives data on endpoint 2 and in control requests only.
 
-There is no interrupt endpoint out. The driver has code for a pipe that receives sound, at +0x580,
-which nothing calls and the *Generalplus SDK* does not name; its endpoint number is not known.
+There is no interrupt endpoint out. The stock firmware's driver has code for a pipe that receives
+sound, at +0x580, which nothing calls and the *Generalplus SDK* does not name; its endpoint number
+is not known.
 
 **One queue for the two directions of a bulk pair.** Both programs use them in turn: they stop both
 and empty the queue before each transfer. So a packet that waits for the computer on endpoint 1
@@ -206,11 +207,10 @@ The controller negotiates the speed by itself in the bus reset: neither program 
 of `rUDC_STATUS`. It needs the speed for its descriptors, which the computer asks for at both speeds
 (types 6 and 7), and for the largest bulk packet. DMA is the same at both.
 
-After a take-over from the stock firmware by another program, high speed is reached too, with
-the six [transceiver](#transceiver) settings or without them (*seen*). DMA moves some 42 MB/s to the
-computer and 43 from it at high speed, 1.15 and 0.96 at full speed, with pieces of 65536 bytes, and
-all data are right (*seen*). The bus has the new speed 2.3 ms after the start of its reset (*seen*).
-How that was measured:
+High speed is reached with the six [transceiver](#transceiver) settings or without them (*seen*).
+DMA moves some 42 MB/s to the computer and 43 from it at high speed, 1.15 and 0.96 at full speed,
+with pieces of 65536 bytes, and all data are right (*seen*). The bus has the new speed 2.3 ms after
+the start of its reset (*seen*). How that was measured:
 [usb-high-speed.md](../../notes/usb-high-speed.md).
 
 ## Isochronous video
@@ -236,79 +236,11 @@ hardware does not say which it is. The stock firmware starts the controller and 
 packet means a computer, none a charger (*run*; `0x231CC`, `0x10AFC`, `0x64C18`, *read*):
 [notes](../../notes/firmware.md#the-charger).
 
-## Webcam or disk
+## While the transceiver is off
 
-The stock firmware chooses when its USB screen opens, by the state of the card, the byte at
-`0xBCED3`: 0 none, 1 being prepared, 2 ready, 3 error. Only 2 gives the disk; anything else gives
-the webcam, which then stays, even if the card becomes ready later (*read*, `0x2A7E4` to
-`0x2A8CC`). The webcam has no bulk endpoint, so none of the vendor commands: tools that
-need them find nothing to talk to.
-
-When the camera starts with a cable and a card in, the two are in a race. In the emulator the card
-is ready some 0.7 s after the start, and the USB screen opens after the start-up sound, at 4.3 s:
-the disk comes. If the sound is left out, the screen opens at 0.68 s, just too early: the webcam
-comes (*run*). The sound is left out only if the numbers of the flash chip are refused, and then
-one time in four, at random ([firmware.md](../../notes/firmware.md#the-check-of-the-flash-chip)).
-So a camera with its own flash chip should give the disk, unless its card takes more than some 4 s
-to be ready (*inferred*); on the camera, how long that takes was not measured.
-
-## Restart with a computer on the cable
-
-After a reset, with a cable in and the power key up, the stock firmware switches itself off
-(*run*; *read*, `0x20298` to `0x202C8`): it stays on only if the key is held, or for an alarm. So
-a program that restarts the chip does not bring the disk back by itself. The branch at `0x202B0`
-is the test of the key. A program can copy the stock firmware's image from the flash's window to
-address 0 itself, as the BootROM does, write `0xEA000005` ("always") there in the copy, and jump
-to 0: the disk comes back with nobody at the camera (*run*).
-
-Two more changes in the copy, both tried in the emulator (*run*):
-
-- **The disk, never the webcam** ([words below](#words-of-the-restart)). The USB screen waits until
-  the card is ready (state 2), but for 250 looks, some 7 s, at most, and then always starts the
-  disk. The disk's set-up and its vendor commands need no card, and the disk looks for one itself
-  once a second (*read*, `0x50D0`, `0x10700`, `0xF644`), so a card that comes later is found
-  (*run*). The branch at `0x245CC` changes too: the task that watches the card (`0x245BC`) then
-  leaves it alone while USB is in use, or it would mount a card that comes late, and make folders on
-  it, while the computer uses it (*run*). Without the start-up sound the disk comes 1 to 2 s after
-  the jump with a card in, and after 8 s without one (*run*); the sound adds up to 4 s. On the
-  camera, with a card in: four times of four, after 4.0, 4.4 and 5.1 s without the sound, 5.7 s with
-  it (*seen*).
-- **No start-up sound**: `0xE3A00000`, `0xEA000021` from `0x65B0C` on. The player of
-  sounds (`0x65AF0`) then returns 0 without playing, as it does by itself for a sound left out.
-  Music does not play either; [four more changes](audio.md#output) are for what does not use this
-  player.
-
-An earlier change waited only in state 1. On the camera, with a card in, the restart then gave the
-disk once, after 3.9 s, and the webcam twice of two when the start-up sound was left out (*seen*).
-The likely cause: the screen opened while the state was still 0, before the card's first answer
-(*inferred*; *run* with a card that takes 400 ms to get ready).
-
-The state of the chip at the jump matters little: the image's first instructions set supervisor
-mode with interrupts off, switch the cache off, mask the interrupts, reset the four DMA channels,
-clear the variables and set all the stacks (*read*, `0x3C` to `0x150`). So a jump from an interrupt
-and one from the main program start alike (*run*), and what lies above the variables, from
-`0x12B000` on, need not be 0 (*run*).
-
-Before the jump, nothing should use the controller once its transceiver is off, an interrupt
-included: the two restarts that did so ended with the camera off USB (*seen*; whether that is the
-cause is an [open question](../open-questions.md)).
-
-Without the stock firmware in the flash there is nothing to copy.
-
-### Words of the restart
-
-| Place | Word | New | Effect |
-|---|---|---|---|
-| `0x202B0` | `0x1A000005` | `0xEA000005` | Stays on as if the power key were held |
-| `0x245CC` | `0x1A000002` | `0x1A0000FA` | The card's task leaves the card alone while USB is in use |
-| `0x2A7E8` | `0xE2504002` | `0xE3500002` | Is the card ready? |
-| `0x2A7EC` | `0x13A04001` | `0x12866001` | If not, counts the look |
-| `0x2A7F0` | `0xEA000018` | `0xEA000032` | Goes on at `0x2A8C0` |
-| `0x2A8B4` | `0x1A000001` | `0xE1A00000` | The disk, whatever the choice |
-| `0x2A8C0` | `0xE3A01002` | `0x135600FA` | Not ready: were there 250 looks? |
-| `0x2A8C4` | `0xE3A00002` | `0x1AFFFFC1` | If not, looks again |
-| `0x2A8C8` | `0xEBFFDEF8` | `0xE3A06000` | Puts the counter back to 0 |
-| `0x2A8CC` | `0xEB00E446` | `0xEAFFFFE1` | Goes on to the choice |
+Do not access the controller while its transceiver is off, not in an interrupt either: a processor
+that did so stopped, or the camera left USB (*seen*; that the access is the cause is *inferred*,
+[open](../open-questions.md#chip)).
 
 ## Download mode from a program
 
@@ -317,14 +249,6 @@ A program can go to the [BootROM's download mode](boot.md#download-mode-from-a-p
 takes two switches for granted, as they are at power-on: bit 15 of `rSYS_CTRL_NEW` (it clears bit 8
 only) and bit 2 of `rUDLC_SET1` must be 0, or the computer sees nothing (*read*, `0x314A`; *run*). A
 program that has disconnected must clear both first.
-
-**In the emulator**: control, bulk and interrupt pipes, their DMA, and a computer that enumerates
-the device and does transfers. The disk and the webcam of the stock firmware enumerate, and so
-does the BootROM's disk, with the identifiers, sizes and strings *seen* on the camera, the jumbled
-serial number `eEGENARPLUL-SSMC` included. The computer refuses packet sizes that USB does not allow
-at the speed of the bus. It sends 512 bytes each 12 microseconds at high speed, as *seen*; on
-endpoint 0 the next packet, or a refused one, comes after 1 (*guess*). Isochronous video, suspend by
-an idle bus and the transceiver's registers are not modelled.
 
 **Sources.** Stock firmware: `0x5C5E8` (bus reset), `0x5C67C`, `0x5C990`, `0x5CB1C`, `0x5E9A0`
 (flags), `0x5CD5C` to `0x5CF7C` (control pipe), `0x5CFD0` to `0x5D4C0` (endpoints 1 and 2),

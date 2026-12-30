@@ -29,8 +29,8 @@ the end of the first sound.
 The chip's DAC gives a differential output, `AUDP` and `AUDN` (data sheet), to the amplifier on the
 [board](../camera/board.md).
 
-**To play a sound**, as the stock firmware does (*read*, `0x63D74`). The same steps in a test
-program **give a sound from the loudspeaker** (*seen*: heard at volume 6, and loud at volume 63):
+**To play a sound**, as the stock firmware does (*read*, `0x63D74`). These steps **give a sound from
+the loudspeaker** (*seen*: heard at volume 6, and loud at volume 63):
 
 1. The volume in `R_DAC_PGA`. Bits 10 and 11 of `R_DAC_CHB_CTRL` at 1: one channel for both, set up
    as A (*Generalplus SDK*).
@@ -42,22 +42,6 @@ program **give a sound from the loudspeaker** (*seen*: heard at volume 6, and lo
 
 No pin changes for a sound (*run*), and none need be set: once the stock firmware has started, the
 amplifier needs nothing more (*seen*).
-
-**To silence the stock firmware**, in a copy of its program in RAM (*run*; the volume and the last
-stage are for a sound that would come another way):
-
-| Place | Word | New | Effect |
-|---|---|---|---|
-| `0x65B0C` | `0xE59F0328` | `0xE3A00000` | The player of files, `0x65AF0`, returns 0 and plays nothing: keys, start, music. Nothing was sent for a photo and the voices of the alphabet either |
-| `0x65B10` | `0xEB000745` | `0xEA000021` | The same |
-| `0x19320` | `0xE3A01010` | `0xE3A01000` | Volume 0 at the set-up, instead of 16 |
-| `0x197DC` | `0xE1820000` | `0xE1A00002` | Volume 0 whatever is asked for: `0x197C8` is the only other writer (*read*) |
-| `0x19494` | `0xE52DE004` | `0xE1A0F00E` | No rise of bits 3:0 of `R_DAC_CHA_CTRL` at the set-up |
-| `0x19474` | `0x1381100F` | `0xE1A00000` | Nor for a sound |
-
-Two callers send samples from the memory to the output themselves, not through that player:
-`0x2137C` and `0x21F48` (*read*). Which sounds they are for is not known. My music, opened with
-these changes, shows its player and stays at 00:00 (*run*).
 
 **Example:** [tone](../examples.md#tone-a-sound).
 
@@ -82,15 +66,6 @@ the channel goes on to the second by itself, and at each end of a buffer the nex
 until it reads 1. To stop: bit 10 of the pace to 0, bit 18 to 1 and to 0, the DMA channel reset.
 
 How the stock firmware records the sound of a video: [notes](../../notes/firmware.md#the-sound-of-a-video).
-
-**In the emulator**: the sound samples are taken at timer 4's pace and played, the louder the higher
-the volume register, in proportion (a *guess*); the output's other registers are not modelled. The
-microphone gives a tone of 1000 Hz at the right pace. Without its samples the stock firmware waits 5
-s at the end of a video, and stays in a half-stopped state (*run*).
-
-Checked there (*run*): an MP3 file with a tone of 440 Hz plays at 440 Hz, and its 12 s last 11.8 s;
-a button's sound is 3286 samples, 0.2 s; the microphone's tone is 1000 Hz in the AVI file, and when
-Album plays it.
 
 **Sources.** Stock firmware: `0x19284` to `0x19824`, `0x63D04`, `0x63D74`, `0x63DD8`; microphone
 `0x6380` to `0x6470`, `0x13378` to `0x1379C`, `0x7A00` to `0x7B98`, recorder's task `0x77F0`.

@@ -481,6 +481,8 @@ period, a guess. Take the charger out first.
 
 ## Guesses
 
+What each part models: [hardware.md](hardware.md).
+
 Nothing on the camera or in the dumps settles these. In the code they are marked `GUESS`, or
 described so.
 

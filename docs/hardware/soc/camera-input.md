@@ -55,18 +55,10 @@ once.
 Photos and videos go on from there to the [JPEG codec](jpeg.md), in strips of 32 lines. Their sizes
 and files are the stock firmware's own choice: [notes](../../notes/firmware.md#photos-and-videos).
 
-**In the emulator**: pictures of a test scene, a file or the computer's camera, 30 a second, a
-*guess*. All flags of a picture come together at its end, a *guess*. Of the image processor's work
-only the colour matrix is modelled, and MIPI raises no interrupt; the pictures are taken to be right
-with the normal one.
-
 ## The start, in order
 
 The stock firmware does this on its way to the home menu, not when Camera opens; an app only changes
-the part of the picture taken and the scalers (*run*).
-[camera_writes.py](../../../tools/camera_writes.py) takes the 500 or so writes from a run in the
-emulator; with `--print` it lists them with their places in the stock firmware. It tells the bits
-that the code sets from those it keeps from a read, by running again with other values read.
+the part of the picture taken and the scalers (*run*). It makes some 500 writes.
 
 1. Clocks: `R_SYSTEM_CLK_CTRL0` = `0x7FFF`, bit 11 of `0xD00000E0`, bit 3 of `0xD000001C`, `0x11` in
    bits 4:0 of `R_SYSTEM_MIPI_CTRL`.
@@ -84,8 +76,8 @@ that the code sets from those it keeps from a read, by running again with other 
 
 ## Exposure and white balance
 
-All *read* in the tasks `0x303A0` to `0x30590` and `0x30100` to `0x30990`, and *run* but for the
-light, which the emulator's scene does not change.
+All *read* in the tasks `0x303A0` to `0x30590` and `0x30100` to `0x30990`, and *run* but for changes
+of the light.
 
 **Measurements of the brightness.** The image processor fills the buffers at +0x418 and +0x41C in
 turn: the one to read is the first if bit 15 of +0x408 is set, else the second (`0x52B8C`).

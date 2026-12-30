@@ -77,9 +77,4 @@ The stock firmware has code for four more channels from +0x200, and resets them 
 the *Generalplus SDK*'s chips have these eight, the data sheet knows four in all. On the camera
 channel 4 does not run: no end, and nothing copied (*seen*); 5 to 7 were not tried.
 
-**In the emulator**: channels 0 to 3; a transfer is done at once, but for sound; copies of a sprite
-are not modelled yet, and come out as plain ones. For the next buffer of a channel that is on, the
-stock firmware writes source, target and count, in this order (*read*, `0x1AECC`); that the count
-starts it is a *guess*.
-
 **Sources.** Stock firmware: `0x19A40` to `0x1AA80`. BootROM: `0x2610`, `0x29AA`.

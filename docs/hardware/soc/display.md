@@ -22,7 +22,7 @@ switch hides them is unlikely (*inferred*).
 |---|---|---|---|
 | 0x188 | `R_PPU_IRQ_EN` | Interrupt enable; bit 19 picture sent | *read* |
 | 0x18C | `R_PPU_IRQ_STATUS` | Interrupt status; write 1 to clear. **Bit 19: the picture has been sent** | *read*, bit 19 *seen* |
-| 0x1E0 | `R_TV_FBI_ADDR` | Address of the picture. The *Generalplus SDK* gives this one to the TV output, and `R_TFT_FBI_ADDR`, +0x33C, to the screen; here it serves the screen | *seen*: a program drew there |
+| 0x1E0 | `R_TV_FBI_ADDR` | Address of the picture. The *Generalplus SDK* gives this one to the TV output, and `R_TFT_FBI_ADDR`, +0x33C, to the screen; here it serves the screen | *seen* |
 | 0x1FC | `R_PPU_ENABLE` | Picture processor on and off. The stock firmware has `0x1000080` here; with 0 the controller sends zeros in place of the picture (*seen*). Which bit matters is not known | *Generalplus SDK*; 0 and that value *seen* |
 | 0x2C0 | `R_TFT2_CTRL` | 0 start; **0 again at once, not when the picture is sent** (*seen*); 3:1 speed; 7:4 mode, below; 8 and 9 polarity of the sync signals (*Generalplus SDK*) | bit 0 *seen*; the rest *read* |
 | 0x2C4, 0x2C8 | `R_TFT2_V_PERIOD`, `R_TFT2_VS_WIDTH` | Vertical period and sync width: `0xEF`, 2 | *read*, *Generalplus SDK* |
@@ -60,9 +60,8 @@ bit 0 of +0x2C0; wait until bit 19 of +0x18C is 1. *Seen* to work with the panel
 firmware. With that firmware running, turn interrupts off meanwhile, or its handler clears the bit
 first (*read*).
 
-Sending takes **16.04 ms** (*seen*, twice), so 62 pictures a second at most. A program
-started 91 a second by waiting for bit 0 of +0x2C0: it did not wait for the end of any. A start
-during a picture is [ignored](#timing).
+Sending takes **16.04 ms** (*seen*, twice), so 62 pictures a second at most. Bit 0 of +0x2C0 does
+not tell the end. A start during a picture is [ignored](#timing).
 
 **Example:** [square](../examples.md#square-draw-on-the-screen).
 
@@ -161,33 +160,6 @@ The one routine of the stock firmware that uses the converter prints `display:pi
 (*read*, `0x78168`), and always has mode 0 (*run*).
 
 Interrupt `0x40`.
-
-**In the emulator**: the converter does the seven modes for RGB565 and any size; with another format
-it writes nothing. It takes the times above, in proportion to the pixels; those of modes 2, 4, 5 and
-6 are *guesses*, 2.66 ms where width and height are exchanged and 1.94 ms elsewhere. The camera was
-faster for a small picture: 1792 to 2048 cycles for 32 x 16 pixels, up to 2554 there. The picture is
-written whole at the end, and nothing at all without bit 11 (*guesses*). The picture shown is read
-from the frame buffer at +0x1E0, whole, when it is started in mode `0xD`, or in `0xC`, which sends
-one after the other until the register is written again. A picture takes 16.04 ms, as on the camera.
-It gets to the panel only if [the panel is set up](../camera/screen.md#the-panel) and these are as
-the stock firmware leaves them: `R_TFT2_V_PERIOD` `0xEF`, `R_TFT2_H_PERIOD` `0x13F`,
-`R_TFT2_LINE_RGB_ORDER` 0 and bit 13 of `R_TFT2_CTRL` 1. The registers of the sync widths and
-starts, which the stock firmware also writes, are not looked at, nor the speed: a program that
-leaves them out works there and may fail on the camera. Modes `0x8` and `0xA` do nothing.
-
-With `R_PPU_ENABLE` at 0, as at power-on (a *guess*), zeros are sent, and bit 19 of
-`R_PPU_IRQ_STATUS` comes as usual. Any other value sends the picture: one that is not the stock
-firmware's `0x1000080` may not do so on the camera.
-
-The screen refreshes 47.9 times a second and the projector's panel 45.1 times, two of the rates seen
-on the camera, where they move; [command `0xB1`](../camera/screen.md#the-panel) does not change them.
-`IOC12` and `IOC13` are at 1 for 1.9 ms after each refresh, also with panels that are not set up, a
-*guess*. Tearing is not modelled. A start
-during a picture is ignored, the random numbers have 15 bits, and an address without a register
-gives the value read just before, all as on the camera.
-
-*Guesses*: the picture is read whole at the start; mode `0xC` sets bit 19 after each picture; a
-write does not change the value that an address without a register gives.
 
 **Sources.** Stock firmware: `0x15F4C`, `0x16114` to `0x1626C`, `0x778D0`, `0x63E18` to `0x64004`,
 `0x77890`, `0x77924`, `0x77960`; converter `0x137A0` to `0x13AB8`, used by `0x64080`.

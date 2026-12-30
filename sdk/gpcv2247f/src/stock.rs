@@ -9,7 +9,7 @@ const IMAGE_SIZE: usize = 0xB_5400;
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct Change(usize, u32, u32);
-/// `soc/usb.md`, "Restart with a computer on the cable"
+/// `notes/firmware.md`, "Restart with a computer on the cable"
 const CHANGES: &[Change] = &[
     // Stay on as if the power key were held: the branch is always taken
     Change(0x2_02B0, 0x1A00_0005, 0xEA00_0005),

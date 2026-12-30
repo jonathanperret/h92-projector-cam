@@ -1,9 +1,7 @@
 # Examples
 
-Small programs for the camera's chip, in ARM assembly. Each was run in the
-[emulator](../../emulator/README.md) **and on the camera**, from the same file, but for those that
-the table says have not. They run in RAM beside
-the stock firmware, put back what they change, and end by themselves. None touches the flash.
+Small programs for the camera's chip, in ARM assembly. Each was run on the camera. They run in RAM
+beside the stock firmware, put back what they change, and end by themselves. None touches the flash.
 
 The code below is the part that matters; the whole is in
 [tools/ram/examples](../../tools/ram/examples), with what all of them share in
@@ -12,84 +10,50 @@ The code below is the part that matters; the whole is in
 
 ## Results
 
-Camera: stock firmware with the USB patch, disk mode, a card in.
+With the stock firmware running, its disk connected to a computer, a card in.
 
-| Example | In the emulator | On the camera |
-|---|---|---|
-| [clock](#clock-how-fast-is-the-cpu) | 144 MHz | 144 MHz, against three slow clocks: 32757, 8191 and 4096 Hz found |
-| [timer](#timer-preload-and-count) | The same, corrected after the camera | A start loads the preload; writing the count has no effect; the preload keeps 32 bits |
-| [loop](#loop-with-the-cache-and-without) | 4010 cycles with the cache, 68906 without: the second set by the camera | **4014 cycles with the cache, 68948 without** |
-| [adc](#adc-buttons-and-battery) | 512, a guess | 508 to 521 with no button held, in forty readings; each key's value is in [keys](camera/keys.md) |
-| [dma](#dma-a-copy-and-the-cache) | The same | Copy right; **all 64 words stale through the cache**. Channel 4 does not run |
-| [rtc](#rtc-the-time-of-day) | Beside the stock firmware, switched on at 01:11:41: 01:11:43, then 01:11:48 after 5.0 s | 01:11:41, then 01:11:46 after 5.0 s |
-| [rtcbits](#rtcbits-what-runs-the-real-time-clock) | The same | **Bit 15 alone runs the clock; a write keeps the second**: written 0.30 s after a new second, the next came 0.70 s later |
-| [extrtc](#extrtc-the-power-units-registers) | The registers as the emulator has them, mostly plain memory; the words at `0xC0150000` are not modelled | **The trimming is where the BootROM copies it**: `0x26`, 6, 0, 1. An access takes 5 µs. After Reset and a restart every register was the same, and the counter had gone on |
-| [alarmflags](#alarmflags-the-alarms-flag) | A 0 clears the flag, a 1 leaves it, an alarm already past does not ring; the alarm comes on time | **The same for the flag and the past alarm, but not on time**: set 0.25 s ahead, it came after 0.03, 0.09 and 0.11 s, and once not within 0.4 s |
-| [wake](#wake-an-alarm-left-on) | The alarm starts the camera; the stock firmware switches it off again, with nothing lit | Nothing lit up: not decided |
-| [pllen](#pllen-bit-15-of-r_system_pllen) | The same | **A plain bit**: `0x171D` read back at once, no visible effect, then `0x971D` again |
-| [square](#square-draw-on-the-screen) | The same, corrected after the camera | The square blinks in the middle of the screen, inverting the USB logo behind it; a picture takes 16.0 ms to send |
-| [turn](#turn-a-picture-turned) | The same, corrected after the camera; 1792 to 2560 cycles | All seven modes right, each pixel compared; 1792 to 2048 cycles for 32 x 16 pixels |
-| [refresh](#refresh-the-panels-pace) | 47.9 Hz, one of the rates of the camera; a second start is ignored | **49.76 Hz** one time, 48.84 Hz another; a second start 4.98 ms after the first is ignored, the picture takes 16.03 ms |
-| [lines](#lines-the-external-interrupt-lines) | The same, corrected after the camera | **Line 1 follows `IOC13`**, 13 flags for 13 rises, or 12 for 12 falls; line 0 follows `IOC12`; line 2 stays silent |
-| [handler](#handler-an-interrupt-at-each-projector-refresh) | One interrupt for each rise, 11 or 12, the pin at 1 | **13 interrupts for 13 rises of `IOC13`**, then 12 for 12, each with the pin at 1 |
-| [pace](#pace-the-panels-refresh-rate) | The bytes sent, all shown on the pins, and 47.9 and 45.1 Hz; the rates do not change | **Both panels obey**: 48.8 Hz down to 37.9; see the [warning](camera/screen.md#the-panel) |
-| [timers](#timers-source-b-width-time-bases-which-irq) | The same, corrected after the camera | **Source B is a gate**: three square waves, time bases, constant values, the projector's refresh; **the count has 16 bits**; time base B at 8, 16, 32 and 64 Hz; **the highest IRQ wins** |
-| [panel](#panel-counting-the-projectors-refreshes) | The same, corrected after the camera | **Source B 7 counts the falls of `IOC13`**, the projector's refresh: 99 of 99 |
-| [tear](#tear-a-moving-bar) | The sequence only: tearing is not modelled | **The bar is whole on the panel whose refresh the pictures follow**, screen or projector, and broken otherwise |
-| [tone](#tone-a-sound) | 8000 samples, each as computed, at 16000 a second | 16000.1 samples a second; everything put back. **The tone is heard**, softly |
-| [sprite](#sprite-a-small-picture-into-a-larger-one) | Its sequence only: rectangles are not modelled yet | **Rectangle, transparent colour and fill all right**, each of 864 pixels compared; 10752 to 13568 cycles for 512 pixels |
-| [invalidate](#invalidate-see-what-dma-wrote) | The same, but 1024 of 1024 | With nothing done, 64 words of 64 are stale, 996 of 1024, 3728 of 4096; **none after each of the three commands** |
-| [cache](#cache-how-it-works) | The same, corrected after the camera, but for the counters | **No write-allocate; `0x20000000` is apart; code and data shared**; 16 0 16 16: the [way after the last used one](soc/clocks-power.md#cache) is replaced |
-| [replace](#replace-which-way-a-line-fill-replaces) | The same, corrected after the camera | 16 16 0 16, 16 0 16 16, 16 0 16 16, 8 0, twice: **an invalid way first; a write that hits is a use of the way, the line fill of a read is not; fetches ahead bring lines in** |
-| [cost](#cost-of-an-access) | The same less 1 cycle for each load and 3 for the multiplication; 6 a turn for the empty loop | **Read that hits 3 cycles, that misses 20.6, past the cache 19.4; write 2, past the cache 8; internal RAM and timer 8** |
-| [single, tags, writeback, lock](#the-cache-more-of-it) | The same, corrected after the camera | **Only a hit is a use of the way, not a word fetched ahead; an invalid tag holds the page of the program that invalidated it; write back works, without write-allocate; a locked line stays until its range is invalidated** |
-| [cost2, window, sram, flashcache](#the-cache-more-of-it) | The same costs, less 1 cycle for each load, but for the flash, which is not modelled as slow | **Internal RAM: write 7, fetch 6; a word of the flash every 16 bytes 610, a line of it 860**; a [second read](#readahead-the-flash-after-a-first-word) soon after the first takes 560 |
-| [readahead](#readahead-the-flash-after-a-first-word) | The addresses and the waits, each checked; the flash is not modelled as slow | **The first word comes before the line fill ends, and the flash controller reads on by itself**: consecutive words upwards 221 cycles each, far apart 475, 16 bytes apart 618 |
-| [readahead2](#readahead2-how-far-and-how-far-apart) | The addresses and the waits, each checked; the flash is not modelled as slow | **The flash controller reads 8 words at a time, from the one asked for on**, 192 cycles each, and a read of one of them waits for those before it |
-| [counters, buffer](#the-cache-more-of-it) | Neither has a model | **Writes count, accesses past the cache do not; 11 writes in a row at 2 cycles, then 5 each** |
-| [sensor](#sensor-which-image-sensor-is-it) | The same, corrected after the camera | Registers `0x09` to `0x0B`: `0x01`, `0x08`, `0x48`, a JX-H63P |
-| [projector](#projector-lamp-and-fan) | `IOC6` at 1 for 0.2000 s, then 1.0000 s | The same times; **the lamp lights, the fan turns, and the USB logo is projected** |
-| [backlight](#backlight-the-screens-light) | `IOC5` at 0, then at 1 again | The same, the pin reads as it is set; **the screen goes dark and comes back, the projection stays** |
-| [alternate](#alternate-screen-and-projection-in-turn) | `IOC5` and `IOC6` change together | The same; **the screen and the projection take turns, and the fan starts and stops each time** |
+| Example | Result |
+|---|---|
+| [clock](#clock-how-fast-is-the-cpu) | 144 MHz, against three slow clocks: 32757, 8191 and 4096 Hz found |
+| [timer](#timer-preload-and-count) | A start loads the preload; writing the count has no effect; the preload keeps 32 bits |
+| [loop](#loop-with-the-cache-and-without) | **4014 cycles with the cache, 68948 without** |
+| [adc](#adc-buttons-and-battery) | 508 to 521 with no button held, in forty readings; each key's value is in [keys](camera/keys.md) |
+| [dma](#dma-a-copy-and-the-cache) | Copy right; **all 64 words stale through the cache**. Channel 4 does not run |
+| [rtc](#rtc-the-time-of-day) | 01:11:41, then 01:11:46 after 5.0 s |
+| [rtcbits](#rtcbits-what-runs-the-real-time-clock) | **Bit 15 alone runs the clock; a write keeps the second**: written 0.30 s after a new second, the next came 0.70 s later |
+| [extrtc](#extrtc-the-power-units-registers) | **The trimming is where the BootROM copies it**: `0x26`, 6, 0, 1. An access takes 5 µs. After Reset and a restart every register was the same, and the counter had gone on |
+| [alarmflags](#alarmflags-the-alarms-flag) | **A 0 clears the flag, a 1 leaves it; an alarm already past does not ring; the alarm does not come on time**: set 0.25 s ahead, it came after 0.03, 0.09 and 0.11 s, and once not within 0.4 s |
+| [wake](#wake-an-alarm-left-on) | Nothing lit up: not decided |
+| [pllen](#pllen-bit-15-of-r_system_pllen) | **A plain bit**: `0x171D` read back at once, no visible effect, then `0x971D` again |
+| [square](#square-draw-on-the-screen) | The square blinks in the middle of the screen, inverting the USB logo behind it; a picture takes 16.0 ms to send |
+| [turn](#turn-a-picture-turned) | All seven modes right, each pixel compared; 1792 to 2048 cycles for 32 x 16 pixels |
+| [refresh](#refresh-the-panels-pace) | **49.76 Hz** one time, 48.84 Hz another; a second start 4.98 ms after the first is ignored, the picture takes 16.03 ms |
+| [lines](#lines-the-external-interrupt-lines) | **Line 1 follows `IOC13`**, 13 flags for 13 rises, or 12 for 12 falls; line 0 follows `IOC12`; line 2 stays silent |
+| [handler](#handler-an-interrupt-at-each-projector-refresh) | **13 interrupts for 13 rises of `IOC13`**, then 12 for 12, each with the pin at 1 |
+| [pace](#pace-the-panels-refresh-rate) | **Both panels obey**: 48.8 Hz down to 37.9; see the [warning](camera/screen.md#the-panel) |
+| [timers](#timers-source-b-width-time-bases-which-irq) | **Source B is a gate**: three square waves, time bases, constant values, the projector's refresh; **the count has 16 bits**; time base B at 8, 16, 32 and 64 Hz; **the highest IRQ wins** |
+| [panel](#panel-counting-the-projectors-refreshes) | **Source B 7 counts the falls of `IOC13`**, the projector's refresh: 99 of 99 |
+| [tear](#tear-a-moving-bar) | **The bar is whole on the panel whose refresh the pictures follow**, screen or projector, and broken otherwise |
+| [tone](#tone-a-sound) | 16000.1 samples a second; everything put back. **The tone is heard**, softly |
+| [sprite](#sprite-a-small-picture-into-a-larger-one) | **Rectangle, transparent colour and fill all right**, each of 864 pixels compared; 10752 to 13568 cycles for 512 pixels |
+| [invalidate](#invalidate-see-what-dma-wrote) | With nothing done, 64 words of 64 are stale, 996 of 1024, 3728 of 4096; **none after each of the three commands** |
+| [cache](#cache-how-it-works) | **No write-allocate; `0x20000000` is apart; code and data shared**; 16 0 16 16: the [way after the last used one](soc/clocks-power.md#cache) is replaced |
+| [replace](#replace-which-way-a-line-fill-replaces) | 16 16 0 16, 16 0 16 16, 16 0 16 16, 8 0, twice: **an invalid way first; a write that hits is a use of the way, the line fill of a read is not; fetches ahead bring lines in** |
+| [cost](#cost-of-an-access) | **Read that hits 3 cycles, that misses 20.6, past the cache 19.4; write 2, past the cache 8; internal RAM and timer 8** |
+| [single, tags, writeback, lock](#the-cache-more-of-it) | **Only a hit is a use of the way, not a word fetched ahead; an invalid tag holds the page of the program that invalidated it; write back works, without write-allocate; a locked line stays until its range is invalidated** |
+| [cost2, window, sram, flashcache](#the-cache-more-of-it) | **Internal RAM: write 7, fetch 6; a word of the flash every 16 bytes 610, a line of it 860**; a [second read](#readahead-the-flash-after-a-first-word) soon after the first takes 560 |
+| [readahead](#readahead-the-flash-after-a-first-word) | **The first word comes before the line fill ends, and the flash controller reads on by itself**: consecutive words upwards 221 cycles each, far apart 475, 16 bytes apart 618 |
+| [readahead2](#readahead2-how-far-and-how-far-apart) | **The flash controller reads 8 words at a time, from the one asked for on**, 192 cycles each, and a read of one of them waits for those before it |
+| [counters, buffer](#the-cache-more-of-it) | **Writes count, accesses past the cache do not; 11 writes in a row at 2 cycles, then 5 each** |
+| [sensor](#sensor-which-image-sensor-is-it) | Registers `0x09` to `0x0B`: `0x01`, `0x08`, `0x48`, a JX-H63P |
+| [projector](#projector-lamp-and-fan) | `IOC6` at 1 for 0.2 s, then 1 s; **the lamp lights, the fan turns, and the USB logo is projected** |
+| [backlight](#backlight-the-screens-light) | `IOC5` at 0, then at 1 again; the pin reads as it is set; **the screen goes dark and comes back, the projection stays** |
+| [alternate](#alternate-screen-and-projection-in-turn) | `IOC5` and `IOC6` change together; **the screen and the projection take turns, and the fan starts and stops each time** |
 
-## To run them
-
-In the emulator: `cargo test --release --test examples -- --nocapture`, in
-[emulator](../../emulator) ([the test](../../emulator/tests/examples.rs)).
-
-On the camera, in disk mode with the USB patch and the broker running
-([firmware.md](../notes/firmware.md#running-our-own-code-from-ram)), once it is
-[your turn](../../tools/camqueue/README.md):
-
-```sh
-python3 tools/examples.py --look       # only reads
-python3 tools/examples.py              # all of them; or name some: clock adc
-python3 tools/examples.py sensor       # runs only when named
-python3 tools/examples.py projector    # the same; lights the lamp: keep eyes away from the lens
-python3 tools/examples.py backlight    # the same; the screen goes dark for 2 s, three times
-python3 tools/examples.py alternate    # the same; lights the lamp: keep eyes away from the lens
-python3 tools/examples.py tone         # the same; a soft sound for half a second
-python3 tools/examples.py handler      # the same; an interrupt routine for a quarter of a second
-python3 tools/examples.py pace         # the same; slows both panels for some seconds
-python3 tools/examples.py rtcbits      # the same; stops the clock for some seconds, corrects it
-python3 tools/examples.py timers       # the same; free timers and time bases, some seconds
-python3 tools/examples.py --owner-there irqs        # stay beside the camera: could hang
-python3 tools/examples.py extrtc       # the same; only reads; --save=FILE keeps what it read
-python3 tools/examples.py --owner-there alarmflags  # the same: could go off
-python3 tools/examples.py --owner-there pllen       # the same: could hang
-python3 tools/examples.py cache cost   # the same; the first opens the cache's tags
-python3 tools/examples.py replace      # the same
-python3 tools/examples.py single tags counters cost2 buffer window  # more on the cache
-python3 tools/examples.py sram writeback flashcache lock            # the same
-python3 tools/examples.py readahead    # the same; only reads the flash, two words at a time
-python3 tools/examples.py readahead2   # the same; how far the controller reads on
-python3 tools/tear.py                  # tear: 3 rounds of 8 s to watch; --projector for its panel
-python3 tools/ram/build.py             # after a change in a .s file
-```
+## How they are called
 
 An example is a routine that gets its argument in `r6` and the address of its results, seven words,
-in `r5`. [examples.py](../../tools/examples.py) loads it, calls it over USB, prints the results, and
-puts the memory back.
+in `r5`. How to load and start them is beside [their source](../../tools/ram/examples/README.md).
 
 ## clock: how fast is the CPU?
 
@@ -214,9 +178,8 @@ again:  ldr     r3, [r4]
 
 The seconds are read twice, so that a change between two reads is noticed.
 
-The clock runs because the stock firmware started it: `R_RTC_CTRL` is then `0x8200` in the emulator,
-and `R_RTC_BUSY` is 0. In the emulator without the stock firmware the example reads 0:00:00 every
-time.
+The clock runs because the stock firmware started it: without a start it reads 0:00:00 every time
+(*inferred*).
 
 ## rtcbits: what runs the real-time clock
 
@@ -280,10 +243,9 @@ Reads the sensor's registers `0x09` to `0x0B`, byte by byte.
 
 After a stop, a second start with address `0x81` reads the value. Nothing else is sent.
 
-The sensor must be awakened first ([how](camera/board.md#image-sensor)). `examples.py` switches on
-the clock, then the image processor's input, then MIPI, until it answers, and puts them back.
-The program takes the I2C only while the stock firmware is not using it, and leaves it with the
-queue off, as the stock firmware does after a read of its own. Do not run it with a live picture.
+The sensor must be awakened first ([how](camera/board.md#image-sensor)). The program takes the I2C
+only while the stock firmware is not using it, and leaves it with the queue off, as the stock
+firmware does after a read of its own. Do not run it with a live picture.
 
 ## projector: lamp and fan
 
@@ -306,12 +268,7 @@ if that timer stops. It refuses if the projector is on already. If the lamp stay
 
 While on, the pin's input register reads 1, and 0 after the end.
 
-To project another picture, draw it first. [screen.py](../../tools/screen.py) leaves its last
-picture, a text and colour bars, on the screen, and the projection shows it upright (*seen*):
-
-```sh
-python3 tools/screen.py 1 && python3 tools/examples.py projector
-```
+To project another picture, draw it first. The projection shows it upright (*seen*).
 
 ## backlight: the screen's light
 
@@ -456,9 +413,8 @@ orders tried. Time base A runs on the camera, so its rate is not measured.
 ```
 
 For the last, the three are unmasked in the controller only while the CPU's interrupts are off; they
-are stopped, cleared and masked again before that ends. This part runs alone, as
-`examples.py --owner-there irqs`, and `timers` runs the others: if reading the number did more than
-it seems, the camera could hang.
+are stopped, cleared and masked again before that ends. Run this part alone: if reading the number
+did more than it seems, the camera could hang.
 
 ## panel: counting the projector's refreshes
 
@@ -474,7 +430,6 @@ Has timer F count the rises of source B 7 for a quarter of a second, and looks a
 
 The two panels' refreshes drift past each other, so over eight runs an edge that only happens to be
 close falls out. *Seen*: 99 counts, all just after a fall of `IOC13`, none just after another edge.
-Run it as `examples.py --owner-there panel`.
 
 ## extrtc: the power unit's registers
 
@@ -501,16 +456,8 @@ supposes that `R_EXT_RTC_ADDR` can be read, which the program checks and prints.
 for 6 ms at most, and only if the unit is that slow.
 
 The program writes no register of the unit: only `R_EXT_RTC_ADDR`, and `R_EXT_RTC_REQ` with 2, to
-read. `examples.py` compares registers 8, 9, `0x63` and `0x64` with what the BootROM makes of the
-words. To see what a power-off leaves:
-
-```sh
-python3 tools/examples.py extrtc --save=before.json
-python3 tools/examples.py extrtc --compare=before.json    # after it
-```
-
-Registers that are the same afterwards may have been written again: the comparison says which ones
-the stock firmware writes at each start, and which the BootROM fills after a loss.
+read. To see what a power-off leaves, compare two runs. Registers that are the same afterwards may
+have been written again, by the stock firmware at each start or by the BootROM after a loss.
 
 ## alarmflags: the alarm's flag
 
@@ -526,8 +473,8 @@ Sets the alarm of the power unit 0.25 s ahead, then 2 s ago, and looks for bit 1
 
 IRQ `0x23` is masked meanwhile, and only bit 1 of `R_EXTRTC_INT_ENABLE` is set: the stock firmware
 sets bit 2 as well for the alarm that is to switch the camera on (*read*). It refuses if an alarm is
-set. The alarm, the enable bits and the mask are put back; if that fails, the IRQ stays masked and
-`examples.py` tries again.
+set. The alarm, the enable bits and the mask are put back; if that fails, the IRQ stays masked: run
+it again.
 
 **Stay beside the camera**, and leave its keys alone: nothing read shows that an alarm leaves a
 running camera on, and the stock firmware's code for the alarm does not take the semaphore.
@@ -544,12 +491,10 @@ switched off. [extrtc.s](../../tools/ram/examples/extrtc.s), argument `0x6005A`,
         bl      put
 ```
 
-Run it as `examples.py --owner-there wake`, eject the camera's disk, and pull the cable: the stock
-firmware then switches off, and sets bit 2 of `R_EXTRTC_INT_ENABLE` as well (*run*). In the emulator
-the alarm starts the camera, and the stock firmware switches it off again before anything lights up.
-On the camera nothing lit up either (*seen*), so whether it started is
-[not known](open-questions.md#chip). `wakeoff` takes the alarm off again; so does a start of the stock
-firmware (*read*).
+Eject the camera's disk, and pull the cable: the stock firmware then switches off, and sets bit 2 of
+`R_EXTRTC_INT_ENABLE` as well (*run*). Nothing lit up at the alarm's time (*seen*), so whether it
+started is [not known](open-questions.md#chip). `wakeoff` takes the alarm off again; so does a start
+of the stock firmware (*read*).
 
 ## pllen: bit 15 of R_SYSTEM_PLLEN
 
@@ -587,10 +532,9 @@ projector, without waiting, or late.
         beq     1b
 ```
 
-[tear.py](../../tools/tear.py) runs it: three rounds in an order that it does not tell, numbered by
-the white squares at the bottom, to look at without knowing. The two pictures are at `0x700000` and
-`0x740000`. A picture takes 0.88 ms to draw, as only the bar changes. The stock firmware's picture
-is sent again at the end.
+White squares at the bottom number the rounds. The two pictures are at `0x700000` and `0x740000`. A
+picture takes 0.88 ms to draw, as only the bar changes. The stock firmware's picture is sent again
+at the end.
 
 ## tone: a sound
 
@@ -610,7 +554,6 @@ Plays 440 Hz for half a second, more softly than a key at the lowest volume.
 
 It refuses while another sound plays. The DMA channel is asked from the stock firmware's driver, as
 its tasks share the channels. The CPU writes the samples through the cache, with nothing done to it.
-`examples.py` plays it only when it is named.
 
 ## sprite: a small picture into a larger one
 
@@ -691,9 +634,8 @@ and writes that hit, that miss, and past the cache; internal RAM; registers.
 
 ## The cache: more of it
 
-More arguments of the three programs above, and [modes.s](../../tools/ram/examples/modes.s); each
-has a name of its own in [examples.py](../../tools/examples.py). The head of each program says what
-every value means.
+More arguments of the three programs above, and [modes.s](../../tools/ram/examples/modes.s). The
+head of each program says what every value means.
 
 | Name | Program, argument | What it asks | The camera's answer |
 |---|---|---|---|

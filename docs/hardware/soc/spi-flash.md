@@ -37,12 +37,11 @@ read it. For a command without an address, `PARA` bits 12 and 14 are 1. Putting 
 no use of it was found (*read*). It works on the camera (*seen*): [Writing the
 flash](../../notes/bootrom.md#writing-the-flash).
 
-**Erase and program**, as [flash.inc](../../../tools/ram/flash.inc) does them on the camera
-(*seen*). Before each, command `0x06` alone: `CMD` bit 9. Erase a sector: `0x20`, address, `PARA`
-bit 13 set, 12 and 14 clear. Program a page: `0x02`, `PARA` bit 14 set, 12 and 13 clear, 256 in
-`TX_BC`, bit 10 of `CTRL` clear, and the bytes one by one. After either, ask for the status, `0x05`,
-until its bit 0 is 0. The window shows the flash again only when the chip has finished and the
-registers are put back.
+**Erase and program** (*seen*). Before each, command `0x06` alone: `CMD` bit 9. Erase a sector:
+`0x20`, address, `PARA` bit 13 set, 12 and 14 clear. Program a page: `0x02`, `PARA` bit 14 set, 12
+and 13 clear, 256 in `TX_BC`, bit 10 of `CTRL` clear, and the bytes one by one. After either, ask
+for the status, `0x05`, until its bit 0 is 0. The window shows the flash again only when the chip
+has finished and the registers are put back.
 
 Reads of the unique number and of the security registers in this way were *seen* to work on the
 camera, through the stock firmware's own routines.
@@ -90,10 +89,6 @@ and `0xC0090000`.
 | 0xC | `R_SPI0_RX_STATUS` | Not used by the stock firmware |
 | 0x10 | `R_SPI0_RX_DATA` | Data in |
 | 0x14 | `R_SPI0_MISC` | The BootROM sets bit 8 |
-
-**In the emulator**: both are modelled; reads through the window and transactions take no time,
-the chip's own work [can](../camera/flash.md). With +0x30 in the on-chip RAM it
-writes zeros, as the camera does.
 
 **Sources.** Stock firmware: `0x152F8`, `0x15588`, `0x155B0`, `0x15DAC`, `0x8AA34`, `0x8AAB0`.
 BootROM: `0x20C4`, `0x28E4`, `0x29AA`.

@@ -60,7 +60,17 @@ error and stops the publication.
 - A guide does not mention the owner, a date of our work, past events or how a fact was found, and
   has no *seen*, *read* or *inferred* marks. If something is uncertain and matters to the reader,
   say so in plain words ("most likely").
-- The hardware reference does not depend on the software written against it, and never mentions the
-  H92 SDK, our firmware or our apps ([rule](docs/hardware/README.md#the-hardware-not-the-software)).
+- **The hardware reference reads like a manufacturer's.** It never mentions our code, drivers, tools
+  or emulator, nor the story of a test: what they showed is stated as a fact of the hardware. The
+  [assembly examples](docs/hardware/examples.md) belong to it, as they depend on none of our
+  drivers. The stock firmware may be named, as the source of much of it. The rest has its own
+  places:
+  - what the emulator models, and its guesses: [emulator/hardware.md](emulator/hardware.md)
+  - how to run the examples: [their README](tools/ram/examples/README.md)
+  - our own software: beside it, or [our-software.md](docs/notes/our-software.md)
+- **The reference and the emulator are kept in sync**: a hardware fact learned or corrected goes
+  into both in the same piece of work. When they disagree, settle it on the camera.
+- Everything in the reference not marked *seen* is to be checked on the camera. Its test is in
+  [open-questions.md](docs/hardware/open-questions.md); the answer moves to its page.
 - A finding goes into the notes first. If it changes what a user should do, update the guide too, in
   the same piece of work.

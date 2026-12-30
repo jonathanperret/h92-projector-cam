@@ -1,6 +1,6 @@
 # Our own software: what is to be tested, and with what
 
-The [hardware reference](../hardware/README.md#the-hardware-not-the-software) does not mention the
+The [hardware reference](../../CONTRIBUTING.md#documentation) does not mention the
 H92 SDK, our firmware and our apps. What concerns them and was there is here. Words like *seen* and
 *run* mean [what they mean there](../hardware/README.md#how-far-to-trust-it).
 
@@ -52,7 +52,7 @@ For the [open questions](../hardware/open-questions.md) about the hardware:
   [the sequences](../hardware/soc/sd.md#sequences). The file system also reads back each block of
   its own that it writes, and writes it again if it is wrong.
 - **Restart to the stock firmware's disk**: `CHANGES` in [rt.rs](../../sdk/h92/src/rt.rs) has
-  [the words](../hardware/soc/usb.md#words-of-the-restart). The H92 SDK does not silence the sound.
+  [the words](firmware.md#words-of-the-restart). The H92 SDK does not silence the sound.
   Without the stock firmware in the flash it brings a loader of its own.
 - **Image sensor**: [camera_writes.py](../../tools/camera_writes.py) makes
   [the H92 SDK's table](../../sdk/h92/src/sensor/stock.rs) of the stock firmware's writes.

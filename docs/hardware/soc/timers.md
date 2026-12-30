@@ -100,12 +100,5 @@ Interrupt lines, A to C: `0x22`, `0x14`, `0x13` (*read*, `0x17AA4`).
 
 **Example:** [timers](../examples.md#timers-source-b-width-time-bases-which-irq).
 
-**In the emulator**: the timers are modelled with sources A 0 to 5 and all of source B but 7, with
-which they stand still; the time bases too, with their interrupts, but for setting 0 of A and
-`R_TIMEBASE_RESET`. The slow clocks and the time bases come from one divider that never stops
-(*inferred*), and A runs from reset (*inferred*). *Guesses*: a time base that runs is a square wave
-as source B, each wave is at 0 in the first half of its period, and the count at a start with
-source A 5 comes 64 cycles later.
-
 **Sources.** Stock firmware: `0x16304`, `0x1634C`, `0x16D98`; time bases `0x17428`, `0x17698`,
 `0x176B8`, `0x17C14`. BootROM: `0x24E8`, `0x2502`.
