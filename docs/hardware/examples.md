@@ -42,7 +42,7 @@ python3 tools/examples.py              # all of them; or name some: clock adc
 python3 tools/examples.py sensor       # runs only when named
 python3 tools/examples.py projector    # the same; lights the lamp: keep eyes away from the lens
 python3 tools/examples.py backlight    # the same; the screen goes dark for 2 s, three times
-python3 tools/examples.py alternate    # the same; lights the lamp five times: eyes away from the lens
+python3 tools/examples.py alternate    # the same; lights the lamp: keep eyes away from the lens
 python3 tools/ram/build.py             # after a change in a .s file
 ```
 
@@ -282,5 +282,5 @@ Sets `IOC5` and `IOC6` in one write, so that only the screen, only the projector
         irq_back r2
 ```
 
-**Do not look into the lens.** The computer waits 2 s between two changes, five rounds, and puts back
-what it found. If the projector stays on, hold the top left key, or switch the camera off.
+**Do not look into the lens.** The computer waits 2 s between two changes, five rounds, and puts
+back what it found. If the projector stays on, hold the top left key, or switch the camera off.

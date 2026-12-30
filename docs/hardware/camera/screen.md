@@ -80,8 +80,8 @@ measured.
 - **The projection without the screen**: `IOC5` at 0 darkens the screen at once and leaves the
   projection as it is; at 1 the screen is back, with its picture (*seen*,
   [example](../examples.md#backlight-the-screens-light)).
-- **One after the other**: with `IOC5` and `IOC6` changed in one write, the screen and the projection
-  take turns. The fan starts and stops with the lamp each time (*seen*,
+- **One after the other**: with `IOC5` and `IOC6` changed in one write, the screen and the
+  projection take turns. The fan starts and stops with the lamp each time (*seen*,
   [example](../examples.md#alternate-screen-and-projection-in-turn)). With another picture sent at
   each change, the two should show different ones in turn (*inferred*).
 
