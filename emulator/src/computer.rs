@@ -2,7 +2,9 @@
 //! its answer.
 use crate::machine::{Machine, Stop};
 pub use crate::periph::usb::Speed;
-pub use crate::periph::usb_host::{get_descriptor, Device, Endpoint, Failure, Outcome, Transfer};
+pub use crate::periph::usb_host::{
+    get_descriptor, Device, Endpoint, Failure, Outcome, Stream, Transfer,
+};
 
 /// Bit of the power inputs that tells of a cable
 const CABLE: u32 = 1 << 2;
@@ -59,6 +61,22 @@ impl Machine {
                 s => panic!("the camera stopped: {s:?}"),
             }
         }
+    }
+    /// Chooses an alternate setting of an interface.
+    pub fn set_interface(&mut self, interface: u8, setting: u8) -> Outcome {
+        self.control_out([1, 11, setting, 0, interface, 0], &[])
+    }
+    /// The packets of an isochronous endpoint for `seconds`, one for each frame of `frame` nanoseconds.
+    pub fn usb_stream(
+        &mut self,
+        address: u8,
+        frame: u64,
+        seconds: f64,
+    ) -> Result<Vec<Option<Vec<u8>>>, String> {
+        self.bus.per.usb.host.open(address, frame);
+        self.usb_until(seconds, |_| false)?;
+        let stream = self.bus.per.usb.host.close();
+        Ok(stream.map_or(vec![], |s| s.packets))
     }
     pub fn control_in(&mut self, setup: [u8; 8]) -> Outcome {
         self.usb_transfer(0, Transfer::Control(setup, vec![]), 6.0)

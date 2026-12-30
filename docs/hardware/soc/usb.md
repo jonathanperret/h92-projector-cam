@@ -22,21 +22,24 @@ the stock firmware do with them. Unless marked otherwise, uses and orders below 
 | Endpoint | Type | Largest packet | Known |
 |---|---|---|---|
 | 0 | Control | 64 | *seen*, both programs |
-| 1 in, 2 out | Bulk, one pair | 512; 64 at full speed | *seen*, the disk of both |
+| 1 in, 2 out | Bulk, one pair | 512; 64 at full speed | *seen*, the disk of both; at full speed with the SDK's driver too, 629 kB/s on 2 |
 | 3 in | Interrupt | 64 | the webcam's descriptor names it; no use of it was found |
 | 4 in | Interrupt | 32 | *read* in driver code that nothing calls |
 | 5 in | Isochronous, video | 1024 in the webcam's descriptor; queue of 4096 (*SDK*) | *seen*, the webcam |
-| 6 in | Interrupt | 8 | as 4 |
+| 6 in | Interrupt | 8 | *seen* to carry packets, with the SDK's driver |
 | 7 in | Isochronous, sound | queue of 256 (*SDK*) | as 4 |
-| 8 in, 9 out | Bulk, a second pair | as 1 and 2 | code that nothing calls, but each bus reset empties its queues, and they answer (*seen*: the disk works) |
-| 10 in, 11 out | Bulk, a third pair | as 1 and 2 | as 4 |
+
+**The pairs 8, 9 and 10, 11 of the *SDK* are not on this chip**: their registers read 0 and nothing
+passes (*seen*). The stock firmware has code for both, and nothing calls it, but that each bus reset
+empties the DMA of 8 and 9 and waits for bit 30 of `rEP89_DMA`: since the disk works, that comes
+(*inferred*). So the camera receives data on endpoint 2 and in control requests only.
 
 There is no interrupt endpoint out. The driver has code for a pipe that receives sound, at +0x580,
 which nothing calls and the *SDK* does not name; its endpoint number is not known.
 
 **One queue for the two directions of a bulk pair.** Both programs use them in turn: they stop both
-and empty the queue before each transfer. For data both ways at once, take the *in* of one pair and
-the *out* of another (*inferred*).
+and empty the queue before each transfer. So a packet that waits for the computer on endpoint 1 keeps
+endpoint 2 closed, and one that was received must be read before anything is sent.
 
 ## What the controller answers by itself
 
@@ -53,7 +56,12 @@ them, and tells of some.
 | `CLEAR_FEATURE` | the controller | `rSTANDARD_REQ_IF` bit 0 endpoint 0, bit 1 another |
 | `SET_FEATURE`, `GET_STATUS`, `GET_CONFIGURATION` | the controller | nothing is enabled for them |
 
-Both programs do nothing at all if another standard request reaches them.
+Both programs do nothing at all if another standard request reaches them. They also ignore flag 2
+while bits 2:1 of `rEP0_CTRL` are 0 (`0x5C704`, BootROM `0x2BFC`), so it may come without a packet
+for the program (*inferred*).
+
+After `CLEAR_FEATURE` for a bulk endpoint, the BootROM does not start its pipe again. Whether the
+controller switches the pipe off then is not known.
 
 ## Registers
 
@@ -61,11 +69,10 @@ Both programs do nothing at all if another standard request reaches them.
 |---|---|---|
 | 0x0, 0x4 | `rUDC_EP12DMA`, `rUDC_EP12DA` | [DMA](#dma) of endpoints 1, 2 and 5, address |
 | 0x8, 0xC | `rUDC_EP7DMA`, `rUDC_EP7DA` | The same for endpoint 7 |
-| 0x10, 0x14 | `rEP89_DMA`, `rEP89_DA` | The same for 8 and 9 |
-| 0x18, 0x1C | `rEPAB_DMA`, `rEPAB_DA` | The same for 10 and 11 |
+| 0x10 | `rEP89_DMA` | Of a pair that is [not there](#endpoints): 29 and 30 only |
 | 0x20, 0x24 | `rUDPHYI2CCR`, `rUDPHYI2CDR` | [Transceiver's registers](#transceiver) |
-| 0x80 | `rUDCCS_UDC` | 18 reset, 0 when done; 31 disconnect; 17 and 16 cable present (*SDK*) |
-| 0x84, 0x88 | `rUDC_IRQ_ENABLE`, `rUDC_IRQ_FLAG` | DMA to memory done: 25 endpoint 2, 29 endpoint 9, 30 endpoint 11 |
+| 0x80 | `rUDCCS_UDC` | 15:0 set at start, meaning not known; 18 reset, 0 when done; 31 disconnect; 17 and 16 cable present (*SDK*) |
+| 0x84, 0x88 | `rUDC_IRQ_ENABLE`, `rUDC_IRQ_FLAG` | DMA to memory done: 25 endpoint 2 |
 | 0x174 | `rEPIFALTIF` | Alternate setting of interface n in bits 4n+3:4n |
 | 0x330 | `rEP12_CTRL` | [Bulk pipes](#bulk-pipes) 1 and 2 |
 | 0x334 | `rUDC_AS_CTRL` | 0 the two halves of the queue change over by themselves; 2 which half is current |
@@ -79,17 +86,12 @@ Both programs do nothing at all if another standard request reaches them.
 | 0x3B0 | `rUDLC_SET0` | 0 soft disconnect; 2, 4 and 5 are set at start |
 | 0x3B4 | `rUDLC_SET1` | 0 self powered; 2 set with the soft disconnect; 4 full speed only |
 | 0x3B8 | `rUDC_STATUS` | 1 full speed; 6 configured (*SDK*) |
-| 0x3BC | `rUDC_STALL_CTRL` | Stall: 0 endpoint 0, 1, 2, 3 those endpoints, 4 to 7 endpoints 8 to 11; 8 more ends it |
+| 0x3BC | `rUDC_STALL_CTRL` | Stall: 0 endpoint 0, 1, 2, 3 those endpoints; 8 more ends it |
 | 0x3C0 | `rUDLC_SET2` | 0 endpoint 3 is supported; set at start |
 | 0x3F4 | `rUDC_ADDR` | 6:0 the device's address |
 | 0x400, 0x404 | `rDLCIF_UDLC`, `rDLCIE_UDLC` | [Flags](#flags) (write 1 to clear) and enable |
 | 0x410, 0x414 | `rSTANDARD_REQ_IF`, `rSTANDARD_REQ_IE` | [Requests answered](#what-the-controller-answers-by-itself), likewise. The programs enable 0, 1, 8, 9 |
-| 0x420, 0x424 | `rNEWEP_IF`, `rNEWEP_IE` | Endpoints 8 to 11, likewise |
-
-| Pair | Control | Halves | Length, half 1, half 0 | Data | Bytes that count |
-|---|---|---|---|---|---|
-| 8, 9 | 0x500 `rEP89_CTRL` | 0x504 `rEP89_PPC` | 0x50C, 0x510; 0x514, 0x518 | 0x51C `rEP89_FIFO` | 0x520 `rEP89_VB` |
-| 10, 11 | 0x550 `rEPAB_CTRL` | 0x554 `rEPAB_PPC` | 0x55C, 0x560; 0x564, 0x568 | 0x56C `rEPAB_FIFO` | 0x570 `rEPAB_VB` |
+| 0x420, 0x424 | `rNEWEP_IF`, `rNEWEP_IE` | Endpoints that are not on this chip, and the pipe at +0x580, likewise |
 
 | Interrupt endpoint | Control | Data | Bytes that count | Sent |
 |---|---|---|---|---|
@@ -114,9 +116,6 @@ To send on one: write the data, then set bits 0 and 3 of its control register.
 | 24 | Endpoint 5: DMA done |
 | 23, 25 | Endpoint 7: packet sent; DMA done |
 
-`rNEWEP_IF`: 4 and 5 endpoint 8 sent, 9 received; 10 and 11 the same for 10 and 11; 0 and 6 DMA of
-8 and 10 done.
-
 Interrupt line `0x35`, for the four pairs of flag and enable registers.
 
 ## Start, connect, disconnect
@@ -130,8 +129,8 @@ Interrupt line `0x35`, for the four pairs of flag and enable registers.
 5. `rEP0_CTRL` = `0x20`, `rUDC_STALL_CTRL` = `0x3700`, `rEP0_CNTR` = 0; set bit 2 of `rEP12_CTRL`
    and of +0x358.
 6. Clear all flags, enable 0, 2, 16, 17 and 18 of `rDLCIE_UDLC` (`0x70005`), and `0x303` in
-   `rSTANDARD_REQ_IE`. Clear bit 0 of +0x140, +0x150 and +0x160. `rEP12_CTRL` = 0, `rUDC_AS_CTRL` =
-   0.
+   `rSTANDARD_REQ_IE`. Set bits 15:0 of `rUDCCS_UDC` (`0x5E604`, BootROM `0x3216`). Clear bit 0 of
+   +0x140, +0x150 and +0x160. `rEP12_CTRL` = 0, `rUDC_AS_CTRL` = 0.
 7. Clear bit 0 of `rUDLC_SET0`, then bit 31 of `rUDCCS_UDC`: **the computer sees the device**.
 8. The stock firmware then writes the [transceiver](#transceiver); the BootROM does not.
 
@@ -140,7 +139,9 @@ function that nothing calls; the webcam's start does the same, then connects aga
 `rUDCCS_UDC` (*read*, `0x5E700`, done once a computer has been told from a charger). To leave USB
 for good, the stock firmware sets bits 8 and 15 of `rSYS_CTRL_NEW`.
 
-**On a bus reset**: stop the bulk pipes and empty their queues, and forget any control transfer.
+**On a bus reset**: stop the bulk pipes; write `0x08000000` to their DMA registers, set bit 29 and
+wait for bit 30; write `0x70005` to `rDLCIE_UDLC` anew; forget any control transfer. The stock
+firmware does so for the pairs 1, 2 and 8, 9 (`0x5C5E8`), the BootROM for the first (`0x2B58`).
 
 ## Control pipe
 
@@ -164,19 +165,18 @@ An answer shorter than asked for, whose length is a multiple of 64, ends with an
 
 `rEP12_CTRL`: 0 see below; 2 empty the queue; 3 the received packet is taken; 4 the packet to send
 is complete; 5 and 6 a packet waits to be sent, was received (*SDK*); 8 endpoint 1 on; 9 endpoint 2
-on; 11:10 directions (*SDK*). `rEP89_CTRL` and `rEPAB_CTRL` are the same but for **7 in on, 8 out
-on**.
+on; 11:10 directions (*SDK*).
 
-**To stop a pair**: set bit 0, clear the bits that are on, clear bit 0. While bit 0 is 0 a pipe
-switches itself off after each packet (*SDK*, "auto clear enable"; it fits: no program guards
-against a second packet).
+**To stop both**: set bit 0, clear the two *on* bits and the two above them, clear bit 0. While
+bit 0 is 0 a pipe switches itself off after each packet (*SDK*, "auto clear enable"; it fits: no
+program guards against a second packet).
 
-- **To send a packet** without DMA: stop the pair; set 2; set bit 0 of the halves' register; switch
+- **To send a packet** without DMA: stop both; set 2; set bit 0 of the halves' register; switch
   the pipe on; write which bytes count and the data, word by word; clear the flag and enable it; set
   4. The flag comes when the computer has taken the packet.
-- **To receive one**: stop the pair; `rUDC_EP12DMA` = `0x08000000`; set bit 0 of the halves'
+- **To receive one**: stop both; `rUDC_EP12DMA` = `0x08000000`; set bit 0 of the halves'
   register; set 2; clear the flag and enable it; switch the pipe on. When the flag comes, read the
-  length, then the data, then set 3.
+  length, then the data, writing before each word which bytes count, then set 3.
 
 Packets longer than 64 bytes only if bit 1 of `rUDC_STATUS` is 0.
 
@@ -244,13 +244,41 @@ to 0: the disk comes back with nobody at the camera (*run*).
 
 Two more changes in the copy, both tried in the emulator (*run*):
 
-- **The disk whatever the timing**: `0xE3500001`, `0xE2404002`, `0xEA000017` from `0x2A7E8` on.
-  The USB screen then waits as long as the card is being prepared (state 1), and chooses after
-  that. With no card in, the webcam still comes.
+- **The disk, never the webcam** (words from `0x2A7E8` on, at `0x2A8B4` and from `0x2A8C0` on; the
+  list is `CHANGES` in [rt.rs](../../../sdk/h92/src/rt.rs)). The USB screen waits until the card is
+  ready (state 2), but for 250 looks, some 7 s, at most, and then always starts the disk. The disk's
+  set-up and its vendor commands need no card, and the disk looks for one itself once a second
+  (*read*, `0x50D0`, `0x10700`, `0xF644`), so a card that comes later is found (*run*). The branch
+  at `0x245CC` changes too: the task that watches the card (`0x245BC`) then leaves it alone while
+  USB is in use, or it would mount a card that comes late, and make folders on it, while the
+  computer uses it (*run*). Without the start-up sound the disk comes 1 to 2 s after the jump with a
+  card in, and after 8 s without one (*run*); the sound adds up to 4 s.
 - **No start-up sound**: `0xE3A00000`, `0xEA000021` from `0x65B0C` on. The player of
   sounds (`0x65AF0`) then returns 0 without playing, as it does by itself for a sound left out.
   Music does not play either; [four more changes](audio.md#output) are for what does not use this
   player. The SDK makes none of these six.
+
+An earlier change waited only in state 1. On the camera, with a card in, the restart then gave the
+disk once, after 3.9 s, and the webcam twice of two when the start-up sound was left out (*seen*).
+The likely cause: the screen opened while the state was still 0, before the card's first answer
+(*inferred*; *run* with a card that takes 400 ms to get ready).
+
+The state of the chip at the jump matters little: the image's first instructions set supervisor
+mode with interrupts off, switch the cache off, mask the interrupts, reset the four DMA channels,
+clear the variables and set all the stacks (*read*, `0x3C` to `0x150`). So a jump from an interrupt
+and one from the main program start alike (*run*), and what lies above the variables, from
+`0x12B000` on, need not be 0 (*run*).
+
+Without the stock firmware in the flash there is nothing to copy: the
+[SDK](../../../sdk/README.md) then brings a loader of its own.
+
+## Download mode from a program
+
+A program can go to the [BootROM's download mode](boot.md#download-mode-from-a-program),
+`1b3f:8006`. The BootROM's set-up of the controller takes two switches for granted, as they are at
+power-on: bit 15 of `rSYS_CTRL_NEW` (it clears bit 8 only) and bit 2 of `rUDLC_SET1` must be 0, or
+the computer sees nothing (*read*, `0x314A`; *run*). A program that has disconnected must clear
+both first.
 
 **In the emulator**: control, bulk and interrupt pipes, their DMA, and a computer that enumerates
 the device and does transfers. The disk and the webcam of the stock firmware enumerate, and so

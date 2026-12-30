@@ -2,16 +2,15 @@
 use h92_app_tests::{Camera, SECOND, assert_loud, elf, open_music, song, stock_firmware};
 use h92emu::cardimage;
 use h92emu::computer::{Device, Failure, Speed};
-use h92emu::image::{dumps_dir, load};
+use h92emu::image::{dumps_dir, load, patch_usb_unlock};
 use h92emu::machine::{Machine, Stop};
 use h92emu::periph::sdc::Card;
 
 const OURS: (u16, u16) = (0x1209, 0x0001);
 const DISK: (u16, u16) = (0x1b3f, 0x8301);
-const WEBCAM: (u16, u16) = (0x1b3f, 0x2002);
 /// Endpoints of the serial port
 const IN: u8 = 0x81;
-const OUT: u8 = 9;
+const OUT: u8 = 2;
 /// Set-up packets without their length: line coding, control lines
 const SET_LINE: [u8; 6] = [0x21, 0x20, 0, 0, 0, 0];
 const fn lines(dtr: u8) -> [u8; 6] {
@@ -20,6 +19,8 @@ const fn lines(dtr: u8) -> [u8; 6] {
 
 /// The stock firmware up to its home menu, with an empty card
 fn stock(mut m: Machine) -> Camera {
+    // As on the camera since its USB commands were unlocked: otherwise the SDK's own loader comes in its place
+    patch_usb_unlock(&mut m.bus.per.flash.data).unwrap();
     m.bus.per.sdc.card = Some(Card::new(cardimage::with_files(&[]).unwrap()));
     m.power_key(true);
     let mut c = Camera { m };
@@ -84,8 +85,8 @@ fn check(c: &mut Camera, d: &Device) {
 
     c.m.usb_out(OUT, b"abc", 0.5).unwrap();
     assert_eq!(c.m.usb_in(IN, 64, 0.5).unwrap(), b"ABC");
-    // Whole packets, and more than fits in one
-    for n in [1, 63, 64, 65, 128, 1000] {
+    // A packet at most: one that waits for the computer keeps the next one out, since both ways share a queue
+    for n in [1, 63, 64] {
         let sent: Vec<u8> = (0..n).map(|i| b'a' + (i % 26) as u8).collect();
         c.m.usb_out(OUT, &sent, 1.0).unwrap();
         let mut got = vec![];
@@ -118,15 +119,11 @@ fn serial_port_after_the_stock_firmware() {
 #[test]
 fn nobody_reads() {
     let (mut c, _) = after_the_stock_firmware();
-    for _ in 0..40 {
-        // Refused once all queues are full
+    for _ in 0..10 {
+        // Refused while the text of before waits
         let _ = c.m.usb_out(OUT, &[b'x'; 256], 0.05);
     }
-    let mut n = 0;
-    while let Ok(d) = c.m.usb_in(IN, 64, 0.1) {
-        n += d.len();
-    }
-    assert!(n > 4096, "{n}");
+    while c.m.usb_in(IN, 64, 0.1).is_ok() {}
     c.m.usb_out(OUT, b"still there", 0.5).unwrap();
     assert_eq!(c.m.usb_in(IN, 64, 0.5).unwrap(), b"STILL THERE");
 }
@@ -199,28 +196,134 @@ fn touch_with_and_without_the_start_up_sound() {
     assert!((1..12).contains(&silent));
 }
 
-/// Without a card there is no disk, and nothing to wait for: the webcam comes.
+/// How the card is while the stock firmware starts again
+#[derive(Clone, Copy, Debug)]
+enum CardIs {
+    /// Not in, or put in so many seconds after the start: the disk does not wait for more than some 8
+    Absent(Option<f64>),
+    /// In, but not ready before so many milliseconds after each reset
+    Slow(u64),
+    /// In, with nothing on it that can be mounted; a good one after 3 s
+    Unreadable,
+}
+
+/// Whatever the card does, the disk comes and never the webcam, its memory commands work, and the next app starts. From the
+/// interrupt (the touch) and from `main` (a key). The start-up sound is left out here, as in one start of four of some
+/// cameras, so that the USB screen opens before any card is ready; and what the stock firmware does not clear itself is not 0.
 #[test]
-fn touch_without_a_card() {
-    let (mut c, _) = after_the_stock_firmware();
-    c.m.bus.per.sdc.card = None;
-    touch(&mut c);
-    assert_eq!(after_an_unplug(&mut c, 8.0).id(), WEBCAM);
+fn the_disk_whatever_the_card() {
+    use CardIs::*;
+    let good = || Card::new(cardimage::with_files(&[]).unwrap());
+    let app = std::fs::read(h92_app_tests::built("test-apps", "--bin", "reachable")).unwrap();
+    let cards = [
+        Absent(None),
+        Absent(Some(0.5)),
+        Absent(Some(1.0)),
+        Absent(Some(3.0)),
+        Absent(Some(6.0)),
+        Absent(Some(10.0)),
+        Slow(100),
+        Slow(400),
+        Slow(900),
+        Unreadable,
+    ];
+    for (card, from_main) in cards.into_iter().flat_map(|c| [(c, false), (c, true)]) {
+        println!("{card:?}, from main: {from_main}");
+        let mut c = stock(stock_firmware());
+        c.m.plug_in_computer();
+        assert_eq!(c.m.enumerated(4.0).unwrap().id(), DISK);
+        c.m.take_over(&app).unwrap();
+        after_an_unplug(&mut c, 3.0);
+        let later = match card {
+            Absent(at) => {
+                c.m.bus.per.sdc.card = None;
+                at
+            }
+            Slow(ms) => {
+                c.m.bus.per.sdc.wake_up = 144_000 * ms;
+                None
+            }
+            Unreadable => {
+                c.m.bus.per.sdc.card = Some(Card::new(vec![0; 4096 * 512]));
+                Some(3.0)
+            }
+        };
+        if from_main {
+            c.m.hold(Some(2));
+        } else {
+            touch(&mut c);
+        }
+        let stop = c.m.run(3 * SECOND, &[0], |_| {});
+        assert_eq!(stop, Stop::Breakpoint(0));
+        c.m.hold(None);
+        let start = c.m.cpu.steps;
+        let mode = c.m.cpu.cpsr() & 0x1f;
+        assert_eq!(mode, if from_main { 0x13 } else { 0x12 });
+        c.m.bus.poke(0x12_b000, &vec![0xa5; 0x70_0000]);
+        c.m.bus.poke32(0x6_5b0c, 0xe3a0_0000);
+        c.m.bus.poke32(0x6_5b10, 0xea00_0021);
+        if let Some(seconds) = later {
+            c.run((seconds * SECOND as f64) as u64);
+            c.m.bus.per.sdc.card = Some(good());
+        }
+        assert_eq!(c.m.enumerated(9.0).unwrap().id(), DISK);
+        println!(
+            "disk {:.2} s after the start",
+            (c.m.cpu.steps - start) as f64 / SECOND as f64
+        );
+        c.run(2 * SECOND);
+        assert_eq!(c.m.enumerated(3.0).unwrap().id(), DISK);
+        memory_commands(&mut c);
+        if matches!(card, Absent(Some(10.0))) {
+            // It belongs to the computer: the stock firmware has made no folders on it
+            assert!(c.card() == cardimage::with_files(&[]).unwrap());
+        }
+        // The card, if there is one, is there for the computer
+        let has = c.m.bus.per.sdc.card.is_some();
+        c.run(3 * SECOND);
+        scsi_at(&mut c, 2, &[0; 6], Ok(0)); // may say that the card has changed
+        assert_eq!(scsi_at(&mut c, 2, &[0; 6], Ok(0)).1, has);
+        c.m.take_over(&elf("usb_serial")).unwrap();
+        assert_eq!(after_an_unplug(&mut c, 3.0).id(), OURS);
+    }
+}
+/// The stock firmware's vendor commands: the greeting, a word written and read back
+fn memory_commands(c: &mut Camera) {
+    let at = 0x70_0000u32.to_be_bytes();
+    let command = |op: [u8; 2], a: &[u8]| {
+        let mut b = op.to_vec();
+        b.extend(a);
+        b.resize(14, 0);
+        b.extend(b"GP");
+        b
+    };
+    let seven = [1, 2, 3, 4, 5, 6, 7];
+    let answer = (seven.iter().map(|b| *b as u16).sum::<u16>() ^ 0x4750).to_be_bytes();
+    let got = scsi_at(c, 2, &command([0xf0, 0xf0], &seven), Ok(2));
+    assert_eq!(got, (answer.to_vec(), true));
+    let word = [0x12, 0x34, 0x56, 0x78];
+    assert!(scsi_at(c, 2, &command([0xfd, 0x2a], &at), Err(&word)).1);
+    assert_eq!(c.m.bus.peek32(0x70_0000), 0x1234_5678);
+    let got = scsi_at(c, 2, &command([0xfd, 0x28], &at), Ok(4));
+    assert_eq!(got, (word.to_vec(), true));
 }
 
 /// A command to a disk, with data to the computer (`Ok(length)`) or from it: the data, and whether it worked
 fn scsi(c: &mut Camera, command: &[u8], data: Result<usize, &[u8]>) -> (Vec<u8>, bool) {
+    scsi_at(c, OUT, command, data)
+}
+fn scsi_at(c: &mut Camera, out: u8, command: &[u8], data: Result<usize, &[u8]>) -> (Vec<u8>, bool) {
     let length = data.unwrap_or_else(|d| d.len());
     let mut w = b"USBC\x01\x02\x03\x04".to_vec();
     w.extend((length as u32).to_le_bytes());
     w.extend([(data.is_ok() as u8) << 7, 0, command.len() as u8]);
     w.extend(command);
     w.resize(31, 0);
-    c.m.usb_out(OUT, &w, 1.0).unwrap();
+    c.m.usb_out(out, &w, 1.0).unwrap();
     let got = match data {
         Ok(0) => vec![],
         Ok(n) => c.m.usb_in(IN, n, 2.0).unwrap(),
-        Err(d) => c.m.usb_out(OUT, d, 2.0).unwrap(),
+        Err(d) => c.m.usb_out(out, d, 2.0).unwrap(),
     };
     let status = c.m.usb_in(IN, 13, 2.0).unwrap();
     assert_eq!(status[..8], *b"USBS\x01\x02\x03\x04");

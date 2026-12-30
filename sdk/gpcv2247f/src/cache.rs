@@ -20,6 +20,12 @@ pub fn enable() {
     R_CACHE_CTRL.write(ON | WRITE_BUFFER);
 }
 
+/// Switches it off, as at power-on. Nothing is lost.
+pub fn disable() {
+    drain();
+    R_CACHE_CTRL.write(0);
+}
+
 /// Forgets all that the cache holds. Nothing is lost: what the processor writes goes to the memory too.
 pub(crate) fn forget_all() {
     for way in 0..WAYS {

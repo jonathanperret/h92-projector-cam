@@ -143,6 +143,7 @@ S=b'.h92.sound'; OLD=sections((b'.text',b'code'),(S,b'sound')); assert run_app.p
 # main, with a stand-in for the module that opens the camera: nothing here can reach a real one
 class Opened(Exception): pass
 def opened(): raise Opened
+run_app.usb_loader.reach=lambda look=False:None    # no look at the real USB bus
 real=sys.modules.get('gpmem'); sys.modules['gpmem']=types.SimpleNamespace(Cam=opened)
 with tempfile.TemporaryDirectory() as t:
     for b,args,want in((APP,[],Opened),(APP,['--look'],Opened),(OLD,[],Opened),(b'x',[],SystemExit)):

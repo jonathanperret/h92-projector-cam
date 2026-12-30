@@ -321,9 +321,13 @@ impl Bus {
     pub fn usb_transfer(&mut self) {
         while let Some(c) = self.per.usb.transfer() {
             match c {
-                Copy::FromMemory(pair, from, n) => {
+                Copy::FromMemory(from, n) => {
                     let d = self.peek(from, n);
-                    self.per.usb.fetched(pair, d);
+                    self.per.usb.fetched(d);
+                }
+                Copy::Sound(from, n) => {
+                    let d = self.peek(from, n);
+                    self.per.usb.sound_fetched(d);
                 }
                 Copy::ToMemory(to, d) => self.poke(to, &d),
             }

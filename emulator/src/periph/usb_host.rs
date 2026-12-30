@@ -2,7 +2,7 @@
 //! operating system does, then does the transfers it is asked for. From the USB 2.0 specification, chapters 7 to 9.
 //!
 //! GUESSES: one packet for each pipe every 50 microseconds, about what a real bus does at either speed. Errors on the
-//! cable, data toggles and frames are not modelled.
+//! cable and data toggles are not modelled, and frames only for isochronous endpoints, one packet in each.
 use super::usb::{Answer, Speed, Usb};
 use std::collections::{BTreeMap, VecDeque};
 
@@ -88,6 +88,17 @@ impl Device {
     }
 }
 
+/// What a computer hears while it has an isochronous endpoint open
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stream {
+    address: u8,
+    /// Length of a frame by the camera's clock, in nanoseconds: the two clocks are never quite the same
+    frame: u64,
+    next: u64,
+    /// One for each frame; `None` if the device sent nothing
+    pub packets: Vec<Option<Vec<u8>>>,
+}
+
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 enum Link {
     #[default]
@@ -107,6 +118,7 @@ pub struct Host {
     speed: Option<Speed>,
     pipes: BTreeMap<u8, VecDeque<Job>>,
     outcomes: BTreeMap<u64, Outcome>,
+    stream: Option<Stream>,
     next: u64,
     /// The request of the enumeration that runs, and its step
     asked: Option<(u64, usize)>,
@@ -187,6 +199,34 @@ impl Host {
         vec![]
     }
 
+    /// Asks an isochronous endpoint for a packet every `frame` nanoseconds from now on, until `close`.
+    pub fn open(&mut self, address: u8, frame: u64) {
+        self.stream = Some(Stream {
+            address,
+            frame,
+            next: self.now + frame,
+            packets: vec![],
+        });
+    }
+    pub fn close(&mut self) -> Option<Stream> {
+        self.stream.take()
+    }
+    fn frames(&mut self, usb: &mut Usb) {
+        let Some(s) = &mut self.stream else { return };
+        let ends = self.device.iter().flat_map(Device::endpoints);
+        let Some(e) = ends
+            .filter(|e| e.kind == 1)
+            .find(|e| e.address == s.address)
+        else {
+            return;
+        };
+        while self.now >= s.next {
+            s.next += s.frame;
+            s.packets
+                .push(usb.give_isochronous(e.address & 15, e.largest));
+        }
+    }
+
     pub fn advance(&mut self, usb: &mut Usb, cycles: u64, hz: u64) {
         self.now += cycles * 1_000_000_000 / hz;
         if !usb.connected() {
@@ -194,6 +234,9 @@ impl Host {
                 self.gone();
             }
             return;
+        }
+        if self.link == Link::Ready {
+            self.frames(usb);
         }
         match self.link {
             Link::Nothing => self.link = Link::Seen(self.now),

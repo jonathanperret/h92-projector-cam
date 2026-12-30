@@ -37,5 +37,5 @@ def main(a):
         for n,e in ((0,0x81),(1,0x86)):
             attempt(f'camera sends on {e:#x}',lambda:p.send(n,b'probe!')); r=show(p.registers(),r)
             attempt(f'read {e:#x}',lambda:bytes(p.d.read(e,64 if n==0 else 8,1000))); r=show(p.registers(),r); print('  counts',p.counts())
-        attempt('write 0x09',lambda:p.d.write(9,b'to the camera',1000)); r=show(p.registers(),r); print('  counts',p.counts())
+        attempt('write 0x02',lambda:p.d.write(2,b'to the camera',1000)); r=show(p.registers(),r); print('  counts',p.counts())
 if __name__=='__main__': main(sys.argv[1:])

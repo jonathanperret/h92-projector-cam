@@ -14,7 +14,8 @@
 //! Not modelled: the pins, how many data wires are used (the stock firmware uses one, read, 0xC690), and that bit 1
 //! needs clocks to change.
 //!
-//! Commands and transfers take no time, but for a command that nothing answers: see `UNANSWERED`. The card is an SDHC
+//! Commands and transfers take no time, but for a command that nothing answers, see `UNANSWERED`, and the card's own
+//! start after its reset, if a test asks for it: `Sdc::wake_up`. The card is an SDHC
 //! card: its answers follow the SD specification, for the commands that this firmware sends.
 use crate::log::Model;
 use std::collections::VecDeque;
@@ -112,6 +113,10 @@ pub struct Sdc {
     wait: u64,
     /// The stock firmware read the status during that time
     polled: bool,
+    /// CPU clock cycles after CMD0 during which the card answers ACMD41 with "not ready yet". The SD specification allows a
+    /// second; 0 here, unless a test sets it.
+    pub wake_up: u64,
+    waking: u64,
     /// Commands that the card does not know: (number, after CMD55)
     pub unknown: Vec<(u32, bool)>,
     pub bytes_read: u64,
@@ -120,6 +125,7 @@ pub struct Sdc {
 
 impl Sdc {
     pub fn advance(&mut self, cycles: u64) {
+        self.waking = self.waking.saturating_sub(cycles);
         if self.wait > 0 {
             self.wait = self.wait.saturating_sub(cycles);
             if self.wait == 0 {
@@ -262,14 +268,18 @@ impl Sdc {
         };
         let block = arg as usize * BLOCK;
         match (app, n) {
-            (_, 0) => card.state = State::Idle,
+            (_, 0) => {
+                card.state = State::Idle;
+                self.waking = self.wake_up;
+            }
             (_, 55) => {
                 card.app = true;
                 return Some(vec![card.status()]);
             }
             // SD status: 64 bytes, all "not defined"
             (true, 13) => self.transfer = Transfer::Register(vec![0; 64].into()),
-            // Ready at once, block addresses, 2.7 to 3.6 V
+            (true, 41) if self.waking > 0 => return Some(vec![0x00ff_8000]),
+            // Ready, block addresses, 2.7 to 3.6 V
             (true, 41) => return Some(vec![0xc0ff_8000]),
             // SCR: version 2, one and four data wires
             (true, 51) => {
