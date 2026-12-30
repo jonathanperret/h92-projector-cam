@@ -3,9 +3,10 @@
 #![cfg_attr(target_os = "none", no_std)]
 extern crate alloc;
 
-pub mod sound;
+mod sound;
 
 use alloc::boxed::Box;
+use games_kit::synth::Change;
 use games_kit::{HEIGHT, Held, Picture, STEPS, WIDTH};
 use h92::keys::Key;
 use h92::screen::Frame;
@@ -67,6 +68,7 @@ pub struct Shell {
     pub h: H92,
     /// The game draws here
     pub picture: Box<Picture>,
+    player: sound::Player,
     held: Held,
     last: Instant,
     owed: u32,
@@ -87,6 +89,7 @@ impl Shell {
         Shell {
             h,
             picture,
+            player: sound::Player::default(),
             held: Held(0),
             last: now,
             owed: 0,
@@ -119,6 +122,10 @@ impl Shell {
         let n = self.owed / STEP;
         self.owed -= n * STEP;
         n
+    }
+    /// Plays, on a voice below [`games_kit::synth::VOICES`].
+    pub fn sound(&mut self, voice: usize, change: Change) {
+        self.player.change(&mut self.h.sound, voice, change);
     }
     /// Shows the picture.
     pub fn show(&mut self, palette: &Palette) {

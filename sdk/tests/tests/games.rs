@@ -1,7 +1,7 @@
 //! The games: each starts, is played with the keys, and its picture changes.
 //!
 //! With the environment variable `SHOTS`, a folder, the pictures are kept there as PPM files.
-use h92_app_tests::{alone, game, run};
+use h92_app_tests::{alone, game, run, section};
 use h92emu::machine::{Machine, Stop};
 
 /// The codes of the keys, by what they do in games.
@@ -18,16 +18,25 @@ struct Play {
     name: &'static str,
     m: Machine,
     shots: Vec<Vec<u8>>,
+    /// The loudest sample so far
+    loudest: u16,
 }
 
 impl Play {
     fn start(name: &'static str) -> Play {
         let mut m = alone(&game(name, false));
         run(&mut m, 1.0);
-        Play { name, m, shots: vec![] }
+        Play {
+            name,
+            m,
+            shots: vec![],
+            loudest: 0,
+        }
     }
     fn wait(&mut self, seconds: f64) {
         run(&mut self.m, seconds);
+        let sound = self.m.take_sound();
+        self.loudest = sound.iter().map(|s| s.unsigned_abs()).fold(self.loudest, u16::max);
         let text = self.m.serial();
         assert!(!text.contains("panicked"), "{}: {text}", self.name);
         assert_eq!(self.m.bus.refused, None);
@@ -65,6 +74,8 @@ impl Play {
     }
     /// The game ends by itself, and with it the app: the camera restarts.
     fn ends(mut self) {
+        println!("{}: loudest sample {}", self.name, self.loudest);
+        assert!(self.loudest > 2000);
         self.m.power_key(true);
         assert_eq!(self.m.run_for(1.5), Stop::Reset, "{}", self.m.serial());
     }
@@ -93,6 +104,20 @@ fn windup() {
     p.shot("on");
     p.power();
     p.ends();
+}
+
+/// The feature `mute` of each game reaches the SDK, which marks the file.
+#[test]
+fn games_can_be_muted() {
+    for name in ["windup", "pagaille", "drive"] {
+        for (mute, mark) in [(true, "mute"), (false, "sound")] {
+            assert_eq!(
+                section(&game(name, mute), ".h92.sound"),
+                Some(mark.as_bytes()),
+                "{name}"
+            );
+        }
+    }
 }
 
 /// Walks about until a car is near enough to get in, drives it and gets out.

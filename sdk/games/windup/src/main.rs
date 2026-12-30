@@ -2,7 +2,7 @@
 #![no_std]
 #![no_main]
 
-use games_shell::sound::{Change, Note, Silent, Sound, Tone, Wave, note};
+use games_kit::synth::{Change, Note, Tone, Wave, note};
 use games_shell::{Palette, Shell};
 use h92::chip::display::random;
 use h92::prelude::*;
@@ -34,7 +34,7 @@ static OVER: [Note; 5] = [
     note(196, 500),
 ];
 
-fn cue(sound: &mut impl Sound, c: Cue) {
+fn cue(shell: &mut Shell, c: Cue) {
     let tone = |wave, hz, to_hz, ms, volume| {
         Change::Play(Tone {
             wave,
@@ -57,19 +57,19 @@ fn cue(sound: &mut impl Sound, c: Cue) {
         Cue::Caught => Change::Melody(&CAUGHT, Wave::Triangle, 180),
         Cue::Over => Change::Melody(&OVER, Wave::Triangle, 180),
     };
-    sound.change(EFFECT, change);
+    shell.sound(EFFECT, change);
 }
 
 /// The sounds that last.
-fn follow(sound: &mut impl Sound, now: SoundState, was: &mut SoundState) {
+fn follow(shell: &mut Shell, now: SoundState, was: &mut SoundState) {
     let hz = now.motor_hz as u16;
     if hz > 0 {
         if was.motor_hz == 0 {
-            sound.change(MOTOR, Change::Hold(Wave::Saw, hz, 60));
+            shell.sound(MOTOR, Change::Hold(Wave::Saw, hz, 60));
         }
-        sound.change(MOTOR, Change::Glide(hz, 60));
+        shell.sound(MOTOR, Change::Glide(hz, 60));
     } else if was.motor_hz > 0 {
-        sound.change(MOTOR, Change::Release(80));
+        shell.sound(MOTOR, Change::Release(80));
     }
     // The vacuums: louder as they come, in steps, so that the voice is not started again at every picture
     let vacuum = now.vacuum / 8 * 8;
@@ -78,21 +78,20 @@ fn follow(sound: &mut impl Sound, now: SoundState, was: &mut SoundState) {
             0 => Change::Release(100),
             v => Change::Hold(Wave::Noise, 2600, v),
         };
-        sound.change(VACUUM, change);
+        shell.sound(VACUUM, change);
     }
     if now.horn != was.horn {
         let change = match now.horn {
             true => Change::Hold(Wave::Pulse, 523, 140),
             false => Change::Release(40),
         };
-        sound.change(HORN, change);
+        shell.sound(HORN, change);
     }
     *was = SoundState { vacuum, ..now };
 }
 
 fn main(h: H92) {
     let mut shell = Shell::new(h);
-    let mut sound = Silent;
     let colours = Palette::new(palette::colour);
     let mut game = Box::new(Game::new(random() << 15 | random(), false));
     let mut sounding = SoundState::default();
@@ -101,9 +100,9 @@ fn main(h: H92) {
         let held = shell.keys();
         for _ in 0..shell.steps() {
             game.step(held);
-            game.cues.into_iter().flatten().for_each(|c| cue(&mut sound, c));
+            game.cues.into_iter().flatten().for_each(|c| cue(&mut shell, c));
         }
-        follow(&mut sound, game.sound(), &mut sounding);
+        follow(&mut shell, game.sound(), &mut sounding);
         if riding != game.riding {
             riding = game.riding;
             match riding {

@@ -2,7 +2,7 @@
 #![no_std]
 #![no_main]
 
-use games_shell::sound::{Change, Note, Silent, Sound, Tone, Wave, note};
+use games_kit::synth::{Change, Note, Tone, Wave, note};
 use games_shell::{Palette, Shell};
 use h92::chip::display::random;
 use h92::prelude::*;
@@ -125,7 +125,7 @@ static MONIQUE: [[Note; 9]; 4] = [
     ],
 ];
 
-fn cue(sound: &mut impl Sound, c: Cue) {
+fn cue(shell: &mut Shell, c: Cue) {
     let tone = |wave, hz, to_hz, ms, volume| {
         Change::Play(Tone {
             wave,
@@ -159,20 +159,20 @@ fn cue(sound: &mut impl Sound, c: Cue) {
         Cue::Talk(Who::Monique, n) => Change::Melody(&MONIQUE[n as usize & 3], Wave::Pulse, 100),
     };
     let voice = if matches!(c, Cue::Talk(..)) { VOICE } else { EFFECT };
-    sound.change(voice, change);
+    shell.sound(voice, change);
 }
 
 /// The sounds that last.
-fn follow(sound: &mut impl Sound, now: SoundState, was: &mut SoundState) {
+fn follow(shell: &mut Shell, now: SoundState, was: &mut SoundState) {
     if now.engine != 0 {
         if now.engine != was.engine {
-            sound.change(ENGINE, Change::Hold(Wave::Saw, was.engine_hz.max(30), now.engine));
+            shell.sound(ENGINE, Change::Hold(Wave::Saw, was.engine_hz.max(30), now.engine));
         }
         if now.engine != was.engine || now.engine_hz != was.engine_hz {
-            sound.change(ENGINE, Change::Glide(now.engine_hz, 60));
+            shell.sound(ENGINE, Change::Glide(now.engine_hz, 60));
         }
     } else if was.engine != 0 {
-        sound.change(ENGINE, Change::Release(80));
+        shell.sound(ENGINE, Change::Release(80));
     }
     // Small changes are not worth starting the noise again
     let level = |s: &SoundState| if s.turbo { 110 } else { s.noise };
@@ -181,26 +181,25 @@ fn follow(sound: &mut impl Sound, now: SoundState, was: &mut SoundState) {
     if new > 6 {
         if new.abs_diff(old) > 12 || old <= 6 || now.turbo != was.turbo {
             let hz = if now.turbo { 7000 } else { 1500 + new as u16 * 25 };
-            sound.change(NOISE, Change::Hold(Wave::Noise, hz, new));
+            shell.sound(NOISE, Change::Hold(Wave::Noise, hz, new));
         } else {
             noise = was.noise;
         }
     } else if old > 6 {
-        sound.change(NOISE, Change::Release(100));
+        shell.sound(NOISE, Change::Release(100));
     }
     if now.horn != was.horn {
         let change = match now.horn {
             true => Change::Hold(Wave::Pulse, 370, 150),
             false => Change::Release(40),
         };
-        sound.change(EFFECT, change);
+        shell.sound(EFFECT, change);
     }
     *was = SoundState { noise, ..now };
 }
 
 fn main(h: H92) {
     let mut shell = Shell::new(h);
-    let mut sound = Silent;
     let mut game = Box::new(Game::new(random() << 15 | random()));
     let mut sounding = SoundState::default();
     let mut circuit = game.colours();
@@ -209,9 +208,9 @@ fn main(h: H92) {
         let held = shell.keys();
         for _ in 0..shell.steps() {
             game.step(held);
-            game.cues.into_iter().flatten().for_each(|c| cue(&mut sound, c));
+            game.cues.into_iter().flatten().for_each(|c| cue(&mut shell, c));
         }
-        follow(&mut sound, game.sound(), &mut sounding);
+        follow(&mut shell, game.sound(), &mut sounding);
         game.draw(&mut shell.picture.0);
         if circuit != game.colours() {
             circuit = game.colours();

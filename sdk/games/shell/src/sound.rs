@@ -1,58 +1,36 @@
-//! What the games ask of a synthesiser of a few voices. [`Silent`] until the SDK has one.
+//! The games' synthesiser on the camera's loudspeaker.
+use core::cell::RefCell;
+use critical_section::Mutex;
+use games_kit::synth::{Change, Synth};
+use h92::sound::{Sound, Voice};
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Wave {
-    Square,
-    /// A square that is up a quarter of the time
-    Pulse,
-    Triangle,
-    Saw,
-    Noise,
+/// Samples a second, the usual of `h.sound`.
+const RATE: u32 = 16_000;
+
+/// Changed by the game, played in the interrupt of the sound.
+static SYNTH: Mutex<RefCell<Synth>> = Mutex::new(RefCell::new(Synth::new(RATE)));
+
+fn with<R>(f: impl FnOnce(&mut Synth) -> R) -> R {
+    critical_section::with(|cs| f(&mut SYNTH.borrow_ref_mut(cs)))
 }
 
-/// A sound that fades out by itself, its pitch sliding from one value to another.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Tone {
-    pub wave: Wave,
-    pub hz: u16,
-    pub to_hz: u16,
-    pub ms: u16,
-    /// 0 to 255
-    pub volume: u8,
-}
+/// Plays the voices as long as one sounds. The output rests in between, and is left alone before the first sound.
+#[derive(Default)]
+pub struct Player(Option<Voice>);
 
-/// A note of a melody; 0 Hz is a rest.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Note {
-    pub hz: u16,
-    pub ms: u16,
-}
-pub const fn note(hz: u16, ms: u16) -> Note {
-    Note { hz, ms }
-}
-
-/// What can happen to a voice. A new sound takes the place of the one it plays.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Change {
-    Play(Tone),
-    Melody(&'static [Note], Wave, u8),
-    /// Sounds until released: pitch and volume. A voice that sounds already goes on without a click
-    Hold(Wave, u16, u8),
-    /// Slides the pitch of a held sound, in milliseconds
-    Glide(u16, u16),
-    /// Fades out, in milliseconds
-    Release(u16),
-}
-
-pub const VOICES: usize = 4;
-
-pub trait Sound {
-    /// `voice` is below [`VOICES`].
-    fn change(&mut self, voice: usize, change: Change);
-}
-
-/// No sound.
-pub struct Silent;
-impl Sound for Silent {
-    fn change(&mut self, _: usize, _: Change) {}
+impl Player {
+    /// See [`Synth::change`].
+    pub fn change(&mut self, out: &mut Sound, voice: usize, change: Change) {
+        with(|s| s.change(voice, change));
+        // After the change: the stream ends itself, in an interrupt, only when no voice sounds
+        if !self.0.is_some_and(Voice::is_playing) && with(|s| s.sounds()) {
+            out.set_output_rate(RATE);
+            self.0 = Some(out.stream(|block| {
+                with(|s| {
+                    s.fill(block);
+                    s.sounds()
+                })
+            }));
+        }
+    }
 }

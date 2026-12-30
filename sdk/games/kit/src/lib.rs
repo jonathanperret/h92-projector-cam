@@ -12,6 +12,7 @@ pub mod icons;
 mod icons_data;
 pub mod letters;
 pub mod raster;
+pub mod synth;
 pub mod text;
 #[rustfmt::skip]
 mod trig;

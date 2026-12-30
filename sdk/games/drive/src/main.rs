@@ -3,7 +3,7 @@
 #![no_main]
 
 use drive_core::{Cue, Game, SoundState};
-use games_shell::sound::{Change, Note, Silent, Sound, Tone, Wave, note};
+use games_kit::synth::{Change, Note, Tone, Wave, note};
 use games_shell::{Palette, Shell};
 use h92::chip::display::random;
 use h92::prelude::*;
@@ -25,7 +25,7 @@ static DELIVERED: [Note; 5] = [
 ];
 static BELL: [Note; 2] = [note(784, 260), note(622, 260)];
 
-fn cue(sound: &mut impl Sound, c: Cue) {
+fn cue(shell: &mut Shell, c: Cue) {
     let tone = |wave, hz, to_hz, ms, volume| {
         Change::Play(Tone {
             wave,
@@ -54,25 +54,25 @@ fn cue(sound: &mut impl Sound, c: Cue) {
         Cue::Delivered => Change::Melody(&DELIVERED, Wave::Triangle, 180),
         Cue::Bell => Change::Melody(&BELL, Wave::Triangle, 90),
     };
-    sound.change(EFFECT, change);
+    shell.sound(EFFECT, change);
 }
 
 /// The sounds that last. `was` is what was asked for last: small changes are not worth a new one.
-fn follow(sound: &mut impl Sound, now: SoundState, was: &mut SoundState) {
+fn follow(shell: &mut Shell, now: SoundState, was: &mut SoundState) {
     if now.engine == 0 {
         if was.engine != 0 {
-            sound.change(ENGINE, Change::Release(80));
+            shell.sound(ENGINE, Change::Release(80));
         }
         (was.engine, was.engine_hz) = (0, 0);
     } else {
         if was.engine == 0 || now.engine.abs_diff(was.engine) > 3 {
             let hz = if was.engine == 0 { now.engine_hz } else { was.engine_hz };
-            sound.change(ENGINE, Change::Hold(Wave::Saw, hz.max(40), now.engine));
+            shell.sound(ENGINE, Change::Hold(Wave::Saw, hz.max(40), now.engine));
             was.engine = now.engine;
         }
         // Less than a sixth of a semitone is not heard
         if now.engine_hz.abs_diff(was.engine_hz) > was.engine_hz / 100 {
-            sound.change(ENGINE, Change::Glide(now.engine_hz, 60));
+            shell.sound(ENGINE, Change::Glide(now.engine_hz, 60));
             was.engine_hz = now.engine_hz;
         }
     }
@@ -83,10 +83,10 @@ fn follow(sound: &mut impl Sound, now: SoundState, was: &mut SoundState) {
     };
     let ((hz, volume), (old_hz, old)) = (noise(&now), noise(was));
     if volume <= 2 && old > 2 {
-        sound.change(ROAD, Change::Release(100));
+        shell.sound(ROAD, Change::Release(100));
         (was.road, was.skid) = (now.road, now.skid);
     } else if volume > 2 && (old <= 2 || volume.abs_diff(old) > 3 || hz.abs_diff(old_hz) > 100) {
-        sound.change(ROAD, Change::Hold(Wave::Noise, hz, volume));
+        shell.sound(ROAD, Change::Hold(Wave::Noise, hz, volume));
         (was.road, was.skid) = (now.road, now.skid);
     }
     if now.horn != was.horn {
@@ -94,14 +94,13 @@ fn follow(sound: &mut impl Sound, now: SoundState, was: &mut SoundState) {
             true => Change::Hold(Wave::Pulse, 415, 150),
             false => Change::Release(40),
         };
-        sound.change(HORN, change);
+        shell.sound(HORN, change);
         was.horn = now.horn;
     }
 }
 
 fn main(h: H92) {
     let mut shell = Shell::new(h);
-    let mut sound = Silent;
     let mut game = Box::new(Game::new(random() << 15 | random()));
     let mut sounding = SoundState::default();
     let mut minute = game.minutes();
@@ -110,9 +109,9 @@ fn main(h: H92) {
         let held = shell.keys();
         for _ in 0..shell.steps() {
             game.step(held);
-            game.cues.into_iter().flatten().for_each(|c| cue(&mut sound, c));
+            game.cues.into_iter().flatten().for_each(|c| cue(&mut shell, c));
         }
-        follow(&mut sound, game.sound(), &mut sounding);
+        follow(&mut shell, game.sound(), &mut sounding);
         // The light changes with the time of the day
         if minute != game.minutes() {
             minute = game.minutes();

@@ -10,11 +10,11 @@ bench = false
 test = false
 
 [features]
-# No sound reaches the speaker. To pass on to the feature of the same name of `h92` once that has its sound; until then
-# the games are silent with or without it.
-mute = []
+# The loudspeaker stays silent, whatever the game plays
+mute = ["h92/mute"]
 
 [dependencies]
+critical-section.workspace = true
 games-kit = { path = "../kit" }
 h92 = { path = "../../h92" }
 
