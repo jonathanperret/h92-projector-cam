@@ -81,6 +81,16 @@ impl App {
         m.bus.log.entries.clear();
         App { m, sound: vec![] }
     }
+    /// The stock firmware alone, from the power key to its home menu, with all its accesses to registers in `log.record`.
+    pub fn stock_firmware_from_the_start() -> App {
+        let mut m = Machine::from_reset(dump("bootrom.bin"), dump("flash.bin"));
+        m.bus.log.record = Some(vec![]);
+        m.power_key(true);
+        assert_eq!(m.run_for(1.5), Stop::Limit);
+        m.power_key(false);
+        assert_eq!(m.run_for(4.0), Stop::Limit);
+        App { m, sound: vec![] }
+    }
     /// Lets the camera's time pass.
     pub fn run(&mut self, seconds: f64) {
         for _ in 0..(seconds * 100.0).round() as u32 {

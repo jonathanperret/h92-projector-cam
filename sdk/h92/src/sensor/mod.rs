@@ -1,17 +1,19 @@
 //! The image sensor: live pictures and photos.
 //!
 //! ```ignore
-//! h.sensor.start(Size::Middle)?;
-//! while h.keys.poll() != Some(Key::Ok) {
-//!     h.screen.show_rows(h.sensor.next_frame()?)?;
+//! h.sensor.start(&mut h.i2c, Size::Middle)?;
+//! while h.keys.poll() != Some(Event::Pressed(Key::Ok)) {
+//!     h.screen.show_rows(h.sensor.next_frame(&mut h.i2c)?)?;
 //! }
 //! let file = h.sensor.take_photo(90)?;
 //! ```
 //!
+//! What talks to the sensor borrows `h.i2c` for the time of the call, so an app can use the bus for other devices in
+//! between.
+//!
 //! The sensor, the MIPI input and the image processor are set as the stock firmware sets them, from a table
 //! ([`stock`]): what most of those registers do is not known (`soc/camera-input.md`).
 mod auto;
-mod bus;
 mod stock;
 
 pub use auto::{Balance, Exposure, Mains};
@@ -21,16 +23,43 @@ use crate::screen::{Rows, HEIGHT, WIDTH};
 use crate::{sleep, Micros, TimedOut};
 use alloc::boxed::Box;
 use alloc::vec::Vec;
-use bus::Bus;
 use core::cell::RefCell;
 use critical_section::Mutex;
+use embedded_hal::i2c::I2c as _;
 use gpcv2247f::gpio::Output;
+use gpcv2247f::i2c::{I2c, I2cError};
 use gpcv2247f::interrupt::{self, Irq};
 use gpcv2247f::jpeg::Codec;
 use gpcv2247f::reg::Reg;
+use gpcv2247f::regs::csi::R_CSI_TG_CTRL1;
+use gpcv2247f::regs::system::{R_SYSTEM_CTRL, R_SYSTEM_MIPI_CTRL};
 use gpcv2247f::scaler::{Format, Live};
 use gpcv2247f::time::wait_until;
 use gpcv2247f::{cache, mem, peripherals};
+
+/// The sensor's address on the bus, 7 bits.
+pub const ADDRESS: u8 = 0x40;
+
+/// Whether it answers.
+pub fn is_awake(i2c: &mut I2c) -> bool {
+    i2c.write(ADDRESS, &[]).is_ok()
+}
+
+/// Gives it its clock and switches the image processor's input on, for 20 ms. It answers from then on, until the camera
+/// is switched off. To read its registers only: [`Sensor::start`] does it by itself.
+pub fn awaken(i2c: &mut I2c) -> Result<(), I2cError> {
+    let old = [R_SYSTEM_CTRL, R_CSI_TG_CTRL1, R_SYSTEM_MIPI_CTRL].map(|r| (r, r.read()));
+    R_SYSTEM_CTRL.set(0x2900);
+    R_CSI_TG_CTRL1.set(0x4800);
+    // The bits above belong to the USB
+    R_SYSTEM_MIPI_CTRL.modify(|v| v & !0x1F | 0x19);
+    sleep(Micros::from_millis(20));
+    let answer = i2c.write(ADDRESS, &[]);
+    for (register, value) in old {
+        register.write(value);
+    }
+    answer
+}
 
 /// A write of the stock firmware.
 enum Step {
@@ -233,7 +262,6 @@ static mut MEASUREMENTS: Measurements = Measurements([0; 512]);
 
 /// The image sensor. In `h.sensor`. It uses the heap from [`Sensor::start`] to [`Sensor::stop`]: 450 KiB.
 pub struct Sensor {
-    bus: Bus,
     codec: Codec,
     /// High, as the stock firmware sets it at start: its device `cmos-sensor`
     _pin: Output,
@@ -259,7 +287,6 @@ const PACE: u32 = 4;
 
 impl Sensor {
     pub(crate) fn new(
-        bus: peripherals::I2c,
         scaler: peripherals::Scaler1,
         codec: peripherals::Codec0,
         // The tokens of what the table sets
@@ -279,7 +306,6 @@ impl Sensor {
         };
         critical_section::with(|cs| SHARED.borrow(cs).replace(Some(s)));
         Sensor {
-            bus: Bus::new(bus),
             codec: Codec::new(codec),
             _pin: pin,
             on: None,
@@ -290,8 +316,8 @@ impl Sensor {
     }
 
     /// Switches the sensor on and waits for its first pictures: about 0.2 s. If it is on already, starts again.
-    pub fn start(&mut self, size: Size) -> Result<(), Error> {
-        self.stop();
+    pub fn start(&mut self, i2c: &mut I2c, size: Size) -> Result<(), Error> {
+        self.stop(i2c);
         let mut buffers = Vec::new();
         buffers.try_reserve_exact(BUFFERS).map_err(|_| Error::NoMemory)?;
         // `Rows::new` cannot fail, so ask first
@@ -303,7 +329,7 @@ impl Sensor {
         let first = buffers.each_mut().map(|b| b.0[size.above()..].as_mut_ptr() as usize);
         // The bars must be in the memory, and nothing of the buffers in the cache
         cache::drain();
-        let started = self.switch_on(size).and_then(|()| {
+        let started = self.switch_on(i2c, size).and_then(|()| {
             shared(|s| {
                 (s.turns, s.buffers, s.photo) = (Turns::default(), first, Photo::None);
                 let (width, height) = size.photo();
@@ -327,13 +353,13 @@ impl Sensor {
             taken: 0,
         });
         if started.is_err() {
-            self.stop();
+            self.stop(i2c);
         }
         started
     }
 
     /// The sensor, MIPI and the image processor, in the stock firmware's order.
-    fn switch_on(&mut self, size: Size) -> Result<(), Error> {
+    fn switch_on(&mut self, i2c: &mut I2c, size: Size) -> Result<(), Error> {
         play(stock::START);
         let to = core::ptr::addr_of!(MEASUREMENTS) as *const u8;
         MEASURED_A.write(mem::low_address(to));
@@ -341,14 +367,11 @@ impl Sensor {
         interrupt::listen(Irq::Cdsp, seen);
         play(stock::LET_IN);
         sleep(Micros::from_millis(20));
-        self.bus.set_up();
         for (register, value) in stock::SENSOR {
-            if self.bus.write(*register, *value) != Ok(true) {
-                return Err(Error::NoSensor);
-            }
+            i2c.write(ADDRESS, &[*register, *value]).map_err(|_| Error::NoSensor)?;
         }
         let exposure = self.exposure.unwrap_or(Exposure::of(auto::FIRST, self.mains));
-        self.expose(exposure).map_err(|_| Error::NoSensor)?;
+        expose(i2c, exposure).map_err(|_| Error::NoSensor)?;
         const INPUT_ON: u32 = 2 << 4;
         INPUT_CTRL.modify(|v| v & !(3 << 4) | INPUT_ON);
         let from = shared(|s| s.seen);
@@ -363,10 +386,12 @@ impl Sensor {
     }
 
     /// The next live picture, 320 x 240, for [`crate::screen::Screen::show_rows`]. Waits for it if there is no new one
-    /// since the last call; pictures that come while the app does something else are dropped.
+    /// since the last call; pictures that come while the app does something else are dropped. The app may draw on it.
     ///
     /// The exposure and the white balance follow the pictures here, but for those set by hand.
-    pub fn next_frame(&mut self) -> Result<&Rows, TimedOut> {
+    pub fn next_frame(&mut self, i2c: &mut I2c) -> Result<&mut Rows, TimedOut> {
+        // What the app has drawn on the last one must not come after the scaler's pixels
+        cache::drain();
         let on = self.on.as_mut().ok_or(TimedOut)?;
         let mut taken = None;
         wait_until(LIMIT, || {
@@ -378,15 +403,15 @@ impl Sensor {
         cache::invalidate(&*on.buffers[buffer], core::mem::size_of::<Rows>());
         on.taken += 1;
         if on.taken.is_multiple_of(PACE) {
-            self.follow(buffer, on_size)?;
+            self.follow(i2c, buffer, on_size);
         }
-        let on = self.on.as_ref().ok_or(TimedOut)?;
-        Ok(&on.buffers[buffer])
+        let on = self.on.as_mut().ok_or(TimedOut)?;
+        Ok(&mut on.buffers[buffer])
     }
 
     /// Corrects the exposure and the white balance after a picture.
-    fn follow(&mut self, buffer: usize, size: Size) -> Result<(), TimedOut> {
-        let Some(on) = self.on.as_mut() else { return Ok(()) };
+    fn follow(&mut self, i2c: &mut I2c, buffer: usize, size: Size) {
+        let Some(on) = self.on.as_mut() else { return };
         let picture = &on.buffers[buffer].0[size.above()..][..size.lines() * WIDTH];
         let m = auto::measure(picture);
         if self.balance.is_none() {
@@ -398,24 +423,11 @@ impl Sensor {
         }
         if self.exposure.is_none() {
             let next = auto::next_product(on.product, &m);
-            if next != on.product {
+            // If the sensor does not take it, the pictures go on, and the next correction tries again
+            if next != on.product && expose(i2c, Exposure::of(next, self.mains)).is_ok() {
                 on.product = next;
-                self.expose(Exposure::of(next, self.mains))?;
             }
         }
-        Ok(())
-    }
-
-    /// The registers of the sensor that hold others until it is told to take them, all for one picture.
-    fn expose(&mut self, e: Exposure) -> Result<(), TimedOut> {
-        let [high, low] = e.lines.to_be_bytes();
-        let settings = [(0x01, low), (0x02, high), (0x00, e.gain_register())];
-        for (i, (register, value)) in settings.into_iter().enumerate() {
-            self.bus.write(0xC0 + 2 * i as u8, register)?;
-            self.bus.write(0xC1 + 2 * i as u8, value)?;
-        }
-        self.bus.write(0x1F, 0x80)?;
-        Ok(())
     }
 
     /// Takes a photo in the size given to [`Sensor::start`], and gives it as a JPEG file. `quality` goes from 1 to 100.
@@ -430,7 +442,7 @@ impl Sensor {
         let done = wait_until(LIMIT, || shared(|s| s.photo == Photo::Done));
         if done.is_err() {
             // The scaler may still be about to write there
-            self.stop();
+            self.halt();
             return Err(image::Error::TimedOut);
         }
         shared(|s| s.photo = Photo::None);
@@ -438,11 +450,11 @@ impl Sensor {
     }
 
     /// Sets the exposure by hand; `None`: by the pictures again.
-    pub fn set_exposure(&mut self, exposure: Option<Exposure>) -> Result<(), TimedOut> {
+    pub fn set_exposure(&mut self, i2c: &mut I2c, exposure: Option<Exposure>) -> Result<(), I2cError> {
         self.exposure = exposure;
         if let (Some(e), Some(on)) = (exposure, self.on.as_mut()) {
             on.product = product(e);
-            self.expose(e)?;
+            expose(i2c, e)?;
         }
         Ok(())
     }
@@ -466,7 +478,15 @@ impl Sensor {
     }
 
     /// Switches the sensor off, and frees its memory.
-    pub fn stop(&mut self) {
+    pub fn stop(&mut self, i2c: &mut I2c) {
+        if self.on.is_some() {
+            self.halt();
+            // Asleep, as at the beginning of its table
+            let _ = i2c.write(ADDRESS, &[0x12, 0x44]);
+        }
+    }
+    /// Lets no more pictures come, and frees the memory.
+    fn halt(&mut self) {
         if self.on.is_none() {
             return;
         }
@@ -489,8 +509,6 @@ impl Sensor {
         });
         interrupt::ignore(Irq::Cdsp);
         MIPI_CTRL.clear(1);
-        // Asleep, as at the beginning of its table
-        let _ = self.bus.write(0x12, 0x44);
         self.on = None;
     }
 }
@@ -498,8 +516,18 @@ impl Sensor {
 impl Drop for Sensor {
     /// Its buffers go back to the heap, and the scaler must no longer write there.
     fn drop(&mut self) {
-        self.stop();
+        self.halt();
     }
+}
+
+/// The sensor's registers `0xC0` on hold others until `0x1F` tells it to take them, all for one picture.
+fn expose(i2c: &mut I2c, e: Exposure) -> Result<(), I2cError> {
+    let [high, low] = e.lines.to_be_bytes();
+    let settings = [0x01, low, 0x02, high, 0x00, e.gain_register()];
+    for (register, value) in (0xC0..).zip(settings) {
+        i2c.write(ADDRESS, &[register, value])?;
+    }
+    i2c.write(ADDRESS, &[0x1F, 0x80])
 }
 
 fn product(e: Exposure) -> u32 {

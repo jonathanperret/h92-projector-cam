@@ -9,7 +9,7 @@ use h92::sensor::Size;
 h92::entry!(main);
 
 fn main(mut h: H92) {
-    if let Err(e) = h.sensor.start(Size::Middle) {
+    if let Err(e) = h.sensor.start(&mut h.i2c, Size::Middle) {
         println!("the sensor does not start: {e:?}");
         return;
     }
@@ -17,13 +17,13 @@ fn main(mut h: H92) {
     loop {
         if let Err(e) = step(&mut h) {
             println!("error: {e:?}");
-            let _ = h.sensor.start(Size::Middle);
+            let _ = h.sensor.start(&mut h.i2c, Size::Middle);
         }
     }
 }
 
 fn step(h: &mut H92) -> Result<(), Error> {
-    h.screen.show_rows(h.sensor.next_frame()?)?;
+    h.screen.show_rows(h.sensor.next_frame(&mut h.i2c)?)?;
     if !matches!(h.keys.poll(), Some(Event::Pressed(Key::Ok | Key::Shutter))) {
         return Ok(());
     }

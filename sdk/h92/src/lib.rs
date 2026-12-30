@@ -20,9 +20,11 @@
 #![cfg_attr(target_os = "none", no_std)]
 extern crate alloc;
 
+pub mod clock;
 pub mod image;
 pub mod keys;
 pub mod lamp;
+pub mod microphone;
 mod panel;
 #[cfg(target_os = "none")]
 mod rt;
@@ -38,6 +40,8 @@ pub use gpcv2247f::system::{external_power, power_off, restart};
 pub use gpcv2247f::time::{sleep, Delay, Instant, Micros};
 pub use gpcv2247f::TimedOut;
 
+use gpcv2247f::i2c::I2c;
+use gpcv2247f::timer::Timer;
 use gpcv2247f::{gpio, Peripherals};
 #[cfg(target_os = "none")]
 pub use rt::heap_free;
@@ -56,6 +60,7 @@ macro_rules! entry {
 
 /// The usual names.
 pub mod prelude {
+    pub use crate::clock::DateTime;
     pub use crate::keys::{Event, Key, Keys};
     pub use crate::screen::Screen;
     pub use crate::sound::{Play, Voice};
@@ -78,6 +83,13 @@ pub struct H92 {
     /// The blue LED below the power button
     pub led: lamp::Led,
     pub sound: sound::Sound,
+    pub microphone: microphone::Microphone,
+    /// Date and time
+    pub clock: clock::Clock,
+    /// The bus of the image sensor, which `h.sensor` borrows. Its driver is an `embedded_hal::i2c::I2c`
+    pub i2c: I2c,
+    /// Three timers for the app
+    pub timers: [Timer; 3],
 }
 
 impl H92 {
@@ -98,9 +110,13 @@ impl H92 {
             keys: keys::Keys::new(p.adc),
             projector: lamp::Projector::new(lamp),
             images: image::Images::new(p.codec1, p.scaler0),
-            sensor: sensor::Sensor::new(p.i2c, p.scaler1, p.codec0, (p.cdsp, p.mipi), sensor),
+            sensor: sensor::Sensor::new(p.scaler1, p.codec0, (p.cdsp, p.mipi), sensor),
             led: lamp::Led::new(led),
             sound: sound::Sound::new(p.dac, p.timer4, p.dma1),
+            microphone: microphone::Microphone::new(p.mic, p.dma2),
+            clock: clock::Clock::new(p.rtc, p.ext_rtc),
+            i2c: I2c::new(p.i2c),
+            timers: [p.timer5.into(), p.timer6.into(), p.timer7.into()],
         }
     }
 }

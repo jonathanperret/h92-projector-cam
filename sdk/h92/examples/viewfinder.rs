@@ -12,7 +12,7 @@ fn main(mut h: H92) {
     let mut size = Size::Middle;
     let mut lines = 0;
     loop {
-        if let Err(e) = h.sensor.start(size) {
+        if let Err(e) = h.sensor.start(&mut h.i2c, size) {
             println!("the sensor does not start: {e:?}");
             sleep(Micros::from_secs(1));
             continue;
@@ -35,7 +35,7 @@ fn main(mut h: H92) {
 fn watch(h: &mut H92, lines: &mut u16) -> Result<Key, Error> {
     let (mut since, mut pictures) = (Instant::now(), 0);
     loop {
-        h.screen.show_rows(h.sensor.next_frame()?)?;
+        h.screen.show_rows(h.sensor.next_frame(&mut h.i2c)?)?;
         pictures += 1;
         if since.elapsed() >= Micros::from_secs(1) {
             println!(
@@ -52,7 +52,7 @@ fn watch(h: &mut H92, lines: &mut u16) -> Result<Key, Error> {
                     lines: *lines,
                     gain: 16,
                 });
-                h.sensor.set_exposure(by_hand)?;
+                h.sensor.set_exposure(&mut h.i2c, by_hand).ok();
             }
             Some(Event::Pressed(key)) => return Ok(key),
             _ => {}

@@ -53,6 +53,22 @@ The section `.h92.sound` of the ELF file says how an app was built: it holds `mu
 
 An app that plays nothing leaves the sound output alone, muted or not.
 
+### Checking the drivers on the camera
+
+The example `check` tries the timers, the clocks, the I2C and the microphone, one after the other,
+in about 10 seconds. It plays nothing, sets no clock and writes nothing to the flash. Each line on the
+screen starts with `ok` or `NO` and ends with what is expected.
+
+```sh
+cargo run --release --example check --features h92/mute -- --camera
+```
+
+Hum while it asks for it. Below each result of the microphone, a line gives the lowest and the
+highest sample, the mean, the number of jumps from one end of the range to the other (`j`) and of
+blocks of 10 ms equal to one of the two next (`t`). On the camera the mean is far from both ends, a
+higher gain gives a wider range, and `j` and `t` are 0. In the emulator `t` is 98, since its tone
+comes back every millisecond.
+
 ## Crates
 
 | Crate | What it holds | Described in |
@@ -66,7 +82,15 @@ chip's codec, and changes the size of pictures ([example](h92/examples/jpeg.rs))
 
 `h.sensor` gives live pictures of 320 x 240 for the screen ([example](h92/examples/viewfinder.rs))
 and photos of 960 x 720 or 1280 x 720 as JPEG files ([example](h92/examples/photo.rs)). Exposure and
-white balance follow the pictures, or are set by hand.
+white balance follow the pictures, or are set by hand. The sensor is on the bus of `h.i2c`, which its
+functions borrow for the time of a call.
+
+[check_pictures](h92/examples/check_pictures.rs) tells whether all this works on the camera: aim it
+at something lit that does not move.
+
+```sh
+cargo run --release --example check_pictures --features h92/mute -- --camera
+```
 
 The drivers fit the usual crates: the screen is a `DrawTarget` of
 [embedded-graphics](https://docs.rs/embedded-graphics), pins and delays are those of

@@ -119,3 +119,76 @@ fn a_photo() {
     check_scene(&app, (0, 0), (320, 240));
     assert!(!app.m.serial().contains("error"), "{}", app.m.serial());
 }
+
+/// The check for the camera itself. The emulator's sensor is faster than the real one, does not follow its settings,
+/// and shows the same scene in both sizes: those lines say NO here, and no other.
+#[test]
+fn check_pictures_finds_what_the_emulator_has() {
+    for (mut app, muted) in [
+        (App::cold("check_pictures"), false),
+        (App::after_stock_firmware("check_pictures", true), true),
+    ] {
+        app.run(22.0);
+        let printed = app.m.serial();
+        println!("{printed}");
+        assert!(printed.contains("done"), "{printed}");
+        let wrong: Vec<&str> = printed.lines().filter(|l| l.starts_with("NO ")).collect();
+        let expected = ["pictures/s", "1280 x 720", "2 x lines", "2 x gain", "2 x red"];
+        assert_eq!(wrong.len(), expected.len(), "{wrong:?}");
+        for (line, part) in wrong.iter().zip(expected) {
+            assert!(line.contains(part), "{line}");
+        }
+        assert!(
+            printed.lines().all(|l| l.len() <= 40),
+            "too long for the screen: {printed}"
+        );
+        assert_eq!(app.output_writes(), [], "muted {muted}");
+        assert!(app.sound.is_empty());
+        assert_eq!(app.m.bus.refused, None);
+    }
+}
+
+/// Pairs of a register and a value that the sensor was sent, in order.
+fn sent(app: &App) -> Vec<(u32, u32)> {
+    const DATA: u32 = 0xC00B_000C;
+    const QUEUE: u32 = 0xC00B_0024;
+    let writes = app.m.bus.log.record.as_ref().unwrap().iter().filter(|a| a.write);
+    let (bytes, queued): (Vec<_>, Vec<_>) = writes
+        .filter(|a| [DATA, QUEUE].contains(&a.addr))
+        .map(|a| (a.addr, a.value))
+        .partition(|(a, _)| *a == DATA);
+    let pairs = |b: &[(u32, u32)]| b.as_chunks::<2>().0.iter().map(|p| (p[0].1, p[1].1)).collect();
+    if !queued.is_empty() {
+        return pairs(&queued);
+    }
+    // One start and one stop for each pair, with the address before it
+    bytes
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|b| {
+            assert_eq!(b[0].1, 0x80);
+            (b[1].1, b[2].1)
+        })
+        .collect()
+}
+
+/// The sensor is set as the stock firmware sets it: the same registers and values, in the same order.
+#[test]
+fn the_sensor_gets_what_the_stock_firmware_sends() {
+    let stock = App::stock_firmware_from_the_start();
+    let mut app = App::cold("viewfinder");
+    app.m.bus.log.record = Some(vec![]);
+    app.run(0.5);
+    let (stock, ours) = (sent(&stock), sent(&app));
+    let end = 1 + ours
+        .iter()
+        .position(|p| *p == (0x12, 0x04))
+        .expect("the last of the table");
+    assert!(end > 80);
+    assert_eq!(stock[..end], ours[..end]);
+    // Then the exposure, in registers that wait for the last of these
+    let registers = |s: &[(u32, u32)]| s[end..end + 7].iter().map(|p| p.0).collect::<Vec<_>>();
+    assert_eq!(registers(&ours), [0xC0, 0xC1, 0xC2, 0xC3, 0xC4, 0xC5, 0x1F]);
+    assert_eq!(registers(&stock), registers(&ours));
+}
