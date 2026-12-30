@@ -14,28 +14,26 @@ Build the game and copy both files to the card, in this computer's card reader, 
 repository's main folder. It takes what the SDK for C takes; `/Volumes/CARD` is the card's folder:
 
 ```sh
-python3 doom/build.py --mute
-python3 sdk/install.py /Volumes/CARD doom/build/mute/doom.elf doom1.wad
+python3 doom/build.py
+python3 sdk/install.py /Volumes/CARD doom/build/doom.elf doom1.wad
 ```
 
 They go to the folder `APPS`, and the game is then in the camera's
-[launcher](../sdk/README.md#the-launcher). Without `--mute`, the file is `doom/build/doom.elf` and
-the loudspeaker plays.
+[launcher](../sdk/README.md#the-launcher).
 
 With `doom1.wad` in the card's folder `APPS`, the game can also be sent to the camera without the
 launcher, or run in the emulator:
 
 ```sh
 python3 doom/build.py --run --camera        # on the camera
-python3 doom/build.py --mute --run --camera # the same, and the loudspeaker stays silent
 python3 doom/build.py --run --card-file doom1.wad --screen a.ppm --limit 700M     # in the emulator
 ```
 
 | Key | In the game | In a menu |
 |---|---|---|
-| Projector | Forward. A tap goes on by itself | Up |
+| Projector | Forward, while turning or firing too. A tap goes on by itself | Up |
 | Shutter | Back; stops going forward | Down |
-| Left, Right | Turn, while going forward too | Less or back, more or choose |
+| Left, Right | Turn, while going forward or firing too | Less or back, more or choose |
 | OK | Fire; in front of a door or a switch, use it | Choose |
 | Power, a tap | Next weapon | Back |
 | Power, 0.6 s | Menu | Close the menu |
@@ -46,10 +44,10 @@ With `--wide`, `build.py` makes a version with finer walls and creatures, in 320
 instead of 11.1, and 25.6 instead of 20.3 at most: still 35 pictures a second nearly all the time.
 The detail setting in the options then changes nothing.
 
-The camera sees one key at a time, hence the tap that keeps the player going. He always runs,
-unless the options say otherwise. The map is in the menu. A saved game, in `APPS/doom.sav`, holds
-the map, the weapons and the ammunition, not the place on the map: it starts at the map's
-beginning.
+The camera sees two keys at a time, and Shutter only alone. The tap that keeps the player going
+leaves both for turning and firing. He always runs, unless the options say otherwise. The map is in
+the menu. A saved game, in `APPS/doom.sav`, holds the map, the weapons and the ammunition, not the
+place on the map: it starts at the map's beginning.
 
 ## Licence and origin
 
@@ -79,7 +77,6 @@ add it, nor anything made from it.
 - `python3 doom/test.py doom1.wad` tries every key in the emulator, and opens a door; with `--tour`
   the game plays all nine maps by itself; `--wide` tests that version.
 - `DOOM_WAD=/path/to/doom1.wad cargo test --release --test doom`, in [sdk/tests](../sdk/tests),
-  starts it from the launcher and makes sure that `--mute` leaves the sound output's analogue part
-  alone.
+  starts it from the launcher and makes sure that it sends sound to the output.
 - `build.py --stats` prints pictures a second and the time to draw one. The emulator counts two
   clock cycles for each instruction and has no cache, so times on the camera differ.

@@ -1,4 +1,5 @@
 use super::*;
+use crate::keys::Key;
 use alloc::vec;
 
 /// The critical sections of the tests, each of which runs in a thread of its own
@@ -102,7 +103,7 @@ fn status() {
         5000,
         512 | 7 << 16,
         CABLE as u32 | (LIGHT as u32) | 4 << 16 | 32 << 24,
-        0xFF,
+        0,
     ];
     assert_eq!(d, numbers.map(u32::to_le_bytes).concat());
     assert_eq!(ask(&mut s, STATUS, 0, 5), Some(d[..5].to_vec()));

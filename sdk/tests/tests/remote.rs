@@ -1,5 +1,5 @@
 //! What a computer does with an app over the link (`h92::remote`), with `tools/remote.py` itself at the other end.
-use h92_app_tests::{Camera, SECOND, elf, stock_firmware};
+use h92_app_tests::{Camera, SECOND, built, elf, stock_firmware};
 use h92emu::cardimage;
 use h92emu::computer::{Failure, Outcome};
 use h92emu::image::patch_usb_unlock;
@@ -36,7 +36,7 @@ fn press(c: &mut Camera, keys: u8, ms: u16) {
 }
 /// The example `remote` with a computer
 fn link() -> Camera {
-    let mut c = Camera::with_app(None, &elf("remote", false));
+    let mut c = Camera::with_app(None, &elf("remote"));
     c.m.power_key(false);
     c.m.plug_in_computer();
     c.m.enumerated(3.0).unwrap();
@@ -134,9 +134,9 @@ camera.still(.2); first=camera.picture(); assert same(seen(first),screen()),'not
 assert first==camera.picture() and first.pixel(0,0)[2]>100 and len(set(first.pixels))==2
 for k in remote.NAMES:
     if k!='ok': camera.tap(k); camera.still(.2); p=camera.picture(); assert p!=first and same(seen(p),screen()),k; first=p
-camera.tap('power+left'); camera.tap('right',1.2)
-with camera.holding('shutter'): pause(3000); assert camera.status().key=='shutter'
-s=camera.status(); print(s); assert s.key is None and not s.held and s.cable and s.light and not s.lamp and s.battery==512
+camera.tap('power+left'); camera.tap('left+ok+power'); camera.tap('ok'); camera.tap('right',1.2)
+with camera.holding('shutter'): pause(3000); assert camera.status().keys==['shutter']
+s=camera.status(); print(s); assert not s.keys and not s.held and s.cable and s.light and not s.lamp and s.battery==512
 # A screen that never rests: each picture is whole, all of one moment
 camera.tap('ok'); colours=[]
 for _ in range(8): p=camera.picture(); assert len(set(p.pixels))==1,'parts of two pictures'; colours.append(p.pixels[0])
@@ -145,7 +145,7 @@ try: camera.still(.3,1); assert 0,'it moves'
 except TimeoutError: pass
 camera.tap('ok'); camera.still(.3)
 # What is not in the table is refused, and the next request is served
-for f in (lambda:camera.put(0x50),lambda:camera.put(remote.KEYS,0,b'\x03\0\1\0'),lambda:camera.get(remote.PICTURE),lambda:camera.get(remote.TAKE),lambda:camera.put(remote.DATA,0,bytes(4096))):
+for f in (lambda:camera.put(0x50),lambda:camera.put(remote.KEYS,0,b'\x0a\0\1\0'),lambda:camera.get(remote.PICTURE),lambda:camera.get(remote.TAKE),lambda:camera.put(remote.DATA,0,bytes(4096))):
     try: f(); assert 0,'not refused'
     except remote.Refused: camera.status()
 remote.main(['tap','left','still','.2','shot',sys.argv[2]+'.png','status'],camera)
@@ -198,10 +198,7 @@ camera.lamp(True); assert camera.status().lamp; camera.lamp(False); assert not c
     let shown = c.m.bus.screen.rgb().to_vec();
     c.run(SECOND * 33 / 10);
     let status = give(&mut c, STATUS, 28).unwrap();
-    assert_eq!(
-        (status[20] & 2, status[21] & 1, status[23], status[24]),
-        (0, 0, 0, 0xFF)
-    );
+    assert_eq!((status[20] & 2, status[21] & 1, status[23], status[24]), (0, 0, 0, 0));
     assert!(c.m.bus.screen.rgb() != shown);
 }
 
@@ -244,7 +241,7 @@ fn the_cable_goes() {
     assert_eq!((status[20] & 2, status[21] & 2), (0, 0));
 }
 
-/// A real key comes before one of the computer.
+/// A real key and one of the computer, at once.
 #[test]
 fn the_real_keys_go_on() {
     let mut c = link();
@@ -261,7 +258,7 @@ fn the_real_keys_go_on() {
         .filter_map(|l| l.split(" after").next())
         .filter(|l| l.ends_with("down") || l.ends_with("up"))
         .collect();
-    assert_eq!(events[..4], ["Left down", "Left up", "Ok down", "Ok up"], "{said}");
+    assert_eq!(events, ["Left down", "Ok down", "Ok up"], "{said}");
 }
 
 /// Held for 3 s, the power key ends the app, as the real one does.
@@ -280,7 +277,7 @@ fn back_to_the_disk() {
         let mut m = stock_firmware();
         patch_usb_unlock(&mut m.bus.per.flash.data).unwrap();
         m.bus.per.sdc.card = Some(Card::new(cardimage::with_files(&[]).unwrap()));
-        m.start_app(&elf("remote", false)).unwrap();
+        m.start_app(&elf("remote")).unwrap();
         m.power_key(false);
         m.plug_in_computer();
         let mut c = Camera { m };
@@ -293,4 +290,46 @@ fn back_to_the_disk() {
         assert!(c.m.usb_until(limit, |m| m.bus.per.usb.host.device.is_none()).unwrap());
         assert_eq!(c.m.enumerated(12.0).unwrap().id(), (0x1b3f, 0x8301));
     }
+}
+
+/// An app without room for a copy of its screen, and then in its panic: its message can be read, and a key leaves it.
+#[test]
+fn no_memory_and_a_panic() {
+    let app = std::fs::read(built("test-apps", "--bin", "no_memory")).unwrap();
+    let mut c = Camera::with_app(None, &app);
+    c.m.power_key(false);
+    c.m.plug_in_computer();
+    c.until_said(3 * SECOND, "bytes left");
+    python(
+        &mut c,
+        r#"
+colours=[]
+for _ in range(4): p=camera.picture(); assert len(set(p.pixels))==1,'parts of two pictures'; colours.append(p.pixels[0]); pause(100)
+assert len(set(colours))==4,colours
+try: camera.send(open(sys.argv[3]+'/quarters.jpg','rb').read()); camera.finished(); assert 0,'it had memory'
+except (RuntimeError,remote.Refused) as e: print(e)
+camera.press('left',.1); pause(1000)
+text=camera.text(); print(text); assert 'on purpose' in text
+p=camera.picture(); assert same(seen(p),screen()) and p.pixel(0,0)[0]>100 and len(set(p.pixels))==2
+"#,
+    );
+}
+
+/// Our firmware from the computer, and again after the card's time as a disk.
+#[test]
+fn our_firmware() {
+    let app = std::fs::read(built("firmware", "--bin", "firmware")).unwrap();
+    let mut c = Camera::with_app(None, &app);
+    c.m.power_key(false);
+    c.m.plug_in_computer();
+    c.m.enumerated(3.0).unwrap();
+    python(
+        &mut c,
+        r#"
+camera.still(.2); home=camera.picture(); assert same(seen(home),screen())
+camera.tap('right'); camera.still(.2); menu=camera.picture(); assert menu!=home and same(seen(menu),screen())
+camera.tap('left'); camera.still(.2); assert camera.picture()==home
+print(camera.status())
+"#,
+    );
 }

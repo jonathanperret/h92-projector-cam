@@ -6,9 +6,9 @@ use crate::Micros;
 /// An app that does not look at its keys for so long does not get them
 const UNSEEN: Micros = Micros::from_secs(5);
 const POWER: u8 = 1 << Key::Power as u8;
-/// Those of one input, of which only one can be seen at a time
-const FIVE: u8 = 0x3F & !POWER;
-const KEYS: [Key; 6] = [Key::Projector, Key::Left, Key::Power, Key::Shutter, Key::Right, Key::Ok];
+const SHUTTER: u8 = 1 << Key::Shutter as u8;
+/// Those that can be told apart in pairs ([`crate::keys`])
+const PAIRED: u8 = 0x3F & !(POWER | SHUTTER);
 
 #[derive(Default)]
 pub struct Fingers {
@@ -16,21 +16,26 @@ pub struct Fingers {
     keys: u8,
     time: Micros,
     since: Micros,
+    /// Those that the app knows of, and since when it knows of all
+    known: u8,
     seen: Option<Micros>,
 }
 
 impl Fingers {
     /// Holds `keys` for `time`, in the place of those of before. The same keys again: `time` more from now on. `false` for
-    /// what no hand can do on this camera: two keys of the five that share an input.
+    /// what the app would never see from a hand: the shutter with another key, or three; the power key goes with all.
     pub fn press(&mut self, keys: u8, time: Micros, now: Micros) -> bool {
-        if keys & !(FIVE | POWER) != 0 || (keys & FIVE).count_ones() > 1 {
+        let others = keys & !POWER;
+        if others != SHUTTER && (others & !PAIRED != 0 || others.count_ones() > 2) {
             return false;
         }
-        let goes_on = self.held(now) == keys && self.seen.is_some();
+        let known = self.held(now) & self.known & keys;
+        let goes_on = known == keys;
         *self = Fingers {
             keys,
             time,
             since: now,
+            known,
             seen: goes_on.then_some(now),
         };
         true
@@ -46,15 +51,10 @@ impl Fingers {
             0
         }
     }
-    /// The held key of the five, and whether the power key is held.
-    pub fn pressed(&self, now: Micros) -> (Option<Key>, bool) {
-        let held = self.held(now);
-        let five = KEYS.into_iter().find(|k| held & FIVE & 1 << *k as u8 != 0);
-        (five, held & POWER != 0)
-    }
     /// The app has seen this key go down.
     pub fn seen(&mut self, key: Key, now: Micros) {
-        if self.keys & 1 << key as u8 != 0 && self.seen.is_none() {
+        self.known |= self.keys & 1 << key as u8;
+        if self.known == self.keys && self.seen.is_none() {
             self.seen = Some(now);
         }
     }
@@ -68,14 +68,10 @@ mod tests {
     const LEFT: u8 = 1 << Key::Left as u8;
 
     #[test]
-    fn places_of_the_keys() {
-        assert!(KEYS.iter().enumerate().all(|(i, k)| *k as usize == i));
-    }
-    #[test]
     fn time_counts_from_when_the_app_looks() {
         let mut f = Fingers::default();
         assert!(f.press(OK, MS(80), MS(1000)));
-        assert_eq!(f.pressed(MS(1900)), (Some(Key::Ok), false));
+        assert_eq!(f.held(MS(1900)), OK);
         f.seen(Key::Left, MS(1900));
         f.seen(Key::Ok, MS(2000));
         f.seen(Key::Ok, MS(2050));
@@ -92,14 +88,23 @@ mod tests {
         assert_eq!((f.held(MS(899)), f.held(MS(900))), (OK, 0));
         f.press(OK, MS(500), MS(1000));
         f.press(LEFT | POWER, MS(500), MS(1010));
-        assert_eq!(f.pressed(MS(1011)), (Some(Key::Left), true));
-        f.press(0, MS(0), MS(1020));
-        assert_eq!(f.pressed(MS(1021)), (None, false));
+        assert_eq!(f.held(MS(1011)), LEFT | POWER);
+        // The time counts from the second key
+        f.seen(Key::Power, MS(1100));
+        assert_eq!(f.held(MS(1700)), LEFT | POWER);
+        f.seen(Key::Left, MS(1700));
+        assert_eq!((f.held(MS(2199)), f.held(MS(2200))), (LEFT | POWER, 0));
+        f.press(OK, MS(500), MS(2300));
+        f.press(0, MS(0), MS(2310));
+        assert_eq!(f.held(MS(2311)), 0);
     }
     #[test]
     fn what_no_hand_can_do() {
         let mut f = Fingers::default();
-        assert!(!f.press(OK | LEFT, MS(80), MS(0)) && !f.press(0x40, MS(80), MS(0)));
+        for keys in [OK | SHUTTER, OK | LEFT | 1, 0x40] {
+            assert!(!f.press(keys, MS(80), MS(0)));
+        }
         assert_eq!(f.held(MS(1)), 0);
+        assert!(f.press(SHUTTER | POWER, MS(80), MS(0)) && f.press(OK | LEFT | POWER, MS(80), MS(0)));
     }
 }

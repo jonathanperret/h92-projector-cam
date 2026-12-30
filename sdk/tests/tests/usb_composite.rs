@@ -20,7 +20,7 @@ fn put(c: &mut Camera, d: &Device, request: u8, value: u8, data: &[u8]) -> bool 
     c.m.control_out(link(d, false, request, value), data).is_ok()
 }
 fn connected() -> (Camera, Device) {
-    let mut c = Camera::with_app(None, &elf("usb_link", true));
+    let mut c = Camera::with_app(None, &elf("usb_link"));
     c.m.plug_in_computer();
     let d = c.m.enumerated(3.0).unwrap();
     (c, d)

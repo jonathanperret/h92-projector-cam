@@ -38,21 +38,6 @@ To run it on the camera, the camera needs the
 [USB patch](../docs/notes/firmware.md#unlocking-the-usb-memory-commands), a card in it, and the
 [broker](../README.md#tools) running.
 
-### Without sound
-
-With the feature `mute` of the crate `h92`, off by default, an app runs as usual, with the same
-timings, but **the loudspeaker stays silent**: the converter gets only zeros, at volume 0, and its
-last stage is never switched on, whatever the app asks of `h.sound` or of the drivers. Only an app
-that writes the sound output's registers by itself could go around it.
-
-```sh
-cargo run --release --example sound --features h92/mute -- --camera
-```
-
-The section `.h92.sound` of the ELF file says how an app was built: it holds `mute` or `sound`.
-
-An app that plays nothing leaves the sound output alone, muted or not.
-
 ### Checking the drivers on the camera
 
 The example `check` tries the timers, the clocks, the I2C and the microphone, one after the other,
@@ -60,7 +45,7 @@ in about 10 seconds. It plays nothing, sets no clock and writes nothing to the f
 screen starts with `ok` or `NO` and ends with what is expected.
 
 ```sh
-cargo run --release --example check --features h92/mute -- --camera
+cargo run --release --example check -- --camera
 ```
 
 Hum while it asks for it. Below each result of the microphone, a line gives the lowest and the
@@ -82,6 +67,11 @@ comes back every millisecond.
 | [boot](boot) | The first stage for the flash, which chooses a program and checks it | [firmware](firmware/README.md#in-the-flash) |
 | [firmware](firmware) | A replacement for the stock firmware, in progress | [its README](firmware/README.md) |
 
+`h.keys` sees any two keys at once, and the power key with them, but **the shutter counts alone**:
+its pairs are hardly told apart. `h.keys.poll()` gives an event for each key that goes down or up,
+`h.keys.all_held().has(Key::Left)` tells whether one is held. An event comes 10 to 20 ms after the
+key moved, and a third key is not seen until one of the two goes up.
+
 A picture held in rows (`screen::Rows`) goes to the screen with `h.screen.show_rows`, turned by the
 chip in 2.7 ms ([example](h92/examples/rows.rs)). `h.images` reads and makes JPEG files with the
 chip's codec, and changes the size of pictures ([example](h92/examples/jpeg.rs)).
@@ -96,7 +86,7 @@ the other as JPEG files, for a video ([in our firmware](firmware/src/main.rs)).
 at something lit that does not move.
 
 ```sh
-cargo run --release --example check_pictures --features h92/mute -- --camera
+cargo run --release --example check_pictures -- --camera
 ```
 
 The drivers fit the usual crates: the screen is a `DrawTarget` of
@@ -133,8 +123,8 @@ let n = film.read(&mut buffer)?;
 It shows the apps on the memory card, and starts them. Build it and send it to the camera:
 
 ```sh
-cargo run --release --package launcher                                  # in the emulator
-cargo run --release --package launcher --features mute -- --camera      # on the camera
+cargo run --release --package launcher                  # in the emulator
+cargo run --release --package launcher -- --camera      # on the camera
 ```
 
 Put apps on a card, in this computer's card reader; `/Volumes/CARD` is the card's folder:
@@ -158,8 +148,7 @@ update.
 | OK | Starts the app |
 | Power | Leaves the launcher |
 
-The launcher makes no sound. Built with the feature `mute`, it also refuses to start apps that were
-built without it: `cargo run --release --package launcher --features mute`.
+The launcher makes no sound.
 
 ### Title and icon
 
@@ -259,9 +248,9 @@ picture = camera.picture(); picture.save('a.png'); print(picture.pixel(10, 20), 
 with camera.holding('power+left'): ...
 ```
 
-- **Keys** take the way of the real ones, `h.keys`, which go on working and come first. The time of a
-  press counts from when the app has seen it. Of the five keys other than the power key, one can be
-  held at a time. The power key held for 3 seconds ends the app.
+- **Keys** take the way of the real ones, `h.keys`, which go on working beside them. The time of a
+  press counts from when the app has seen it. The pairs are those that a hand can press: any two but
+  for the shutter, which goes alone, and the power key with all of them. The power key held for 3 seconds ends the app.
 - **The screen** is always one whole picture, the last that the app has sent. If the app has left no
   memory for a copy, it waits while the picture is read, a second at most.
 - **Pictures** cover the app's screen, in the projection too; the app goes on behind them.
@@ -294,8 +283,7 @@ leave is the port opened at 1200 bauds and closed; any program can give it (`stt
 
 - **The stock firmware, whole and with its USB commands unlocked**: its disk, for which
   `run_app.py` needs the [broker](../tools/gpbroker.py). It is never the
-  webcam, which takes no app; without a card, the disk comes some 7 seconds later. If the app was
-  built with `mute`, the stock firmware starts without its sounds.
+  webcam, which takes no app; without a card, the disk comes some 7 seconds later.
 - **Anything else**, our own firmware alone or nothing at all: the SDK's loader. It is in every
   app, and needs neither broker, nor card, nor flash. The power key ends it, and so do ten seconds
   without a cable.
@@ -348,7 +336,6 @@ One folder each in [games](games). Start one in the emulator, or on the camera, 
 ```sh
 cargo run --release -p windup
 cargo run --release -p windup -- --camera
-cargo run --release -p windup --features mute -- --camera    # without sound
 ```
 
 | Game | What it is |

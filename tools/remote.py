@@ -3,7 +3,7 @@ pictures, sets the clock. For tests with nobody at the camera too: `import remot
     .venv/bin/python tools/remote.py COMMAND [COMMAND ...]           one after the other, for example:
     .venv/bin/python tools/remote.py tap right tap ok still shot album.png
         shot FILE.png          the app's screen, as a picture
-        tap KEYS               a short press: projector, left, power, shutter, right, ok. `power+left`: both together
+        tap KEYS               a short press: projector, left, power, shutter, right, ok. `left+ok`: both together
         hold KEYS SECONDS      a longer one. Held for 3 s, the power key ends any app
         still SECONDS          waits until the screen has not changed for so long; an error after 30 s
         sleep SECONDS
@@ -33,7 +33,7 @@ def mask(keys):
     for k in keys.split('+'):
         if k not in NAMES: raise SystemExit(f'{k}: no such key; there are '+', '.join(NAMES))
         r|=1<<NAMES.index(k)
-    if bin(r&~4).count('1')>1: raise SystemExit(f'{keys}: the camera can only tell the power key and one other at a time')
+    if r&~4!=8 and (r&8 or bin(r&~4).count('1')>2): raise SystemExit(f'{keys}: the camera tells two keys at a time, the shutter only alone, and the power key with any of these')
     return r
 class Picture:
     """320 x 240 pixels, RGB565, in rows"""
@@ -69,14 +69,14 @@ def jpeg(picture):
     raise SystemExit('the picture does not get small enough')
 class Status:
     def __init__(s,d):
-        s.pictures,s.changes,s.since_change,s.uptime,s.battery,s.events,board,flags,s.trouble,keys,key=struct.unpack('<4I2H5B3x',d)
+        s.pictures,s.changes,s.since_change,s.uptime,s.battery,s.events,board,flags,s.trouble,keys,seen=struct.unpack('<4I2H5B3x',d)
         s.cable,s.lamp,s.light=(bool(board>>i&1) for i in range(3)); s.covered,s.taken,s.busy=(bool(flags>>i&1) for i in range(3))
-        s.held=[n for i,n in enumerate(NAMES) if keys>>i&1]; s.key=NAMES[key] if key<6 else None
+        s.held,s.keys=([n for i,n in enumerate(NAMES) if k>>i&1] for k in (keys,seen))
     def __str__(s):
         steps=sum(s.battery>=v for v in (435,455,465,485,495)); yes=lambda b:'on' if b else 'off'
         return (f"battery {s.battery} ({f'{steps} of 5' if s.battery>=415 else 'empty'}), cable {'in' if s.cable else 'out'}, screen's light {yes(s.light)}, lamp {yes(s.lamp)}\n"
             f"shows {'the picture of the computer' if s.covered else 'the screen of the app'}; {s.pictures} pictures of the app, {s.changes} changes, the last {s.since_change/1000:.1f} s ago\n"
-            f"key: {s.key or 'none'}, {s.events} events; running for {s.uptime/1000:.0f} s")
+            f"keys: {'+'.join(s.keys) or 'none'}, {s.events} events; running for {s.uptime/1000:.0f} s")
 class Camera:
     """An app of the SDK that has called h.usb.connect()"""
     def __init__(s,link=None): s.link=link or usb_link.Link(); s.lock=threading.RLock(); s.most=s.link.largest; s.asked=False
@@ -98,9 +98,9 @@ class Camera:
         """Returns when the app has seen the key go down and up"""
         before=s.status(); s.press(keys,min(seconds,10)); end=time.monotonic()+max(0,seconds-10); limit=end+16
         while time.monotonic()<end: time.sleep(.5); s.press(keys,min(10,max(.001,end-time.monotonic())))
-        if (s.up(limit).events-before.events&0xffff)<2: raise TimeoutError(f'the app has not looked at its keys: {keys} is lost')
+        if (s.up(limit).events-before.events&0xffff)<2*len(set(keys.split('+'))): raise TimeoutError(f'the app has not looked at its keys: {keys} is lost')
     def up(s,limit):
-        while (now:=s.status()).held or now.key:
+        while (now:=s.status()).held or now.keys:
             if time.monotonic()>limit: raise TimeoutError('a key does not come up: is it held at the camera, or does the app not look at its keys?')
             time.sleep(.01)
         return now

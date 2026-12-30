@@ -23,7 +23,7 @@ What a game needs first ([coverage](coverage.md#what-an-app-needs)).
 
 | Question | What is known | Test |
 |---|---|---|
-| Which pairs of buttons can be told apart when held together? | [keys](camera/keys.md): five share one ADC input, so a pair gives one value, not known | Word or RAM: record the ADC while the owner holds each of the ten pairs, and each button with the power button |
+| Do the values of the keys move with the battery? | [keys](camera/keys.md#two-keys-at-once): measured on USB only | RAM: each key held once with the battery low, [key_pairs.py](../../tools/key_pairs.py) for the pairs |
 | Is the sound of our own code heard? | It is sent at the right pace ([audio](soc/audio.md#output)) | RAM: [tone](examples.md#tone-a-sound), while the owner listens, or with an oscilloscope on the loudspeaker |
 | Is there tearing on the screen, and in the projection, when pictures start on the refresh? | [display](soc/display.md#timing), [screen](camera/screen.md#the-projector) | RAM: a vertical bar that moves sideways, started on each edge of line 0, then without waiting; the owner looks |
 
@@ -76,6 +76,8 @@ What a game needs first ([coverage](coverage.md#what-an-app-needs)).
 | Does the computer see the disconnection when a program takes over from the stock firmware? | [usb](soc/usb.md#start-connect-disconnect): *read* | RAM: start any app of the SDK with the disk mounted; the disk must go, and the computer's log tell of it |
 | Does the stock firmware start from a copy made in RAM by a program, without a reset of the chip? | *run*: [usb](soc/usb.md#restart-with-a-computer-on-the-cable). The emulator's peripherals may be more patient with a second start than the real ones | RAM: the `usb_serial` example; `stty -f /dev/cu.usbmodem... 1200` on the computer; the disk must come back, never the webcam ([why](soc/usb.md#restart-with-a-computer-on-the-cable)): with a card, without one (some 7 s later), and with one put in later. With an app built `mute`, no sound may be heard |
 | Does the SDK's own loader work, and does a computer find its port? | *run* only; the search for the port on a Mac is tried on made-up data | RAM: the `usb_serial` example, sent through the stock firmware's disk; its check mark key brings this loader whatever the flash holds. Then [run_app.py](../../tools/run_app.py) with the example again, twice, and once with the cable pulled out half-way |
+| How fast are long control requests, and does a refused one leave the next one alone? | *run* only: requests of 4096 bytes in both directions ([the link](../notes/usb-composite.md)) | RAM: the `remote` example, then [remote.py](../../tools/remote.py) `rate`, and `shot a.png shot b.png` |
+| Does `CODEC1` decode a file of 240 x 320 while the display sends another picture, and is no line of the old one seen? | *run* only; the SDK gives the display the new address between two pictures | RAM: the `remote` example, then `remote.py show` with a folder of pictures; look at the screen and at the projection |
 
 ## Camera
 

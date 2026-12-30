@@ -308,9 +308,10 @@ impl Usb {
     /// the time while there is nothing to do. The computer reads and **writes** the blocks as it likes: the app must not
     /// use the card's files meanwhile, nor keep what it knew of them.
     ///
-    /// The serial port, if there is one, goes for that time, and comes back after.
+    /// The link or the serial port, if there is one, goes for that time, and comes back after.
     pub fn disk(&mut self, disk: &mut impl Blocks, end: impl FnMut() -> bool) -> DiskEnd {
-        let serial = self.stop();
+        let linked = super::composite::with(|_| ()).is_some();
+        let serial = self.stop() && !linked;
         let Some(bus) = self.bus(Speed::Full) else {
             return DiskEnd::InUse;
         };
@@ -337,7 +338,9 @@ impl Usb {
         }
         super::disconnect();
         self.is_free();
-        if serial {
+        if linked {
+            self.connect();
+        } else if serial {
             self.serial();
         }
         why

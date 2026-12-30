@@ -26,7 +26,7 @@ mod runs;
 
 use crate::clock::{Clock, ClockError, DateTime};
 use crate::image::{self, jpeg_size, Images, Pixels};
-use crate::keys::{Event, Key};
+use crate::keys::Event;
 use crate::screen::{Frame, HEIGHT, PIXELS, WIDTH};
 use crate::{Instant, Micros};
 use alloc::boxed::Box;
@@ -92,7 +92,8 @@ struct State {
     last: Option<Instant>,
     fingers: Fingers,
     /// The key that the app sees held; key events that it has had
-    app_key: Option<Key>,
+    /// A bit for each, as in `fingers`
+    app_keys: u8,
     events: u16,
     battery: u16,
     taken: Taken,
@@ -167,7 +168,7 @@ impl State {
             asked: None,
             last: None,
             fingers: Fingers::default(),
-            app_key: None,
+            app_keys: 0,
             events: 0,
             battery: 0,
             taken: Taken::None,
@@ -211,8 +212,8 @@ impl State {
 
     /// Numbers of 4 bytes: pictures, changes, milliseconds since the last change, milliseconds since the start. Of 2: the
     /// battery as in [`crate::keys::Keys::battery_raw`], key events. Of 1: `board`, more flags (1 the computer's picture is shown, 2 a
-    /// picture is kept, 4 a job waits or runs), its trouble, keys held by the computer, the key that the app sees, or 0xFF,
-    /// 0, 0, 0.
+    /// picture is kept, 4 a job waits or runs), its trouble, keys held by the computer, the keys that the app
+    /// sees, 0, 0, 0.
     fn status(&self, now: Instant, board: u8) -> [u8; 28] {
         let now = Micros(now.as_micros());
         let mut b = [0; 28];
@@ -230,7 +231,7 @@ impl State {
         b[21] = self.cover.is_some() as u8 | (!matches!(self.taken, Taken::None) as u8) << 1 | (busy as u8) << 2;
         b[22] = self.trouble as u8;
         b[23] = self.fingers.held(now);
-        b[24] = self.app_key.map_or(0xFF, |k| k as u8);
+        b[24] = self.app_keys;
         b
     }
 
@@ -461,22 +462,22 @@ pub(crate) fn about_to_change(new: &Frame, old: &Frame) {
     }
 }
 
-/// The key of the five, and whether the power key, that the computer holds.
-pub(crate) fn pressed(now: Instant) -> (Option<Key>, bool) {
-    with(|s| s.fingers.pressed(Micros(now.as_micros()))).unwrap_or_default()
+/// The keys that the computer holds, a bit for each by its place in [`crate::keys::Key`].
+pub(crate) fn pressed(now: Instant) -> u8 {
+    with(|s| s.fingers.held(Micros(now.as_micros()))).unwrap_or_default()
 }
 /// What the app gets from its keys.
 pub(crate) fn key_event(event: Event) {
     let now = Micros(Instant::now().as_micros());
     with(|s| {
         s.events = s.events.wrapping_add(1);
-        s.app_key = match event {
+        match event {
             Event::Pressed(key) => {
                 s.fingers.seen(key, now);
-                Some(key)
+                s.app_keys |= 1 << key as u8;
             }
-            Event::Released(..) => None,
-        };
+            Event::Released(key, _) => s.app_keys &= !(1 << key as u8),
+        }
     });
 }
 pub(crate) fn battery(value: u16) {

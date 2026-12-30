@@ -101,6 +101,8 @@ computer's side. *Run* in the emulator, nothing on the camera yet
 - **How fast**: at full speed, a control transfer carries 64 bytes a packet; at best 832 kB/s by the
   USB specification's table (not looked up), and less with the pauses of the computer. A raw picture
   has 150 kB, a JPEG of it 10 to 30. To measure: `remote.py rate FILE`.
+- **Our firmware** is connected while there is a cable, but for the time in which the card is lent.
+  What it prints before that is not kept for the computer.
 
 ## Why no serial port
 

@@ -10,8 +10,6 @@
 //! ```
 //!
 //! What is started is heard within 30 ms; the first sound takes 25 ms more, to set the output up. While nothing plays, neither the timer, the DMA nor the mixer run.
-//!
-//! With the feature `mute` all runs as usual, but the loudspeaker gets nothing.
 use alloc::boxed::Box;
 use alloc::rc::Rc;
 use alloc::vec::Vec;

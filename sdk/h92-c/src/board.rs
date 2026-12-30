@@ -87,6 +87,10 @@ pub extern "C" fn h92_key_held_ms() -> u32 {
     millis(camera().keys.held_for())
 }
 #[no_mangle]
+pub extern "C" fn h92_keys_held() -> u32 {
+    camera().keys.all_held().iter().map(|k| 1 << number(k)).sum()
+}
+#[no_mangle]
 pub extern "C" fn h92_key_wait() -> c_int {
     number(camera().keys.wait())
 }

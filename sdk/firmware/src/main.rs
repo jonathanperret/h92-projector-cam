@@ -201,6 +201,12 @@ mod camera {
             Micros(Instant::now().as_micros())
         }
         fn key(&mut self) -> Option<Event> {
+            // A computer can look and press keys, as long as there is a cable
+            if h92::external_power() {
+                self.h.usb.connect();
+            } else {
+                self.h.usb.stop();
+            }
             // The camera's live picture leaves few turns in a second
             self.h.keys.poll_settled()
         }
