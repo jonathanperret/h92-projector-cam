@@ -19,6 +19,6 @@ the image. The stock firmware also compares the security registers with the uniq
 limits its menus if they do not match: [firmware.md](../../notes/firmware.md#the-check-of-the-flash-chip).
 **Never erase the security registers.**
 
-**In the emulator**: modelled, with the numbers of one real chip; erase and
-write take no time unless a test sets `timed`; then they take the usual times above, the chip refuses
-commands meanwhile, and the window reads `0xFF` (a *guess*).
+**In the emulator**: modelled, with the numbers of one real chip; erase and write take no time
+unless a test sets `timed`; then they take the usual times above, the chip refuses commands
+meanwhile, and the window reads `0xFF` (a *guess*).
