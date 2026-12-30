@@ -78,7 +78,10 @@ Five keys share one input, so a pair gives one value (*seen*: each pair held twi
 The values are those of resistors in parallel. With g(v) = v / (4096 - v), a pair has g = g(first) +
 g(second) - g(no key), and v = 4096 g / (1 + g): each of the ten is within 1 of this, with 512 for
 no key. Three keys should follow it too (*inferred*). Whether the values move with the battery is
-not known.
+not known. They should (*inferred*): with v0 the value without a key, and each key a resistor to the
+converter's reference of conductance G = (v - 512) / (4096 - v), v = (v0 + 4096 G) / (1 + G). At v0
+= 435 the check mark would give 2913, the value of left with right on USB. The SDK allows for it,
+and reads each single key right in both cases.
 
 ## Battery
 

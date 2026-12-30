@@ -97,7 +97,7 @@ macro_rules! about {
 /// The usual names.
 pub mod prelude {
     pub use crate::clock::DateTime;
-    pub use crate::keys::{Event, Key, Keys};
+    pub use crate::keys::{Event, Key, KeySet, Keys};
     pub use crate::screen::Screen;
     pub use crate::sound::{Play, Voice};
     pub use crate::{println, sleep, Instant, Micros, H92};

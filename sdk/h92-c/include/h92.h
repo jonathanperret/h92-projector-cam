@@ -65,7 +65,8 @@ bool h92_projector_is_on(void);
 /* The blue LED below the power button. */
 void h92_led(bool on);
 
-/* ---- Keys. Of the five beside the power key only ONE is seen at a time. */
+/* ---- Keys. Any two are seen at once, and the power key with them. But the shutter counts ALONE: the others count as
+ * let go while it is held. The third of three keys is not seen until another goes up. */
 
 enum {
     H92_KEY_NONE = 0,
@@ -85,9 +86,11 @@ typedef struct {
 /* What has changed since the last call; false: nothing. Call it often, at least every 20 ms: it never waits. The keys
  * are looked at only here and in the two functions that wait. */
 bool h92_key_event(h92_event *event);
-/* The key that is held, as of the last h92_key_event, and for how long. */
+/* The key that is held, the last to go down if there are several, as of the last h92_key_event, and for how long. */
 int h92_key_held(void);
 uint32_t h92_key_held_ms(void);
+/* All that are held, a bit for each: h92_keys_held() & 1 << H92_KEY_LEFT. */
+uint32_t h92_keys_held(void);
 /* Waits until a key is pressed; until none is held. */
 int h92_key_wait(void);
 void h92_key_wait_released(void);
