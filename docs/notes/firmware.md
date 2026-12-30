@@ -106,7 +106,8 @@ stock firmware's string table, decoded from `flash.bin`; the menu's table is at 
 | 0 | 12 | File name without its folder, such as `PHO00000.JPG`; a first byte of 0 marks a free record |
 | 12 | 1 | 0 (ends the name) |
 | 13 | 1 | Flags: `0x80` is set when the photo is marked as a favourite |
-| 14 | 2 | Two more bytes, 0 in the records the photo player adds |
+| 14 | 1 | A number from the photo: its last byte, if its last 12 bytes begin with `MJPG` (`0x3f464`); otherwise 0. It is 1 for a photo of 1M (*run*). The code at `0x3e92c` counts it up, to 2 at most; what it counts is not known |
+| 15 | 1 | 0 in the records the photo player adds |
 
 A name that starts with `S` is opened in `C:\STICKER\`, any other in `C:\PHOTO\` (`0x3f5bc`).
 

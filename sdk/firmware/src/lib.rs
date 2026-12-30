@@ -11,6 +11,8 @@ pub mod avi;
 pub mod battery;
 pub mod board;
 pub mod draw;
+pub mod favourites;
+pub mod film;
 pub mod idle;
 pub mod input;
 pub mod names;

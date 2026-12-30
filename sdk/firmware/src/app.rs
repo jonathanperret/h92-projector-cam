@@ -12,6 +12,7 @@ use crate::screens::notice::{draw_farewell, Charging};
 use crate::screens::{Action, Context, Screen, View, BAR, BLACK, GREEN, GREY, NIGHT, RED, WHITE, YELLOW};
 use crate::settings::{self, Item, Settings};
 use alloc::{boxed::Box, format, vec, vec::Vec};
+use h92::clock::DateTime;
 use h92::keys::Key;
 use h92::Micros;
 
@@ -306,19 +307,8 @@ impl App {
         if let Some(screen) = self.screens.last() {
             screen.draw(&mut c, &view);
         }
-        let middle = BAR / 2 + 1;
-        if let Some(d) = date {
-            let time = format!("{}:{:02}", d.hour, d.minute);
-            c.text(&art::TEXT, 10, middle - art::TEXT.height / 2, &time, WHITE);
-        }
-        self.draw_battery(&mut c, Area::new(W - 40, 7, 28, 14));
-        let mut x = W - 54;
-        if projector {
-            c.picture(Picture::Beam, PictureSize::Small, x, middle, YELLOW);
-            x -= 24;
-        }
-        if self.no_card {
-            c.picture(Picture::NoCard, PictureSize::Small, x, middle, GREY);
+        if !self.screens.last().is_some_and(|s| s.hides_bar()) {
+            self.draw_bar(&mut c, projector, date);
         }
         if let Some((words, _)) = self.words {
             let w = (art::TEXT.width(words) + 32).min(W);
@@ -328,6 +318,22 @@ impl App {
         board.show();
     }
 
+    fn draw_bar(&self, c: &mut Canvas, projector: bool, date: Option<DateTime>) {
+        let middle = BAR / 2 + 1;
+        if let Some(d) = date {
+            let time = format!("{}:{:02}", d.hour, d.minute);
+            c.text(&art::TEXT, 10, middle - art::TEXT.height / 2, &time, WHITE);
+        }
+        self.draw_battery(c, Area::new(W - 40, 7, 28, 14));
+        let mut x = W - 54;
+        if projector {
+            c.picture(Picture::Beam, PictureSize::Small, x, middle, YELLOW);
+            x -= 24;
+        }
+        if self.no_card {
+            c.picture(Picture::NoCard, PictureSize::Small, x, middle, GREY);
+        }
+    }
     fn draw_battery(&self, c: &mut Canvas, a: Area) {
         c.round(Area::new(a.x + a.w - 1, a.y + 4, 4, a.h - 8), 1, WHITE);
         c.round(a, 5, WHITE);

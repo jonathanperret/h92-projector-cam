@@ -76,10 +76,16 @@ def hourglass(d):
     poly(d,[(33,18),(67,18),(67,27),(33,27)],0); poly(d,[(50,56),(64,71),(36,71)],0)
 def rub(d): poly(d,[(4,50),(32,18),(32,82)]); rr(d,(26,18,96,82),10); line(d,[(50,38),(74,62)],9,0); line(d,[(74,38),(50,62)],9,0)
 def screen_key(d): rr(d,(6,6,94,18),4); rr(d,(14,14,86,66),3); rr(d,(22,24,78,58),2,0); line(d,[(50,66),(50,78)],8); line(d,[(50,76),(28,94)],8); line(d,[(50,76),(72,94)],8)
+def star(d): poly(d,[(50+r*math.sin(k*math.pi/5),53-r*math.cos(k*math.pi/5)) for k in range(10) for r in [50 if k%2==0 else 22]])
+def bin_(d):
+    rr(d,(36,4,64,20),5); rr(d,(10,14,90,26),5); poly(d,[(18,32),(82,32),(76,96),(24,96)])
+    for x in (38,50,62): rr(d,(x-3,42,x+3,86),2,0)
+def play(d): poly(d,[(20,6),(20,94),(92,50)])
+def pause(d): rr(d,(16,8,42,92),6); rr(d,(58,8,84,92),6)
 PICTURES=[('Camera',camera),('Video',video),('Album',album),('Music',music),('Apps',apps),('Tools',tools),('Settings',gear),('Computer',computer),
     ('Language',speech),('Speaker',speaker),('Photo',picture),('Loop',loop),('Moon',moon),('Power',power),('Calendar',calendar),('Clock',clock),('Card',card),
     ('Reset',reset),('Info',info),('Beam',beam),('Bolt',bolt),('Check',check),('Left',left),('Right',right),('Back',back),('Cone',wrench_hat),('NoCard',nocard),('Bye',bye),('Calculator',calculator),
-    ('StopWatch',stopwatch),('Hourglass',hourglass),('Rub',rub),('Up',screen_key),('Shutter',camera)]
+    ('StopWatch',stopwatch),('Hourglass',hourglass),('Rub',rub),('Up',screen_key),('Shutter',camera),('Star',star),('Bin',bin_),('Play',play),('Pause',pause)]
 SIZES=(18,26,48)
 def pack(im):
     w,h=im.size; px=im.load(); out=bytearray()
@@ -114,7 +120,7 @@ def main():
         rs.append(f'pub static PICTURES_{s}: &[u8] = include_bytes!("../assets/pictures{s}.bin");')
     (HERE/'src/art.rs').write_text('\n'.join(rs)+'\n')
     if len(sys.argv)>2:
-        sheet=Image.new('L',(7*110,5*110))
+        sheet=Image.new('L',(7*110,6*110))
         for i,im in enumerate(drawn): sheet.paste(im.resize((96,96),Image.LANCZOS),(i%7*110+7,i//7*110+7))
         sheet.save(sys.argv[2])
 main()

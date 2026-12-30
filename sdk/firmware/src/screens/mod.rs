@@ -1,4 +1,5 @@
 //! The screens, a module each, and what they have in common.
+pub mod album;
 pub mod apps;
 pub mod camera;
 pub mod computer;
@@ -7,14 +8,15 @@ pub mod grid;
 pub mod home;
 mod keep;
 pub mod notice;
+pub mod player;
 pub mod rows;
 pub mod settings;
 pub mod tools;
 pub mod video;
 
-use crate::art::Picture;
+use crate::art::{self, Picture};
 use crate::board::Board;
-use crate::draw::{rgb, Canvas, Colour};
+use crate::draw::{rgb, Area, Canvas, Colour, W};
 use crate::input::Input;
 use crate::settings::Settings;
 use crate::text::Texts;
@@ -98,6 +100,10 @@ pub trait Screen {
     }
     /// The screen is closed, or the camera goes off.
     fn leave(&mut self, _: &mut dyn Board) {}
+    /// While true, the bar at the top is left out: a photo is seen whole.
+    fn hides_bar(&self) -> bool {
+        false
+    }
     fn allows_projector(&self) -> bool {
         true
     }
@@ -121,4 +127,15 @@ pub struct Look {
 /// `3:05`
 fn minutes_seconds(seconds: u64) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+/// A question with its two answers, the chosen one lit.
+fn draw_question(c: &mut Canvas, t: &Texts, question: &str, chosen: bool) {
+    c.centred(&art::TEXT, W / 2, 104, question, WHITE);
+    for (yes, x, text, colour) in [(true, 20, t.yes, RED), (false, 170, t.no, GREEN)] {
+        let area = Area::new(x, 144, 130, 56);
+        c.round(area, 18, if yes == chosen { colour } else { NIGHT });
+        let (x, y) = area.middle();
+        c.centred(&art::BIG, x, y, text, if yes == chosen { BLACK } else { colour });
+    }
 }

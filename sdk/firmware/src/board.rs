@@ -1,4 +1,5 @@
 //! What the firmware needs from the camera. `main.rs` has the real one.
+use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
 use h92::clock::DateTime;
@@ -31,6 +32,7 @@ pub trait Board {
     fn files(&mut self) -> &mut dyn Files;
     fn lens(&mut self) -> &mut dyn Lens;
     fn recorder(&mut self) -> &mut dyn Recorder;
+    fn speaker(&mut self) -> &mut dyn Speaker;
     /// Starts an app in the place of this firmware, which starts again when the app ends: [`Board::returned`] is then
     /// `state`. Comes back from here only if the app cannot start.
     fn start_app(&mut self, path: &str, state: u32);
@@ -76,9 +78,31 @@ pub trait Recorder {
     fn stop(&mut self) -> Result<(), FileError>;
 }
 
+/// Sound that is handed over as it goes: that of a video.
+pub trait Speaker {
+    /// `rate`: samples a second. Room for half a second of them or so.
+    fn open(&mut self, rate: u32);
+    /// How many samples [`Speaker::write`] would take; 0 if it is not open.
+    fn room(&self) -> usize;
+    fn write(&mut self, samples: &[i16]);
+    /// Samples that are still to be heard. Where there are none, there is silence.
+    fn waiting(&self) -> usize;
+    /// Silent at once.
+    fn close(&mut self);
+}
+
+/// An open file.
+pub trait Reading {
+    fn size(&self) -> u64;
+    /// Fills `to` from this place on, or fails.
+    fn read_at(&mut self, at: u64, to: &mut [u8]) -> Result<(), FileError>;
+}
+
 /// The memory card. Paths are like `SYSTEM/H92.CFG`.
 pub trait Files {
     fn read(&mut self, path: &str) -> Result<Vec<u8>, FileError>;
+    /// For a file that is read in parts.
+    fn open(&mut self, path: &str) -> Result<Box<dyn Reading>, FileError>;
     /// Makes the file, or replaces it.
     fn write(&mut self, path: &str, content: &[u8]) -> Result<(), FileError>;
     /// Makes a new file, or none if that fails: [`FileError::Exists`] if there is one of this name.

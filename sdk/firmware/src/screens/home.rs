@@ -1,4 +1,5 @@
 //! The home menu.
+use super::album;
 use super::apps::Apps;
 use super::camera::Camera;
 use super::computer::Computer;
@@ -16,7 +17,7 @@ const CAMERA: usize = 0;
 static ENTRIES: [Entry; 8] = [
     entry(Picture::Camera, RED, |t| t.camera, Camera::open),
     entry(Picture::Video, ORANGE, |t| t.video, Video::open),
-    entry(Picture::Album, YELLOW, |t| t.album, Notice::being_made),
+    entry(Picture::Album, YELLOW, |t| t.album, |_, _| Box::new(album::menu())),
     entry(Picture::Music, GREEN, |t| t.music, Notice::being_made),
     entry(
         Apps::LOOK.picture,

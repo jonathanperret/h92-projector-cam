@@ -1,6 +1,6 @@
 //! The whole firmware on a camera that is only memory.
 use super::*;
-use crate::board::{AppFile, Files, Lens, Recorder};
+use crate::board::{AppFile, Files, Lens, Reading, Recorder, Speaker};
 use crate::photo::Effect;
 use crate::settings::Item;
 use alloc::collections::BTreeMap;
@@ -23,6 +23,9 @@ impl Files for Memory {
             return Err(FileError::NoCard);
         }
         self.files.get(path).cloned().ok_or(FileError::NotFound)
+    }
+    fn open(&mut self, path: &str) -> Result<Box<dyn Reading>, FileError> {
+        Ok(Box::new(crate::film::tests::Memory(self.read(path)?)))
     }
     fn write(&mut self, path: &str, content: &[u8]) -> Result<(), FileError> {
         if !self.card {
@@ -89,6 +92,8 @@ struct Eye {
     broken: bool,
     live: u32,
     last: Option<(usize, Effect)>,
+    /// The first bytes of the files shown
+    seen: Vec<u8>,
     shots: u8,
 }
 impl Lens for Eye {
@@ -109,8 +114,40 @@ impl Lens for Eye {
         self.shots += 1;
         (!self.broken).then(|| vec![self.shots])
     }
-    fn view(&mut self, _: &[u8]) -> bool {
-        true
+    fn view(&mut self, file: &[u8]) -> bool {
+        self.seen.extend(file.first());
+        !file.is_empty()
+    }
+}
+
+/// Plays as time goes on: [`Fake::now`] tells it
+#[derive(Default)]
+struct Loud {
+    rate: u32,
+    waiting: usize,
+    heard: Vec<i16>,
+    opened: u32,
+}
+impl Speaker for Loud {
+    fn open(&mut self, rate: u32) {
+        self.close();
+        self.rate = rate;
+        self.opened += 1;
+    }
+    fn room(&self) -> usize {
+        self.rate as usize / 2 - self.waiting
+    }
+    fn write(&mut self, samples: &[i16]) {
+        assert!(samples.len() <= self.room());
+        self.waiting += samples.len();
+        self.heard.extend(samples);
+    }
+    fn waiting(&self) -> usize {
+        self.waiting
+    }
+    fn close(&mut self) {
+        self.heard.truncate(self.heard.len() - self.waiting);
+        (self.rate, self.waiting) = (0, 0);
     }
 }
 
@@ -127,6 +164,7 @@ struct Fake {
     volume: u8,
     files: Memory,
     eye: Eye,
+    loud: Loud,
     film: Option<(String, Micros)>,
     started: Option<(String, u32)>,
     returned: Option<u32>,
@@ -175,6 +213,9 @@ impl Board for Fake {
     }
     fn recorder(&mut self) -> &mut dyn Recorder {
         self
+    }
+    fn speaker(&mut self) -> &mut dyn Speaker {
+        &mut self.loud
     }
     fn start_app(&mut self, path: &str, state: u32) {
         self.started = Some((path.to_string(), state));
@@ -240,6 +281,7 @@ impl Test {
                 deleted: vec![],
             },
             eye: Eye::default(),
+            loud: Loud::default(),
             film: None,
             started: None,
             returned: None,
@@ -255,6 +297,7 @@ impl Test {
     fn run(&mut self, ms: u64) -> State {
         for _ in 0..ms / 10 {
             self.b.now = self.b.now + Micros::from_millis(10);
+            self.b.loud.waiting = self.b.loud.waiting.saturating_sub(self.b.loud.rate as usize / 100);
             if self.app.step(&mut self.b) == State::Off {
                 return State::Off;
             }
@@ -655,4 +698,200 @@ fn a_loop_replaces_its_oldest_pieces() {
     assert_eq!(t.b.files.deleted[..2], ["VIDEO/MOV00005.AVI", "VIDEO/MOV00006.AVI"]);
     t.press(&PHOTO);
     assert_eq!(videos(&t)[0], ("VIDEO/MOV00004.AVI", 7));
+}
+
+const TO_ALBUM: [Key; 3] = [Right, Right, Key::Ok];
+/// Photos 0 to `n` - 1, whose content is their number and one
+fn album(n: u8, more: &[(&str, &[u8])]) -> Test {
+    let photo = |i: u8| (format!("PHOTO/PHO{i:05}.JPG"), vec![i + 1]);
+    let more = more.iter().map(|(n, d)| (n.to_string(), d.to_vec()));
+    let mut t = Test::with(Cable::None, true, (0..n).map(photo).chain(more).collect());
+    t.press(&TO_ALBUM);
+    t
+}
+fn seen(t: &mut Test) -> Vec<u8> {
+    core::mem::take(&mut t.b.eye.seen)
+}
+const FAVOURITES: &str = "SYSTEM/forva.bat";
+
+#[test]
+fn photos_one_after_the_other_from_the_newest() {
+    let mut t = album(
+        3,
+        &[
+            ("PHOTO/._PHO00001.JPG", b"x"),
+            ("PHOTO/notes.txt", b"y"),
+            ("PHOTO/at sea.jpeg", b"z"),
+        ],
+    );
+    t.press(&[Key::Ok]);
+    assert_eq!((seen(&mut t), t.depth()), (vec![b'z'], 3));
+    t.press(&[Left, Left, Left, Left, Right]);
+    assert_eq!(seen(&mut t), [3, 2, 1, b'z', 1]);
+    // The words go after a while, and that reads nothing again
+    assert!(!t.app.screens[2].hides_bar());
+    t.run(4000);
+    assert!(t.app.screens[2].hides_bar() && seen(&mut t).is_empty());
+    t.press(&[Power]);
+    assert!(t.depth() == 2 && !t.b.files.files.contains_key(FAVOURITES));
+}
+#[test]
+fn nothing_to_show() {
+    let mut t = album(0, &[]);
+    for _ in 0..3 {
+        t.press(&[Key::Ok, Key::Ok, Left, Key::Shutter]);
+        t.hold(Key::Ok, 1200);
+        t.run(30_000);
+        assert_eq!((t.depth(), t.app.screens[2].hides_bar()), (3, false));
+        t.press(&[Power, Right]);
+    }
+    let mut t = album(2, &[]);
+    t.press(&[Key::Ok]);
+    // Without its card, and with it again
+    t.b.files.card = false;
+    t.run(1500);
+    t.press(&[Left, Key::Ok]);
+    t.b.files.card = true;
+    seen(&mut t);
+    t.run(1500);
+    assert_eq!(seen(&mut t), [2]);
+}
+#[test]
+fn a_star_is_kept_in_the_stock_firmwares_file() {
+    let mut t = album(
+        3,
+        &[
+            ("PHOTO/at sea.jpg", b"z"),
+            (FAVOURITES, b"S0000001.JPG\0\x80\0\0PHO00077.JPG\0\x80\0\0"),
+        ],
+    );
+    // Not by the key that opens the photos; and not for a name that the stock firmware does not know
+    t.press(&[Key::Ok]);
+    t.press(&[Key::Ok]);
+    assert_eq!(t.b.files.files[FAVOURITES].len(), 32);
+    t.press(&[Left, Key::Ok, Left, Left, Key::Ok]);
+    let list = t.b.files.files[FAVOURITES].clone();
+    assert_eq!((list.len(), &list[32..48]), (64, &b"PHO00002.JPG\0\x80\0\0"[..]));
+    t.press(&[Key::Ok]);
+    assert_eq!(t.b.files.files[FAVOURITES].len(), 48);
+    // The one that is there and has a star
+    t.press(&[Power, Left, Key::Ok]);
+    seen(&mut t);
+    t.press(&[Right]);
+    assert_eq!(seen(&mut t), [3]);
+}
+#[test]
+fn deletion_asks_first() {
+    let mut t = album(3, &[(FAVOURITES, b"PHO00002.JPG\0\x80\0\0PHO00001.JPG\0\x80\0\0")]);
+    t.press(&[Key::Ok]);
+    // No is chosen at first
+    t.hold(Key::Ok, 1200);
+    t.press(&[Key::Ok]);
+    assert!(t.b.files.deleted.is_empty());
+    // The power key and a card taken out are no answer
+    t.hold(Key::Ok, 1200);
+    t.press(&[Left, Power, Key::Ok]);
+    assert!(t.b.files.deleted.is_empty());
+    t.hold(Key::Ok, 1200);
+    t.press(&[Left, Key::Ok]);
+    assert_eq!(t.b.files.deleted, ["PHOTO/PHO00002.JPG"]);
+    // From the favourites too, and the next photo gets no star by the same key
+    assert_eq!(t.b.files.files[FAVOURITES], b"PHO00001.JPG\0\x80\0\0");
+    assert_eq!(seen(&mut t).last(), Some(&2));
+    for _ in 0..2 {
+        t.hold(Key::Ok, 1200);
+        t.press(&[Right, Key::Ok]);
+    }
+    assert!(!t.b.files.files.keys().any(|f| f.starts_with("PHOTO/")) && t.b.files.files[FAVOURITES].is_empty());
+    t.press(&[Key::Ok, Left]);
+}
+#[test]
+fn the_slide_show() {
+    let mut t = album(3, &[]);
+    t.press(&[Key::Ok]);
+    t.run(19_000);
+    assert_eq!(seen(&mut t), [3]);
+    t.run(12_000);
+    assert_eq!(seen(&mut t), [1, 2, 3]);
+    // A key ends it, and does nothing else
+    t.press(&[Key::Ok]);
+    assert!(seen(&mut t).is_empty() && !t.b.files.files.contains_key(FAVOURITES));
+    // The camera goes off as ever, unless a key has started the show
+    assert_eq!(t.run(5 * 60_000), State::Off);
+    let mut t = album(3, &[]);
+    t.press(&[Key::Ok]);
+    t.press(&[Key::Shutter]);
+    assert_eq!(t.run(10 * 60_000), State::Running);
+    assert!(t.b.light && seen(&mut t).len() > 100);
+}
+
+fn player(film: Vec<u8>) -> Test {
+    let mut t = album(
+        1,
+        &[("VIDEO/MOV00000.AVI", &film), ("Myvideo/MOV00000.AVI", b"no video")],
+    );
+    t.press(&[Right, Key::Ok, Left]);
+    assert_eq!((seen(&mut t), t.depth()), (vec![0], 3));
+    t.press(&[Key::Ok]);
+    assert_eq!(t.depth(), 4);
+    t
+}
+#[test]
+fn a_video_plays_with_its_sound() {
+    let mut t = player(crate::film::tests::a_film(4));
+    t.run(2500);
+    // It has begun, and every picture came
+    let first = seen(&mut t);
+    let count = first.len() as u8;
+    assert!((48..=54).contains(&count), "{count}");
+    assert_eq!(first, (0..count).collect::<Vec<_>>());
+    // Pause: silence, and the same picture
+    t.press(&[Key::Ok]);
+    seen(&mut t);
+    t.run(20_000);
+    assert!(seen(&mut t).iter().all(|p| p.abs_diff(count) < 4) && t.b.loud.rate == 0);
+    // The volume, on the camera's two upper keys
+    let volume = t.get(Item::Volume);
+    t.press(&[Projector]);
+    assert_eq!(t.b.volume, volume + 1);
+    t.press(&[Key::Shutter, Key::Shutter]);
+    assert_eq!(t.b.volume, volume - 1);
+    seen(&mut t);
+    t.press(&[Key::Ok]);
+    t.run(2000);
+    // To the end, then back to the album
+    assert_eq!((t.depth(), t.b.loud.rate), (3, 0));
+    assert_eq!(*seen(&mut t).last().unwrap(), 79);
+    // All sound, each second in its place, but for what the pause cut
+    let heard = &t.b.loud.heard;
+    assert!(
+        heard.len().abs_diff(64_000) < 1000 && heard.is_sorted(),
+        "{}",
+        heard.len()
+    );
+}
+#[test]
+fn jumps_in_a_video() {
+    let mut t = player(crate::film::tests::a_film(12));
+    t.press(&[Right]);
+    let last = *seen(&mut t).last().unwrap();
+    assert!((100..=110).contains(&last), "{last}");
+    t.run(100);
+    assert_eq!(t.b.loud.heard.last(), Some(&5));
+    t.press(&[Left, Left]);
+    assert!(*seen(&mut t).last().unwrap() < 10);
+    // Not over the end
+    t.press(&[Right, Right, Right, Right]);
+    assert_eq!(t.depth(), 4);
+    t.press(&[Power]);
+    assert_eq!((t.depth(), t.b.loud.rate), (3, 0));
+}
+#[test]
+fn a_file_that_is_no_video() {
+    let mut t = player(crate::film::tests::a_film(1));
+    t.press(&[Power, Right, Key::Ok]);
+    assert_eq!(
+        (t.depth(), t.app.words.map(|w| w.0)),
+        (3, Some(Settings::default().texts().not_played))
+    );
 }
