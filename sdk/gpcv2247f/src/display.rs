@@ -19,9 +19,12 @@ const PICTURE: Micros = Micros(60_000);
 /// Longer than the time between two refreshes
 const NO_REFRESH: Micros = Micros(25_000);
 
-/// External line 0, the panel's refresh: on, with the stock firmware's edge; and its flag
+/// External line 0, the refresh of a first panel: on, at the rise of its pin, as in the stock firmware; and its flag. Those of
+/// line 1, for a second panel, are one bit further
 const LINE_0: u32 = 0x9;
 const LINE_0_FLAG: u32 = 1 << 6;
+/// The line that the pictures follow, 0 or 1
+static LINE: Mutex<Cell<u32>> = Mutex::new(Cell::new(0));
 
 /// Address of the picture that waits for the refresh, and since when.
 static WAITING: Mutex<Cell<Option<(u32, Instant)>>> = Mutex::new(Cell::new(None));
@@ -34,8 +37,14 @@ static COVER: Mutex<Cell<u32>> = Mutex::new(Cell::new(0));
 /// The panel begins a refresh. A picture is sent faster than the panel shows it, so one that starts now stays ahead,
 /// and no picture is shown half old, half new.
 fn refresh() {
-    R_INT_KECON.write(LINE_0 | LINE_0_FLAG);
+    listen_to_line();
     start_waiting(Micros(0));
+}
+
+/// Clears the line's flag; the other line is off.
+fn listen_to_line() {
+    let line = critical_section::with(|cs| LINE.borrow(cs).get());
+    R_INT_KECON.write((LINE_0 | LINE_0_FLAG) << line);
 }
 
 /// Starts the picture that has waited for `least`.
@@ -118,8 +127,10 @@ impl Display {
         PPU_3C8.clear(1 << 13);
         R_TFT2_CTRL.write(0);
         R_PPU_IRQ_STATUS.write(!0);
-        R_INT_KECON.write(LINE_0 | LINE_0_FLAG);
+        critical_section::with(|cs| LINE.borrow(cs).set(0));
+        listen_to_line();
         interrupt::listen(Irq::External0, refresh);
+        interrupt::listen(Irq::External1, refresh);
         Display {
             _token: token,
             in_step: true,
@@ -145,6 +156,13 @@ impl Display {
     /// second are sent, of which the panel shows parts.
     pub fn set_in_step(&mut self, on: bool) {
         self.in_step = on;
+    }
+    /// Chooses the panel whose refresh the pictures wait for: that of external line 0, as at first, or of line 1.
+    pub fn follow_second(&mut self, second: bool) {
+        critical_section::with(|cs| {
+            LINE.borrow(cs).set(second as u32);
+            listen_to_line();
+        });
     }
     /// Whether a picture is on its way, or waits for the refresh.
     pub fn busy(&self) -> bool {

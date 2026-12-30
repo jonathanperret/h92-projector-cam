@@ -63,5 +63,10 @@ name = "leaves"
 test = false
 bench = false
 
+[[bin]]
+name = "pictures_panic"
+test = false
+bench = false
+
 [lints]
 workspace = true

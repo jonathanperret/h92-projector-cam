@@ -56,11 +56,13 @@ mod composite;
 mod disk;
 mod link;
 mod loader;
+mod pictures;
 
 pub use disk::{Blocks, DiskEnd};
 pub use driver::{disconnect, Speed, Usb as Bus};
 #[cfg(target_os = "none")]
 pub(crate) use loader::{crc32, run as run_loader};
+pub use pictures::Pictures;
 pub use usb_device;
 
 /// For tests of one's own: <https://pid.codes/1209/0001/>
@@ -118,8 +120,21 @@ impl Usb {
     pub fn connect(&mut self) {
         if composite::with(|_| ()).is_none() {
             let bus = self.bus(SPEED).expect("USB is in use");
-            composite::start(bus, SPEED);
+            composite::start(bus, SPEED, false);
         }
+    }
+    /// Connects again at high speed, the link with an endpoint for pictures beside it: see [`Pictures`]. Until the app
+    /// ends.
+    ///
+    /// # Panics
+    /// If [`Usb::bus`] or [`Usb::serial`] was called before, and [`Usb::stop`] was not.
+    pub fn pictures(&mut self) -> Pictures {
+        let bus = self.bus(Speed::High).expect("USB is in use");
+        composite::start(bus, Speed::High, true);
+        // The controller writes to the memory by itself
+        #[cfg(target_os = "none")]
+        crate::exec::before_leaving(disconnect);
+        Pictures(())
     }
     /// Takes what a program on the computer has sent to the app, up to the length of `to`; 0 if nothing has come.
     pub fn read(&mut self, to: &mut [u8]) -> usize {

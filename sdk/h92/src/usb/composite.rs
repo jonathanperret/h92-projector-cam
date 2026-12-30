@@ -7,6 +7,7 @@
 //!
 //! All of it runs in the USB interrupt, so nothing here may wait. What takes longer belongs in the app's own time.
 use super::link::{Link, Then};
+use super::pictures::Inlet;
 use super::{identity, interrupt, Bus, Irq, Speed};
 use alloc::boxed::Box;
 use alloc::vec::Vec;
@@ -35,14 +36,18 @@ pub(crate) trait Function: UsbClass<Bus> {
 
 pub(crate) struct Functions {
     pub link: Link,
+    pub pictures: Inlet,
 }
 impl Functions {
-    fn new(_: &'static UsbBusAllocator<Bus>) -> Functions {
-        Functions { link: Link::new() }
+    fn new(bus: &'static UsbBusAllocator<Bus>, pictures: bool) -> Functions {
+        Functions {
+            link: Link::new(),
+            pictures: Inlet::new(pictures.then_some(bus)),
+        }
     }
     /// In the order of their interfaces
-    fn all(&mut self) -> [&mut dyn Function; 1] {
-        [&mut self.link]
+    fn all(&mut self) -> [&mut dyn Function; 2] {
+        [&mut self.link, &mut self.pictures]
     }
 }
 
@@ -64,7 +69,6 @@ impl Descriptors {
         }
     }
     /// The speed of the bus that they are for
-    #[allow(dead_code)] // for the functions to come
     pub fn speed(&self) -> Speed {
         self.speed
     }
@@ -85,7 +89,6 @@ impl Descriptors {
         self.write(4, &[number, setting, 0, class, subclass, protocol, 0]);
     }
     /// `largest` packet and `interval` for the speed of this bus. `more`: what the class adds
-    #[allow(dead_code)] // for the functions to come
     pub fn endpoint<D: EndpointDirection>(&mut self, e: &Endpoint<Bus, D>, largest: u16, interval: u8, more: &[u8]) {
         self.bytes[self.endpoints] += 1;
         let [low, high] = largest.to_le_bytes();
@@ -195,13 +198,13 @@ pub(crate) fn with<T>(f: impl FnOnce(&mut Composite) -> T) -> Option<T> {
     critical_section::with(|cs| Some(f(DEVICE.borrow(cs).try_borrow_mut().ok()?.as_mut()?)))
 }
 
-/// Connects the device; it works in the interrupt from then on.
-pub(crate) fn start(bus: UsbBusAllocator<Bus>, speed: Speed) {
+/// Connects the device; it works in the interrupt from then on. `pictures`: with the endpoint for them
+pub(crate) fn start(bus: UsbBusAllocator<Bus>, speed: Speed, pictures: bool) {
     let bus = Box::into_raw(Box::new(bus));
     let address = bus as usize;
     // SAFETY: it lives until `stop`, which drops all that uses it first
     let bus: &'static UsbBusAllocator<Bus> = unsafe { &*bus };
-    let mut functions = Functions::new(bus);
+    let mut functions = Functions::new(bus, pictures);
     let layout = Layout::new(&mut functions, speed);
     let device = identity(bus, "H92 projector camera").composite_with_iads().build();
     critical_section::with(|cs| {
@@ -246,8 +249,8 @@ impl Composite {
     fn serve(&mut self) {
         loop {
             // No heap here: this also runs after a panic
-            let [link] = self.functions.all();
-            if !self.device.poll(&mut [&mut self.layout, link]) {
+            let [link, pictures] = self.functions.all();
+            if !self.device.poll(&mut [&mut self.layout, link, pictures]) {
                 break;
             }
         }
@@ -277,7 +280,12 @@ pub(crate) fn tick() {
     // Outside of `with`: these do not come back
     match with(|d| {
         d.serve();
-        d.functions.link.then()
+        let quiet = d.functions.pictures.is_over(d.functions.link.quiet());
+        let then = d.functions.link.then().or(quiet.then_some(Then::Leave(Leave::Loader)));
+        if then.is_some() {
+            d.functions.pictures.lamp_off();
+        }
+        then
     })
     .flatten()
     {

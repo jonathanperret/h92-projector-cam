@@ -182,6 +182,15 @@ impl Screen {
     pub fn set_in_step(&mut self, on: bool) {
         self.display.set_in_step(on)
     }
+    /// Pictures start with the projector's refresh, and not with the screen's: then they are whole in the projection, and
+    /// torn on the screen. The two are never in step.
+    pub fn follow_projector(&mut self, on: bool) {
+        self.display.follow_second(on)
+    }
+    /// The memory of the picture itself, to put another in its place.
+    pub(crate) fn place(&mut self) -> &mut &'static mut Frame {
+        &mut self.back
+    }
     /// The picture in memory, for direct access to its pixels.
     pub fn frame(&mut self) -> &mut Frame {
         self.back

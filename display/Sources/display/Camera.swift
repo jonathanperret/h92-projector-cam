@@ -1,0 +1,79 @@
+import Foundation
+import IOKit
+import IOUSBHost
+
+/// Where the pictures go. Any error ends it: a new one is made then.
+protocol Link {
+    func send(_ picture: NSMutableData) throws
+}
+
+/// The app `display` on the camera: sdk/h92/src/usb/pictures.rs says what it wants. macOS has no driver for its interface,
+/// so any program can open it.
+final class Camera: Link {
+    private let interface: IOUSBHostInterface
+    private let pipe: IOUSBHostPipe
+
+    /// Nil if there is no camera with the app.
+    init?() throws {
+        // As the camera's app describes itself
+        let wanted = IOUSBHostInterface.__createMatchingDictionary(
+            withVendorID: 0x1209, productID: 1, bcdDevice: nil, interfaceNumber: nil, configurationValue: nil,
+            interfaceClass: 0xFF, interfaceSubclass: 0x93, interfaceProtocol: 1, speed: nil, productIDArray: nil
+        ).takeRetainedValue()
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, wanted)
+        guard service != 0 else { return nil }
+        defer { IOObjectRelease(service) }
+        interface = try IOUSBHostInterface(__ioService: service, options: [], queue: nil, interestHandler: nil)
+        pipe = try interface.copyPipe(withAddress: 2)
+        // Whole pictures follow: forget the part of one that may have come before
+        let number = UInt16(interface.interfaceDescriptor.pointee.bInterfaceNumber)
+        let begin = IOUSBDeviceRequest(bmRequestType: 0x41, bRequest: 1, wValue: 0, wIndex: number, wLength: 0)
+        try interface.__send(begin, data: nil, bytesTransferred: nil, completionTimeout: 1)
+    }
+    func send(_ picture: NSMutableData) throws {
+        try pipe.__sendIORequest(with: picture, bytesTransferred: nil, completionTimeout: 1)
+    }
+    deinit {
+        interface.destroy()
+    }
+}
+
+/// For tests: a Unix socket in the place of the camera, which gets the pictures alone.
+final class Socket: Link {
+    private let file: FileHandle
+
+    init(_ path: String) throws {
+        let s = socket(AF_UNIX, SOCK_STREAM, 0)
+        file = FileHandle(fileDescriptor: s, closeOnDealloc: true)
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        withUnsafeMutableBytes(of: &address.sun_path) { path.utf8CString.withUnsafeBytes($0.copyMemory) }
+        let size = socklen_t(MemoryLayout<sockaddr_un>.size)
+        let result = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(s, $0, size) }
+        }
+        if result != 0 { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+    }
+    func send(_ picture: NSMutableData) throws {
+        try file.write(contentsOf: picture as Data)
+    }
+}
+
+/// Sends the newest picture for as long as the program runs, whenever a camera is there.
+func sendForever(_ pictures: Newest) {
+    let path = ProcessInfo.processInfo.environment["H92_DISPLAY"]
+    say("Looking for the camera, with its app \"display\".")
+    while true {
+        do {
+            if let link: Link = try path.map(Socket.init) ?? Camera() {
+                say("The camera is there.")
+                while true {
+                    if let picture = pictures.next() { try autoreleasepool { try link.send(picture) } }
+                }
+            }
+        } catch {
+            say("No camera: \(error.localizedDescription) Looking for it again.")
+        }
+        Thread.sleep(forTimeInterval: 0.5)
+    }
+}
