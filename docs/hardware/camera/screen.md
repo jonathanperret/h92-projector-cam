@@ -99,9 +99,11 @@ connector only (*seen*), and pin 18 (`IOC12`), it seems, to the main one only. T
 leaves both as inputs (*run*): perhaps they are the panels' tearing effect outputs, not selects
 (*inferred*). Do not drive them.
 
-**The lamp and the fan.** No other pin changes with the projector, so `IOC6` must switch the lamp's
-supply. The fan runs while the projector is on, and stops at once when it is switched off (*seen*):
-so `IOC6` switches the fan too, probably with the same supply (*inferred*).
+**The lamp and the fan.** `IOC6` switches both (*seen*): with nothing else changed, the lamp lights,
+the fan turns, and the projection shows the picture that the screen has, here the USB logo
+([example](../examples.md#projector-lamp-and-fan)). So the projector's panel needs no set-up of its
+own, once the stock firmware has started the screen. The fan stops at once when the
+projector is switched off (*seen*).
 
 **In the emulator**: the projector shows the screen's picture while `IOC6` is 1. The picture is not
 taken from the frame buffer ([display](../soc/display.md)). The panel's commands, inversion

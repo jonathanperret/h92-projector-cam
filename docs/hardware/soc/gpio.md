@@ -29,6 +29,10 @@ The stock firmware sets a pin up with two calls, one for each of these (*read*):
 So an attribute of 1 gives a plain output. With an input, attribute 0 and an output bit of 1
 probably select the pull-up (*inferred*).
 
+The stock firmware changes an output with `0x1B9FC`, which reads the port's register and writes it
+back with interrupts on (*read*). So a program beside it that has changed a pin and lets other tasks
+run may find its change undone, or done again.
+
 The pins that the camera uses are in [board.md](../camera/board.md#pins).
 
 **In the emulator**: the registers keep what is written, and nothing is connected to the pins but

@@ -23,6 +23,7 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [rtc](#rtc-the-time-of-day) | Beside the stock firmware, switched on at 01:11:41: 01:11:43, then 01:11:48 after 5.0 s | 01:11:41, then 01:11:46 after 5.0 s |
 | [square](#square-draw-on-the-screen) | The same, corrected after the camera | The square blinks in the middle of the screen, inverting the USB logo behind it; a picture takes 16.0 ms to send |
 | [sensor](#sensor-which-image-sensor-is-it) | The same, corrected after the camera | Registers `0x09` to `0x0B`: `0x01`, `0x08`, `0x48`, a JX-H63P |
+| [projector](#projector-lamp-and-fan) | `IOC6` at 1 for 0.2000 s, then 1.0000 s | The same times; **the lamp lights, the fan turns, and the USB logo is projected** |
 
 ## To run them
 
@@ -37,6 +38,7 @@ On the camera, in disk mode with the USB patch and the broker running
 python3 tools/examples.py --look       # only reads
 python3 tools/examples.py              # all of them; or name some: clock adc
 python3 tools/examples.py sensor       # runs only when named
+python3 tools/examples.py projector    # the same; lights the lamp: keep eyes away from the lens
 python3 tools/ram/build.py             # after a change in a .s file
 ```
 
@@ -222,3 +224,24 @@ The sensor must be awakened first ([how](camera/board.md#image-sensor)). `exampl
 the clock, then the image processor's input, then MIPI, until it answers, and puts them back.
 The program takes the I2C only while the stock firmware is not using it, and leaves it with the
 queue off, as the stock firmware does after a read of its own. Do not run it with a live picture.
+
+## projector: lamp and fan
+
+Switches the projector on for 0.2 s, then for 1 s.
+[projector.s](../../tools/ram/examples/projector.s), [projector](camera/screen.md#the-projector)
+
+```asm
+off:    bl      levels
+        str     r1, [r5, #16]
+        irq_off r2
+        ldr     r0, [r4, #O_DATA]
+        bic     r0, r0, #IOC6
+        str     r0, [r4, #O_DATA]       @ off
+        irq_back r2
+```
+
+**Do not look into the lens.** The program ends the time itself, so the lamp goes off even if the
+computer stops. Timer D gives the time; the stock firmware's ticks, then a number of turns, end it
+if that timer stops. It refuses if the projector is on already. If the lamp stays on, press Reset.
+
+While on, the pin's input register reads 1, and 0 after the end.

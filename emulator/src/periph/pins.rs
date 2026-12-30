@@ -6,8 +6,8 @@
 //! when
 //! button 2 has been held for 90 ticks of 10 ms (0x71660); it refuses during its first 500 ticks (0x20FE8), and in
 //! Camera and Video, where it also switches the projector off (0x20F50). (Read and run. Holding that key starts
-//! the projector on the camera: seen; that this pin does it is inferred.) Nothing else changes then, so the pin
-//! must feed the lamp, and the fan too (inferred): it runs with the projector and stops at once with it (seen).
+//! the projector on the camera: seen.) Set by our own code, this pin alone lights the lamp and turns the fan, and the
+//! projection shows the screen's picture (seen).
 //!
 //! The stock firmware knows one panel only: one table of commands (up to 0xB219C), sent once at the start with one chip
 //! select, and one stream of pictures. The projector's panel is on the same bus: one command inverts both, and
