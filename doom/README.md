@@ -80,3 +80,5 @@ add it, nor anything made from it.
   starts it from the launcher and makes sure that it sends sound to the output.
 - `build.py --stats` prints pictures a second and the time to draw one. The emulator counts two
   clock cycles for each instruction and has no cache, so times on the camera differ.
+
+The icon, two shotgun shells, was drawn for this port; it is not a picture of the game.
