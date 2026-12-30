@@ -129,11 +129,21 @@ flash or card is kept only with `--save-flash` or `--save-card`.
 **The flash chip's numbers.** At start, `0x71250` derives a value from the chip's unique number
 (command `0x4B`) and compares it with its security registers (command `0x48`) (*read*). When they do
 not match, `0x6EE00` limits the screen to 8 drawn objects instead of 128, and only two of the home
-menu's six icons fit (*run*). It looks like a protection against copied flash chips (*inferred*). On
+menu's six icons fit (*run*); one sound in four, at random, is dropped, the start-up sound
+included, and after some 60 starts the stock firmware no longer starts
+([details](../docs/notes/firmware.md#what-a-failed-check-does)). It looks like a protection against copied flash chips (*inferred*). On
 the camera the check passes: `0xB39C4` is 1 and `0xB36C0` is 128 (*seen*). The numbers are not in
 the flash dump; [read_identity.py](../tools/read_identity.py) read them from the camera into
 `dumps/flash-identity.bin`, which the page and the command line load by themselves.
 How the check works: [docs/notes/firmware.md](../docs/notes/firmware.md#the-check-of-the-flash-chip).
+
+### Time
+
+A run depends on nothing but the state it starts from: dividing it into several calls of
+`Machine::run` changes nothing. While the code only waits (the idle task's `b .`, or the poll of a
+card command that nothing answers) the time passes in steps, to the next multiple of 1024
+instructions, so an interrupt can come up to 1024 instructions late there, and `run` can go as far
+beyond its limit.
 
 ### Cache
 
@@ -251,7 +261,8 @@ period, a guess. Take the charger out first.
 ## Tests
 
 - [tests/boot.rs](tests/boot.rs): from the reset vector to the home menu, with and without a card; a
-  button opens the camera; the flash is not changed; the home menu shows its six icons; the
+  button opens the camera; a run divided into slices of any length gives the same state; a flash chip
+  that fails its check loses sounds; the flash is not changed; the home menu shows its six icons; the
   projector goes on and off with button 2, and off in Camera. The stock updater takes a 64 KiB
   `xno_upgrade.bin`: it erases the whole chip and leaves the rest blank. Ignored by default because
   it is slow: it writes the whole file of [mkupdate.py](../tools/mkupdate.py), and the flash then
