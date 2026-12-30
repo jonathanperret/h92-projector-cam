@@ -9,7 +9,7 @@
 //! engine.stop();
 //! ```
 //!
-//! What is started is heard within 30 ms. While nothing plays, neither the timer, the DMA nor the mixer run.
+//! What is started is heard within 30 ms; the first sound takes 25 ms more, to set the output up. While nothing plays, neither the timer, the DMA nor the mixer run.
 //!
 //! With the feature `mute` all runs as usual, but the loudspeaker gets nothing.
 use alloc::boxed::Box;
@@ -457,14 +457,14 @@ impl State {
     }
 }
 
-/// No sound any more, at once: before a restart.
+/// No sound any more: before a restart. Does nothing if nothing was played.
 #[cfg(target_os = "none")]
 pub(crate) fn silence() {
     critical_section::with(|cs| {
         if let Ok(mut s) = STATE.borrow(cs).try_borrow_mut() {
             s.playing = false;
             if let Some(dac) = &s.dac {
-                dac.set_volume(0);
+                dac.fade_out();
                 dac.stop();
             }
         }
@@ -569,6 +569,8 @@ static SINE: [i16; 64] = [
 /// The loudspeaker.
 pub struct Sound {
     volume: u8,
+    /// Until the first sound. Then the interrupt has it
+    dac: Option<Dac>,
     /// Not `Send`: sources are dropped where `Sound` is, never in an interrupt
     _here: PhantomData<*const ()>,
 }
@@ -576,30 +578,28 @@ pub struct Sound {
 impl Sound {
     pub(crate) fn new(dac: peripherals::Dac, timer: peripherals::Timer4, dma: impl Token) -> Sound {
         let dac = Dac::new(dac, timer, dma);
-        dac.on_done(block_over);
-        critical_section::with(|cs| {
-            // Taken only when a panic came while mixing: silence then
-            if let Ok(mut s) = STATE.borrow(cs).try_borrow_mut() {
-                s.playing = false;
-                s.dac = Some(dac);
-            }
-        });
-        let mut sound = Sound {
-            volume: 0,
+        Sound {
+            volume: 5,
+            dac: Some(dac),
             _here: PhantomData,
-        };
-        sound.set_volume(5);
-        sound
+        }
+    }
+    /// Before the first sound: until then the output is left alone, since setting it up takes time and may be heard.
+    fn prepare(&mut self) {
+        if let Some(mut dac) = self.dac.take() {
+            dac.prepare();
+            dac.on_done(block_over);
+            with(|s| s.dac = Some(dac));
+            self.set_volume(self.volume);
+        }
     }
     /// 0, silent, to 10: the steps of the stock firmware's Setting menu. 5 at first.
     pub fn set_volume(&mut self, step: u8) {
         self.volume = step.min(10);
         let v = self.volume as u16 * VOLUME_MAX as u16 / 10;
-        critical_section::with(|cs| {
-            if let Ok(s) = STATE.borrow(cs).try_borrow() {
-                if let Some(dac) = &s.dac {
-                    dac.set_volume(v as u8);
-                }
+        with(|s| {
+            if let Some(dac) = &s.dac {
+                dac.set_volume(v as u8);
             }
         })
     }
@@ -627,6 +627,7 @@ impl Sound {
     }
 
     fn start(&mut self, source: Source, how: Play, glide: bool, left: Option<u32>) -> Voice {
+        self.prepare();
         let volume = how.volume.min(LOUDEST) as i32;
         let new = Channel {
             source,
