@@ -10,6 +10,7 @@ right.
 | Offset | Name | Meaning |
 |---|---|---|
 | 0x0, 0x100 | `P_JPG_QUANT_LUM`, `P_JPG_QUANT_CHROM` | Quantiser tables, 64 words each, in row order; the divisors as in the file |
+| 0x1210 | | The stock firmware writes 1 before each picture (*run*); role unknown |
 | 0x1220 | `R_JPG_RESTART_MCU_NUM` | MCUs between restart markers, 0 for none |
 | 0x1238 | `R_JPG_PROGRESSIVE` | To compress with restart markers, 7. To decompress, the stock firmware leaves 0, for files with restarts too (*run*) |
 | 0x12C4, 0x12CC | `R_JPG_HSIZE`, `R_JPG_VSIZE` | Width, height, 13 bits |
@@ -34,6 +35,7 @@ right.
 | 3 | Only the part of the picture given at +0x2390 |
 | 9:4, but 7 | Sampling, below |
 | 7 | Pixels in the *SDK*'s `GP420`, format 6 of the [scalers](scaler.md#pixel-formats) |
+| 12 | Set with each start (*run*); role unknown |
 | 13 and 26 | Decoded pixels as YUYV |
 | 14 | Pixels to compress as YUYV |
 

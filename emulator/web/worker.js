@@ -75,6 +75,14 @@ const actions = {
     log();
     if (failed) now(false); else power(true);
   },
+  // An app (name, data) to run in the place of the stock firmware, or null for the stock firmware
+  app({ app }) {
+    if (!h) return;
+    const failed = h.h92_app(...give(new Uint8Array(app?.data ?? 0)));
+    if (!failed) power(true);
+    log();
+    postMessage({ app: app?.name ?? null, failed: failed !== 0 });
+  },
   // A picture (width, height, data: RGBA) or null for the test picture
   scene({ scene: s }) {
     h?.h92_scene(...give(s ? new Uint8Array(s.data) : new Uint8Array(1)), s?.width ?? 0, s?.height ?? 0);

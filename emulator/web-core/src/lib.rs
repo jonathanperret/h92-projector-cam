@@ -1,5 +1,6 @@
 //! The emulator for a web page. The page (web/worker.js) copies files into buffers from `h92_alloc`, calls
 //! `h92_power_on`, then `h92_run` again and again, and collects the picture, the log and the sound.
+use h92emu::elf::App;
 use h92emu::machine::{Machine, Stop};
 use h92emu::periph::{adc::BUTTONS, pins, rtc, sdc::Card, CYCLES_PER_INSTRUCTION};
 use h92emu::scene::{Picture, Scene};
@@ -23,6 +24,12 @@ struct Web {
     files: Vec<(String, Vec<u8>)>,
     card: Option<Vec<u8>>,
     scene: Scene,
+    /// An app of ours, an ELF file, that runs in the place of the stock firmware
+    app: Option<Vec<u8>>,
+    /// The app runs now. When it restarts the chip, the stock firmware does, as on the camera.
+    in_app: bool,
+    /// Why the app's last picture was not shown, as the log has it
+    refused: Option<&'static str>,
     /// From the first power-on; it stays while the camera is off, for its flash, card and clock
     machine: Option<Machine>,
     /// Seconds since power-on, at the camera's speed
@@ -55,6 +62,14 @@ impl Web {
         }
         self.seconds = 0.0;
         self.pressed_until = if key { POWER_ON_PRESS } else { 0.0 };
+        self.in_app = self.app.is_some();
+        self.refused = None;
+        if let (Some(elf), Some(m)) = (&self.app, &mut self.machine) {
+            m.start_app(elf)?;
+            // The press that switches the camera on is not for the app
+            self.pressed_until = 0.0;
+            self.power_key = false;
+        }
         Ok(())
     }
 
@@ -100,15 +115,36 @@ impl Web {
             let hz = m.bus.per.sys.cpu_hz() as f64;
             let before = m.cpu.steps;
             let log = &mut self.log;
-            let stop = m.run(100_000, &[], |m| {
-                if let Some(t) = debug::debug_print(m) {
-                    log.push_str(&t);
+            let stop = if self.in_app {
+                let stop = m.run(100_000, &[], |_| ());
+                log.push_str(&String::from_utf8_lossy(&std::mem::take(
+                    &mut m.bus.per.uart.out,
+                )));
+                if m.bus.refused != self.refused {
+                    self.refused = m.bus.refused;
+                    if let Some(why) = self.refused {
+                        log.push_str(&format!("[picture not shown: {why}]\n"));
+                    }
                 }
-            });
+                stop
+            } else {
+                m.run(100_000, &[], |m| {
+                    if let Some(t) = debug::debug_print(m) {
+                        log.push_str(&t);
+                    }
+                })
+            };
             self.seconds += ((m.cpu.steps - before) * CYCLES_PER_INSTRUCTION) as f64 / hz;
             match stop {
                 Stop::Limit => {}
-                Stop::Reset => m.restart(),
+                Stop::Reset => {
+                    m.restart();
+                    if std::mem::take(&mut self.in_app) {
+                        log.push_str(
+                            "[the app has restarted the chip: the stock firmware starts]\n",
+                        );
+                    }
+                }
                 _ => return Some(stop),
             }
         }
@@ -171,6 +207,24 @@ pub extern "C" fn h92_card_new() -> u32 {
 #[no_mangle]
 pub extern "C" fn h92_card_none() {
     with(|w| w.set_card(None))
+}
+
+/// Gives an app, an ELF file, to run in the place of the stock firmware from the next power-on; an empty one gives the
+/// stock firmware back. 0 when done; the log says why not, and then nothing changes.
+/// # Safety
+/// See `take`.
+#[no_mangle]
+pub unsafe extern "C" fn h92_app(p: *mut u8, len: usize) -> u32 {
+    let d = unsafe { take(p, len) };
+    with(|w| {
+        let r = if d.is_empty() {
+            w.app = None;
+            Ok(())
+        } else {
+            App::new(&d).map(|_| ()).map(|()| w.app = Some(d))
+        };
+        report(w, r)
+    })
 }
 
 /// What the image sensor sees from now on: a picture of 4 bytes per pixel (R, G, B, not used), or with a width of 0

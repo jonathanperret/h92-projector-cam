@@ -1,7 +1,8 @@
-//! Runs an example app in the emulator, for the tests in `tests/`.
+//! Runs an example app or a game in the emulator, for the tests in `tests/`.
 mod camera;
 pub use camera::*;
 
+use h92emu::image;
 use h92emu::machine::{Machine, Stop};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -11,12 +12,10 @@ fn sdk() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
 }
 
-/// Builds the examples, with `options`, in a folder of `sdk/target`.
-fn build(folder: &str, options: &[&str]) {
+/// Builds what `options` say, in a folder of `sdk/target`.
+fn cargo_build(folder: &str, options: &[&str]) {
     let mut cargo = Command::new("cargo");
-    cargo
-        .current_dir(sdk())
-        .args(["build", "--release", "--examples", "--quiet"]);
+    cargo.current_dir(sdk()).args(["build", "--release", "--quiet"]);
     cargo
         .arg("--target-dir")
         .arg(Path::new("target").join(folder))
@@ -38,10 +37,10 @@ fn build(folder: &str, options: &[&str]) {
 pub fn elf(example: &str, mute: bool) -> Vec<u8> {
     static BUILT: [Once; 2] = [const { Once::new() }; 2];
     let (folder, options): (_, &[&str]) = match mute {
-        true => ("mute", &["--features", "h92/mute"]),
-        false => ("", &[]),
+        true => ("mute", &["--examples", "--features", "h92/mute"]),
+        false => ("", &["--examples"]),
     };
-    BUILT[mute as usize].call_once(|| build(folder, options));
+    BUILT[mute as usize].call_once(|| cargo_build(folder, options));
     let examples = Path::new("target")
         .join(folder)
         .join("armv4t-none-eabi/release/examples");
@@ -49,6 +48,13 @@ pub fn elf(example: &str, mute: bool) -> Vec<u8> {
 }
 pub fn dump(name: &str) -> Vec<u8> {
     std::fs::read(sdk().join("../dumps").join(name)).unwrap()
+}
+/// The camera, reset, with the stock firmware. Without its flash chip's own numbers the firmware takes itself for a copy,
+/// and leaves out one sound in four, by a random number: the start-up sound too, and so its start is shorter.
+pub fn stock_firmware() -> Machine {
+    let mut m = Machine::from_reset(dump("bootrom.bin"), dump("flash.bin"));
+    m.bus.per.flash.set_identity(&dump("flash-identity.bin")).unwrap();
+    m
 }
 
 pub struct App {
@@ -74,7 +80,7 @@ impl App {
     /// The example in the place of the stock firmware, once that has started and played its first sound.
     pub fn after_stock_firmware(example: &str, mute: bool) -> App {
         let elf = elf(example, mute);
-        let mut m = Machine::from_reset(dump("bootrom.bin"), dump("flash.bin"));
+        let mut m = stock_firmware();
         m.power_key(true);
         assert_eq!(m.run_for(1.5), Stop::Limit);
         m.power_key(false);
@@ -82,6 +88,16 @@ impl App {
         m.take_over(&elf).unwrap();
         m.take_sound();
         m.bus.log.entries.clear();
+        App { m, sound: vec![] }
+    }
+    /// The stock firmware alone, from the power key to its home menu, with all its accesses to registers in `log.record`.
+    pub fn stock_firmware_from_the_start() -> App {
+        let mut m = Machine::from_reset(dump("bootrom.bin"), dump("flash.bin"));
+        m.bus.log.record = Some(vec![]);
+        m.power_key(true);
+        assert_eq!(m.run_for(1.5), Stop::Limit);
+        m.power_key(false);
+        assert_eq!(m.run_for(4.0), Stop::Limit);
         App { m, sound: vec![] }
     }
     /// Lets the camera's time pass.
@@ -109,6 +125,35 @@ impl App {
         self.run(seconds - 0.1);
         std::mem::take(&mut self.sound)
     }
+}
+
+/// The ELF file of a game, a crate of ../games with an app of the same name.
+pub fn game(name: &str, mute: bool) -> Vec<u8> {
+    let (folder, options): (_, &[&str]) = match mute {
+        true => ("mute", &["-p", name, "--features", "mute"]),
+        false => ("", &["-p", name]),
+    };
+    cargo_build(folder, options);
+    let release = Path::new("target").join(folder).join("armv4t-none-eabi/release");
+    std::fs::read(sdk().join(release).join(name)).unwrap()
+}
+
+/// Starts any ELF file alone in the camera, whose ROM and flash are empty: no dumps are needed.
+pub fn alone(app: &[u8]) -> Machine {
+    let flash = vec![0xff; image::FLASH_SIZE];
+    let mut m = Machine::app(vec![0; image::ROM_SIZE], flash, app).unwrap();
+    m.power_key(false);
+    m
+}
+
+/// Lets the app run; it must still be running after.
+pub fn run(m: &mut Machine, seconds: f64) {
+    assert_eq!(m.run_for(seconds), Stop::Limit, "{}", m.serial());
+}
+
+/// Whether two colours differ by no more than `by` in red, green and blue.
+pub fn close(a: [u8; 3], b: [u8; 3], by: u8) -> bool {
+    a.iter().zip(&b).all(|(a, b)| a.abs_diff(*b) <= by)
 }
 
 /// The content of a section of an ELF file.

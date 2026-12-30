@@ -251,8 +251,12 @@ pub fn inspect(mut file: impl Source) -> Result<About, Error> {
 }
 fn check(file: &mut impl Source) -> Result<Layout, Error> {
     let layout = layout(file)?;
-    if gpcv2247f::dac::MUTE && section(file, &layout, ".h92.sound")?.as_deref() != Some(b"mute") {
-        return Err(Error::MakesSound);
+    if gpcv2247f::dac::MUTE {
+        // Zeros may fill the section up
+        let built = section(file, &layout, ".h92.sound")?.unwrap_or_default();
+        if built.split(|b| *b == 0).next() != Some(b"mute") {
+            return Err(Error::MakesSound);
+        }
     }
     Ok(layout)
 }

@@ -183,17 +183,22 @@ pub fn leave() -> ! {
     unsafe { jump(home.start as *mut u32, home.length, 0) }
 }
 
-/// Everything that could write to the memory, or make a noise, stops: the state in which the loader over USB starts an
-/// app too.
-fn quiet() {
-    crate::sound::silence();
-    interrupt::disable();
+/// Calls what [`before_leaving`] was given. With interrupts off.
+pub(crate) fn stop_drivers() {
     for hook in critical_section::with(|cs| LEAVING.borrow(cs).each_ref().map(Cell::get))
         .into_iter()
         .flatten()
     {
         hook()
     }
+}
+
+/// Everything that could write to the memory, or make a noise, stops: the state in which the loader over USB starts an
+/// app too.
+fn quiet() {
+    crate::sound::silence();
+    interrupt::disable();
+    stop_drivers();
     display::finish();
     dma::reset_all();
     time::stop_all();

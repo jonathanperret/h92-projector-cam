@@ -25,6 +25,7 @@ pub mod clock;
 #[cfg(target_os = "none")]
 pub mod exec;
 pub mod flash;
+pub mod image;
 pub mod keys;
 pub mod lamp;
 pub mod microphone;
@@ -72,8 +73,8 @@ macro_rules! entry {
     };
 }
 
-/// What the launcher shows for the app: a title of 40 bytes at most, and an icon if there is one. Without this it shows the
-/// file's name. `sdk/icon.py` makes the icon's file from a picture.
+/// What the launcher shows for the app: a title of 40 bytes at most, and an icon if there is one. Without this it shows
+/// the file's name. `sdk/icon.py` makes the icon's file from a picture.
 ///
 /// ```ignore
 /// h92::about!("Snake");
@@ -110,6 +111,9 @@ pub struct H92 {
     pub screen: screen::Screen,
     pub keys: keys::Keys,
     pub projector: lamp::Projector,
+    /// JPEG files, and pictures in other sizes
+    pub images: image::Images,
+    pub sensor: sensor::Sensor,
     /// The blue LED below the power button
     pub led: lamp::Led,
     /// The socket, as a device of the computer at the other end of the cable
@@ -121,7 +125,7 @@ pub struct H92 {
     pub microphone: microphone::Microphone,
     /// Date and time
     pub clock: clock::Clock,
-    /// The bus of the image sensor. Its driver is an `embedded_hal::i2c::I2c`
+    /// The bus of the image sensor, which `h.sensor` borrows. Its driver is an `embedded_hal::i2c::I2c`
     pub i2c: I2c,
     /// Three timers for the app
     pub timers: [Timer; 3],
@@ -131,19 +135,22 @@ impl H92 {
     /// Sets the board up. The runtime calls it once, with the clock, the interrupts and the time running.
     pub fn new(p: Peripherals) -> H92 {
         // SAFETY: these pins are the board's, each taken once: docs/hardware/camera/board.md
-        let (light, lamp, led) = unsafe {
+        let (light, lamp, led, sensor) = unsafe {
             (
                 p.pins.output(gpio::number('C', 5), false),
                 p.pins.output(gpio::number('C', 6), false),
                 p.pins.output(gpio::number('C', 7), true),
+                p.pins.output(gpio::number('C', 4), true),
             )
         };
         serial::start(p.uart1);
         let card = card::Card::new(p.sdc0, dma::Channel::new(p.dma0), &p.pins);
         H92 {
-            screen: screen::Screen::new(p.display, &p.pins, light),
+            screen: screen::Screen::new(p.display, p.image_conv, &p.pins, light),
             keys: keys::Keys::new(p.adc),
             projector: lamp::Projector::new(lamp),
+            images: image::Images::new(p.codec1, p.scaler0),
+            sensor: sensor::Sensor::new(p.scaler1, p.codec0, (p.cdsp, p.mipi), sensor),
             led: lamp::Led::new(led),
             usb: usb::Usb::new(p.usb),
             card,

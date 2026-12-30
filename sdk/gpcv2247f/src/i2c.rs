@@ -77,7 +77,8 @@ impl I2c {
     /// Sends the address.
     fn start(&mut self, address: u8, mode: u32) -> Result<(), I2cError> {
         if !self.ready {
-            // The stock firmware leaves the queue on
+            // The stock firmware leaves the queue on, perhaps with a transfer under way
+            let _ = R_I2C_ICSR.wait_clear(BUSY, LIMIT);
             R_I2C_MISC.write(PINS);
             R_I2C_ICCR.write(0);
             R_I2C_IDEBCLK.write(0x10);

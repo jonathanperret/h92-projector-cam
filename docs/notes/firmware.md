@@ -154,7 +154,9 @@ maker of the product can write. The registers hold the unique number, encrypted:
    first: bit `(0x47 * r + k + 13) mod 8`, where k is 1, then 2.
 
 When the check passes, `0xB39C4` is 1. When it fails, the camera still starts, but the home menu
-shows only two of its six icons ([emulator/README.md](../../emulator/README.md)).
+shows only two of its six icons ([emulator/README.md](../../emulator/README.md)), and one sound in
+four is left out, by the random number `R_RANDOM0` (*read*, `0x65B0C`): without its start-up sound,
+the stock firmware reaches the home menu some 3.7 s sooner (*run*).
 
 - On the owner's chip all three places hold the right value (*computed* from
   `dumps/flash-identity.bin` with the steps above). The other bytes of the first 256 look random;

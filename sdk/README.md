@@ -80,6 +80,22 @@ comes back every millisecond.
 | [boot](boot) | The first stage for the flash, which chooses a program and checks it | [firmware](firmware/README.md#in-the-flash) |
 | [firmware](firmware) | A replacement for the stock firmware, in progress | [its README](firmware/README.md) |
 
+A picture held in rows (`screen::Rows`) goes to the screen with `h.screen.show_rows`, turned by the
+chip in 2.7 ms ([example](h92/examples/rows.rs)). `h.images` reads and makes JPEG files with the
+chip's codec, and changes the size of pictures ([example](h92/examples/jpeg.rs)).
+
+`h.sensor` gives live pictures of 320 x 240 for the screen ([example](h92/examples/viewfinder.rs))
+and photos of 960 x 720 or 1280 x 720 as JPEG files ([example](h92/examples/photo.rs)). Exposure and
+white balance follow the pictures, or are set by hand. The sensor is on the bus of `h.i2c`, which its
+functions borrow for the time of a call.
+
+[check_pictures](h92/examples/check_pictures.rs) tells whether all this works on the camera: aim it
+at something lit that does not move.
+
+```sh
+cargo run --release --example check_pictures --features h92/mute -- --camera
+```
+
 The drivers fit the usual crates: the screen is a `DrawTarget` of
 [embedded-graphics](https://docs.rs/embedded-graphics), pins and delays are those of
 [embedded-hal](https://docs.rs/embedded-hal). There is a heap: `alloc` works.
@@ -108,49 +124,13 @@ let n = film.read(&mut buffer)?;
   update.
 - `h.card.read_blocks` and `write_blocks` move blocks of 512 bytes without the file system.
 
-## A serial port on the computer
-
-```rust
-let mut serial = h.usb.serial();
-h92::usb::print_too(true);              // println! goes to the computer too
-let n = serial.read(&mut buffer);       // 0 if nothing has come
-serial.write(&buffer[..n]);             // how much found room
-```
-
-The camera is then a USB serial port, which needs no driver: `/dev/cu.usbmodem...` on macOS,
-`/dev/ttyACM0` on Linux. Nothing waits for the computer; while nobody reads, the last 4 KiB of
-printed text are kept.
-
-**The next app, without touching the camera**: open the port at 1200 bauds and close it
-(`stty -f /dev/cu.usbmodem... 1200`), and the stock firmware's disk comes back, ready to be sent
-another app. Tested in the emulator only.
-
-The camera identifies itself as `1209:0001`, which [pid.codes](https://pid.codes/1209/0001/) keeps for
-tests of one's own. A device that is given to others needs an identity of its own.
-
-## A disk of the computer
-
-`h.usb.disk(&mut h.card, || h.keys.poll().is_some())` shows the card to the computer until it is
-ejected or a key is pressed: [card_reader.rs](h92/examples/card_reader.rs). Anything made of blocks
-of 512 bytes can take the card's place: implement `h92::usb::Blocks`. USB does one thing at a time,
-the serial port or the disk.
-
-## Other USB devices
-
-`h.usb.bus(speed)` is the bus for any other class made for the crate
-[usb-device](https://docs.rs/usb-device). The hardware has three bulk endpoints each way and three
-interrupt endpoints to the computer; isochronous ones are not supported.
-
-**At the start of every app the camera leaves the USB bus**, so that the computer sees the stock
-firmware's disk go.
-
 ## The launcher
 
 It shows the apps on the memory card, and starts them. Build it and send it to the camera:
 
 ```sh
-cargo run --release --package launcher                  # in the emulator
-cargo run --release --package launcher -- --camera      # on the camera
+cargo run --release --package launcher                                  # in the emulator
+cargo run --release --package launcher --features mute -- --camera      # on the camera
 ```
 
 Put apps on a card, in this computer's card reader; `/Volumes/CARD` is the card's folder:
@@ -211,8 +191,73 @@ is `h92::exec`: `exec::start(Program::read(file)?, state)` starts any app.
 `unique_number()` gives 16 bytes that no other camera has. **The SDK has no way to write the flash,
 and must not get one**: the camera starts from it.
 
+## A serial port on the computer
+
+```rust
+let mut serial = h.usb.serial();
+h92::usb::print_too(true);              // println! goes to the computer too
+let n = serial.read(&mut buffer);       // 0 if nothing has come
+serial.write(&buffer[..n]);             // how much found room
+```
+
+The camera is then a USB serial port, which needs no driver: `/dev/cu.usbmodem...` on macOS,
+`/dev/ttyACM0` on Linux. Nothing waits for the computer; while nobody reads, the last 4 KiB of
+printed text are kept.
+
+**The next app, without touching the camera**: open the port at 1200 bauds and close it
+(`stty -f /dev/cu.usbmodem... 1200`), and the stock firmware's disk comes back, ready to be sent
+another app. A card must be in: without one the stock firmware is a webcam, which takes no app. If
+the app was built with `mute`, the stock firmware starts without its sounds.
+Tested in the emulator only.
+
+The camera identifies itself as `1209:0001`, which [pid.codes](https://pid.codes/1209/0001/) keeps for
+tests of one's own. A device that is given to others needs an identity of its own.
+
+## A disk of the computer
+
+`h.usb.disk(&mut h.card, || h.keys.poll().is_some())` shows the card to the computer until it is
+ejected or a key is pressed: [card_reader.rs](h92/examples/card_reader.rs). Anything made of blocks
+of 512 bytes can take the card's place: implement `h92::usb::Blocks`. USB does one thing at a time,
+the serial port or the disk.
+
+## Other USB devices
+
+`h.usb.bus(speed)` is the bus for any other class made for the crate
+[usb-device](https://docs.rs/usb-device). The hardware has three bulk endpoints each way and three
+interrupt endpoints to the computer; isochronous ones are not supported.
+
+**At the start of every app the camera leaves the USB bus**, so that the computer sees the stock
+firmware's disk go.
+
+## Games
+
+One folder each in [games](games). Start one in the emulator, or on the camera, by its name:
+
+```sh
+cargo run --release -p windup
+cargo run --release -p windup -- --camera
+cargo run --release -p windup --features mute -- --camera    # without sound
+```
+
+| Game | What it is |
+|---|---|
+| [windup](games/windup) | Windup Post: carry parcels through a town of toys, on foot or in any car. In French and English |
+| [pagaille](games/pagaille) | La Grande Pagaille: races in odd vehicles over land, water, snow and other planets, with two commentators. In French |
+| [drive](games/drive) | Sunday Drive: a quiet drive through a small town, by day or night, with parcels to deliver or without. In French |
+| [rocks](games/rocks) | Rocks: a small ship among drifting rocks. In English |
+
+The keys are shown on each game's first screen. A short press on the power key is a pause; pressed again, it leaves
+the race or the game.
+
+A game is a crate `core` with its rules and pictures, which knows no hardware, and a small app around it. They share
+[games/kit](games/kit) (fixed point, polygons, letters, the keys' icons) and [games/shell](games/shell) (screen, keys and
+time). The games come from vision-print-cam, a similar project for another camera, under the MIT licence
+([its notice](games/LICENSE)); the controls are new.
+
 ## For those who change the SDK
 
+- [stock.rs](h92/src/sensor/stock.rs), what the stock firmware writes to start the image sensor, is
+  made by [camera_writes.py](../tools/camera_writes.py): change the script, not the file.
 - A driver takes its peripheral's token from `Peripherals`, so that nothing is used twice. Register
   addresses go in [regs.rs](gpcv2247f/src/regs.rs), with the names of the hardware reference.
 - **Every wait has a limit** (`Reg::wait_set`, `time::wait_until`) and returns `TimedOut` or the
@@ -225,6 +270,7 @@ and must not get one**: the camera starts from it.
 - What does not touch registers has unit tests. They run on the computer, from the repository's main
   folder, where this folder's cargo settings do not apply:
   `cargo test --manifest-path sdk/Cargo.toml --target-dir sdk/target/host --lib`
+  (with `-p windup-core --test play` for a game's rules)
 - Apps are tested in the emulator by [tests](tests), a crate for the computer:
-  `cd sdk/tests && cargo test`. It needs the dumps. It runs the examples, and apps made only for
-  tests, in [test-apps](test-apps).
+  `cd sdk/tests && cargo test`. It needs the dumps. It runs the examples, the games, and apps made
+  only for tests, in [test-apps](test-apps).

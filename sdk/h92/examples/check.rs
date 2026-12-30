@@ -7,39 +7,17 @@
 #![no_main]
 use core::cell::Cell;
 use critical_section::Mutex;
-use embedded_graphics::mono_font::{ascii::FONT_8X13, MonoTextStyle};
-use embedded_graphics::text::Text;
 use embedded_hal::i2c::I2c;
 use h92::chip::i2c::I2cError;
 use h92::prelude::*;
 use h92::sensor;
+use report::Report;
+
+mod report;
 
 h92::entry!(main);
 
 const RATE: u32 = 16_000;
-
-/// The lines so far, on the screen and on the serial port.
-struct Report(Vec<(Rgb565, String)>);
-
-impl Report {
-    fn line(&mut self, h: &mut H92, colour: Rgb565, text: String) {
-        println!("{text}");
-        self.0.push((colour, text));
-        h.screen.clear(Rgb565::BLACK).ok();
-        for ((colour, text), y) in self.0.iter().zip((14..).step_by(15)) {
-            let style = MonoTextStyle::new(&FONT_8X13, *colour);
-            Text::new(text, Point::new(2, y), style).draw(&mut h.screen).ok();
-        }
-        h.screen.swap().ok();
-    }
-    fn result(&mut self, h: &mut H92, good: bool, text: String) {
-        let (colour, mark) = match good {
-            true => (Rgb565::GREEN, "ok"),
-            false => (Rgb565::RED, "NO"),
-        };
-        self.line(h, colour, format!("{mark} {text}"));
-    }
-}
 
 static CALLS: Mutex<[Cell<u32>; 3]> = Mutex::new([const { Cell::new(0) }; 3]);
 
@@ -167,7 +145,7 @@ fn microphone(h: &mut H92, report: &mut Report) {
 }
 
 fn main(mut h: H92) {
-    let mut report = Report(vec![]);
+    let mut report = Report::new();
     timers(&mut h, &mut report);
     clock(&mut h, &mut report);
     i2c(&mut h, &mut report);

@@ -13,6 +13,11 @@ pub fn bus_address<T>(p: *const T) -> u32 {
     (p as u32 & (SDRAM_SIZE - 1)) | SDRAM
 }
 
+/// The address of `p` as the stock firmware gives it to the scalers, the codecs and the image processor: in the copy at 0.
+pub fn low_address<T>(p: *const T) -> u32 {
+    p as u32 & (SDRAM_SIZE - 1)
+}
+
 /// The same memory without the cache: what another master wrote can be read there at once.
 pub fn uncached<T>(p: *const T) -> *const T {
     ((p as u32 & (SDRAM_SIZE - 1)) | UNCACHED) as *const T
