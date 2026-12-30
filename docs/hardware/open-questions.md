@@ -79,7 +79,7 @@ What a game needs first ([coverage](coverage.md#what-an-app-needs)).
 | Does a bulk pipe switch itself off after each packet? | *SDK* (name of a bit) | RAM: receive on endpoint 9, leave the packet for 100 ms while the computer sends more, count what is lost |
 | Does the USB stall of endpoint 0 end by itself, and does `rUDC_STALL_CTRL` read back? | *inferred*; the emulator: yes, and it reads 0 (*guess*) | RAM: refuse a request, read the register, then ask for a descriptor |
 | Does the computer see the disconnection when a program takes over from the stock firmware? | [usb](soc/usb.md#start-connect-disconnect): *read* | RAM: start any app of the SDK with the disk mounted; the disk must go, and the computer's log tell of it |
-| Does the stock firmware start from a copy made in RAM by a program, without a reset of the chip? | *run*: [usb](soc/usb.md#restart-with-a-computer-on-the-cable). The emulator's peripherals may be more patient with a second start than the real ones | RAM: the `usb_serial` example; `stty -f /dev/cu.usbmodem... 1200` on the computer; the disk must come back, not the webcam ([why](soc/usb.md#webcam-or-disk)). With an app built `mute`, no sound may be heard |
+| Does the stock firmware start from a copy made in RAM by a program, without a reset of the chip? | *run*: [usb](soc/usb.md#restart-with-a-computer-on-the-cable). The emulator's peripherals may be more patient with a second start than the real ones | RAM: the `usb_serial` example; `stty -f /dev/cu.usbmodem... 1200` on the computer; the disk must come back, not the webcam ([why](soc/usb.md#webcam-or-disk)) |
 
 ## Camera
 

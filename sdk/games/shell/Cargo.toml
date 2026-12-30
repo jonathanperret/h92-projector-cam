@@ -9,10 +9,6 @@ publish.workspace = true
 bench = false
 test = false
 
-[features]
-# The loudspeaker stays silent, whatever the game plays
-mute = ["h92/mute"]
-
 [dependencies]
 critical-section.workspace = true
 games-kit = { path = "../kit" }

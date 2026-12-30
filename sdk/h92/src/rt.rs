@@ -1,5 +1,4 @@
 //! From the first instruction to the app's `main`; exceptions; panics; the heap.
-use crate::silent::{Change, SILENT};
 use crate::{exec, H92};
 use core::arch::global_asm;
 use core::cell::Cell;
@@ -7,7 +6,7 @@ use core::fmt::Write;
 use core::panic::PanicInfo;
 use critical_section::Mutex;
 use embedded_alloc::LlffHeap;
-use gpcv2247f::{cache, clock, dac, dma, interrupt, regs, system, time, usb, Peripherals};
+use gpcv2247f::{cache, clock, dma, interrupt, regs, system, time, usb, Peripherals};
 
 // The image starts here: from the BootROM, or from the loader with the stock firmware's settings still in the chip.
 global_asm!(
@@ -89,19 +88,6 @@ _data:
     irq = sym irq,
     fault = sym fault,
 );
-
-/// How the app was built, for programs that read the ELF file: `mute`, or `sound`.
-#[used]
-#[link_section = ".h92.sound"]
-static SOUND: [u8; if dac::MUTE { 4 } else { 5 }] = {
-    let (name, mut bytes) = (if dac::MUTE { "mute" } else { "sound" }, [0; _]);
-    let mut i = 0;
-    while i < bytes.len() {
-        bytes[i] = name.as_bytes()[i];
-        i += 1;
-    }
-    bytes
-};
 
 /// The interrupt's part in Rust.
 extern "C" fn irq() {
@@ -277,6 +263,10 @@ impl Wrapped {
 const FLASH: *const u32 = 0xB000_0000 as *const u32;
 const IMAGE_AT: usize = 0x200;
 const IMAGE_SIZE: usize = 0xB_5400;
+/// A word changed in the copy of the image: its place, what the flash holds there, what the copy gets
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Change(usize, u32, u32);
 /// `soc/usb.md`, "Restart with a computer on the cable"
 const CHANGES: &[Change] = &[
     // Stay on as if the power key were held: the branch is always taken
@@ -327,8 +317,7 @@ pub(crate) fn start_stock_firmware() {
     // is in memory that the image does not cover.
     unsafe {
         let image = FLASH.byte_add(IMAGE_AT);
-        let changes = || CHANGES.iter().chain(if dac::MUTE { SILENT } else { &[] });
-        if changes().any(|c| image.byte_add(c.0).read_volatile() != c.1) {
+        if CHANGES.iter().any(|c| image.byte_add(c.0).read_volatile() != c.1) {
             return;
         }
         interrupt::disable();
@@ -346,7 +335,7 @@ pub(crate) fn start_stock_firmware() {
         }
         let first = IRAM.add(size).cast::<Change>();
         let mut last = first;
-        for c in changes() {
+        for c in CHANGES {
             last.write_volatile(*c);
             last = last.add(1);
         }
