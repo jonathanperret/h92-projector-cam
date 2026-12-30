@@ -12,6 +12,8 @@ const SENT: u32 = 1 << 19;
 /// Memory mode, one picture for each start; speed and polarity as in the stock firmware
 const ONE_PICTURE: u32 = 0x20D4;
 const START: u32 = 1;
+/// As in the stock firmware. With 0 the controller sends zeros in place of the picture.
+const ENABLE: u32 = 0x100_0080;
 /// A picture takes 16.03 ms, and may wait 20.10 ms for the refresh.
 const PICTURE: Micros = Micros(60_000);
 /// Longer than the time between two refreshes
@@ -64,7 +66,7 @@ impl Display {
     /// The controller lets go of the pins until [`Display::start`].
     pub fn new(token: peripherals::Display) -> Display {
         critical_section::with(|cs| WAITING.borrow(cs).set(None));
-        R_PPU_ENABLE.write(0);
+        R_PPU_ENABLE.write(ENABLE);
         R_PPU_IRQ_EN.write(0);
         PPU_3C8.clear(1 << 13);
         R_TFT2_CTRL.write(0);
