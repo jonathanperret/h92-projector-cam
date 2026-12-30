@@ -5,7 +5,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* files.c. The games are in the folder APPS, beside the launcher's apps. */
+/* files.c. The games and what they save are in the folder ROMS/GBA. */
 /* Finds the games; their number. Waits for a card. */
 int plat_find_games(void);
 const char *plat_game_name(int game);

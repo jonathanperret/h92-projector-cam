@@ -3,7 +3,7 @@
     python3 gba/build.py                           makes build/gba.elf in this folder
     python3 gba/build.py --run --card-file game.gba --screen a.ppm --limit 700M
                                                    and runs it: what follows --run goes to sdk/run.py
-Needs what sdk/h92-c/build.py needs. Games go to the card's folder APPS: README.md."""
+Needs what sdk/h92-c/build.py needs. Games go to the card's folder ROMS/GBA: README.md."""
 import glob,os,subprocess,sys
 HERE=os.path.dirname(os.path.abspath(__file__)); SDK=os.path.dirname(HERE)+'/sdk'
 sys.path.insert(0,SDK+'/h92-c')

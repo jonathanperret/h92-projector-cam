@@ -21,11 +21,12 @@ repository's main folder. It takes what the SDK for C takes; `/Volumes/CARD` is 
 
 ```sh
 python3 gba/build.py
-python3 sdk/install.py /Volumes/CARD gba/build/gba.elf game.gba another.gba
+python3 sdk/install.py /Volumes/CARD gba/build/gba.elf
+python3 sdk/install.py /Volumes/CARD --folder ROMS/GBA game.gba another.gba
 ```
 
-They go to the folder `APPS`, and "GBA games" is then in the camera's
-[launcher](../sdk/README.md#the-launcher). With the games on the card, the program can also be sent
+The program goes to the folder `APPS`, the games to `ROMS/GBA`, and "GBA games" is then in the
+camera's [launcher](../sdk/README.md#the-launcher). With the games on the card, the program can also be sent
 to the camera without the launcher, or run in the emulator:
 
 ```sh
@@ -72,7 +73,7 @@ then. Games that need L or R in the middle of the action are awkward, since the 
 time. Those that wait for the player, and those that need only the directions, A and B, suit the
 camera best.
 
-What a game saves is written to `APPS/NAME.sav`, half a second after the game has written it, and
+What a game saves is written to `ROMS/GBA/NAME.sav`, half a second after the game has written it, and
 when the menu opens. So wait for a second after saving before you hold Power or switch the camera
 off.
 The file has the format of other emulators: 32, 64 or 128 KiB, or 512 bytes or 8 KiB for EEPROM.
