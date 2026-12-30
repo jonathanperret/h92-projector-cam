@@ -15,7 +15,6 @@ h92::about!("Remote");
 const QUIET: Micros = Micros::from_secs(30);
 
 fn main(mut h: H92) {
-    h.usb.connect();
     let started = Instant::now();
     let (mut moving, mut n, mut draw) = (false, 0u16, true);
     let mut lines = [String::from("no key yet"), String::new()];

@@ -1,6 +1,6 @@
 """Runs an app of ours, an ELF file from the Rust SDK (sdk/), on the camera, in the place of what runs there until the next restart.
 Two ways, by what the camera shows on USB:
-- the SDK's own loader (usb_loader.py), or an app or firmware of the SDK whose serial port is on, which then makes way for the loader:
+- the SDK's own loader (usb_loader.py), or an app or firmware of the SDK with the link (needs pyusb) or a serial port, which then makes way for the loader:
   nothing else is needed;
 - the stock firmware's disk mode, patched, with the broker running (gpbroker.py): what follows is about it.
     python3 tools/run_app.py APP.elf             load, check, start

@@ -227,8 +227,9 @@ It needs clang beside rustup; on a Mac, the one of Xcode's command line tools wi
 
 ## The computer looks and presses keys
 
-An app that calls `h.usb.connect()` once can be driven from the computer, without any more code: its
-screen, its keys, its printed text. So an app can be tested with nobody at the camera.
+Every app connects the camera to the computer when it starts, as a USB device with a link to our
+tools. Through it the app can be driven from the computer, without any code of its own: its screen,
+its keys, its printed text. So an app can be tested with nobody at the camera.
 [remote.py](../tools/remote.py) needs pyusb, and Pillow to show pictures, but no root:
 
 ```sh
@@ -263,6 +264,14 @@ Any program on the computer can do all this while the camera is connected to it.
 those of [remote](h92/src/remote/mod.rs); none gives access to files or to the flash.
 [remote.rs](h92/examples/remote.rs) is an app to try them on.
 
+[usb_link.py](../tools/usb_link.py) does less: it prints what the app prints, sends it text, which
+the app takes with `h.usb.read(&mut buffer)`, and ends it, also when it hangs, unless it keeps the
+interrupts off.
+
+**An app that calls `h.usb.serial()` or `h.usb.bus(speed)` ends the link** and starts a device of
+its own. The computer sees one device go and another come, and `remote.py` and `usb_link.py` do not
+reach that app. After `h.usb.stop()`, `h.usb.connect()` brings the link back.
+
 ## A serial port on the computer
 
 ```rust
@@ -276,10 +285,11 @@ The camera is then a USB serial port, which needs no driver: `/dev/cu.usbmodem..
 `/dev/ttyACM0` on Linux. Nothing waits for the computer; while nobody reads, the last 4 KiB of
 printed text are kept.
 
-**The next app, without touching the camera**: `python3 ../tools/run_app.py APP.elf` finds the
-port, asks the app that runs to leave, sends the next one, checks it and starts it. The sign to
-leave is the port opened at 1200 bauds and closed; any program can give it (`stty -f
-/dev/cu.usbmodem... 1200`). What comes then depends on what the flash holds:
+**The next app, without touching the camera**: `.venv/bin/python tools/run_app.py APP.elf`, in
+the project's main folder, finds the link or the port, asks the app that runs to leave, sends the
+next one, checks it and starts it. On the serial port, the sign to leave is the port opened at 1200
+bauds and closed; any program can give it (`stty -f /dev/cu.usbmodem... 1200`). What comes then
+depends on what the flash holds:
 
 - **The stock firmware, whole and with its USB commands unlocked**: its disk, for which
   `run_app.py` needs the [broker](../tools/gpbroker.py). It is never the
@@ -296,11 +306,11 @@ only.
 For a firmware that a computer can always reach:
 
 ```rust
-h.usb.serial();                          // when a cable comes: a computer can now load an app
+h.usb.connect();                         // when a cable comes; the start has done it the first time
 if h92::usb::is_connected() { .. }       // a computer has answered: not a charger
-h.usb.disk(&mut h.card, end);            // in the serial port's place, which comes back after it
+h.usb.disk(&mut h.card, end);            // in the link's place, which comes back after it
 h.usb.stop();                            // when the cable has gone
-h92::usb::restart_to_loader();           // the same as the 1200 bauds
+h92::usb::restart_to_loader();           // the same as when the computer asks for it
 h92::usb::start_own_loader();            // the SDK's loader, whatever the flash holds
 h92::usb::restart_to_download_mode();    // the BootROM's USB mode
 ```
@@ -317,8 +327,9 @@ tests of one's own. A device that is given to others needs an identity of its ow
 
 `h.usb.disk(&mut h.card, || h.keys.poll().is_some())` shows the card to the computer until it is
 ejected or a key is pressed: [card_reader.rs](h92/examples/card_reader.rs). Anything made of blocks
-of 512 bytes can take the card's place: implement `h92::usb::Blocks`. USB does one thing at a time,
-the serial port or the disk; a serial port that was there comes back after the disk.
+of 512 bytes can take the card's place: implement `h92::usb::Blocks`. USB does one thing at a time:
+the link, the serial port or the disk. The link or the serial port, whichever was there, comes back
+after the disk.
 
 ## Other USB devices
 
@@ -327,7 +338,7 @@ the serial port or the disk; a serial port that was there comes back after the d
 a queue, and three interrupt endpoints to the computer; isochronous ones are not supported.
 
 **At the start of every app the camera leaves the USB bus**, so that the computer sees the stock
-firmware's disk go.
+firmware's disk go. A quarter of a second later it is back, with the link.
 
 ## Games
 

@@ -7,7 +7,6 @@ use h92::prelude::*;
 h92::entry!(main);
 
 fn main(mut h: H92) {
-    h.usb.connect();
     while !h92::usb::is_connected() {}
     let mut all: Vec<Vec<u8>> = Vec::with_capacity(64);
     let mut size = 1 << 22;
