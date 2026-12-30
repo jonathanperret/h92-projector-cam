@@ -9,3 +9,4 @@ target/
 emulator/web/h92.wasm
 emulator/web/apps/
 emulator/web/apps.new/
+docs/site/book/

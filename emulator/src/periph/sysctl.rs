@@ -11,6 +11,9 @@ pub struct SysCtl {
     watchdog: u32,
     /// Clock cycles since the watchdog was last fed
     hungry: u64,
+    /// +0x3C. The code waits for "not 0" around clock changes (BootROM 0x3B70, firmware 0x15DF4). 2 on the camera, with
+    /// the stock firmware running (seen); tests of programs that wait set 0.
+    pub power_state: u32,
 }
 
 /// Inputs of `power` that keep the camera supplied by themselves
@@ -37,6 +40,7 @@ impl Default for SysCtl {
             off: false,
             watchdog: 0,
             hungry: 0,
+            power_state: 2,
         }
     }
 }
@@ -74,9 +78,8 @@ impl SysCtl {
     }
     pub fn read(&self, o: u32, _old: u32) -> R {
         match o {
-            // The code waits for "not 0" around clock changes (BootROM 0x3B70, firmware 0x15DF4). 2 on the camera, with
-            // the stock firmware running (seen). There, +0x5C also has bit 15 set, which nothing here explains.
-            0x3c => Some((2, Model::Modelled)),
+            0x3c => Some((self.power_state, Model::Modelled)),
+            // On the camera bit 15 is set too, which nothing here explains.
             0x5c => Some((self.pll, Model::Modelled)),
             0x68 => Some((self.power, Model::Guess)),
             _ => None,

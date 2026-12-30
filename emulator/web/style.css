@@ -58,6 +58,8 @@ canvas { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 3px; }
 h1 { font-size: 17px; }
 h2, legend { padding: 0; font-size: 14px; font-weight: 600; }
 #state { color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }
+.links { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 6px; }
+a { color: var(--press); text-underline-offset: 2px; }
 .lights { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; }
 .lights div { display: flex; gap: 5px; }
 .lights dt { color: var(--dim); }
@@ -72,7 +74,7 @@ select { padding: 4px 6px; font-weight: 400; }
 .side button:hover, select:hover { border-color: var(--press); }
 #power { min-width: 92px; font-weight: 600; }
 input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--press); }
-:is(button, select, input, summary, pre):focus-visible { outline: 2px solid var(--press); outline-offset: 2px; }
+:is(a, button, select, input, summary, pre):focus-visible { outline: 2px solid var(--press); outline-offset: 2px; }
 fieldset { min-width: 0; margin: 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); }
 legend { float: left; margin-right: 10px; }
 .now { overflow: hidden; color: var(--dim); text-overflow: ellipsis; white-space: nowrap; }
@@ -87,6 +89,15 @@ details p { margin: 6px 0; }
 .messages { flex: 1; display: flex; flex-direction: column; gap: 6px; min-height: 240px; }
 pre { flex: 1 1 0; min-height: 0; margin: 0; padding: 10px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
   font: 12px/1.5 ui-monospace, monospace; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+
+/* The link to GitHub across the page's top right corner; on a phone, that of the controls, clear of the projection */
+.corner { position: absolute; top: 0; right: 0; width: 76px; height: 76px; color: var(--page); background: var(--press);
+  clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.corner svg { display: block; fill: currentColor; }
+.corner:focus-visible { background: CanvasText; }
+.arm { transform-origin: 130px 106px; }
+.corner:hover .arm { animation: wave .56s ease-in-out; }
+@keyframes wave { 20%, 60% { rotate: -25deg; } 40%, 80% { rotate: 10deg; } }
 
 /* One column: the controls below the scene */
 @media (max-width: 999px) {
@@ -103,11 +114,12 @@ pre { flex: 1 1 0; min-height: 0; margin: 0; padding: 10px; overflow: auto; whit
 @media (max-width: 600px) {
   main { padding: 0 0 var(--gap); }
   .stage { padding: 18px 0 14px; border-radius: 0; }
-  .side { grid-template-columns: minmax(0, 1fr); padding: 0 var(--gap); }
+  .side { position: relative; grid-template-columns: minmax(0, 1fr); padding: 0 var(--gap); }
+  .corner { top: -24px; }   /* the gap between the scene and the controls */
   .wall { width: 80%; }
   .camera { margin: 0 -9%; }
   .hint strong { font-size: 15px; }
 }
-@media (pointer: coarse) { :root { --control: 44px; } summary { padding: 8px 0; } }
+@media (pointer: coarse) { :root { --control: 44px; } summary, .links a { padding: 8px 0; } }
 @media (hover: none) { .keyboard { display: none; } }
-@media (prefers-reduced-motion: reduce) { *, ::before { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, ::before { transition: none !important; animation: none !important; } }

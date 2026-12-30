@@ -15,7 +15,7 @@ registers are known from the stock firmware, but our own code has not used them 
 | Steady frames, without tearing | Ready, on the screen or in the projection: about 49 a second | [display](soc/display.md#timing) | |
 | Read the buttons | Ready, two at once included but for pairs with the shutter | [keys](camera/keys.md#two-keys-at-once) | Whether the values move with the battery |
 | Play a sound | Ready | [audio](soc/audio.md) | Meaning of bits 6:0 of `R_DAC_CHA_CTRL` |
-| Measure time, pace a game | Ready | [timers](soc/timers.md) | An interrupt handler of our own |
+| Measure time, pace a game | Ready | [timers](soc/timers.md), [an interrupt routine](examples.md#handler-an-interrupt-at-each-projector-refresh) | |
 | Random numbers | Ready: one read | [display](soc/display.md#display-controller) | |
 | Run fast | Ready | [cache](soc/clocks-power.md#cache) | Nothing for speed: the on-chip RAM is slower than the cache |
 | Copy pictures without the CPU, sprites with a transparent colour and fills included | Ready | [dma](soc/dma.md#copy-a-sprite) | |
@@ -30,7 +30,7 @@ registers are known from the stock firmware, but our own code has not used them 
 | Keep running, switch off | Described | [clocks-power](soc/clocks-power.md#watchdog) | The watchdog's exact period; switching off by our own code |
 | Run without the stock firmware | Described | [boot](soc/boot.md) | Set-up of the panel, the sound and the clocks by our own code, from the start |
 | Take pictures | Gap | [camera-input](soc/camera-input.md) | Most of the image processor. The sensor answers our code ([board](camera/board.md#image-sensor)) |
-| Talk to a computer | Described | [usb](soc/usb.md) | Use by our own code on the camera: a serial port and a disk work in the emulator |
+| Talk to a computer | Described | [usb](soc/usb.md) | Our own code sends and receives on the camera at full speed; a serial port and a disk of our own work in the emulator only |
 
 ## By peripheral
 
@@ -42,7 +42,7 @@ runs may be missing, and a register described may still have unknown bits.
 |---|---|---|
 | Pins, timers, DMA, I2C, sound output, real-time clock, power unit, card, flash controller | All, or nearly | High |
 | JPEG codecs | All, or nearly | Middle |
-| Interrupts | All but one, +0x24 | High |
+| Interrupts | All | High |
 | Display controller | About 20 of 30. Missing: +0xE8, +0x240, +0x36C, +0x3A0, +0x3AC, +0x3C8 | High |
 | ADC | 8 of 14. Missing: those from +0x40 on, set with the microphone | Low |
 | System | About 20 of 24. Missing: +0x48, +0x74, +0x78 | Middle |

@@ -18,6 +18,8 @@ does not work, and the short cable that comes with the camera only charges it: i
 - [Connecting the camera over USB](docs/usb.md): which cable, and what the computer sees
 - [Taking the camera apart](docs/disassembly.md), step by step, with photos
 - [Putting it back together](docs/reassembly.md), step by step, with photos
+- [Rust SDK](sdk/README.md): writing apps for the camera, trying them in the emulator, starting them
+- [Doom](doom/README.md) on the camera
 
 ## The camera in short
 
@@ -29,7 +31,7 @@ does not work, and the short cable that comes with the camera only charges it: i
 | Battery | 3.7 V, 2500 mAh |
 | Board | `XNO-P84-H92-MAIN 20241214` ([photo](photos/teardown-06-board-top.jpg)) |
 | Over USB | A webcam (`1b3f:2002`) without a card, the card as a disk (`1b3f:8301`) with one |
-| Our own code | Runs from RAM, sent over USB with [tools/run_ram.py](tools/run_ram.py), or in the place of the stock firmware with [tools/run_app.py](tools/run_app.py) (so far in the emulator only). The camera needs a one-byte firmware patch first, made by [tools/mkupdate.py](tools/mkupdate.py) ([notes](docs/notes/firmware.md#unlocking-the-usb-memory-commands)) |
+| Our own code | Runs from RAM, sent over USB with [tools/run_ram.py](tools/run_ram.py), or in the place of the stock firmware with [tools/run_app.py](tools/run_app.py). The camera needs a one-byte firmware patch first, made by [tools/mkupdate.py](tools/mkupdate.py) ([notes](docs/notes/firmware.md#unlocking-the-usb-memory-commands)) |
 
 ## Tools
 
@@ -52,9 +54,10 @@ Sessions that share the camera take turns with
 ## Reference, for programmers
 
 - [Hardware reference](docs/hardware/README.md): registers, pins, screen, keys, and the
-  [open questions](docs/hardware/open-questions.md)
-- [Emulator](emulator/README.md): runs the stock firmware to its home menu, with a web page
-  (`emulator/serve.py`)
+  [open questions](docs/hardware/open-questions.md); also
+  [as web pages, with a search](https://code.jonathanperret.net/h92-projector-cam/reference/)
+- [Emulator](emulator/README.md): runs the stock firmware, also
+  [in your browser](https://code.jonathanperret.net/h92-projector-cam/)
 
 ## Research notes
 
@@ -78,5 +81,17 @@ The code and documents of this project are under the [MIT licence](LICENSE), exc
 - [doom](doom/README.md): GNU General Public License, version 2 or later
 - [sdk/mp3](sdk/mp3/README.md): Apache License 2.0
 - the font in [sdk/firmware/assets](sdk/firmware/assets/Fredoka-OFL.txt): SIL Open Font License
-- [dumps](dumps/README.md) and [datasheets](datasheets): works of the camera's and the chips'
-  makers, to whom they belong
+- the third-party material below, which none of these licences covers
+
+## Third-party material
+
+This is an independent project, with no link to the camera's maker, its seller or Generalplus. The
+files below are not ours. They are here for education and reference only, and all rights in them stay
+with their owners:
+
+- [dumps](dumps/README.md): the camera's stock firmware, with its pictures, sounds and games, and
+  the processor's BootROM
+- [datasheets](datasheets): the data sheets of the processor (Generalplus) and of the flash (Puya)
+
+The emulator's web page loads the dumps too. Rights holders who want something removed can open an
+issue. Names and trademarks belong to their owners.

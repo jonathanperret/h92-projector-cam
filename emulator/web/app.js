@@ -293,8 +293,10 @@ $("scene-live").onclick = async () => {
   next();
 };
 
-let first = null;
-new EventSource("/__reload").onmessage = ({ data }) => {
-  first ??= data;
-  if (data !== first) location.reload();
-};
+if (["127.0.0.1", "localhost"].includes(location.hostname)) {   // serve.py only
+  let first = null;
+  new EventSource("/__reload").onmessage = ({ data }) => {
+    first ??= data;
+    if (data !== first) location.reload();
+  };
+}

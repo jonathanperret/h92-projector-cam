@@ -86,3 +86,5 @@ under the GPL's terms, and keep the licence notices of both.
   output.
 - `build.py --stats` prints pictures a second and the time to draw one. The emulator counts two
   clock cycles for each instruction and has no cache, so times on the camera differ.
+
+The icon, two shotgun shells, was drawn for this port; it is not a picture of the game.

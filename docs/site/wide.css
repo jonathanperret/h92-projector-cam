@@ -1,0 +1,9 @@
+/* Register tables: more width than mdBook's 750 pixels, cells read from their top left corner, and on a narrow screen
+   a last column wide enough to read, with the table scrolling sideways */
+:root { --content-max-width: 1000px; }
+.content main > :is(p, ul, ol) { max-width: 800px; }
+.table-wrapper { margin-block: 20px; }
+table { margin: 0; }
+th { text-align: start; }
+th, td { vertical-align: top; }
+td:last-child { min-width: 14rem; }
