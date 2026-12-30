@@ -258,8 +258,8 @@ h92_date h92_date_from_seconds(int64_t seconds);
 
 /* ---- USB: the camera as a serial port of the computer, without a driver
  *
- * Nothing here waits for the computer. When the port is opened at 1200 bauds and closed, the stock firmware's USB mode
- * starts, ready for the next app. */
+ * Nothing here waits for the computer. When the port is opened at 1200 bauds and closed, a loader starts, ready for the
+ * next app: tools/run_app.py. */
 
 /* The first call of any of these functions takes a quarter of a second. `print_too`: printf and h92_print go to the
  * computer too; when nobody listens, the last 4 KiB wait. */

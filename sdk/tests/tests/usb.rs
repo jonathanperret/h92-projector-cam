@@ -2,7 +2,7 @@
 use h92_app_tests::{Camera, SECOND, assert_loud, assert_silent, elf, open_music, song, stock_firmware};
 use h92emu::cardimage;
 use h92emu::computer::{Device, Failure, Speed};
-use h92emu::image::{dumps_dir, load};
+use h92emu::image::{dumps_dir, load, patch_usb_unlock};
 use h92emu::machine::{Machine, Stop};
 use h92emu::periph::sdc::Card;
 
@@ -20,6 +20,8 @@ const fn lines(dtr: u8) -> [u8; 6] {
 
 /// The stock firmware up to its home menu, with an empty card
 fn stock(mut m: Machine) -> Camera {
+    // As on the camera since its USB commands were unlocked: otherwise the SDK's own loader comes in its place
+    patch_usb_unlock(&mut m.bus.per.flash.data).unwrap();
     m.bus.per.sdc.card = Some(Card::new(cardimage::with_files(&[]).unwrap()));
     m.power_key(true);
     let mut c = Camera { m };
