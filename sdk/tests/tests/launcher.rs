@@ -59,6 +59,9 @@ fn full_card(name: &str) -> Vec<u8> {
     files.push(("APPS/From a computer.elf".into(), other));
     files.push(("APPS/text.elf".into(), b"no app".to_vec()));
     files.push(("APPS/notes.txt".into(), b"not shown".to_vec()));
+    files.push(("APPS/doom1.wad".into(), vec![0x57; 300_000]));
+    files.push(("APPS/README".into(), b"not shown".to_vec()));
+    files.push(("APPS/A folder.elf/save.dat".into(), b"not shown".to_vec()));
     files.push(("APPS/._ENDS.ELF".into(), b"not shown".to_vec()));
     let mut card = empty_card(40, FatType::Fat32);
     // `fill` makes a folder for each path that has one
@@ -267,4 +270,90 @@ assert list(struct.unpack('<1024H',icon.icon(png)))==want
         .output()
         .unwrap();
     assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+}
+
+/// `install.py` with data files: what it copies, and what it leaves alone.
+#[test]
+fn install_tool() {
+    let card = std::env::temp_dir().join(format!("sdk-tests-{}-install", std::process::id()));
+    let from = card.with_extension("from");
+    std::fs::create_dir_all(card.join("APPS")).unwrap();
+    std::fs::create_dir_all(&from).unwrap();
+    let hello = built("h92", "--example", "hello");
+    let file = |name: &str, d: &[u8]| {
+        std::fs::write(from.join(name), d).unwrap();
+        from.join(name)
+    };
+    let wad = file("doom1.wad", &[7; 100_000]);
+    let run = |args: &[&Path]| {
+        let tool = Path::new(env!("CARGO_MANIFEST_DIR")).join("../install.py");
+        let done = Command::new("python3")
+            .arg(tool)
+            .arg(&card)
+            .args(args)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&done.stdout) + String::from_utf8_lossy(&done.stderr);
+        (done.status.success(), said.into_owned())
+    };
+    let on_card = |name: &str| std::fs::read(card.join("APPS").join(name)).ok();
+    let names = |folder: &Path| {
+        let all = std::fs::read_dir(folder).unwrap();
+        let mut all: Vec<_> = all.map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        all.sort();
+        all
+    };
+    let photo = card.join("APPS/photo.jpg");
+    std::fs::write(&photo, b"the owner's").unwrap();
+
+    assert!(run(&[&hello, &wad]).0);
+    let app = on_card("HELLO.ELF").unwrap();
+    assert!(app.len() < 100_000 && app.starts_with(b"\x7fELF"));
+    assert_eq!(on_card("doom1.wad").unwrap(), [7; 100_000]);
+    assert!(run(&[&hello, &wad]).1.contains("there already"));
+
+    // An older copy of an app gives way; another file of the same name does not, and then nothing is copied
+    let mut older = app.clone();
+    older[200] ^= 1;
+    std::fs::write(card.join("APPS/HELLO.ELF"), older).unwrap();
+    let other = file("photo.jpg", b"another");
+    let (good, said) = run(&[&hello, &other]);
+    assert!(
+        !good && said.contains("photo.jpg on the card is another file"),
+        "{said}"
+    );
+    assert!(on_card("HELLO.ELF").unwrap() != app && on_card("photo.jpg").unwrap() == b"the owner's");
+    assert!(run(&[&hello]).0);
+    assert!(on_card("HELLO.ELF").unwrap() == app);
+    assert!(run(&[Path::new("--replace"), &other]).0);
+    assert_eq!(on_card("photo.jpg").unwrap(), b"another");
+
+    // Refused: no ELF file, one for another processor, the root folder, more than there is room for
+    let fake = file("fake.elf", b"text");
+    let foreign = file("tool", &[b"\x7fELF\x02\x01", &[0; 100][..]].concat());
+    let huge = from.join("huge.bin");
+    for bad in [&[&*wad, &*fake][..], &[&wad, &foreign], &[&wad, &from.join("missing")]] {
+        assert!(!run(bad).0);
+    }
+    for folder in [".", "/", "..", "APPS/.."] {
+        assert!(!run(&[Path::new("--folder"), Path::new(folder), &wad]).0, "{folder}");
+    }
+    std::fs::write(&huge, b"x").unwrap();
+    let full = format!(
+        "import sys,shutil,types; sys.path.insert(0,{:?}); sys.dont_write_bytecode=True; import install; \
+         shutil.disk_usage=lambda p: types.SimpleNamespace(free=600); install.main(sys.argv[1:])",
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
+    );
+    let done = Command::new("python3")
+        .args(["-c", &full])
+        .arg(&card)
+        .arg(&huge)
+        .output()
+        .unwrap();
+    assert!(!done.status.success() && String::from_utf8_lossy(&done.stderr).contains("KB free"));
+
+    assert_eq!(names(&card), ["APPS"]);
+    assert_eq!(names(&card.join("APPS")), ["HELLO.ELF", "doom1.wad", "photo.jpg"]);
+    std::fs::remove_dir_all(&card).unwrap();
+    std::fs::remove_dir_all(&from).unwrap();
 }
