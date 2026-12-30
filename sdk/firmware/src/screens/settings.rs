@@ -220,7 +220,7 @@ impl Screen for AskDefaults {
             let language = cx.settings.get(Item::Language);
             *cx.settings = Settings::default();
             cx.settings.set(Item::Language, language);
-            return Action::BackSaying(cx.texts().done);
+            return Action::BackSaying(|t| t.done);
         }
         match input {
             Input::Press(Key::Left | Key::Right) => {

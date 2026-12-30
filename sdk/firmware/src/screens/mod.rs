@@ -1,5 +1,6 @@
 //! The screens, a module each, and what they have in common.
 pub mod apps;
+pub mod camera;
 pub mod computer;
 pub mod date;
 pub mod grid;
@@ -73,13 +74,17 @@ pub enum Action {
     /// To the screen before; from the home menu, nothing
     Back,
     /// Back to the screen before, with a few words for two seconds
-    BackSaying(&'static str),
+    BackSaying(fn(&Texts) -> &'static str),
     /// A few words for two seconds
     Say(fn(&Texts) -> &'static str),
 }
 
 pub trait Screen {
-    /// The whole picture; it is black when this is called.
+    /// Puts a whole picture under what [`Screen::draw`] adds, just before it. If it gives false, that begins on black.
+    fn backdrop(&mut self, _: &mut dyn Board) -> bool {
+        false
+    }
+    /// The whole picture; it is black when this is called, but for a [`Screen::backdrop`].
     fn draw(&self, c: &mut Canvas, v: &View);
     /// A key. The app itself takes the long presses of the projector's and the power key, and the short one of the power
     /// key, which goes back.
@@ -88,6 +93,8 @@ pub trait Screen {
     fn tick(&mut self, _: &mut Context) -> Action {
         Action::None
     }
+    /// The screen is closed, or the camera goes off.
+    fn leave(&mut self, _: &mut dyn Board) {}
     fn allows_projector(&self) -> bool {
         true
     }

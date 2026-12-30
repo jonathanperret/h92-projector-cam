@@ -21,6 +21,7 @@ bench = false
 mute = ["h92/mute", "launcher/mute"]
 
 [dependencies]
+critical-section.workspace = true
 h92 = { path = "../h92" }
 launcher = { path = "../launcher" }
 

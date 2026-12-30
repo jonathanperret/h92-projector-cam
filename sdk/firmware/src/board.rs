@@ -7,6 +7,8 @@ use h92::program::Icon;
 use h92::screen::Frame;
 use h92::Micros;
 
+use crate::photo::Effect;
+
 pub trait Board {
     /// Time since the start
     fn now(&self) -> Micros;
@@ -27,6 +29,7 @@ pub trait Board {
     /// 0, silent, to 10
     fn set_volume(&mut self, volume: u8);
     fn files(&mut self) -> &mut dyn Files;
+    fn lens(&mut self) -> &mut dyn Lens;
     /// Starts an app in the place of this firmware, which starts again when the app ends: [`Board::returned`] is then
     /// `state`. Comes back from here only if the app cannot start.
     fn start_app(&mut self, path: &str, state: u32);
@@ -48,11 +51,28 @@ pub enum Cable {
     Computer,
 }
 
+/// The image sensor, and photos on the screen. `zoom` is a place in [`crate::photo::ZOOMS`].
+pub trait Lens {
+    /// Switches the sensor on, in 0.2 s; whether that works.
+    fn open(&mut self) -> bool;
+    fn close(&mut self);
+    /// Waits for the next live picture, and puts it in [`Board::frame`]. False if none comes.
+    fn live(&mut self, zoom: usize, effect: Effect) -> bool;
+    /// Takes a photo: a JPEG file.
+    fn shoot(&mut self, zoom: usize, effect: Effect) -> Option<Vec<u8>>;
+    /// Puts a JPEG file in [`Board::frame`], as large as fits, on black. False if it cannot be read.
+    fn view(&mut self, file: &[u8]) -> bool;
+}
+
 /// The memory card. Paths are like `SYSTEM/H92.CFG`.
 pub trait Files {
     fn read(&mut self, path: &str) -> Result<Vec<u8>, FileError>;
     /// Makes the file, or replaces it.
     fn write(&mut self, path: &str, content: &[u8]) -> Result<(), FileError>;
+    /// Makes a new file, or none if that fails: [`FileError::Exists`] if there is one of this name.
+    fn add(&mut self, path: &str, content: &[u8]) -> Result<(), FileError>;
+    /// The names of the files in a folder, hidden ones left out.
+    fn list(&mut self, folder: &str) -> Result<Vec<String>, FileError>;
     /// Whether there is a card. Looks for a new one if there was none.
     fn present(&mut self) -> bool;
     fn apps(&mut self) -> Result<Vec<AppFile>, FileError>;
@@ -72,6 +92,7 @@ pub struct AppFile {
 pub enum FileError {
     NoCard,
     NotFound,
+    Exists,
     Full,
     Failed,
 }

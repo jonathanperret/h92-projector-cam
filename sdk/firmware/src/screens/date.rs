@@ -124,8 +124,8 @@ impl Screen for SetDate {
                 let d = self.date;
                 return match DateTime::new(d.year, d.month, d.day, d.hour, d.minute, 0) {
                     None => Action::Say(|t| t.no_such_date),
-                    Some(d) if cx.board.set_date(d) => Action::BackSaying(cx.texts().done),
-                    Some(_) => Action::BackSaying(cx.texts().clock_fails),
+                    Some(d) if cx.board.set_date(d) => Action::BackSaying(|t| t.done),
+                    Some(_) => Action::BackSaying(|t| t.clock_fails),
                 };
             }
             _ => return Action::None,

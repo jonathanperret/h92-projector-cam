@@ -1,6 +1,7 @@
 //! The whole firmware on a camera that is only memory.
 use super::*;
-use crate::board::{AppFile, Files};
+use crate::board::{AppFile, Files, Lens};
+use crate::photo::Effect;
 use crate::settings::Item;
 use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
@@ -12,6 +13,7 @@ use Key::{Left, Power, Projector, Right};
 struct Memory {
     files: BTreeMap<String, Vec<u8>>,
     card: bool,
+    full: bool,
 }
 impl Files for Memory {
     fn read(&mut self, path: &str) -> Result<Vec<u8>, FileError> {
@@ -26,6 +28,27 @@ impl Files for Memory {
         }
         self.files.insert(path.to_string(), content.to_vec());
         Ok(())
+    }
+    fn add(&mut self, path: &str, content: &[u8]) -> Result<(), FileError> {
+        if self.files.contains_key(path) {
+            return Err(FileError::Exists);
+        }
+        if self.full {
+            return Err(FileError::Full);
+        }
+        self.write(path, content)
+    }
+    fn list(&mut self, folder: &str) -> Result<Vec<String>, FileError> {
+        let names = self
+            .files
+            .keys()
+            .filter_map(|p| p.strip_prefix(folder)?.strip_prefix('/'));
+        let names: Vec<_> = names.map(|n| n.to_string()).collect();
+        match (self.card, names.is_empty()) {
+            (false, _) => Err(FileError::NoCard),
+            (_, true) => Err(FileError::NotFound),
+            _ => Ok(names),
+        }
     }
     fn present(&mut self) -> bool {
         self.card
@@ -49,6 +72,37 @@ impl Files for Memory {
     }
 }
 
+#[derive(Default)]
+struct Eye {
+    on: bool,
+    broken: bool,
+    live: u32,
+    last: Option<(usize, Effect)>,
+    shots: u8,
+}
+impl Lens for Eye {
+    fn open(&mut self) -> bool {
+        self.on = !self.broken;
+        self.on
+    }
+    fn close(&mut self) {
+        self.on = false;
+    }
+    fn live(&mut self, zoom: usize, effect: Effect) -> bool {
+        assert!(self.on);
+        self.live += 1;
+        self.last = Some((zoom, effect));
+        !self.broken
+    }
+    fn shoot(&mut self, _: usize, _: Effect) -> Option<Vec<u8>> {
+        self.shots += 1;
+        (!self.broken).then(|| vec![self.shots])
+    }
+    fn view(&mut self, _: &[u8]) -> bool {
+        true
+    }
+}
+
 struct Fake {
     now: Micros,
     event: Option<Event>,
@@ -61,6 +115,7 @@ struct Fake {
     tones: Vec<u32>,
     volume: u8,
     files: Memory,
+    eye: Eye,
     started: Option<(String, u32)>,
     returned: Option<u32>,
     date: Option<DateTime>,
@@ -103,6 +158,9 @@ impl Board for Fake {
     fn files(&mut self) -> &mut dyn Files {
         &mut self.files
     }
+    fn lens(&mut self) -> &mut dyn Lens {
+        &mut self.eye
+    }
     fn start_app(&mut self, path: &str, state: u32) {
         self.started = Some((path.to_string(), state));
     }
@@ -139,7 +197,12 @@ impl Test {
             projector: true,
             tones: vec![],
             volume: 99,
-            files: Memory { files, card },
+            files: Memory {
+                files,
+                card,
+                full: false,
+            },
+            eye: Eye::default(),
             started: None,
             returned: None,
             date: None,
@@ -393,4 +456,90 @@ fn the_card_is_lent_once() {
     t.press(&[Key::Ok]);
     t.run(1000);
     assert_eq!((t.b.lent, t.depth()), (2, 2));
+}
+
+const PHOTO: [Key; 1] = [Key::Shutter];
+fn camera(files: &[&str]) -> Test {
+    let files = files.iter().map(|n| (format!("PHOTO/{n}"), vec![99])).collect();
+    let mut t = Test::with(Cable::None, true, files);
+    t.press(&PHOTO);
+    t.run(100);
+    assert!(t.b.eye.on && t.depth() == 2 && !t.b.projector);
+    t
+}
+fn photos(t: &Test) -> Vec<(&str, &[u8])> {
+    let new = t.b.files.files.iter().filter(|(_, d)| **d != [99]);
+    new.map(|(n, d)| (n.as_str(), d.as_slice())).collect()
+}
+#[test]
+fn photos_go_to_the_card_after_the_last() {
+    let mut t = camera(&["PHO00007.JPG", "holiday.jpg"]);
+    t.press(&PHOTO);
+    t.press(&PHOTO);
+    assert_eq!(
+        photos(&t),
+        [("PHOTO/PHO00008.JPG", &[1][..]), ("PHOTO/PHO00009.JPG", &[2])]
+    );
+    // The photo stays for a while, then the live picture goes on
+    let live = t.b.eye.live;
+    t.run(500);
+    assert_eq!(t.b.eye.live, live);
+    t.run(1500);
+    assert!(t.b.eye.live > live);
+    t.press(&[Power]);
+    assert!(!t.b.eye.on && t.depth() == 1);
+}
+#[test]
+fn bursts_and_the_timer() {
+    let mut t = camera(&[]);
+    t.press(&[Key::Ok, Key::Shutter]);
+    t.run(2000);
+    // Another key stops it
+    t.press(&[Left]);
+    t.run(5000);
+    assert_eq!((photos(&t).len(), t.b.eye.last), (0, Some((0, Effect::None))));
+    t.press(&PHOTO);
+    t.run(2500);
+    assert_eq!(photos(&t).len(), 0);
+    t.run(700);
+    assert_eq!(photos(&t).len(), 1);
+    t.press(&[Key::Ok, Key::Ok, Key::Ok, Key::Ok, Key::Shutter]);
+    t.run(200);
+    assert_eq!(photos(&t).len(), 6);
+}
+#[test]
+fn zoom_and_effects() {
+    let mut t = camera(&[]);
+    t.press(&[Right, Right]);
+    assert_eq!(t.b.eye.last, Some((0, Effect::Sepia)));
+    t.hold(Right, 600);
+    assert_eq!(t.b.eye.last, Some((1, Effect::Sepia)));
+    t.hold(Right, 3000);
+    assert_eq!(t.b.eye.last, Some((3, Effect::Sepia)));
+    t.hold(Left, 3000);
+    t.press(&[Left, Left, Left]);
+    assert_eq!(t.b.eye.last, Some((0, Effect::Cold)));
+}
+#[test]
+fn a_photo_that_cannot_be_kept_says_so() {
+    let mut t = camera(&[]);
+    let words = |t: &Test| t.app.words.map(|w| w.0);
+    let texts = Settings::default().texts();
+    t.b.files.full = true;
+    t.press(&PHOTO);
+    assert_eq!(words(&t), Some(texts.card_full));
+    t.b.files.card = false;
+    t.press(&PHOTO);
+    assert_eq!((words(&t), t.b.eye.shots), (Some(texts.no_card), 1));
+    t.b.eye.broken = true;
+    t.run(100);
+    assert_eq!((words(&t), t.depth()), (Some(texts.lens_fails), 1));
+}
+#[test]
+fn a_file_that_appears_is_not_written_over() {
+    let mut t = camera(&[]);
+    t.press(&PHOTO);
+    t.b.files.files.insert("PHOTO/PHO00001.JPG".into(), vec![99]);
+    t.press(&PHOTO);
+    assert_eq!(photos(&t).last().unwrap().0, "PHOTO/PHO00002.JPG");
 }

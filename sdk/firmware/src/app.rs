@@ -186,7 +186,7 @@ impl App {
             Action::Back => self.back(board),
             Action::Say(words) => self.say(words(self.settings.texts()), board.now()),
             Action::BackSaying(words) => {
-                self.say(words, board.now());
+                self.say(words(self.settings.texts()), board.now());
                 self.back(board);
             }
         }
@@ -195,7 +195,9 @@ impl App {
 
     fn back(&mut self, board: &mut dyn Board) {
         if self.screens.len() > 1 {
-            self.screens.pop();
+            if let Some(mut screen) = self.screens.pop() {
+                screen.leave(board);
+            }
         }
         if self.settings != self.saved {
             let content = self.settings.to_file();
@@ -291,8 +293,11 @@ impl App {
 
     fn draw(&mut self, board: &mut dyn Board) {
         let (projector, date, now) = (board.projector(), board.date(), board.now());
+        let own = self.screens.last_mut().is_some_and(|s| s.backdrop(board));
         let mut c = Canvas(board.frame());
-        c.clear(BLACK);
+        if !own {
+            c.clear(BLACK);
+        }
         let view = View {
             settings: &self.settings,
             date,
@@ -346,6 +351,9 @@ impl App {
     /// The projector first of all.
     fn switch_off(&mut self, board: &mut dyn Board, empty: bool) -> State {
         board.set_projector(false);
+        if let Some(screen) = self.screens.last_mut() {
+            screen.leave(board);
+        }
         let mut c = Canvas(board.frame());
         c.clear(BLACK);
         draw_farewell(&mut c, self.settings.texts(), empty);

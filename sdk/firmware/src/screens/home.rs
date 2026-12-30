@@ -1,5 +1,6 @@
 //! The home menu.
 use super::apps::Apps;
+use super::camera::Camera;
 use super::computer::Computer;
 use super::grid::{entry, Entry, Grid};
 use super::notice::Notice;
@@ -8,10 +9,11 @@ use super::tools;
 use super::*;
 use h92::keys::Key;
 
+/// The place of the camera
 const CAMERA: usize = 0;
 /// Those that only say so wait for their drivers.
 static ENTRIES: [Entry; 8] = [
-    entry(Picture::Camera, RED, |t| t.camera, Notice::being_made),
+    entry(Picture::Camera, RED, |t| t.camera, Camera::open),
     entry(Picture::Video, ORANGE, |t| t.video, Notice::being_made),
     entry(Picture::Album, YELLOW, |t| t.album, Notice::being_made),
     entry(Picture::Music, GREEN, |t| t.music, Notice::being_made),
