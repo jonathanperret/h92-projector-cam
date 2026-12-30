@@ -1,9 +1,8 @@
 # USB at high speed with our own driver
 
-**State**: the driver, its DMA and a probe work in the emulator (*run*). **Nothing of it was tried
-on the camera yet**, and the emulator takes for granted what is in question here: that the
-controller and the transceiver reach 480 Mbit/s with our settings. The stock firmware reaches it on
-the camera (*seen*). Registers: [usb](../hardware/soc/usb.md).
+**State**: the driver and its DMA work at high speed on the camera
+([results](#on-the-camera-2026-12-30)). No app of the SDK uses it yet. Registers:
+[usb](../hardware/soc/usb.md).
 
 ## What the stock firmware does (*read*)
 
@@ -61,3 +60,32 @@ of the bulk endpoints by the processor and by DMA, with every byte compared.
 It comes back alone: not configured at high speed after 8 s, or no question for 25 s, it goes to
 full speed, and the log can be read there. After 25 s without a question at full speed it starts the
 stock firmware's disk.
+
+## On the camera, 2026-12-30
+
+First run of the probe, from RAM, five variants, 18 measurements in each (*seen*):
+
+- **High speed is reached in all four high-speed variants**, 0.3 to 0.6 s after the request, also
+  with the transceiver's six registers as they are after it was off (`untuned`), and with the six
+  written before connecting or just after. Those values, registers 0 to 31: `80 1b 08 20 60 00 6d 07 00
+  01 00 00 83 a0 7a 07 00 00 00 00 00 0e 01 00 08 10 00 00 00 00 00 00`. While the transceiver is
+  off, all read `0xFF`. This was after a take-over: the clocks were the stock firmware's.
+- `rUDC_STATUS` says full speed (`0x22`) at the start of the bus reset and high (`0x20`) 2.3 ms
+  later; flag 19 of `rDLCIF_UDLC` comes 50 ms after the start: it is the end of the reset. Bit 6 is
+  set once the device is configured.
+- Every byte was right in every transfer that ended, 88 of 90.
+- Throughput in MB/s (10^6 bytes), the longest transfer of each kind:
+
+| Moved by | High, to the computer | High, from it | Full, to the computer | Full, from it |
+|---|---|---|---|---|
+| Processor, a packet at a time | 3.8 | 2.5 | 0.77 | 0.51 |
+| DMA of 512 bytes, 64 KiB in all | 13.5 to 15.4 | 5.6 | 1.14 | 0.85 |
+| DMA of 4096 | 35.7 to 36.3 | 7.5 to 7.6 | 1.15 | 0.87 |
+| DMA of 16384 | 39.1 to 42.4 | 7.8 | 1.15 | 0.87 |
+| DMA of 65536 | 41.6 to 43.2 | 43.1 to 43.2 | 1.15 | 0.96 |
+
+- Two measurements timed out, and those after them worked: to the computer with DMA of 16384, and
+  from it by the processor, 64 KiB. The cause is not known yet.
+- 4096 and 16384 from the computer are slow most likely because of the probe, not of the DMA: there
+  it compares each piece before it asks for the next, and with 65536 it does not (*read* in the
+  probe; *inferred*). `out,16384,8388608,blind` of the tool will tell.
