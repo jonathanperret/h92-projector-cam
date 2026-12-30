@@ -1917,6 +1917,428 @@ fn timers_limits() {
     assert_eq!(e.m.cpu.cpsr() & 0xc0, 0);
 }
 
+const EXT_RTC: u32 = 0xc005_0000;
+const EXT_RTC_ADDR: u32 = EXT_RTC + 4;
+const EXT_RTC_WR_DATA: u32 = EXT_RTC + 8;
+const EXT_RTC_REQ: u32 = EXT_RTC + 0xc;
+const EXT_RTC_RD_DATA: u32 = EXT_RTC + 0x14;
+/// The stock firmware's: address of the semaphore for the power unit
+const LOCK: u32 = 0xb_c86c;
+const PLLEN: u32 = 0xd000_005c;
+/// The bit of IRQ 0x23
+const ALARM_IRQ: u32 = 1 << 29;
+const RING: u32 = 0x4_0000;
+const PAST: u32 = 0x4_0001;
+const PUT_BACK: u32 = 0x4_0002;
+
+/// The program alone, with the semaphore free
+fn extrtc_alone() -> Example {
+    const SEMAPHORE: u32 = 0x3f_1000;
+    let set = [(IRQMASK, 0xdeec_6650 & !ALARM_IRQ), (PLLEN, 0x971d)];
+    let mut e = beside_registers("extrtc", &set);
+    e.m.bus.poke32(LOCK, SEMAPHORE);
+    e.m.bus.poke32(SEMAPHORE, 3);
+    e.m.bus.poke32(SEMAPHORE + 8, 1);
+    let pmu = &mut e.m.bus.per.pmu;
+    pmu.set_seconds(5000);
+    for (i, r) in pmu.regs.iter_mut().enumerate().take(0x30) {
+        *r = i as u8 ^ 0x40;
+    }
+    pmu.regs[0] = 5;
+    e
+}
+
+/// Reads or writes a register behind the window, as the stock firmware does
+fn stock_access(m: &mut Machine, n: u32, write: Option<u32>) {
+    let steps = m.cpu.steps;
+    let mut put = |a, v| m.bus.per.write(a, v, !0, steps);
+    put(EXT_RTC_ADDR, n);
+    if let Some(v) = write {
+        put(EXT_RTC_WR_DATA, v);
+    }
+    put(EXT_RTC_REQ, if write.is_some() { 3 } else { 2 });
+}
+
+/// What an interrupted task would find in the window: number, datum to write, datum read
+fn window(m: &mut Machine) -> [u32; 3] {
+    [EXT_RTC_ADDR, EXT_RTC_WR_DATA, EXT_RTC_RD_DATA].map(|a| m.bus.per.read(a, m.cpu.steps).0)
+}
+
+/// All that alarmflags must put back
+fn alarm_state(m: &mut Machine) -> (Vec<u8>, u32) {
+    let regs = m.bus.per.pmu.regs;
+    let kept = [0].into_iter().chain(0x20..0x30).chain(0x40..0x100);
+    let kept = kept.map(|i| regs[i]).collect();
+    (kept, m.bus.per.read(IRQMASK, m.cpu.steps).0)
+}
+
+/// Beside the stock firmware: each register as the model has it, and nothing written but the number and the command.
+/// The model has no delay, and its registers are mostly plain memory: this says nothing of the chip.
+#[test]
+fn extrtc() {
+    let mut c = disk_mode("extrtc");
+    // Nothing of the stock firmware uses the window in disk mode, with no key pressed
+    c.m.bus.log.entries.clear();
+    c.run(3.0);
+    let log = &c.m.bus.log.entries;
+    assert!(!log.is_empty() && log.keys().all(|k| k.0 >> 16 != EXT_RTC >> 16));
+
+    let m = &mut c.m;
+    let before = window(m);
+    let regs = m.bus.per.pmu.regs;
+    m.bus.log.entries.clear();
+    let r = ask_over_usb(m, 0x1_0000, |_| ());
+    println!("extrtc, window: {r:x?}");
+    assert_eq!((r[0], r[1], r[5]), (1, 1, 1));
+    assert_eq!([r[2], r[3], r[6]], before);
+    let r = ask_over_usb(m, 0x3_0000, |_| ());
+    assert_eq!(r, [1, 0, 0, 0, 0, 0, 0], "not modelled");
+    assert_eq!(written_by_program(m), []);
+    for (first, n) in [
+        (0, 1),
+        (2, 5),
+        (8, 2),
+        (0x10, 6),
+        (0x21, 5),
+        (0x40, 1),
+        (0x50, 1),
+        (0x60, 1),
+        (0x62, 8),
+        (0x81, 2),
+    ] {
+        let r = ask_over_usb(m, 0x2_0000 | n << 8 | first, |_| ());
+        println!("extrtc, {first:#x}: {r:x?}");
+        let bytes: Vec<u8> = r[1..].iter().flat_map(|w| w.to_le_bytes()).collect();
+        let want = &regs[first as usize..][..n as usize];
+        assert_eq!(r[0], 1);
+        assert_eq!(
+            (&bytes[..n as usize], &bytes[8..][..n as usize]),
+            (want, want)
+        );
+        let old = before[0] as u8;
+        assert_eq!(bytes[20..], [old, (first + n - 1) as u8, old, 1]);
+        assert!(r[5] < 4);
+    }
+    let r = ask_over_usb(m, 0x2_0630, |_| ());
+    let seconds = m.bus.per.pmu.seconds() as u32;
+    assert_eq!((r[0], r[3] >> 15 | (r[4] & 0xffff) << 17), (1, seconds));
+    assert_eq!(written_by_program(m), [EXT_RTC_ADDR, EXT_RTC_REQ]);
+    assert_eq!(window(m)[..2], before[..2]);
+    // R_EXTRTC_TIME0 to 5 are copies that a read brings up to date
+    for i in (0..0x30).chain(0x36..0x100) {
+        assert_eq!(m.bus.per.pmu.regs[i], regs[i], "{i:#x}");
+    }
+}
+
+/// A task stopped halfway finds the window as it left it, and interrupts are off whenever it is not so.
+#[test]
+fn extrtc_restores_the_window() {
+    for (n, write) in [(0x64, None), (0x13, None), (0x62, Some(0x77))] {
+        for arg in [0x2_0862, 0x2_0121, RING] {
+            let mut e = extrtc_alone();
+            stock_access(&mut e.m, n, write);
+            let before = window(&mut e.m);
+            let mut changed = 0;
+            let r = e.ask_and(arg, |m| {
+                tick(m);
+                if m.cpu.cpsr() & 0x80 == 0 {
+                    let now = window(m);
+                    assert_eq!(now[..2], before[..2], "at {:#x}", m.cpu.pc());
+                    // A write leaves the datum read alone, and no task waits for one then
+                    if write.is_none() {
+                        assert_eq!(now[2], before[2], "at {:#x}", m.cpu.pc());
+                    }
+                } else {
+                    changed += (window(m)[0] != n) as u32;
+                }
+            });
+            assert_eq!(r[0], 1, "{arg:#x}");
+            assert!(changed > 0);
+        }
+    }
+}
+
+#[test]
+fn extrtc_limits() {
+    let read = 0x2_0540;
+    for arg in [
+        0, 1, 0x1_0001, 0x2_0000, 0x2_0021, 0x2_0921, 0x2_0480, 0x2_0183, 0x3_0001, 0x4_0003,
+        0x5_0001, 0x6_0000, 0xff_ffff,
+    ] {
+        let mut e = extrtc_alone();
+        assert_eq!(e.ask(arg)[0], 0x10, "{arg:#x}");
+        assert_eq!(written(&e.m), []);
+    }
+    let all = [0x1_0000, read, 0x3_0000, RING, PAST, PUT_BACK, 0x5_0000];
+    for (a, v, result) in REFUSALS {
+        for arg in all {
+            let mut e = extrtc_alone();
+            if a >> 28 == 0 {
+                e.m.bus.poke32(a, v);
+            } else {
+                e.m.bus.per.write(a, v, !0, e.m.cpu.steps);
+            }
+            e.m.bus.log.entries.clear();
+            assert_eq!(e.ask(arg)[0], result, "{arg:#x}, {a:#x}");
+            assert_eq!(written(&e.m), []);
+        }
+    }
+    for arg in all {
+        let mut e = extrtc_alone();
+        let cpsr = e.m.cpu.cpsr();
+        e.m.cpu.set_cpsr(cpsr | 0x80);
+        assert_eq!(e.ask(arg)[0], 0x13);
+        assert_eq!(written(&e.m), []);
+    }
+    for arg in [read, RING, PAST] {
+        // No semaphore, then something else in its place
+        for v in [0, 0x3f_1001, 0x90_0000, 0x3f_2000] {
+            let mut e = extrtc_alone();
+            e.m.bus.poke32(LOCK, v);
+            assert_eq!(e.ask(arg)[0], 0x11, "{v:#x}");
+            assert_eq!(written(&e.m), []);
+        }
+        for ticks in [true, false] {
+            // Another task holds the semaphore
+            let mut e = extrtc_alone();
+            e.m.bus.poke32(0x3f_1008, 0);
+            let start = e.m.cpu.steps;
+            let r = e.ask_and(arg, |m| {
+                if ticks {
+                    tick(m);
+                }
+            });
+            assert_eq!(r[0], 2);
+            assert!(milliseconds(&e.m, start) < 600);
+            assert_eq!(written(&e.m), []);
+            // No access ends
+            let mut e = extrtc_alone();
+            stock_access(&mut e.m, 0x24, None);
+            let before = window(&mut e.m);
+            e.m.bus.per.pmu.stuck = true;
+            let (start, mut off, mut longest) = (e.m.cpu.steps, 0, 0);
+            let r = e.ask_and(arg, |m| {
+                if ticks {
+                    tick(m);
+                }
+                off = if m.cpu.cpsr() & 0x80 == 0 { 0 } else { off + 1 };
+                longest = longest.max(off);
+            });
+            let us = longest * CYCLES_PER_INSTRUCTION / 144;
+            let ms = milliseconds(&e.m, start);
+            println!(
+                "extrtc, {arg:#x}, no access ends, ticks {ticks}: {ms} ms, interrupts off {us} us"
+            );
+            assert_eq!(r[0], 3);
+            assert!(us < 3200 && ms < 600);
+            assert_eq!(window(&mut e.m), before);
+            let mut touched: Vec<_> = written(&e.m).into_iter().map(|w| w.0).collect();
+            touched.dedup();
+            assert_eq!(touched, [EXT_RTC_ADDR, EXT_RTC_REQ]);
+        }
+    }
+}
+
+/// How the flag clears, and that a time gone by does not ring, are guesses of the emulator: this shows only that the
+/// program sees them, and puts everything back.
+#[test]
+fn alarmflags() {
+    let mut c = disk_mode("extrtc");
+    let m = &mut c.m;
+    m.bus.per.pmu.regs[0x21..0x26].copy_from_slice(&[9, 8, 7, 0, 0]);
+    let before = alarm_state(m);
+    assert_eq!(before.1 & ALARM_IRQ, 0);
+    let number = window(m)[0];
+    for (arg, rings) in [(RING, true), (PAST, false)] {
+        m.bus.log.entries.clear();
+        let start = m.cpu.steps;
+        let mut enabled = 0;
+        let r = ask_over_usb(m, arg, |m| {
+            if m.bus.per.pmu.regs[0x50] != 0 {
+                enabled += 1;
+                assert_ne!(m.bus.per.read(IRQMASK, m.cpu.steps).0 & ALARM_IRQ, 0);
+            }
+        });
+        println!(
+            "alarmflags, {arg:#x}: {r:x?}, {} ms",
+            milliseconds(m, start)
+        );
+        assert!(enabled > 0 && milliseconds(m, start) < 600);
+        let status: Vec<u8> = r[1..3].iter().flat_map(|w| w.to_le_bytes()).collect();
+        if rings {
+            assert_eq!(status, [0, 0, 2, 2, 0, 0, 5, 0]);
+            assert!((24..28).contains(&(r[4] & 0xffff)) && r[4] >> 16 == 1);
+        } else {
+            assert_eq!(status, [0, 0, 0, 0, 0, 0, 5, 0]);
+            assert_eq!(r[4], 40);
+        }
+        assert_eq!(r[0], 1);
+        assert_eq!(alarm_state(m), before);
+        assert_eq!(window(m)[0], number);
+        let ours = [EXT_RTC_ADDR, EXT_RTC_WR_DATA, EXT_RTC_REQ, IRQMASK];
+        assert_eq!(written_by_program(m), ours);
+        assert_eq!(ask_over_usb(m, PUT_BACK, |_| ())[0], 0x11);
+    }
+    // The stock firmware goes on
+    let ticks = m.bus.peek32(TICKS);
+    c.run(0.1);
+    assert!(c.m.bus.peek32(TICKS) - ticks >= 9);
+}
+
+#[test]
+fn alarmflags_limits() {
+    // An alarm is set, or was; the unit is busy; the counter was just started, or is about to end
+    for (i, v) in [(0x50, 2), (0x50, 4), (0x40, 2), (0x40, 4), (0, 0x15)] {
+        for arg in [RING, PAST] {
+            let mut e = extrtc_alone();
+            e.m.bus.per.pmu.regs[i] = v;
+            let before = alarm_state(&mut e.m);
+            assert_eq!(e.ask(arg)[0], 0x11, "{i:#x}");
+            assert_eq!(alarm_state(&mut e.m), before);
+            let log = written(&e.m);
+            assert!(log
+                .iter()
+                .all(|w| [EXT_RTC_ADDR, EXT_RTC_REQ].contains(&w.0)));
+        }
+    }
+    for seconds in [3, 0x1_ff00_0000] {
+        let mut e = extrtc_alone();
+        e.m.bus.per.pmu.set_seconds(seconds);
+        assert_eq!(e.ask(RING)[0], 0x11, "{seconds}");
+    }
+    let mut e = extrtc_alone();
+    assert_eq!(e.ask(PUT_BACK)[0], 0x11);
+    assert_eq!(written(&e.m), []);
+
+    // The IRQ was masked, and stays so
+    let mut e = extrtc_alone();
+    e.m.bus.per.write(IRQMASK, !0, !0, e.m.cpu.steps);
+    let before = alarm_state(&mut e.m);
+    let r = e.ask_and(RING, tick);
+    assert_eq!((r[0], r[2] >> 24), (1, 1));
+    assert_eq!(alarm_state(&mut e.m), before);
+
+    // The ticks stand still: the number of turns ends the wait
+    let mut e = extrtc_alone();
+    let before = alarm_state(&mut e.m);
+    let start = e.m.cpu.steps;
+    let r = e.ask(PAST);
+    let ms = milliseconds(&e.m, start);
+    println!("alarmflags, no ticks: {r:x?}, {ms} ms");
+    assert_eq!((r[0], r[4]), (1, 0));
+    assert!(ms < 1500);
+    assert_eq!(alarm_state(&mut e.m), before);
+
+    // The flag comes back as long as the alarm is on, as a comparison would have it: neither value clears it
+    let mut e = extrtc_alone();
+    let r = e.ask_and(PAST, |m| {
+        tick(m);
+        let regs = &mut m.bus.per.pmu.regs;
+        regs[0x40] |= regs[0x50] & 2;
+    });
+    println!("alarmflags, the flag comes back: {r:x?}");
+    assert_eq!((r[0], r[4] >> 16, r[1] >> 24, r[2] & 0xffff), (1, 1, 2, 2));
+    assert_eq!(alarm_state(&mut e.m), before);
+
+    // It stays for ever: the IRQ is left masked, until the flag can be cleared
+    let mut e = extrtc_alone();
+    let mut on = false;
+    let r = e.ask_and(PAST, |m| {
+        tick(m);
+        on |= m.bus.per.pmu.regs[0x50] != 0;
+        m.bus.per.pmu.regs[0x40] |= (on as u8) << 1;
+    });
+    assert_eq!((r[0], r[2] >> 8 & 0xff), (4, 2));
+    assert_eq!(e.reg(IRQMASK), before.1 | ALARM_IRQ);
+    assert_eq!(e.m.bus.per.pmu.regs[0x50], 0);
+    assert_eq!(e.ask(RING)[0], 0x11);
+    assert_eq!(e.ask(PUT_BACK)[0], 1);
+    assert_eq!(alarm_state(&mut e.m), before);
+
+    // The window fails once the alarm is on, or halfway through its five bytes; then it works again
+    for halfway in [false, true] {
+        let mut e = extrtc_alone();
+        let start = e.m.cpu.steps;
+        let old = e.m.bus.per.pmu.regs[0x23];
+        let r = e.ask_and(RING, |m| {
+            tick(m);
+            let regs = &m.bus.per.pmu.regs;
+            m.bus.per.pmu.stuck |= regs[0x50] != 0 || halfway && regs[0x23] != old;
+        });
+        let ms = milliseconds(&e.m, start);
+        println!("alarmflags, the window fails: {r:x?}, {ms} ms");
+        assert_eq!(r[0], 4);
+        assert!(ms < 1500);
+        assert_eq!(e.reg(IRQMASK), before.1 | ALARM_IRQ);
+        assert_eq!(e.ask_and(PUT_BACK, tick)[0], 4);
+        e.m.bus.per.pmu.stuck = false;
+        assert_eq!(e.ask(PUT_BACK)[0], 1);
+        assert_eq!(alarm_state(&mut e.m), before);
+    }
+}
+
+/// The emulator keeps what is written, bit 15 too: a guess.
+#[test]
+fn pllen() {
+    let mut c = disk_mode("extrtc");
+    let m = &mut c.m;
+    // Not as on the camera: the emulator's bit 15 starts at 0, and the stock firmware keeps it
+    m.bus.log.entries.clear();
+    assert_eq!(ask_over_usb(m, 0x5_0000, |_| ())[0], 0x11);
+    assert_eq!(written_by_program(m), []);
+    m.bus.per.write(PLLEN, 0x971d, !0, m.cpu.steps);
+    for kept in [false, true] {
+        m.bus.log.entries.clear();
+        let mut without = 0;
+        let r = ask_over_usb(m, 0x5_0000, |m| {
+            let v = m.bus.per.read(PLLEN, m.cpu.steps).0;
+            assert_eq!(v & 0x7fff, 0x171d);
+            if v >> 15 == 0 {
+                without += 1;
+                assert_eq!(m.cpu.cpsr() & 0xc0, 0xc0);
+                if kept {
+                    m.bus.per.write(PLLEN, 0x971d, !0, m.cpu.steps);
+                }
+            }
+        });
+        println!("pllen, bit kept {kept}: {r:x?}, {without} instructions without it");
+        let read = if kept { 0x971d } else { 0x171d };
+        assert_eq!(r[..6], [1, 0x971d, read, read, 0x971d, 0x02_0202]);
+        assert_eq!(r[6] >> 16, 0x971d);
+        assert!(without > 0 && without < 20 && r[6] & 0xffff < 4);
+        assert_eq!(m.bus.per.read(PLLEN, m.cpu.steps).0, 0x971d);
+        assert_eq!(written_by_program(m), [PLLEN]);
+    }
+}
+
+#[test]
+fn pllen_limits() {
+    for v in [0x171d, 0x951d, 0x1_971d] {
+        let mut e = extrtc_alone();
+        e.m.bus.per.write(PLLEN, v, !0, e.m.cpu.steps);
+        e.m.bus.log.entries.clear();
+        assert_eq!(e.ask(0x5_0000)[0], 0x11, "{v:#x}");
+        assert_eq!(written(&e.m), []);
+        assert_eq!(e.m.cpu.cpsr() & 0xc0, 0);
+    }
+    // R_SYSTEM_POWER_STATE at 0 from the start, or once bit 15 was written
+    let mut e = extrtc_alone();
+    e.m.bus.per.sys.power_state = 0;
+    assert_eq!(e.ask(0x5_0000)[0], 6);
+    assert_eq!(written(&e.m), []);
+    let mut e = extrtc_alone();
+    let start = e.m.cpu.steps;
+    let r = e.ask_and(0x5_0000, |m| {
+        if m.bus.per.read(PLLEN, m.cpu.steps).0 == 0x171d {
+            m.bus.per.sys.power_state = 0;
+        }
+    });
+    println!("pllen, no R_SYSTEM_POWER_STATE: {r:x?}");
+    assert_eq!((r[0], r[4], r[5]), (1, 0x971d, 2));
+    assert!(milliseconds(&e.m, start) < 10);
+    assert_eq!((e.reg(PLLEN), e.m.cpu.cpsr() & 0xc0), (0x971d, 0));
+}
+
 const DAC_CTRL: u32 = 0xc00e_0000;
 const DAC_CHB_CTRL: u32 = 0xc00e_0020;
 const DAC_PGA: u32 = 0xc00e_002c;
