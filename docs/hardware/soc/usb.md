@@ -272,8 +272,8 @@ Two more changes in the copy, both tried in the emulator (*run*):
   card in, and after 8 s without one (*run*); the sound adds up to 4 s.
 - **No start-up sound**: `0xE3A00000`, `0xEA000021` from `0x65B0C` on. The player of
   sounds (`0x65AF0`) then returns 0 without playing, as it does by itself for a sound left out.
-  Music does not play either; [four more changes](audio.md#output), which the SDK
-  makes too for a muted app, are for what does not use this player.
+  Music does not play either; [four more changes](audio.md#output) are for what does not use this
+  player. The SDK makes none of these six.
 
 An earlier change waited only in state 1. On the camera, with a card in, the restart then gave the
 disk once, after 3.9 s, and the webcam twice of two when the start-up sound was left out (*seen*).

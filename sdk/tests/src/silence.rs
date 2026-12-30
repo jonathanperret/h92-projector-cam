@@ -40,12 +40,7 @@ fn output(m: &Machine) -> (bool, bool) {
     };
     (any(0xC00E_0000, 0xF), any(0xC00E_002C, 0x3F))
 }
-/// Nothing was sent to the output, whose volume stayed 0 and whose last stage stayed off, since the samples were taken and the
-/// log cleared.
-pub fn assert_silent(m: &mut Machine) {
-    assert_eq!((m.take_sound().len(), output(m)), (0, (false, false)));
-}
-/// The control: music has played.
+/// Music has played, since the samples were taken and the log cleared.
 pub fn assert_loud(m: &mut Machine) {
     assert!(m.take_sound().len() > 30_000);
     assert_eq!(output(m), (true, true));

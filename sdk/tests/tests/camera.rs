@@ -82,7 +82,7 @@ fn press(app: &mut App, key: u32) {
 /// On a chip just switched on, and after the stock firmware, which has the sensor on.
 #[test]
 fn live_pictures() {
-    for mut app in [App::cold("viewfinder"), App::after_stock_firmware("viewfinder", false)] {
+    for mut app in [App::cold("viewfinder"), App::after_stock_firmware("viewfinder")] {
         app.run(2.5);
         check_scene(&app, (0, 0), (320, 240));
         let said = app.m.serial();
@@ -124,10 +124,7 @@ fn a_photo() {
 /// and shows the same scene in both sizes: those lines say NO here, and no other.
 #[test]
 fn check_pictures_finds_what_the_emulator_has() {
-    for (mut app, muted) in [
-        (App::cold("check_pictures"), false),
-        (App::after_stock_firmware("check_pictures", true), true),
-    ] {
+    for mut app in [App::cold("check_pictures"), App::after_stock_firmware("check_pictures")] {
         app.run(22.0);
         let printed = app.m.serial();
         println!("{printed}");
@@ -142,7 +139,7 @@ fn check_pictures_finds_what_the_emulator_has() {
             printed.lines().all(|l| l.len() <= 40),
             "too long for the screen: {printed}"
         );
-        assert_eq!(app.output_writes(), [], "muted {muted}");
+        assert_eq!(app.output_writes(), []);
         assert!(app.sound.is_empty());
         assert_eq!(app.m.bus.refused, None);
     }

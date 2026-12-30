@@ -27,7 +27,7 @@ fn after_the_stock_firmware(app: &str) -> Camera {
     c.run(SECOND * 4);
     c.m.plug_in_computer();
     assert_eq!(c.m.enumerated(4.0).unwrap().id(), DISK);
-    c.m.take_over(&elf(app, false)).unwrap();
+    c.m.take_over(&elf(app)).unwrap();
     gone(&mut c, 1.0);
     c
 }

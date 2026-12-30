@@ -21,7 +21,7 @@ fn put(c: &mut Camera, d: &Device, request: u8, value: u8, data: &[u8]) -> bool 
     c.m.control_out(link(d, false, request, value), data).is_ok()
 }
 fn connected() -> (Camera, Device) {
-    let mut c = Camera::with_app(None, &elf("usb_link", true));
+    let mut c = Camera::with_app(None, &elf("usb_link"));
     c.m.plug_in_computer();
     let d = c.m.enumerated(3.0).unwrap();
     (c, d)
@@ -64,7 +64,7 @@ fn leave() {
 /// The choice of pictures, the pictures themselves, and the sensor off again when the computer has enough.
 #[test]
 fn webcam() {
-    let mut c = Camera::with_app(None, &elf("usb_webcam", true));
+    let mut c = Camera::with_app(None, &elf("usb_webcam"));
     c.m.plug_in_computer();
     let d = c.m.enumerated(3.0).unwrap();
     println!("{:x?}", d.configuration);
@@ -101,7 +101,7 @@ fn webcam() {
 #[test]
 fn everything_at_once() {
     let card: Vec<u8> = (0..4096 * 512).map(|i: u32| (i ^ i >> 9) as u8).collect();
-    let mut c = Camera::with_app(Some(card.clone()), &elf("usb_share", true));
+    let mut c = Camera::with_app(Some(card.clone()), &elf("usb_share"));
     c.m.plug_in_computer();
     let d = c.m.enumerated(3.0).unwrap();
     // Said once: this is not the disk of before

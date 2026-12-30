@@ -1,6 +1,6 @@
 //! The USB driver and the serial port, with the emulator's computer at the other end of the cable.
 use disk::{command as scsi, move_blocks};
-use h92_app_tests::{Camera, SECOND, assert_loud, assert_silent, disk, elf, open_music, song, stock_firmware};
+use h92_app_tests::{Camera, SECOND, assert_loud, disk, elf, open_music, song, stock_firmware};
 use h92emu::cardimage;
 use h92emu::computer::{Device, Failure, Speed};
 use h92emu::image::{dumps_dir, load, patch_usb_unlock};
@@ -58,14 +58,14 @@ fn after_an_unplug(c: &mut Camera, seconds: f64) -> Device {
 
 /// The stock firmware in its disk mode, then the app in its place
 fn after_the_stock_firmware() -> (Camera, Device) {
-    app_after(stock_firmware(), true)
+    app_after(stock_firmware())
 }
-fn app_after(m: Machine, mute: bool) -> (Camera, Device) {
+fn app_after(m: Machine) -> (Camera, Device) {
     let mut c = stock(m);
     c.m.plug_in_computer();
     assert_eq!(c.m.enumerated(4.0).unwrap().id(), DISK);
     c.run(SECOND);
-    c.m.take_over(&elf("usb_serial", mute)).unwrap();
+    c.m.take_over(&elf("usb_serial")).unwrap();
     let d = after_an_unplug(&mut c, 3.0);
     (c, d)
 }
@@ -104,7 +104,7 @@ fn check(c: &mut Camera, d: &Device) {
 
 #[test]
 fn serial_port_from_power_on() {
-    let mut c = Camera::with_app(None, &elf("usb_serial", true));
+    let mut c = Camera::with_app(None, &elf("usb_serial"));
     c.m.plug_in_computer();
     let d = c.m.enumerated(3.0).unwrap();
     check(&mut c, &d);
@@ -142,12 +142,9 @@ fn touch_for_the_next_app() {
     assert_eq!(c.m.bus.per.usb.host.unplugged, before);
 
     touch(&mut c);
-    c.m.take_sound();
-    c.m.bus.log.entries.clear();
     assert_eq!(after_an_unplug(&mut c, 8.0).id(), DISK);
-    assert_silent(&mut c.m);
     // And the next app
-    c.m.take_over(&elf("usb_serial", true)).unwrap();
+    c.m.take_over(&elf("usb_serial")).unwrap();
     assert_eq!(after_an_unplug(&mut c, 3.0).id(), OURS);
 }
 fn touch(c: &mut Camera) {
@@ -156,33 +153,28 @@ fn touch(c: &mut Camera) {
     c.m.control_out(lines(2), &[]).unwrap();
 }
 
-/// Started by a muted app, the stock firmware makes no sound: not at its start, nor when My music is open. With
-/// a cable in it only shows its USB screen, and it switches off when the cable goes: so that goes before the start.
+/// The stock firmware that an app has started plays music as ever. With a cable in it only shows its USB screen, and it
+/// switches off when the cable goes: so that goes before the start.
 #[test]
-fn touch_from_a_muted_app_is_silent() {
-    for mute in [true, false] {
-        let (mut c, _) = app_after(stock_firmware(), mute);
-        c.m.insert_card(&[song()]).unwrap();
-        touch(&mut c);
-        c.m.take_sound();
-        c.m.bus.log.entries.clear();
-        assert_eq!(c.m.run(3 * SECOND, &[0], |_| {}), Stop::Breakpoint(0));
-        c.m.bus.per.usb.computer = false;
-        c.m.bus.per.sys.power = 0;
-        c.run(SECOND * 6);
-        open_music(&mut c.m);
-        match mute {
-            true => assert_silent(&mut c.m),
-            false => assert_loud(&mut c.m),
-        }
-    }
+fn music_after_a_touch() {
+    let (mut c, _) = after_the_stock_firmware();
+    c.m.insert_card(&[song()]).unwrap();
+    touch(&mut c);
+    c.m.take_sound();
+    c.m.bus.log.entries.clear();
+    assert_eq!(c.m.run(3 * SECOND, &[0], |_| {}), Stop::Breakpoint(0));
+    c.m.bus.per.usb.computer = false;
+    c.m.bus.per.sys.power = 0;
+    c.run(SECOND * 6);
+    open_music(&mut c.m);
+    assert_loud(&mut c.m);
 }
 
 /// The disk comes back with the start-up sound, and also when a random number leaves the sound out: the USB screen then
 /// opens before the card is ready.
 #[test]
 fn touch_with_and_without_the_start_up_sound() {
-    let (mut c, _) = app_after(stock_firmware(), false);
+    let (mut c, _) = app_after(stock_firmware());
     touch(&mut c);
     c.m.take_sound();
     assert_eq!(after_an_unplug(&mut c, 8.0).id(), DISK);
@@ -190,7 +182,7 @@ fn touch_with_and_without_the_start_up_sound() {
 
     let dump = |name| load(&dumps_dir().join(name)).unwrap();
     let copy = Machine::from_reset(dump("bootrom.bin"), dump("flash.bin"));
-    let (mut c, _) = app_after(copy, false);
+    let (mut c, _) = app_after(copy);
     let mut silent = 0;
     for i in 0..12 {
         touch(&mut c);
@@ -198,7 +190,7 @@ fn touch_with_and_without_the_start_up_sound() {
         assert_eq!(after_an_unplug(&mut c, 8.0).id(), DISK, "touch {i}");
         silent += c.m.take_sound().iter().all(|s| *s == 0) as u32;
         c.run(SECOND / 100 * (i + 1));
-        c.m.take_over(&elf("usb_serial", false)).unwrap();
+        c.m.take_over(&elf("usb_serial")).unwrap();
         assert_eq!(after_an_unplug(&mut c, 3.0).id(), OURS);
     }
     println!("{silent} starts of 12 without the sound");
@@ -292,7 +284,7 @@ fn the_disk_whatever_the_card() {
         c.run(3 * SECOND);
         scsi(&mut c, &[0; 6], Ok(0)); // may say that the card has changed
         assert_eq!(scsi(&mut c, &[0; 6], Ok(0)).1, has);
-        c.m.take_over(&elf("usb_serial", false)).unwrap();
+        c.m.take_over(&elf("usb_serial")).unwrap();
         assert_eq!(after_an_unplug(&mut c, 3.0).id(), OURS);
     }
 }
@@ -320,7 +312,7 @@ fn memory_commands(c: &mut Camera) {
 #[test]
 fn card_reader() {
     let card: Vec<u8> = (0..4096 * 512).map(|i: u32| (i ^ i >> 9) as u8).collect();
-    let mut c = Camera::with_app(Some(card.clone()), &elf("card_reader", true));
+    let mut c = Camera::with_app(Some(card.clone()), &elf("card_reader"));
     c.m.plug_in_computer();
     let d = c.m.enumerated(3.0).unwrap();
     assert_eq!(d.id(), OURS);
@@ -369,7 +361,7 @@ fn probe() -> Camera {
     c.m.plug_in_computer();
     assert_eq!(c.m.enumerated(4.0).unwrap().id(), DISK);
     c.run(SECOND);
-    c.m.take_over(&elf("usb_probe", true)).unwrap();
+    c.m.take_over(&elf("usb_probe")).unwrap();
     assert_eq!(after_an_unplug(&mut c, 3.0).id(), OURS);
     c
 }

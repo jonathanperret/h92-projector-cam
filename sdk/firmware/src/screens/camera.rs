@@ -5,7 +5,8 @@ use crate::art;
 use crate::board::FileError;
 use crate::draw::{Area, PictureSize, H, W};
 use crate::names::PHOTOS;
-use crate::photo::{Effect, ZOOMS};
+use crate::photo::{label, Effect, Size};
+use crate::settings::Item;
 use alloc::format;
 use alloc::vec::Vec;
 use h92::keys::Key;
@@ -63,6 +64,8 @@ pub struct Camera {
     mode: usize,
     effect: usize,
     zoom: usize,
+    /// As it was chosen when the sensor was switched on
+    size: Size,
     /// Repeats of the key that is down: then it is for the zoom, and not for the effect
     repeats: u8,
     failures: u8,
@@ -76,6 +79,7 @@ impl Camera {
             mode: 0,
             effect: 0,
             zoom: 0,
+            size: Size::default(),
             repeats: 0,
             failures: 0,
             names: Counter::new(&PHOTOS),
@@ -166,16 +170,10 @@ impl Screen for Camera {
         };
         c.picture(picture, PictureSize::Small, 19, MIDDLE, RED);
         c.text(&art::TEXT, 34, MIDDLE - art::TEXT.height / 2, &words, WHITE);
-        let zoom = &ZOOMS[self.zoom];
-        let (w, h) = zoom.photo;
-        let x = W - 10 - art::SMALL.width(&format!("{w}×{h}"));
-        c.text(
-            &art::SMALL,
-            x,
-            MIDDLE - art::SMALL.height / 2,
-            &format!("{w}×{h}"),
-            GREY,
-        );
+        let zoom = &self.size.zooms()[self.zoom];
+        let pixels = label(zoom.photo);
+        let x = W - 10 - art::SMALL.width(&pixels);
+        c.text(&art::SMALL, x, MIDDLE - art::SMALL.height / 2, &pixels, GREY);
         if self.zoom > 0 {
             c.ending(&art::TEXT, x - 8, MIDDLE, zoom.label, YELLOW);
         }
@@ -218,7 +216,7 @@ impl Screen for Camera {
                 if self.repeats.is_multiple_of(SLOWLY) {
                     self.zoom = match key {
                         Key::Left => self.zoom.saturating_sub(1),
-                        _ => (self.zoom + 1).min(ZOOMS.len() - 1),
+                        _ => (self.zoom + 1).min(self.size.zooms().len() - 1),
                     };
                 }
                 self.repeats = (self.repeats % SLOWLY) + 1;
@@ -234,7 +232,8 @@ impl Screen for Camera {
         match &mut self.now {
             Now::Off(shown @ false) => *shown = true,
             Now::Off(_) => {
-                if !cx.board.lens().open() {
+                self.size = Size::of(cx.settings.get(Item::PhotoSize));
+                if !cx.board.lens().open(self.size) {
                     return Action::BackSaying(|t| t.lens_fails);
                 }
                 self.now = Now::Live;

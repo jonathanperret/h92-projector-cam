@@ -73,24 +73,6 @@ macro_rules! token {
 }
 token!(Dma0 = 0, Dma1 = 1, Dma2 = 2, Dma3 = 3);
 
-/// Where a transfer really takes its data. With the feature `mute`, what goes to the sound output comes from zeros,
-/// whoever sends it.
-#[cfg(not(feature = "mute"))]
-fn source(from: u32, _to: u32, _count: usize) -> u32 {
-    from
-}
-#[cfg(feature = "mute")]
-fn source(from: u32, to: u32, count: usize) -> u32 {
-    #[repr(align(16))]
-    struct Zeros([u32; 4096]);
-    static ZEROS: Zeros = Zeros([0; 4096]);
-    if to & 0xFFFF_0000 != crate::regs::dac::BASE {
-        return from;
-    }
-    assert!(count <= ZEROS.0.len(), "muted, a buffer has 4096 samples at most");
-    mem::bus_address(ZEROS.0.as_ptr())
-}
-
 type Handler = Cell<Option<fn()>>;
 static HANDLERS: Mutex<[Handler; 4]> = Mutex::new([const { Cell::new(None) }; 4]);
 /// Bits of `R_DMA_INT` that the interrupt has seen, for channels without a handler: [`Channel::done`] still tells them.
@@ -182,7 +164,6 @@ impl Channel {
         })
     }
     fn go(&self, from: u32, to: u32, count: usize, ctrl: u32) {
-        let from = source(from, to, count);
         cache::drain();
         self.clear();
         self.reg(R_DMA0_SRC_ADDR).write(from);
@@ -246,7 +227,6 @@ impl Channel {
     }
     /// Source, target, count, in this order, with the control word left as it is: as the stock firmware does.
     fn go_on(&self, from: u32, to: u32, count: usize) {
-        let from = source(from, to, count);
         cache::drain();
         self.reg(R_DMA0_SRC_ADDR).write(from);
         self.reg(R_DMA0_TAR_ADDR).write(to);

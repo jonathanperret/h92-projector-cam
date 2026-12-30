@@ -4,7 +4,7 @@ use h92emu::periph::rtc::{counter_seconds, parse_date};
 
 #[test]
 fn the_sensor_says_its_number() {
-    for mut app in [App::cold("sensor"), App::after_stock_firmware("sensor", true)] {
+    for mut app in [App::cold("sensor"), App::after_stock_firmware("sensor")] {
         app.run(1.0);
         let printed = app.m.serial();
         assert!(printed.contains("image sensor: [01, 08, 48]"), "{printed}");
@@ -28,7 +28,7 @@ fn a_timer_blinks_the_led() {
 /// Every line good, and the sound output never touched.
 #[test]
 fn check_finds_all_right() {
-    let mut app = App::after_stock_firmware("check", true);
+    let mut app = App::after_stock_firmware("check");
     app.m
         .bus
         .per
@@ -48,7 +48,7 @@ fn check_finds_all_right() {
 /// Without the stock firmware before it, an app finds the sensor asleep, and the time of day not started.
 #[test]
 fn check_on_a_chip_just_switched_on() {
-    let mut app = App::muted("check");
+    let mut app = App::cold("check");
     app.run(9.0);
     let printed = app.m.serial();
     assert!(printed.contains("before it was woken: false"), "{printed}");
@@ -59,7 +59,7 @@ fn check_on_a_chip_just_switched_on() {
 /// No co-processor answers in the emulator. The app goes on, and so do the interrupts and the clock.
 #[test]
 fn the_float_unit_is_undefined() {
-    for mut app in [App::muted("float_unit"), App::after_stock_firmware("float_unit", true)] {
+    for mut app in [App::cold("float_unit"), App::after_stock_firmware("float_unit")] {
         app.m.undefined_handled = true;
         app.run(5.0);
         let printed = app.m.serial().replace('\r', "");

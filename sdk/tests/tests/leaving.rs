@@ -1,6 +1,6 @@
 //! The image sensor sends pictures when another program takes the memory over: none may arrive there.
 use fatfs::FatType;
-use h92_app_tests::{Camera, SECOND, built, built_mute, dump, empty_card, stock_firmware};
+use h92_app_tests::{Camera, SECOND, built, dump, empty_card, stock_firmware};
 use h92emu::elf::App;
 use h92emu::machine::{Machine, Stop};
 use h92emu::periph::sdc::Card;
@@ -104,8 +104,7 @@ fn to_the_stock_firmware_over_usb() {
     c.m.plug_in_computer();
     c.m.enumerated(4.0).unwrap();
     c.m.bus.per.uart.out.clear();
-    c.m.take_over(&read(built_mute("test-apps", "--bin", "sensor_on")))
-        .unwrap();
+    c.m.take_over(&read(built("test-apps", "--bin", "sensor_on"))).unwrap();
     c.m.enumerated(3.0).unwrap();
     let touch = |c: &mut Camera| {
         c.m.control_out([0x21, 0x22, 3, 0, 0, 0], &[]).unwrap();
@@ -116,9 +115,7 @@ fn to_the_stock_firmware_over_usb() {
     let flash = dump("flash.bin");
     let image = &flash[0x200..0x200 + 0xB_5400];
     // Between the words that differ
-    let changed = [
-        0x1_9320, 0x1_9474, 0x1_9494, 0x1_97DC, 0x2_02B0, 0x2_A7E8, 0x2_A7EC, 0x2_A7F0, 0x6_5B0C, 0x6_5B10,
-    ];
+    let changed = [0x2_02B0, 0x2_A7E8, 0x2_A7EC, 0x2_A7F0];
     let mut from = 0;
     let mut parts = vec![];
     for end in changed.into_iter().chain([image.len()]) {

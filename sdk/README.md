@@ -38,21 +38,6 @@ To run it on the camera, the camera needs the
 [USB patch](../docs/notes/firmware.md#unlocking-the-usb-memory-commands), a card in it, and the
 [broker](../README.md#tools) running.
 
-### Without sound
-
-With the feature `mute` of the crate `h92`, off by default, an app runs as usual, with the same
-timings, but **the loudspeaker stays silent**: the converter gets only zeros, at volume 0, and its
-last stage is never switched on, whatever the app asks of `h.sound` or of the drivers. Only an app
-that writes the sound output's registers by itself could go around it.
-
-```sh
-cargo run --release --example sound --features h92/mute -- --camera
-```
-
-The section `.h92.sound` of the ELF file says how an app was built: it holds `mute` or `sound`.
-
-An app that plays nothing leaves the sound output alone, muted or not.
-
 ### Checking the drivers on the camera
 
 The example `check` tries the timers, the clocks, the I2C and the microphone, one after the other,
@@ -60,7 +45,7 @@ in about 10 seconds. It plays nothing, sets no clock and writes nothing to the f
 screen starts with `ok` or `NO` and ends with what is expected.
 
 ```sh
-cargo run --release --example check --features h92/mute -- --camera
+cargo run --release --example check -- --camera
 ```
 
 Hum while it asks for it. Below each result of the microphone, a line gives the lowest and the
@@ -96,7 +81,7 @@ the other as JPEG files, for a video ([in our firmware](firmware/src/main.rs)).
 at something lit that does not move.
 
 ```sh
-cargo run --release --example check_pictures --features h92/mute -- --camera
+cargo run --release --example check_pictures -- --camera
 ```
 
 The drivers fit the usual crates: the screen is a `DrawTarget` of
@@ -133,8 +118,8 @@ let n = film.read(&mut buffer)?;
 It shows the apps on the memory card, and starts them. Build it and send it to the camera:
 
 ```sh
-cargo run --release --package launcher                                  # in the emulator
-cargo run --release --package launcher --features mute -- --camera      # on the camera
+cargo run --release --package launcher                  # in the emulator
+cargo run --release --package launcher -- --camera      # on the camera
 ```
 
 Put apps on a card, in this computer's card reader; `/Volumes/CARD` is the card's folder:
@@ -158,8 +143,7 @@ update.
 | OK | Starts the app |
 | Power | Leaves the launcher |
 
-The launcher makes no sound. Built with the feature `mute`, it also refuses to start apps that were
-built without it: `cargo run --release --package launcher --features mute`.
+The launcher makes no sound.
 
 ### Title and icon
 
@@ -256,8 +240,7 @@ leave is the port opened at 1200 bauds and closed; any program can give it (`stt
 
 - **The stock firmware, whole and with its USB commands unlocked**: its disk, for which
   `run_app.py` needs the [broker](../tools/gpbroker.py). It is never the
-  webcam, which takes no app; without a card, the disk comes some 7 seconds later. If the app was
-  built with `mute`, the stock firmware starts without its sounds.
+  webcam, which takes no app; without a card, the disk comes some 7 seconds later.
 - **Anything else**, our own firmware alone or nothing at all: the SDK's loader. It is in every
   app, and needs neither broker, nor card, nor flash. The power key ends it, and so do ten seconds
   without a cable.
@@ -332,7 +315,6 @@ One folder each in [games](games). Start one in the emulator, or on the camera, 
 ```sh
 cargo run --release -p windup
 cargo run --release -p windup -- --camera
-cargo run --release -p windup --features mute -- --camera    # without sound
 ```
 
 | Game | What it is |

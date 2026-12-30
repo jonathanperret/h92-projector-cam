@@ -25,7 +25,10 @@ At `0x39C2` (*read*):
    pins. The test: word 0 is `SPII`, and word 5 is word 1 XOR `SPII`. There is no checksum over the
    code.
 3. With no valid header it goes to the USB loop (`0x3792`). Until a computer has reset the bus, it
-   tries the flash again from time to time.
+   tries the flash again from time to time. The loop's argument decides: 0 here; 1 when the straps
+   ask for USB, and then it never looks at the flash (*read*, `0x37B4`; *run*). A program that calls
+   `0x37E6` itself gives 1 in `r1`: else a valid header starts the camera again after about 0.15 s
+   of the emulator's time (*run*).
 
 So **a flash whose header is wrong leads to USB by itself** (*run*; the needle below does the same,
 *seen*). A flash with a valid header and broken code does not: only the needle or the straps help.
