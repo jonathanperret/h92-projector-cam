@@ -49,6 +49,12 @@ The drivers fit the usual crates: the screen is a `DrawTarget` of
 [embedded-graphics](https://docs.rs/embedded-graphics), pins and delays are those of
 [embedded-hal](https://docs.rs/embedded-hal). There is a heap: `alloc` works.
 
+## The card's blocks
+
+`h.card.start()?` finds the card, `h.card.read_blocks(number, &mut buffer)?` and `write_blocks` move
+blocks of 512 bytes. The calls return when the card is done. A card that was taken out gives `Gone`,
+an empty slot `NoCard`.
+
 ## For those who change the SDK
 
 - A driver takes its peripheral's token from `Peripherals`, so that nothing is used twice. Register
@@ -63,3 +69,5 @@ The drivers fit the usual crates: the screen is a `DrawTarget` of
 - What does not touch registers has unit tests. They run on the computer, from the repository's main
   folder, where this folder's cargo settings do not apply:
   `cargo test --manifest-path sdk/Cargo.toml --target-dir sdk/target/host --lib`
+- Apps are tested in the emulator by [tests](tests), a crate for the computer: `cd sdk/tests && cargo test`. It needs
+  the dumps. Apps made only for that are in [test-apps](test-apps).

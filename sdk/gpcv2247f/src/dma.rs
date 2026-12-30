@@ -6,12 +6,16 @@ use crate::{cache, mem, peripherals, TimedOut};
 
 const START: u32 = 1;
 const RESET: u32 = 1 << 9;
-const TO_PERIPHERAL: u32 = 1 << 10;
-const FROM_PERIPHERAL: u32 = 1 << 11;
-const PACED: u32 = 1 << 14;
-/// Bit 8, interrupt; bits 5:4 and 3:2 as the BootROM and the stock firmware leave them, 0
-const INTERRUPT: u32 = 1 << 8;
+// Bits 8, 7, 6, 3 and 2 as in what the BootROM and the stock firmware write
+/// With the peripheral's address held, bits 6 and 7
+const TO_PERIPHERAL: u32 = 1 << 10 | 1 << 6;
+const FROM_PERIPHERAL: u32 = 1 << 11 | 1 << 7;
+const PACED: u32 = 1 << 14 | 1 << 2;
+const INTERRUPT: u32 = 1 << 8 | 1 << 3;
+/// The longest time allowed, in `R_DMA0_MISC`; the BootROM's
+const PATIENCE: u32 = 0xFF << 4;
 const BURST_8: u32 = 2 << 16;
+const WORDS: u32 = (Unit::Word as u32) << 12;
 
 /// Who gives the pace, and the address of its data register.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,6 +87,10 @@ impl Channel {
     pub fn done(&self) -> bool {
         R_DMA_INT.any(1 << self.n)
     }
+    /// Whether the transfer that is over ran out of time.
+    pub fn failed(&self) -> bool {
+        R_DMA_INT.any(0x10 << self.n)
+    }
     pub fn clear(&self) {
         R_DMA_INT.write(0x11 << self.n);
     }
@@ -106,7 +114,14 @@ impl Channel {
         self.reg(R_DMA0_SRC_ADDR).write(from);
         self.reg(R_DMA0_TAR_ADDR).write(to);
         self.reg(R_DMA0_TX_COUNT).write(count as u32);
-        self.reg(R_DMA0_CTRL).write(ctrl | INTERRUPT | START);
+        self.reg(R_DMA0_MISC).modify(|v| v & !0xFF0 | PATIENCE);
+        // Bursts for whole ones only, as the stock firmware does for the card
+        let burst = if count % 8 == 0 && ctrl & WORDS != 0 {
+            BURST_8
+        } else {
+            0
+        };
+        self.reg(R_DMA0_CTRL).write(ctrl | burst | INTERRUPT | START);
     }
 
     /// Starts `count` units from memory to a peripheral.
@@ -134,7 +149,7 @@ impl Channel {
         if from.is_empty() {
             return Ok(());
         }
-        let ctrl = BURST_8 | (Unit::Word as u32) << 12;
+        let ctrl = WORDS;
         self.go(
             mem::bus_address(from.as_ptr()),
             mem::bus_address(to.as_ptr()),
