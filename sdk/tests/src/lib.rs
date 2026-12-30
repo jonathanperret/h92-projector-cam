@@ -1,40 +1,128 @@
-//! Builds the SDK's example apps and starts them in the emulator.
-use h92emu::image;
+//! Runs an example app in the emulator, for the tests in `tests/`.
 use h92emu::machine::{Machine, Stop};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Once;
 
-/// Makes the ELF file of an example of the crate `h92`.
-pub fn example(name: &str) -> Vec<u8> {
-    let sdk: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+fn sdk() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
+}
+
+/// Builds the examples, with `options`, in a folder of `sdk/target`.
+fn build(folder: &str, options: &[&str]) {
     let mut cargo = Command::new("cargo");
-    // What this cargo set for the test is not for the other one, which has its own toolchain and target
-    for (key, _) in std::env::vars() {
-        if key.starts_with("CARGO") || key.starts_with("RUSTUP_TOOLCHAIN") || key == "RUSTC" {
-            cargo.env_remove(key);
+    cargo
+        .current_dir(sdk())
+        .args(["build", "--release", "--examples", "--quiet"]);
+    cargo
+        .arg("--target-dir")
+        .arg(Path::new("target").join(folder))
+        .args(options);
+    // The settings of the tests' own build are not for the apps; `rust-toolchain.toml` chooses for both
+    for name in [
+        "CARGO_BUILD_TARGET",
+        "CARGO_TARGET_DIR",
+        "RUSTFLAGS",
+        "RUSTC",
+        "RUSTDOC",
+    ] {
+        cargo.env_remove(name);
+    }
+    assert!(cargo.status().expect("cargo runs").success());
+}
+
+/// The ELF file of an example, with sound or without.
+fn elf(example: &str, mute: bool) -> Vec<u8> {
+    static BUILT: [Once; 2] = [const { Once::new() }; 2];
+    let (folder, options): (_, &[&str]) = match mute {
+        true => ("mute", &["--features", "h92/mute"]),
+        false => ("", &[]),
+    };
+    BUILT[mute as usize].call_once(|| build(folder, options));
+    let examples = Path::new("target")
+        .join(folder)
+        .join("armv4t-none-eabi/release/examples");
+    std::fs::read(sdk().join(examples).join(example)).unwrap()
+}
+fn dump(name: &str) -> Vec<u8> {
+    std::fs::read(sdk().join("../dumps").join(name)).unwrap()
+}
+
+pub struct App {
+    pub m: Machine,
+    /// Sound samples since the app started
+    pub sound: Vec<i16>,
+}
+
+impl App {
+    /// The example on a chip just switched on.
+    pub fn cold(example: &str) -> App {
+        App::on_chip(&elf(example, false))
+    }
+    /// The same, built with the feature `mute`.
+    pub fn muted(example: &str) -> App {
+        App::on_chip(&elf(example, true))
+    }
+    fn on_chip(elf: &[u8]) -> App {
+        let mut m = Machine::app(dump("bootrom.bin"), dump("flash.bin"), elf).unwrap();
+        m.power_key(false);
+        App { m, sound: vec![] }
+    }
+    /// The example in the place of the stock firmware, once that has started and played its first sound.
+    pub fn after_stock_firmware(example: &str, mute: bool) -> App {
+        let elf = elf(example, mute);
+        let mut m = Machine::from_reset(dump("bootrom.bin"), dump("flash.bin"));
+        m.power_key(true);
+        assert_eq!(m.run_for(1.5), Stop::Limit);
+        m.power_key(false);
+        assert_eq!(m.run_for(4.0), Stop::Limit);
+        m.take_over(&elf).unwrap();
+        m.take_sound();
+        App { m, sound: vec![] }
+    }
+    /// Lets the camera's time pass.
+    pub fn run(&mut self, seconds: f64) {
+        for _ in 0..(seconds * 100.0).round() as u32 {
+            assert_eq!(self.m.run_for(0.01), Stop::Limit, "{}", self.m.serial());
+            self.sound.extend(self.m.take_sound());
         }
     }
-    let done = cargo
-        .args(["build", "--release", "--quiet", "-p", "h92", "--example", name])
-        .current_dir(&sdk)
-        .status()
-        .expect("cargo does not start");
-    assert!(done.success(), "{name} does not build");
-    let file = sdk.join("target/armv4t-none-eabi/release/examples").join(name);
-    std::fs::read(file).unwrap()
+    /// Holds a key, by its code in the stock firmware, for 0.1 s, and gives the sound from then on for `seconds`.
+    pub fn press(&mut self, key: u32, seconds: f64) -> Vec<i16> {
+        self.sound.clear();
+        self.m.hold(Some(key));
+        self.run(0.1);
+        self.m.hold(None);
+        self.run(seconds - 0.1);
+        std::mem::take(&mut self.sound)
+    }
 }
 
-/// Starts an example alone in the camera: no stock firmware has run before it.
-pub fn start(name: &str) -> Machine {
-    let flash = vec![0xff; image::FLASH_SIZE];
-    let mut m = Machine::app(vec![0; image::ROM_SIZE], flash, &example(name)).unwrap();
-    m.power_key(false);
-    m
+/// The part of a sound between its first and last sample that is not 0.
+pub fn heard(samples: &[i16]) -> &[i16] {
+    let from = samples.iter().position(|s| *s != 0).expect("no sound");
+    let to = samples.iter().rposition(|s| *s != 0).unwrap();
+    &samples[from..=to]
 }
 
-/// Lets the app run; it must still be running after.
-pub fn run(m: &mut Machine, seconds: f64) {
-    assert_eq!(m.run_for(seconds), Stop::Limit, "{}", m.serial());
+/// Frequency of a tone by its upward zero crossings.
+pub fn frequency(samples: &[i16], rate: f64) -> f64 {
+    let ups: Vec<usize> = (1..samples.len())
+        .filter(|&i| samples[i - 1] < 0 && samples[i] >= 0)
+        .collect();
+    assert!(ups.len() > 2, "no tone");
+    (ups.len() - 1) as f64 * rate / (ups[ups.len() - 1] - ups[0]) as f64
+}
+
+/// How much of `hz` there is: about the amplitude of a sine of that frequency.
+pub fn amplitude(samples: &[i16], hz: f64, rate: f64) -> f64 {
+    let (mut re, mut im) = (0.0, 0.0);
+    for (i, s) in samples.iter().enumerate() {
+        let a = std::f64::consts::TAU * hz * i as f64 / rate;
+        re += *s as f64 * a.cos();
+        im += *s as f64 * a.sin();
+    }
+    2.0 * f64::hypot(re, im) / samples.len() as f64
 }
 
 /// Whether two colours differ by no more than `by` in red, green and blue.

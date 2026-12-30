@@ -52,6 +52,13 @@ pub mod image_conv {
         SOURCE2 = 0x20,
     );
 }
+pub mod dac {
+    //! `soc/audio.md`
+    regs!(0xC00E_0000;
+        R_DAC_CHA_CTRL = 0x0, R_DAC_CHA_DATA = 0x4, R_DAC_CHA_FIFO = 0x8,
+        R_DAC_CHB_CTRL = 0x20, R_DAC_CHB_DATA = 0x24, R_DAC_CHB_FIFO = 0x28, R_DAC_PGA = 0x2C,
+    );
+}
 pub mod system {
     //! `soc/clocks-power.md`
     regs!(0xD000_0000;

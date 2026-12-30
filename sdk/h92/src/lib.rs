@@ -27,6 +27,7 @@ mod panel;
 mod rt;
 pub mod screen;
 pub mod serial;
+pub mod sound;
 
 pub use embedded_graphics;
 pub use gpcv2247f as chip;
@@ -55,6 +56,7 @@ macro_rules! entry {
 pub mod prelude {
     pub use crate::keys::{Event, Key, Keys};
     pub use crate::screen::Screen;
+    pub use crate::sound::{Play, Voice};
     pub use crate::{println, sleep, Instant, Micros, H92};
     pub use alloc::{boxed::Box, format, string::String, vec, vec::Vec};
     pub use embedded_graphics::pixelcolor::Rgb565;
@@ -70,6 +72,7 @@ pub struct H92 {
     pub projector: lamp::Projector,
     /// The blue LED below the power button
     pub led: lamp::Led,
+    pub sound: sound::Sound,
 }
 
 impl H92 {
@@ -89,6 +92,7 @@ impl H92 {
             keys: keys::Keys::new(p.adc),
             projector: lamp::Projector::new(lamp),
             led: lamp::Led::new(led),
+            sound: sound::Sound::new(p.dac, p.timer4, p.dma1),
         }
     }
 }

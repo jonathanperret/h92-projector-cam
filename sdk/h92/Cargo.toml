@@ -9,6 +9,10 @@ publish.workspace = true
 bench = false
 test = false
 
+[features]
+# No sound for certain: see ../README.md
+mute = ["gpcv2247f/mute"]
+
 [dependencies]
 gpcv2247f = { path = "../gpcv2247f" }
 critical-section.workspace = true
@@ -22,6 +26,10 @@ test = false
 
 [[example]]
 name = "rows"
+test = false
+
+[[example]]
+name = "sound"
 test = false
 
 [lints]
