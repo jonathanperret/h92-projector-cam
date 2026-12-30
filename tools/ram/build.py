@@ -1,4 +1,4 @@
-"""Assembles each .s file here and in examples/ into a .bin with clang. The code must need no relocation but `bl` in the file.
+"""Assembles each .s file here, in examples/ and in ../../emulator/tests/data into a .bin with clang. The code must need no relocation but `bl` in the file.
 flash.inc is the common part of flash_rom.s and flash_disk.s.
     python3 tools/ram/build.py"""
 import os,struct,subprocess,tempfile
@@ -18,6 +18,6 @@ def assemble(src):
             struct.pack_into('<I',b,p,w&0xff000000|(((w&0xffffff)*4+value-p)//4)&0xffffff)
     return bytes(b)+bytes(-len(b)%4)
 if __name__=='__main__':
-    for d in(D,D+'/examples'):
+    for d in(D,D+'/examples',os.path.join(D,'../../emulator/tests/data')):
         for f in sorted(os.listdir(d)):
             if f.endswith('.s'): b=assemble(d+'/'+f); open(d+'/'+f[:-1]+'bin','wb').write(b); print(f[:-1]+'bin',len(b),'bytes')

@@ -29,8 +29,9 @@ pub const BACKLIGHT: u32 = 0x25;
 pub const PROJECTOR: u32 = 0x26;
 pub const LED: u32 = 0x27;
 
-const OUTPUT: u32 = 0xc000_0004;
-const DIRECTION: u32 = 0xc000_0008;
+pub const OUTPUT: u32 = 0xc000_0004;
+pub const DIRECTION: u32 = 0xc000_0008;
+pub const ATTRIBUTE: u32 = 0xc000_000c;
 
 impl Peripherals {
     /// Whether the processor drives this pin to 1.

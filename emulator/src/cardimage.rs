@@ -219,9 +219,201 @@ pub fn with_files(files: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> {
     Ok(card)
 }
 
+/// All the files on a card, FAT16 or FAT32, with the path of each: folders before the name, separated by `/`.
+pub fn files(card: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let fs = Volume::new(card)?;
+    let mut out = vec![];
+    let root = if fs.root_cluster == 0 {
+        fs.get(fs.root, fs.data - fs.root)
+    } else {
+        fs.chain(fs.root_cluster)?
+    };
+    fs.folder(&root, "", 0, &mut out)?;
+    Ok(out)
+}
+
+/// A volume being read; places are in bytes from the start of the card
+struct Volume<'a> {
+    card: &'a [u8],
+    fat: usize,
+    /// FAT32: 4 bytes for each cluster
+    wide: bool,
+    /// FAT16's root folder, and the first cluster
+    root: usize,
+    data: usize,
+    cluster: usize,
+    clusters: usize,
+    /// FAT32's; 0 on FAT16
+    root_cluster: usize,
+}
+
+impl<'a> Volume<'a> {
+    fn new(card: &'a [u8]) -> Result<Self, String> {
+        let mut v = Volume {
+            card,
+            fat: 0,
+            wide: false,
+            root: 0,
+            data: 0,
+            cluster: 0,
+            clusters: 0,
+            root_cluster: 0,
+        };
+        if v.number(510, 2) != 0xaa55 {
+            return Err("the card is not formatted".into());
+        }
+        // A card without a partition table begins with the volume itself: a jump
+        let start = match card[0] {
+            0xeb | 0xe9 => 0,
+            _ => v.number(454, 4) * SECTOR,
+        };
+        let field = |at, n| v.number(start + at, n);
+        if field(510, 2) != 0xaa55 || field(11, 2) != SECTOR || field(13, 1) == 0 {
+            return Err("no FAT volume of 512-byte sectors on the card".into());
+        }
+        let fat_size = match field(22, 2) {
+            0 => field(36, 4),
+            n => n,
+        };
+        let total = match field(19, 2) {
+            0 => field(32, 4),
+            n => n,
+        };
+        let fat = start + field(14, 2) * SECTOR;
+        let root = fat + field(16, 1) * fat_size * SECTOR;
+        let data = root + (field(17, 2) * 32).next_multiple_of(SECTOR);
+        let cluster = field(13, 1) * SECTOR;
+        let clusters = (start + total * SECTOR).saturating_sub(data) / cluster;
+        if clusters < 4085 {
+            return Err("FAT12 is not supported".into());
+        }
+        let wide = clusters >= 65525;
+        let root_cluster = if wide { field(44, 4) } else { 0 };
+        (v.fat, v.wide, v.root, v.data) = (fat, wide, root, data);
+        (v.cluster, v.clusters, v.root_cluster) = (cluster, clusters, root_cluster);
+        Ok(v)
+    }
+    /// The image may end early; zeros follow.
+    fn get(&self, at: usize, n: usize) -> Vec<u8> {
+        let have = self.card.get(at..).unwrap_or(&[]);
+        let mut d = have[..n.min(have.len())].to_vec();
+        d.resize(n, 0);
+        d
+    }
+    fn number(&self, at: usize, n: usize) -> usize {
+        let bytes = self.get(at, n);
+        bytes.iter().rev().fold(0, |v, b| v << 8 | *b as usize)
+    }
+    /// The contents of a chain of clusters
+    fn chain(&self, first: usize) -> Result<Vec<u8>, String> {
+        let mut out = vec![];
+        let (mut c, mut left) = (first, self.clusters);
+        while (2..self.clusters + 2).contains(&c) && left > 0 {
+            out.extend(self.get(self.data + (c - 2) * self.cluster, self.cluster));
+            c = if self.wide {
+                self.number(self.fat + 4 * c, 4) & 0xfff_ffff
+            } else {
+                self.number(self.fat + 2 * c, 2)
+            };
+            left -= 1;
+        }
+        let end = if self.wide { 0xfff_fff8 } else { 0xfff8 };
+        if c < end {
+            return Err(format!("a chain of clusters goes to {c:#x}"));
+        }
+        Ok(out)
+    }
+    fn folder(
+        &self,
+        records: &[u8],
+        path: &str,
+        depth: usize,
+        out: &mut Vec<(String, Vec<u8>)>,
+    ) -> Result<(), String> {
+        if depth > 16 {
+            return Err(format!("{path}: too deep"));
+        }
+        // The long name's parts come before the record, last part first
+        let mut long: Vec<u16> = vec![];
+        for r in records.as_chunks::<32>().0 {
+            let number = |at: usize| r[at] as usize | (r[at + 1] as usize) << 8;
+            match (r[0], r[11]) {
+                (0, _) => break,
+                (0xe5, _) => long.clear(),
+                (_, 0x0f) => {
+                    let at = [1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30];
+                    let part = at.map(|at| number(at) as u16);
+                    let units = part.into_iter().take_while(|u| *u != 0);
+                    long.splice(0..0, units);
+                }
+                // The volume's name
+                (_, a) if a & 8 != 0 => long.clear(),
+                (first, a) => {
+                    let name = match std::mem::take(&mut long) {
+                        l if l.is_empty() => plain_name(r),
+                        l => String::from_utf16_lossy(&l),
+                    };
+                    let cluster = number(26) | if self.wide { number(20) << 16 } else { 0 };
+                    let len = number(28) | number(30) << 16;
+                    let name = format!("{path}{name}");
+                    if a & FOLDER == 0 {
+                        let mut d = match len {
+                            0 => vec![],
+                            _ => self.chain(cluster).map_err(|e| format!("{name}: {e}"))?,
+                        };
+                        if d.len() < len {
+                            return Err(format!("{name}: shorter than its {len} bytes"));
+                        }
+                        d.truncate(len);
+                        out.push((name, d));
+                    } else if first != b'.' {
+                        let inner = self.chain(cluster).map_err(|e| format!("{name}: {e}"))?;
+                        self.folder(&inner, &(name + "/"), depth + 1, out)?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The name in a record that has no long one; bits 3 and 4 of byte 12 put its parts in small letters
+fn plain_name(r: &[u8; 32]) -> String {
+    let part = |d: &[u8], small: bool| {
+        let s = String::from_utf8_lossy(d).trim_end().to_string();
+        if small {
+            s.to_lowercase()
+        } else {
+            s
+        }
+    };
+    let (stem, ending) = (
+        part(&r[..8], r[12] & 8 != 0),
+        part(&r[8..11], r[12] & 16 != 0),
+    );
+    if ending.is_empty() {
+        stem
+    } else {
+        format!("{stem}.{ending}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn read_back() {
+        let files = [
+            ("a long name.txt", vec![1; 5]),
+            ("NOTE.TXT", vec![]),
+            ("PHOTO/PHO00001.JPG", vec![7; CLUSTER + 1]),
+        ]
+        .map(|(n, d)| (n.to_string(), d));
+        let card = with_files(&files).unwrap();
+        assert_eq!(super::files(&card).unwrap(), files);
+        assert!(super::files(&[0; 512]).is_err() && super::files(&[]).is_err());
+    }
 
     #[test]
     fn folders_and_long_names() {
