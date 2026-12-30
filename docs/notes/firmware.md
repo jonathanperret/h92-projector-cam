@@ -321,6 +321,12 @@ right results, and put the pointer and the memory back.
   line; with those line fills alone as uses it gives 3728, and all other results. Why is not known.
   `tags` was expected to show the page of the code that reads; it shows that of the program that
   invalidated the cache, also when a copy in another page reads.
+- **The flash's speed, on 2026-12-30**: `readahead` ran twice on the camera, with the same result,
+  and put everything back. It explains the 560 cycles that a second read of a word of the flash took
+  after the first in `flashcache`: the CPU gets the first word before the line fill ends, and a line
+  alone takes longer than one of several in a row, as the flash controller reads on by itself. The
+  610 cycles of `window`, noted before as the cost of a word, are those of words 16 bytes apart, the
+  slowest order of the five tried.
 - **`flush` in run_ram.py reads each of its addresses twice in a row**, for that rule: `FD28` loads
   its word once (*read*, `0x10558`), so with one read of each, as before, the eight line fills
   replaced the same way and the code's line could stay (*inferred*). Nothing was lost by it, as

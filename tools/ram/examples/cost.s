@@ -4,7 +4,7 @@
 @ internal RAM; 8 a read of R_CACHE_CTRL; 9 a read of a peripheral, R_TIMERF_PRELOAD; 10 a multiplication by 0x12345678.
 @ Argument 11: a write to the internal RAM, 0xF8000400, of the word that it holds; 12 a write to a peripheral, R_TIMERG_PRELOAD, of its own
 @ value, with timer G stopped; 13 a write to R_CACHE_CFG of its own value; 14 a read of R_SYSTEM_PLLEN; 15 a read of the flash through
-@ 0xB0000000, a new line each time, with CTRL of the flash controller as third value.
+@ 0xB0000000, 16 bytes further each time, with CTRL of the flash controller as third value; other orders take less, see readahead.s.
 @ Argument 16: 64 instructions without effect, run from the internal RAM; the third value: the same from the cache. A fetch from the
 @ internal RAM takes 1 + (second - third) / 67 cycles: 64, the return, and the two after it. First and second 0: the internal RAM did not keep the code, and nothing was run.
 @ Argument 0x100 + n, n up to 64: n writes with nothing between, each to a new line, then some 200 cycles without any. While the write buffer

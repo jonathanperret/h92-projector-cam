@@ -293,11 +293,11 @@ Not modelled:
   memory with `stm` is faster here. With 2 cycles for every instruction, an `stm` of eight registers
   included, a model of it would not make the time right.
 
-- The time that the flash takes: a word through its window costs
-  [610 cycles more](../docs/hardware/soc/clocks-power.md#cache) on the camera, a line fill from it
-  860, at 144 MHz. How this changes with the clocks, as in the first moments of a start, is not known.
-  Here the window is as fast as the SDRAM in the cache, so a program that copies itself from it
-  starts too soon.
+- The time that the flash takes: a word through its window costs [221 to 618
+  cycles](../docs/hardware/soc/clocks-power.md#cache) on the camera, by the order of the reads, as
+  the flash controller reads on by itself, and a line fill 863 to 1046, at 144 MHz. How this changes
+  with the clocks, as in the first moments of a start, is not known. Here the window is as fast as
+  the SDRAM in the cache, so a program that copies itself from it starts too soon.
 
 What the tests or the command line change from outside (`Bus::poke`) is seen by the CPU at once;
 what a part of the chip writes goes through `Bus::master_write`.

@@ -2,9 +2,11 @@
 
 `0xC0010000` (*read*, *run*). It gives the read-only window at `0xB0000000`, and at `0x30000000`
 through the [cache](clocks-power.md#cache), where [what a read costs](clocks-power.md#cache) is:
-some 610 CPU cycles for a word, 860 for a line of 16 bytes (*seen*). It also sends commands. The
-names are the members of the *SDK*'s `SPIFC_SFR`; its bits agree with the stock firmware's code. The
-bits of `CTRL` from 2 to 8 and those of `PARA` are *read* with the *SDK*'s meaning.
+some 470 CPU cycles for a word, 221 for each of consecutive ones upwards, 863 to 1046 for a line of
+16 bytes (*seen*). It reads on by itself, at least one word past what was asked, and keeps the last
+word (*inferred* from these times). It also sends commands. The names are the members of the *SDK*'s
+`SPIFC_SFR`; its bits agree with the stock firmware's code. The bits of `CTRL` from 2 to 8 and those
+of `PARA` are *read* with the *SDK*'s meaning.
 
 The enhance byte is the one that some flash commands take after the address, to skip the command
 next time. `CMD` bit 13 (`SPIFC_CMD_ONCE`): the stock firmware sets it with an enhance byte other

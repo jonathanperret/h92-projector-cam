@@ -8,7 +8,7 @@
 | `0x20000000` | 8 MiB | SDRAM | *seen*; the size from the data sheet. In the cache, its lines are not those of address 0 (*seen*) |
 | `0x30000000` | 8 MiB | Flash, read-only window, through the [cache](clocks-power.md#cache); used as the source address of the image | *seen*: four words equal to those at `0xB0000000` |
 | `0xA0000000` | 8 MiB | SDRAM again, same contents, without the [cache](clocks-power.md#cache) | *seen* |
-| `0xB0000000` | 8 MiB | Flash, read-only window, without the cache, some 610 cycles for a read | *seen*: the dump was read there |
+| `0xB0000000` | 8 MiB | Flash, read-only window, without the cache, [221 to 618 cycles](clocks-power.md#cache) for a read, by the order | *seen*: the dump was read there |
 | `0xC0000000`–`0xDFFFFFFF` | | Peripherals, below | *read* |
 | `0xF0000000` | 32 KiB | BootROM | *seen* |
 | `0xF7000000` | | [Cache tags](clocks-power.md#cache), one MiB apart for each of 4 ways | *seen* |

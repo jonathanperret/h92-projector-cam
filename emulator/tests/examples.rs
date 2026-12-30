@@ -376,7 +376,7 @@ fn modes() {
 }
 
 /// Which words of the flash readahead.s reads, how long after one another, and from a line that the cache has or not. The
-/// time of a read of the flash is not modelled: on the camera it is some 610 cycles. The rest is put back, and nothing
+/// time of a read of the flash is not modelled: on the camera it is 22 to 618 cycles, by the order. The rest is put back, and nothing
 /// is written to the flash controller.
 #[test]
 fn readahead() {
@@ -446,7 +446,7 @@ fn readahead() {
         let (r, reads, off) = watch(&mut e, 0x5_0000 | order as u32);
         println!("readahead, order {order}: {r:x?}, interrupts off for {off} cycles");
         assert_eq!((r[0], reads.len()), (1, 64));
-        // The camera takes some 610 cycles more for each of the 64
+        // The camera takes up to some 610 cycles more for each of the 64
         assert!(off + 64 * 610 < 72_000);
         for (row, start) in reads.chunks(32).zip([0xb001_0000u32, 0xb004_0000]) {
             for (i, x) in row.iter().enumerate() {

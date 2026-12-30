@@ -43,8 +43,8 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [replace](#replace-which-way-a-line-fill-replaces) | The same, corrected after the camera | 16 16 0 16, 16 0 16 16, 16 0 16 16, 8 0, twice: **an invalid way first; a write that hits is a use of the way, the line fill of a read is not; fetches ahead bring lines in** |
 | [cost](#cost-of-an-access) | The same less 1 cycle for each load and 3 for the multiplication; 6 a turn for the empty loop | **Read that hits 3 cycles, that misses 20.6, past the cache 19.4; write 2, past the cache 8; internal RAM and timer 8** |
 | [single, tags, writeback, lock](#the-cache-more-of-it) | The same, corrected after the camera | **Only a hit is a use of the way, not a word fetched ahead; an invalid tag holds the page of the program that invalidated it; write back works, without write-allocate; a locked line stays until its range is invalidated** |
-| [cost2, window, sram, flashcache](#the-cache-more-of-it) | The same costs, less 1 cycle for each load, but for the flash, which is not modelled as slow | **Internal RAM: write 7, fetch 6; flash 610, a line of it 860**; a second read soon after the first takes 560 |
-| [readahead](#readahead-the-flash-after-a-first-word) | The addresses and the waits, each checked; the flash is not modelled as slow | Not yet run on the camera |
+| [cost2, window, sram, flashcache](#the-cache-more-of-it) | The same costs, less 1 cycle for each load, but for the flash, which is not modelled as slow | **Internal RAM: write 7, fetch 6; a word of the flash every 16 bytes 610, a line of it 860**; a [second read](#readahead-the-flash-after-a-first-word) soon after the first takes 560 |
+| [readahead](#readahead-the-flash-after-a-first-word) | The addresses and the waits, each checked; the flash is not modelled as slow | **The first word comes before the line fill ends, and the flash controller reads on by itself**: consecutive words upwards 221 cycles each, far apart 475, 16 bytes apart 618 |
 | [counters, buffer](#the-cache-more-of-it) | Neither has a model | **Writes count, accesses past the cache do not; 11 writes in a row at 2 cycles, then 5 each** |
 | [sensor](#sensor-which-image-sensor-is-it) | The same, corrected after the camera | Registers `0x09` to `0x0B`: `0x01`, `0x08`, `0x48`, a JX-H63P |
 | [projector](#projector-lamp-and-fan) | `IOC6` at 1 for 0.2000 s, then 1.0000 s | The same times; **the lamp lights, the fan turns, and the USB logo is projected** |
@@ -700,10 +700,10 @@ every value means.
 | `counters` | cache.s, 6 | Do the two counters count writes, and accesses past the cache? | Writes yes, as a hit only if they hit; past the cache and registers no |
 | `cost2` | [cost.s](../../tools/ram/examples/cost.s), 11 to 14 | Writes to the internal RAM and to registers, a read at `0xD0000000` | 7 cycles; 6 for a timer's register, 2 for `R_CACHE_CFG`; 7 |
 | `buffer` | cost.s, `0x100` + n and `0x200` + n | How many writes does the write buffer take? | 11 in a row cost 2 cycles each, those after them about 5; 8 each past the cache |
-| `window` | cost.s, 15 | A read of the flash through `0xB0000000` | 607 and 619 cycles |
+| `window` | cost.s, 15 | A read of the flash through `0xB0000000`, 16 bytes further each time | 607 and 619 cycles; [other orders](#readahead-the-flash-after-a-first-word) take less |
 | `sram` | cost.s, 16 | A fetch from the internal RAM | 6 cycles: 414 for 64 instructions and the return, 78 from the cache |
 | `writeback` | modes.s, 0 | Does write back work as described? | Yes; a write that misses goes to the memory |
-| `flashcache` | modes.s, 1 | Is the flash at `0x30000000` cached, and what does a line fill from it cost? | Yes; 867 cycles for each of 16 new lines, with the loop. The second read of a word took 560 cycles in all three runs, the first 466 or 468 |
+| `flashcache` | modes.s, 1 | Is the flash at `0x30000000` cached, and what does a line fill from it cost? | Yes; 867 cycles for each of 16 new lines, with the loop. The second read of a word took 560 cycles in all three runs, the first 466 or 468: it [waits for the line fill](#readahead-the-flash-after-a-first-word) |
 | `lock` | modes.s, 2 | What does the lockdown command do, and what unlocks a line? | The line comes in and stays; the invalidate command on its range unlocks it |
 
 `single` ran once, `window`, `sram`, `writeback`, `flashcache` and `lock` three times, the others
@@ -715,8 +715,7 @@ accesses are a miss of the measuring code itself, so each number of hits after i
 
 Why does a second read of the same word of the flash, just after the first,
 [take longer than it](soc/clocks-power.md#cache)? Two causes are possible, or both: the CPU gets its
-word before the line fill ends, and the flash controller reads further than it was asked. **Not yet
-run on the camera.** [readahead.s](../../tools/ram/examples/readahead.s)
+word before the line fill ends, and the flash controller reads further than it was asked. [readahead.s](../../tools/ram/examples/readahead.s)
 
 ```asm
         ldr     r0, [r4, #UPCOUNT]
@@ -738,9 +737,15 @@ run on the camera.** [readahead.s](../../tools/ram/examples/readahead.s)
 Each point has a line that the cache does not have, after 5120 cycles without a read of the flash.
 Timer F counts, at half the CPU's clock.
 
-| Result | What it would mean (*inferred*) |
-|---|---|
-| The second read of the line gets shorter by as much as the wait gets longer, down to 12 | The CPU gets its word before the line fill ends |
-| It stays as long up to some wait, and is then 12 at once | It does not wait for the line fill, but asks the flash again |
-| Reads upwards through `0xB0000000` take clearly less than words far apart; after a long wait the next word, or the next line, takes less than a first read | The controller reads ahead |
-| All five orders take the same, and so does the next line after a long wait | It does not |
+On the camera, two runs with the same result (*seen*), in cycles:
+
+| Second read | First, second and the wait together | Costs, once the wait is long enough |
+|---|---|---|
+| The same word, or the last one of the line | 1044 to 1048 | 10, a hit, from about 590 on |
+| The first word of the next line | 1234 to 1238 | 16 to 18, from 750 on |
+| Past the cache, the next word | 658 to 662 | 16, from 202 on |
+| Past the cache, `0x10000` further | | 466 to 502, whatever the wait |
+
+32 in a row: the same word 22.1 each, upwards 221.5, downwards and far apart 474.6, 16 bytes apart
+618.5. **Both causes are true** (*inferred*); what follows from it is on the page of the
+[cache](soc/clocks-power.md#cache).

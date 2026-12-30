@@ -7,6 +7,8 @@
 @ Argument 0x50000 + order: 32 reads past the cache, of 0 the same word, 1 consecutive words upwards, 2 downwards, 3 words 16 bytes apart,
 @   4 words 0x1C710 bytes apart. Values: cycles of the 32, with their loop; the same from another address; the loop with a read that hits
 @   each time; CTRL of the flash controller.
+@ The camera: the first word comes before the line fill ends, and the flash controller reads on by itself; the numbers are in
+@   docs/hardware/soc/clocks-power.md.
 @ Cycles are a multiple of 2, and those of one read include some 9 of the measurement. Before each first read the flash is left alone for
 @ 5120 cycles. Interrupts are off for less than 0.5 ms.
 @ Result: 1 when done, 0 when timer F is in use, 0x10 unknown argument, 0x11 the cache is not as the stock firmware sets it
