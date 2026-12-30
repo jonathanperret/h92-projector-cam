@@ -37,6 +37,9 @@ external line 0 and on a start during a picture count too.
 | What replaces the BootROM by the SDRAM at address 0? | a *guess* | RAM: read `0xD0200000` to `+0x3FC` and `0xC0000100` to `+0x17C`; then look in the BootROM for the write |
 | What does timer source B do? Does the count go beyond 16 bits? | [timers](soc/timers.md) | RAM: a free timer (5 to 7) against timer 3, for each value of source B; then a preload of `0xFFF0`, to see whether it overflows at `0x10000` |
 | Do the time bases work as described? | *read* | RAM: start one with its interrupt off, watch bit 15 |
+| Does the board have the card's other three data wires, on `IOC13` to `IOC15`? | the stock firmware uses one ([sd](soc/sd.md)); `IOC13` is perhaps an output of the screen | Bench first: continuity from the socket's contacts 1, 8 and 9 to the chip's pins 19 to 21. Not by trying: the card would drive `IOC13` too |
+| Does our card driver work after the stock firmware, and at 36 MHz? | [sd](soc/sd.md): it follows the stock firmware, *run* only | RAM: an app that reads the first MiB twice, compares, and prints clock and speed |
+| Does our flash driver read the ID and the unique number, and does the window at `0xB0000000` still work after it? | [spi-flash](soc/spi-flash.md): it follows the stock firmware, *run* only | RAM: the app [flash](../../sdk/test-apps/src/bin/flash.rs), which only reads; compare with the numbers on [its page](camera/flash.md) |
 | Which IRQ wins when several wait? | the emulator: the lowest | RAM: mask all, raise two timers' flags, read `0xD0100028` |
 | Source of IRQ `0x27` | [interrupts](soc/interrupts.md) | RAM: mask all, read the pending number while each part is used |
 | Are +0x8, +0xC and +0x10 of a port what the *SDK* says? What does each attribute give? | [gpio](soc/gpio.md) | RAM and bench: on a pin that goes nowhere (to be found first), the eight settings, with a meter and a 10 kΩ resistor to each supply |

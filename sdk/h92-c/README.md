@@ -23,8 +23,8 @@ app asks for ([more](../README.md#without-sound)).
 ## The C library
 
 There is no full C library, only what the headers in [include](include) list: `string.h`,
-`strings.h`, `stdlib.h`, `ctype.h`, `assert.h`, and printing from `stdio.h`; no files, no `errno`, no
-`math.h`. `stdint.h`, `stddef.h`, `stdarg.h`, `limits.h` and the like come with clang.
+`strings.h`, `stdlib.h`, `ctype.h`, `assert.h`, and printing from `stdio.h`; no `fopen`, no `errno`,
+no `math.h`. Files of the memory card have functions of their own in `h92.h`. `stdint.h`, `stddef.h`, `stdarg.h`, `limits.h` and the like come with clang.
 
 ## With another build system
 

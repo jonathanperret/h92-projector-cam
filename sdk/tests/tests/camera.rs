@@ -1,5 +1,5 @@
 //! Apps that work on pictures.
-use h92_app_tests::{close, App};
+use h92_app_tests::{App, close};
 
 #[test]
 fn a_picture_in_rows_is_turned_for_the_screen() {

@@ -9,6 +9,7 @@
 extern crate alloc;
 
 mod board;
+mod card;
 mod draw;
 mod heap;
 mod printf;

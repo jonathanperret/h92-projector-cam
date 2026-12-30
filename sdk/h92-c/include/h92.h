@@ -3,9 +3,9 @@
  * The program is `int main(void)`. It has the whole camera: the stock firmware does not run beside it. When it returns,
  * the camera restarts with the program in its flash; so it does at any time when the power key is held for 3 seconds.
  *
- * There are no threads. Call these functions from the program only, never from an interrupt (the `fill` of a sound). What is wrong and can be
- * noticed (a bad address, a block freed twice, a failed assert) stops the program with a message on the screen; a key
- * then restarts the camera. */
+ * There are no threads. Call these functions from the program only, never from an interrupt (the `fill` of a sound).
+ * What is wrong and can be noticed (a bad address, a block freed twice, a failed assert) stops the program with a
+ * message on the screen; a key then restarts the camera. */
 #ifndef H92_H
 #define H92_H
 #include <stdbool.h>
@@ -107,6 +107,10 @@ uint32_t h92_sound_play(const int16_t *samples, size_t count, uint32_t rate, int
  * rate; false: that was the last one. It must be quick, and may call nothing of this header. The program must be ready
  * for it to come between any two of its instructions. */
 uint32_t h92_sound_stream(bool (*fill)(int16_t *samples, size_t count, void *data), void *data);
+/* Around a change of several variables that `fill` reads: no interrupt comes in between. For some microseconds only.
+ *     bool on = h92_interrupts_off();  ...  h92_interrupts_restore(on); */
+bool h92_interrupts_off(void);
+void h92_interrupts_restore(bool on);
 /* Ends within 8 ms: at once would click. Samples may be freed once h92_sound_is_playing says false. */
 void h92_sound_stop(uint32_t voice);
 void h92_sound_stop_all(void);
@@ -115,6 +119,80 @@ void h92_sound_set(uint32_t voice, uint32_t rate, int volume);
 bool h92_sound_is_playing(uint32_t voice);
 /* The part of the processor's time that mixing takes, in thousandths, over the last second. */
 uint32_t h92_sound_load(void);
+
+/* ---- Memory card: FAT16, FAT32 and exFAT, with folders and long names in UTF-8.
+ *
+ * Paths start at the root folder, "GAMES/level 1.bin"; small and capital letters are the same. The card is found by
+ * itself, also after a change. Never write to "xno_upgrade.bin" in the root folder: the stock firmware takes it for an
+ * update. */
+
+/* The functions that give an int give 0, or one of these. */
+enum h92_card_problem {
+    H92_NO_CARD = -1, /* none in the slot, or taken out; open files are lost */
+    H92_CARD_FAILS = -2,
+    H92_NO_FILE_SYSTEM = -3,
+    H92_CARD_DAMAGED = -4,
+    H92_NOT_FOUND = -5,
+    H92_EXISTS = -6,
+    H92_BAD_NAME = -7,
+    H92_DENIED = -8, /* a folder for a file, a folder not empty, a file that is read only */
+    H92_CARD_FULL = -9,
+    H92_IN_USE = -10, /* a file is open for reading any number of times, or once for writing */
+    H92_TOO_MANY_OPEN = -11, /* 8 */
+    H92_NO_MEMORY = -12,
+};
+/* A few words for the user. */
+const char *h92_card_text(int problem);
+/* Whether there is a card that can be used. The other functions do the same by themselves. */
+int h92_card_mount(void);
+/* Whether the card is still the one last used. Fast enough for every picture. */
+bool h92_card_is_present(void);
+
+/* A whole file into a block for free(). A 0, not counted in the size, follows the contents. */
+int h92_card_load(const char *path, void **data, size_t *size);
+/* These are on the card when they return. h92_card_save makes the file or replaces what is in it. */
+int h92_card_save(const char *path, const void *data, size_t size);
+int h92_card_append(const char *path, const void *data, size_t size);
+int h92_card_delete(const char *path); /* a file or an empty folder */
+int h92_card_rename(const char *from, const char *to);
+int h92_card_create_folder(const char *path);
+
+typedef struct {
+    uint64_t size;
+    bool is_folder, is_hidden;
+    char name[766];
+} h92_card_entry;
+/* Calls `each` for what a folder holds, "" being the root folder, until it gives false. */
+int h92_card_list(const char *folder, bool (*each)(const h92_card_entry *entry, void *data), void *data);
+/* What is under this path. `entry` can be NULL, to know only whether there is something. */
+int h92_card_look(const char *path, h92_card_entry *entry);
+
+/* A file piece by piece. Pieces of 32 KiB and more, from positions that 512 divides, are the fastest. */
+typedef struct h92_file h92_file;
+enum h92_file_mode {
+    H92_READ = 0,
+    H92_EDIT = 1,    /* to read and write a file that exists */
+    H92_REPLACE = 2, /* makes it, or empties it */
+    H92_APPEND = 3,
+};
+int h92_file_open(h92_file **file, const char *path, int mode);
+/* The number of bytes, less than `size` only at the end of the file; below 0 a problem. */
+ptrdiff_t h92_file_read(h92_file *file, void *to, size_t size);
+/* What is written is on the card after h92_file_flush or h92_file_close. */
+int h92_file_write(h92_file *file, const void *from, size_t size);
+int h92_file_seek(h92_file *file, uint64_t to);
+uint64_t h92_file_position(const h92_file *file);
+uint64_t h92_file_size(const h92_file *file);
+int h92_file_flush(h92_file *file);
+/* The file is closed even if this gives a problem. */
+int h92_file_close(h92_file *file);
+
+/* ---- Flash, only to read */
+
+/* The whole flash, 8 MiB, as memory. */
+const uint8_t *h92_flash(size_t *size);
+/* 16 bytes that no other camera has. */
+bool h92_unique_number(uint8_t to[16]);
 
 /* ---- Time */
 

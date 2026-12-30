@@ -80,3 +80,18 @@ pub extern "C" fn h92_sound_is_playing(voice: u32) -> bool {
 pub extern "C" fn h92_sound_load() -> u32 {
     camera().sound.load()
 }
+
+/// Keeps interrupts from coming, `fill` among them; whether they could before.
+#[no_mangle]
+pub extern "C" fn h92_interrupts_off() -> bool {
+    let on = h92::chip::interrupt::enabled();
+    h92::chip::interrupt::disable();
+    on
+}
+#[no_mangle]
+pub extern "C" fn h92_interrupts_restore(on: bool) {
+    if on {
+        // SAFETY: they were on before, as the caller says
+        unsafe { h92::chip::interrupt::enable() }
+    }
+}

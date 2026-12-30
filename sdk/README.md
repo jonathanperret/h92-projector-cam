@@ -42,18 +42,23 @@ To run it on the camera, the camera needs the
 
 With the feature `mute` of the crate `h92`, off by default, an app runs as usual, with the same
 timings, but **the loudspeaker stays silent**: the converter gets only zeros, at volume 0, and its
-last stage stays off, whatever the app asks of `h.sound` or of the drivers. Only an app that writes
-the sound output's registers by itself could go around it.
+last stage is never switched on, whatever the app asks of `h.sound` or of the drivers. Only an app
+that writes the sound output's registers by itself could go around it.
 
 ```sh
 cargo run --release --example sound --features h92/mute -- --camera
 ```
+
+The section `.h92.sound` of the ELF file says how an app was built: it holds `mute` or `sound`.
+
+An app that plays nothing leaves the sound output alone, muted or not.
 
 ## Crates
 
 | Crate | What it holds | Described in |
 |---|---|---|
 | [h92](h92) | The camera: start-up, screen, keys, projector, and what else is on its board | [hardware/camera](../docs/hardware/camera) |
+| [fat](fat) | The files of a card, for any kind of disk; used through `h92::card` | |
 | [h92-c](h92-c) | The camera for programs in C | [h92.h](h92-c/include/h92.h) |
 | [gpcv2247f](gpcv2247f) | The chip: one module for each peripheral | [hardware/soc](../docs/hardware/soc) |
 
@@ -63,6 +68,36 @@ The drivers fit the usual crates: the screen is a `DrawTarget` of
 
 A picture held in rows (`screen::Rows`) goes to the screen with `h.screen.show_rows`, turned by the
 chip in 2.7 ms ([example](h92/examples/rows.rs)).
+
+## The memory card
+
+```rust
+let fs = h.card.mount()?;                         // call it again at any time: it notices another card
+let level = fs.read("GAMES/level 1.bin")?;        // the whole file, a Vec<u8>
+fs.write("GAMES/score.txt", b"1200")?;            // makes or replaces it; `append` adds to it
+for entry in fs.list("GAMES")? {
+    println!("{} {}", entry.name, entry.size);
+}
+let mut film = fs.open("VIDEO/film.bin")?;        // piece by piece: read, seek; `create` to write
+let n = film.read(&mut buffer)?;
+```
+
+- FAT16 and FAT32, long names, folders; FAT12 and exFAT work too. Small and capital letters in a
+  path are the same.
+- What `write`, `append`, `delete`, `rename` and `create_folder` do is on the card when they return.
+  What goes to an open file is there after `flush` or `close`.
+- An error has a text for the user: `println!("{e}")`. A card taken out gives `NoCard`; `mount`
+  again when there is one.
+- Large pieces are fast, small ones are not: read a file whole, or 32 KiB and more at a time.
+- **Never write to `xno_upgrade.bin` in the root folder**: the stock firmware takes that file for an
+  update.
+- `h.card.read_blocks` and `write_blocks` move blocks of 512 bytes without the file system.
+
+## The flash
+
+`h.flash` only reads: `contents()` is the whole flash as a slice, `id()` tells the kind of chip, and
+`unique_number()` gives 16 bytes that no other camera has. **The SDK has no way to write the flash,
+and must not get one**: the camera starts from it.
 
 ## In C
 
@@ -92,5 +127,6 @@ It needs clang beside rustup; on a Mac, the one of Xcode's command line tools wi
 - What does not touch registers has unit tests. They run on the computer, from the repository's main
   folder, where this folder's cargo settings do not apply:
   `cargo test --manifest-path sdk/Cargo.toml --target-dir sdk/target/host --lib`
-- [tests](tests) runs the examples, in Rust and in C, in the emulator, and looks at what comes out. In
-  that folder: `cargo test --release`
+- Apps are tested in the emulator by [tests](tests), a crate for the computer:
+  `cd sdk/tests && cargo test`. It needs the dumps. It runs the examples, in Rust and in C, and
+  apps made only for tests, in [test-apps](test-apps).

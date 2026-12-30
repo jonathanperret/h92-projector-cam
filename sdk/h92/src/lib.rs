@@ -20,6 +20,8 @@
 #![cfg_attr(target_os = "none", no_std)]
 extern crate alloc;
 
+pub mod card;
+pub mod flash;
 pub mod keys;
 pub mod lamp;
 mod panel;
@@ -36,7 +38,7 @@ pub use gpcv2247f::system::{external_power, power_off, restart};
 pub use gpcv2247f::time::{sleep, Delay, Instant, Micros};
 pub use gpcv2247f::TimedOut;
 
-use gpcv2247f::{gpio, Peripherals};
+use gpcv2247f::{dma, gpio, Peripherals};
 #[cfg(target_os = "none")]
 pub use rt::heap_free;
 
@@ -72,6 +74,9 @@ pub struct H92 {
     pub projector: lamp::Projector,
     /// The blue LED below the power button
     pub led: lamp::Led,
+    pub card: card::Card,
+    /// For reading only
+    pub flash: flash::Flash,
     pub sound: sound::Sound,
 }
 
@@ -87,11 +92,14 @@ impl H92 {
             )
         };
         serial::start(p.uart1);
+        let card = card::Card::new(p.sdc0, dma::Channel::new(p.dma0), &p.pins);
         H92 {
             screen: screen::Screen::new(p.display, p.image_conv, &p.pins, light),
             keys: keys::Keys::new(p.adc),
             projector: lamp::Projector::new(lamp),
             led: lamp::Led::new(led),
+            card,
+            flash: flash::Flash::new(p.spifc),
             sound: sound::Sound::new(p.dac, p.timer4, p.dma1),
         }
     }

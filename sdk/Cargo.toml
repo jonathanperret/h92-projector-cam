@@ -1,5 +1,5 @@
 [workspace]
-members = ["gpcv2247f", "h92", "h92-c"]
+members = ["fat", "gpcv2247f", "h92", "h92-c", "test-apps"]
 exclude = ["tests"]
 resolver = "2"
 

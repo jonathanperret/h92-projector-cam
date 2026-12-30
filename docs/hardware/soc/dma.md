@@ -18,6 +18,12 @@
 | 0x1F8 | `R_DMA_CEMODE` | Bits 11:8: the fifth bit of the request of channels 0 to 3 (*read*; the *SDK* has no such bits) |
 | 0x1FC | `R_DMA_INT` | Bit n: channel n done; bit n + 4: out of time, which our code takes as a failure; bit n + 8: busy (*SDK*). Write 1 to clear |
 
+**Control as written** (*read*): `0x22109` for a copy (BootROM, seen below); `0x498D` from SPI0 and
+`0x454D` to it (BootROM); `0x2698D` from the card and `0x2654D` to it (stock firmware, `0x1AA80`).
+So bits 2 and 7 go with a peripheral as the source, 2 and 6 as the destination, 3 and 8 are always set, and
+a count of words that 8 divides gets burst 2, one that only 4 divides burst 1. The time allowed is
+255 in the BootROM; for the card, a quarter of the blocks, between 64 and 255.
+
 | Request | Peripheral | Its data register |
 |---|---|---|
 | `0x06` | SPI0, out | `0xC0090008` |

@@ -52,6 +52,20 @@ pub mod image_conv {
         SOURCE2 = 0x20,
     );
 }
+pub mod spifc {
+    //! `soc/spi-flash.md`
+    regs!(0xC001_0000;
+        R_SPIFC_CTRL = 0x0, R_SPIFC_CMD = 0x4, R_SPIFC_PARA = 0x8, R_SPIFC_ADDRL = 0xC, R_SPIFC_ADDRH = 0x10,
+        R_SPIFC_RX_RD = 0x18, R_SPIFC_TX_BC = 0x1C, R_SPIFC_RX_BC = 0x20, R_SPIFC_EXT_CTRL = 0x2C,
+    );
+}
+pub mod sdc {
+    //! `soc/sd.md`
+    regs!(0xC026_0000;
+        R_SDC_DATA_TX = 0x0, R_SDC_DATA_RX = 0x4, R_SDC_CMMAND = 0x8, R_SDC_ARGUMENT = 0xC, R_SDC_RESPONSE = 0x10,
+        R_SDC_STATUS = 0x14, R_SDC_CTRL = 0x18, R_SDC_INTEN = 0x1C, SDC_24 = 0x24, SDC_28 = 0x28,
+    );
+}
 pub mod dac {
     //! `soc/audio.md`
     regs!(0xC00E_0000;

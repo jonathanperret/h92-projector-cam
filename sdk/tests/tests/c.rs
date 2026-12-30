@@ -1,5 +1,7 @@
 //! Apps in C.
-use h92_app_tests::{frequency, heard, App};
+use fatfs::FatType;
+use h92_app_tests::{App, empty_card, files, fill, frequency, heard, noise, read};
+use h92emu::periph::sdc::Card;
 
 #[test]
 fn the_c_library_works() {
@@ -44,4 +46,39 @@ fn a_muted_app_in_c_is_silent() {
     assert!(app.sound.iter().all(|s| *s == 0));
     // The output's volume
     assert_eq!(app.m.bus.per.latched(0xC00E_002C) & 63, 0);
+}
+
+#[test]
+fn files_of_the_card() {
+    let mut card = empty_card(34, FatType::Fat32);
+    let big = noise(200_003, 5);
+    let on_it: [(&str, &[u8]); 4] = [
+        ("Folder/A long name, with é.txt", "contents, with é".as_bytes()),
+        ("Folder/big.bin", &big),
+        ("Folder/old.txt", b"old"),
+        ("At the root.txt", b"12345"),
+    ];
+    fill(&mut card, &on_it);
+    let mut app = App::in_c_with_card("tests/files.c", card);
+    app.run(4.0);
+    let said = app.m.serial();
+    for line in [
+        "text: contents, with é, 17",
+        "nothing: not found on the card",
+        "entry Folder 0 1",
+        "entry At the root.txt 5 0",
+        "take it out",
+    ] {
+        assert!(said.contains(line), "{line}: {said}");
+    }
+    let Card { mut data, size, .. } = app.m.bus.per.sdc.card.take().unwrap();
+    app.run(1.0);
+    assert!(app.m.serial().contains("all is well"), "{}", app.m.serial());
+    data.resize(size, 0);
+    let on_it = files(&mut data);
+    assert!(read(&on_it, "New/copy.bin") == big);
+    assert_eq!(read(&on_it, "New/Note 2.txt"), b"one, Two");
+    assert_eq!(read(&on_it, "empty"), b"");
+    let left = on_it.root_dir().open_dir("Folder").unwrap();
+    assert!(left.open_file("old.txt").is_err());
 }
