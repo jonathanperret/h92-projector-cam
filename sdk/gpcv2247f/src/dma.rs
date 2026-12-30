@@ -100,11 +100,16 @@ fn serve() {
 /// One channel. All channels share the interrupt line [`crate::interrupt::Irq::Dma`].
 pub struct Channel {
     n: u8,
+    /// The stream that it is in, and whether that goes to the peripheral
+    stream: Cell<Option<(Request, bool)>>,
 }
 
 impl Channel {
     pub fn new<T: Token>(_: T) -> Channel {
-        let c = Channel { n: T::NUMBER };
+        let c = Channel {
+            n: T::NUMBER,
+            stream: Cell::new(None),
+        };
         c.reset();
         c
     }
@@ -116,6 +121,7 @@ impl Channel {
     }
     /// Stops what the channel does.
     pub fn reset(&self) {
+        self.stream.set(None);
         self.reg(R_DMA0_CTRL).write(RESET);
         self.reg(R_DMA0_CTRL).write(0);
         self.clear();
@@ -166,6 +172,7 @@ impl Channel {
     fn go(&self, from: u32, to: u32, count: usize, ctrl: u32) {
         cache::drain();
         // A channel stays on after a transfer with the card, and would start at the count, in the direction of before
+        self.stream.set(None);
         self.reg(R_DMA0_CTRL).write(RESET);
         self.clear();
         self.reg(R_DMA0_SRC_ADDR).write(from);
@@ -192,12 +199,14 @@ impl Channel {
         self.select(to.number);
         let ctrl = PACED | TO_PERIPHERAL | (unit as u32) << 12;
         self.go(mem::bus_address(from), to.register, count, ctrl);
+        self.stream.set(Some((to, true)));
     }
     /// The next buffer of a stream, when the one before is over: the peripheral's own queue bridges the gap.
     ///
     /// # Safety
     /// As for [`Channel::send`].
     pub unsafe fn continue_send(&mut self, from: *const u8, count: usize, to: Request) {
+        self.same_stream((to, true));
         self.go_on(mem::bus_address(from), to.register, count);
     }
     /// Starts `count` units from a peripheral to memory. When it is over, [`cache::invalidate`] the memory before
@@ -218,6 +227,7 @@ impl Channel {
         self.select(from.number);
         let ctrl = PACED | FROM_PERIPHERAL | (unit as u32) << 12;
         self.go(from.register, mem::bus_address(to), count, ctrl);
+        self.stream.set(Some((from, false)));
     }
     /// One more buffer for a stream, while the one before is being filled or right after it: the channel goes on to it
     /// by itself.
@@ -225,7 +235,17 @@ impl Channel {
     /// # Safety
     /// As for [`Channel::receive`].
     pub unsafe fn continue_receive(&mut self, to: *mut u8, count: usize, from: Request) {
+        self.same_stream((from, false));
         self.go_on(from.register, mem::bus_address(to), count);
+    }
+    /// The count starts a channel with the control that it has, so only a stream may go on.
+    fn same_stream(&self, stream: (Request, bool)) {
+        debug_assert_eq!(
+            self.stream.get(),
+            Some(stream),
+            "DMA channel {}: no such stream runs",
+            self.n
+        );
     }
     /// Source, target, count, in this order, with the control word left as it is: as the stock firmware does.
     fn go_on(&self, from: u32, to: u32, count: usize) {

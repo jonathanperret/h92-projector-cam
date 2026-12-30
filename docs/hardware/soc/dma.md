@@ -67,6 +67,14 @@ to the card after a read, with `0x2654D` written to `R_DMA0_CTRL` last:
 it, 900 of 900 writes were right, whatever the delay before the write to `R_DMA0_CTRL` (*seen*). The
 stock firmware resets a channel in this way when it allocates it and when it frees it (*read*).
 
+**Rule for every driver: reset the channel before each new start.** The only exception is the next
+buffer of a running stream, with the same request, direction and control word. The fault was *seen*
+with the card only, whose driver changes the direction on one channel. That it affects the other
+peripherals and copies in memory in the same way is *inferred*; whether bit 0 of `R_DMA0_CTRL` stays
+1 after a copy or a transfer with SPI0 is not known. The emulator reports it as a mistake of the
+program for every channel, whatever the peripheral: a count written after a transfer without a
+reset, then a different control word.
+
 ## Copy a sprite
 
 A channel can copy a small image into a larger one, and skip the pixels of one colour

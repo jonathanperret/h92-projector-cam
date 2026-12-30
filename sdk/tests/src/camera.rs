@@ -62,6 +62,7 @@ impl Camera {
         while !done(self) {
             let stop = self.m.run(100_000, &[], |_| {});
             assert!(stop == Stop::Limit, "{stop:?} after:\n{}", self.said());
+            crate::no_mistake(&self.m);
             assert!(self.m.cpu.steps < end, "nothing more after:\n{}", self.said());
         }
     }

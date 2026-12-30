@@ -58,6 +58,13 @@ fn c_elf(source: &str) -> Vec<u8> {
 pub fn dump(name: &str) -> Vec<u8> {
     std::fs::read(sdk().join("../dumps").join(name)).unwrap()
 }
+/// Fails if a program has used a peripheral in a way that the emulator lets pass and the camera does not.
+pub fn no_mistake(m: &Machine) {
+    if let Some(mistake) = &m.bus.per.dma.mistake {
+        panic!("{mistake}; after:\n{}", m.serial());
+    }
+}
+
 /// The camera, reset, with the stock firmware. Without its flash chip's own numbers the firmware takes itself for a copy,
 /// and leaves out one sound in four, by a random number: the start-up sound too, and so its start is shorter.
 pub fn stock_firmware() -> Machine {
@@ -124,6 +131,7 @@ impl App {
         for _ in 0..(seconds * 100.0).round() as u32 {
             assert_eq!(self.m.run_for(0.01), Stop::Limit, "{}", self.m.serial());
             self.sound.extend(self.m.take_sound());
+            no_mistake(&self.m);
         }
     }
     /// What was written to the sound output's registers since the app started: address and value.

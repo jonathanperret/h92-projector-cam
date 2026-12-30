@@ -3,6 +3,35 @@ use fatfs::FatType;
 use h92_app_tests::{Camera, SECOND, built, empty_card, files, fill, noise, read};
 use h92emu::periph::sdc::Card;
 
+/// A write to the card right after a read failed when the DMA channel was still set for the read.
+#[test]
+fn written_between_reads_beside_sound_and_microphone() {
+    let elf = std::fs::read(built("test-apps", "--bin", "card_beside_sound")).unwrap();
+    let whole = noise(300_001, 4);
+    let mut card = empty_card(40, FatType::Fat32);
+    fill(&mut card, &[("in.bin", &whole)]);
+    let mut c = Camera::with_app(Some(card), &elf);
+    let said = c.until_said(60 * SECOND, "over");
+    for line in ["work: true", "heard: true", "sounds: true"] {
+        assert!(said.contains(line), "{said}");
+    }
+    let mut card = c.card().to_vec();
+    let size = c.m.bus.per.sdc.card.as_ref().unwrap().size;
+    card.resize(size, 0);
+    // Both file tables: where the first one starts and how long each is, from the volume's first block
+    let word = |at: usize, n: usize| card[at..at + n].iter().rev().fold(0, |v, b| v << 8 | *b as usize);
+    let volume = word(454, 4) * 512;
+    let (first, length) = (volume + word(volume + 14, 2) * 512, word(volume + 36, 4) * 512);
+    let tables = &card[first..first + 2 * length];
+    // An entry of 4 bytes for each block of the three files
+    assert!(tables[..length].iter().filter(|b| **b != 0).count() > 3 * whole.len() / 512);
+    assert!(tables[..length] == tables[length..], "the two file tables differ");
+    let on_it = files(&mut card);
+    for name in ["in.bin", "one.bin", "two.bin"] {
+        assert!(read(&on_it, name) == whole, "{name}");
+    }
+}
+
 fn files_app(mut card: Vec<u8>, name: &str) {
     let elf = std::fs::read(built("test-apps", "--bin", "files")).unwrap();
     let (big, edited) = (noise(1_500_003, 2), noise(3000, 3));
