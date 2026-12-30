@@ -1,5 +1,6 @@
 //! The example `sound`: what comes out of the converter.
-use h92_app_tests::{amplitude, frequency, heard, App};
+use h92_app_tests::{amplitude, elf, frequency, heard, section, App};
+use h92emu::cpu::Memory;
 
 const RATE: f64 = 16_000.0;
 /// Codes of the keys
@@ -71,11 +72,16 @@ fn a_stream_has_no_gaps() {
     }
 }
 
-/// With the feature `mute` the samples keep coming, all of them 0, and the output is at volume 0 with its last stage
-/// off, at every moment.
+/// Bits of the control registers that belong to the last stage, its level and the reference voltage
+const ANALOGUE: u32 = 0x107F;
+const SUPPLY: u32 = 0xD000_0064;
+
+/// With the feature `mute` the samples keep coming, all of them 0, at volume 0, and the analogue part stays as it was.
 #[test]
 fn a_muted_app_is_silent() {
     for mut app in [App::muted("sound"), App::after_stock_firmware("sound", true)] {
+        let before = app.m.bus.per.latched(CONTROL) & ANALOGUE;
+        let supply = app.m.bus.per.latched(SUPPLY) & 0x100;
         let mut samples = vec![];
         for step in 0..300 {
             // The first tone, then the keys: chord, tune, blow, tone, engine
@@ -83,13 +89,63 @@ fn a_muted_app_is_silent() {
             app.m.hold((step % 60 > 40).then_some(key));
             app.run(0.02);
             samples.append(&mut app.sound);
-            assert_eq!(app.m.bus.per.latched(CONTROL) & 0xF, 0);
             if !samples.is_empty() {
                 assert_eq!(app.m.bus.per.latched(VOLUME) & 63, 0);
-                assert_eq!(app.m.bus.per.latched(CONTROL) & 0x40, 0x40);
             }
         }
         assert!(samples.len() > 60_000, "{}", samples.len());
         assert!(samples.iter().all(|s| *s == 0));
+        assert_eq!(app.m.bus.per.latched(SUPPLY) & 0x100, supply);
+        let fade = app
+            .m
+            .bus
+            .log
+            .entries
+            .iter()
+            .filter(|((a, write, ..), _)| *a == VOLUME && *write);
+        assert!(fade.flat_map(|(_, e)| &e.values).all(|v| v & 0x3F < 31));
+        let control = app
+            .m
+            .bus
+            .log
+            .entries
+            .iter()
+            .filter(|((a, write, ..), _)| *a == CONTROL && *write);
+        for v in control.flat_map(|(_, e)| &e.values) {
+            assert_eq!(v & ANALOGUE, before, "{v:#x}");
+        }
     }
+}
+
+/// An app that plays nothing writes nothing to the output, but to end a sound of the stock firmware.
+#[test]
+fn a_quiet_app_leaves_the_output_alone() {
+    let mut app = App::cold("hello");
+    app.run(1.0);
+    assert_eq!(app.output_writes(), []);
+    let mut app = App::after_stock_firmware("hello", false);
+    app.run(1.0);
+    assert_eq!(app.output_writes(), []);
+    assert_eq!(app.m.bus.per.latched(TIMER) & 0x2000, 0);
+
+    // Should the loader leave a sound of the stock firmware unended, the volume goes down one step at a time
+    let mut app = App::after_stock_firmware("hello", false);
+    let volume = 31;
+    for (register, value) in [(CONTROL, 0xB80F), (VOLUME, volume), (TIMER, 0x2060)] {
+        app.m.bus.write32(register, value);
+    }
+    app.m.bus.log.entries.clear();
+    app.run(1.0);
+    assert_eq!(app.m.bus.per.latched(VOLUME) & 0x3F, 0);
+    assert_eq!(app.m.bus.per.latched(TIMER) & 0x2000, 0);
+    let entries = app.m.bus.log.entries.iter();
+    let written = entries.filter(|((a, write, ..), _)| *write && (0xC00E_0000..0xC00E_0040).contains(a));
+    let written: Vec<_> = written.map(|((a, ..), e)| (*a, e.values[0] & 0x3F, e.count)).collect();
+    assert_eq!(written, [(VOLUME, volume - 1, volume as u64)]);
+}
+
+#[test]
+fn the_file_says_whether_it_is_muted() {
+    assert_eq!(section(&elf("hello", true), ".h92.sound"), Some(&b"mute"[..]));
+    assert_eq!(section(&elf("hello", false), ".h92.sound"), Some(&b"sound"[..]));
 }

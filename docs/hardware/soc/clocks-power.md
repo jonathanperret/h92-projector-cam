@@ -114,9 +114,24 @@ driver, `drv_l1_rtc.h`. All *read*, but for what is marked:
 | `0x50` | `R_EXTRTC_INT_ENABLE` | Same bits. With an alarm set, the stock firmware sets bit 2 too before it switches off; its start writes 0 |
 | `0x60` | `R_EXTRTC_PWM_CTRL` | Written by the stock firmware; two PWM outputs in the *SDK*, with periods and preloads at `0x62` to `0x69` |
 
-Interrupt line `0x23`. The counter holds the time since the start of the year that the stock
-firmware keeps in its settings, in the flash: [the emulator's
-notes](../../../emulator/README.md#date-and-time).
+Interrupt line `0x23`.
+
+**To read a register** (*read*, `0x13BF4`): number in +0x4, `0x2` in +0xC, wait for bit 0 of +0x10,
+take the value from +0x14. **To write one** (`0x13E34`): number in +0x4, value in +0x8, set bit 0 of
++0xC, wait for bit 0 of +0x10, then, for the registers named above, until bit 4 of `0x00` is 0.
+
+**The date.** The counter holds the time since the start of a year (*read*, `0x7ECC8`), which the
+stock firmware keeps in its settings in the flash. The word at `0x1EC` of the flash says where they
+are, `0x5C9000` in the dump (*read*, `0x67770`):
+
+| Offset | Content |
+|---|---|
+| 0x0 | `OJE`, then 0 |
+| 0x4 | Days from 1 January 1970 to the first of that year: 20454 in the dump, for 2026 |
+| 0x44 | Sum of the bytes 0x0 to 0x40, 32 bits (*read*, `0x36084`; right in the dump) |
+
+The stock firmware packs the days since then in 12 bits (*read*, `0x70EF8`), so a date more than
+4095 days after the start of that year does not fit.
 
 ## Switching off, and on again
 

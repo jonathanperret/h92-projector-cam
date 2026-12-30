@@ -42,12 +42,32 @@ To run it on the camera, the camera needs the
 
 With the feature `mute` of the crate `h92`, off by default, an app runs as usual, with the same
 timings, but **the loudspeaker stays silent**: the converter gets only zeros, at volume 0, and its
-last stage stays off, whatever the app asks of `h.sound` or of the drivers. Only an app that writes
-the sound output's registers by itself could go around it.
+last stage is never switched on, whatever the app asks of `h.sound` or of the drivers. Only an app
+that writes the sound output's registers by itself could go around it.
 
 ```sh
 cargo run --release --example sound --features h92/mute -- --camera
 ```
+
+The section `.h92.sound` of the ELF file says how an app was built: it holds `mute` or `sound`.
+
+An app that plays nothing leaves the sound output alone, muted or not.
+
+### Checking the drivers on the camera
+
+The example `check` tries the timers, the clocks, the I2C and the microphone, one after the other,
+in about 10 seconds. It plays nothing, sets no clock and writes nothing to the flash. Each line on the
+screen starts with `ok` or `NO` and ends with what is expected.
+
+```sh
+cargo run --release --example check --features h92/mute -- --camera
+```
+
+Hum while it asks for it. Below each result of the microphone, a line gives the lowest and the
+highest sample, the mean, the number of jumps from one end of the range to the other (`j`) and of
+blocks of 10 ms equal to one of the two next (`t`). On the camera the mean is far from both ends, a
+higher gain gives a wider range, and `j` and `t` are 0. In the emulator `t` is 98, since its tone
+comes back every millisecond.
 
 ## Crates
 

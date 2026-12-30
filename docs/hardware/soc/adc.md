@@ -22,8 +22,7 @@ shift it right by 4.
 
 The camera's buttons and battery are on input 0: [keys](../camera/keys.md).
 
-Registers from +0x40 are set with the sound input: `R_MIC_SETUP` and the like in the *SDK*. Not
-looked at.
+Registers from +0x40 belong to the [microphone](audio.md#microphone).
 
 **Example:** [adc](../examples.md#adc-buttons-and-battery).
 
