@@ -9,7 +9,8 @@
 //! - The controller answers most standard requests itself. The driver tells `usb_device` of a new configuration as if
 //!   the request had come, so that its state is right.
 //!
-//! No DMA: the processor moves the data.
+//! The processor moves the packets that the classes read and write. Much at once goes by DMA: [`send_long`] and
+//! [`receive_long`].
 use crate::reg::Reg;
 use crate::regs::system::R_SYSTEM_MIPI_CTRL;
 use crate::regs::usb::*;
@@ -21,7 +22,12 @@ use usb_device::bus::{PollResult, UsbBus};
 use usb_device::endpoint::{EndpointAddress, EndpointType};
 use usb_device::{Result, UsbDirection, UsbError};
 
+mod long;
 mod speeds;
+
+pub use long::{
+    accept_packet, cancel_long, long_active, long_received, one_packet_at_a_time, receive_long, send_long, LONG_UNIT,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Speed {
@@ -195,6 +201,7 @@ pub fn disconnect() {
     for dma in [RUDC_EP12DMA, RUDC_EP7DMA] {
         dma.write(0);
     }
+    long::forget();
     // Whatever becomes of the reset, the transceiver goes off
     let _ = reset_controller();
     RUDLC_SET0.set(SOFT_DISCONNECT);
@@ -220,10 +227,24 @@ fn reset_controller() -> core::result::Result<(), TimedOut> {
 /// The transceiver's settings of the stock firmware, for high speed; what they mean is not known
 fn tune_transceiver() {
     for (register, value) in [(1, 0x3B), (0xC, 0x83), (0xE, 0x79), (0x15, 0xC), (0x16, 0), (0x18, 5)] {
-        RUDPHYI2CDR.write(register << 8 | value);
-        RUDPHYI2CCR.write(7);
-        let _ = RUDPHYI2CCR.wait_clear(1, Micros(1000));
+        // Without the settings the link may still work
+        let _ = set_transceiver_register(register, value);
     }
+}
+/// Reads a register of the transceiver, which has its own bus behind the controller. It must be on.
+pub fn transceiver_register(number: u8) -> core::result::Result<u8, TimedOut> {
+    RUDPHYI2CDR.write((number as u32) << 8);
+    transceiver_command(1 << 2)?;
+    Ok(RUDPHYI2CDR.read() as u8)
+}
+pub fn set_transceiver_register(number: u8, value: u8) -> core::result::Result<(), TimedOut> {
+    RUDPHYI2CDR.write((number as u32) << 8 | value as u32);
+    transceiver_command(1 << 2 | 1 << 1)
+}
+fn transceiver_command(what: u32) -> core::result::Result<(), TimedOut> {
+    const GO: u32 = 1;
+    RUDPHYI2CCR.write(what | GO);
+    RUDPHYI2CCR.wait_clear(GO, Micros(1000))
 }
 
 fn stop_bulk() {
@@ -257,6 +278,20 @@ fn listen_bulk() {
     RDLCIF_UDLC.write(BULK_RECEIVED);
     RDLCIE_UDLC.set(BULK_RECEIVED);
     REP12_CTRL.set(OUT_ON);
+}
+/// Stops both bulk endpoints, so that the queue can be used for something else. Not if a packet has come: it stays in the
+/// queue, and `events` will tell of it.
+fn stop_listening() -> Result<()> {
+    stop_bulk();
+    if RDLCIE_UDLC.any(BULK_RECEIVED) {
+        // It listened, and a packet may be on its way
+        sleep(LONGEST_PACKET);
+        if RDLCIF_UDLC.any(BULK_RECEIVED) {
+            return Err(UsbError::WouldBlock);
+        }
+        RDLCIE_UDLC.clear(BULK_RECEIVED);
+    }
+    Ok(())
 }
 fn bulk_received() -> usize {
     // The low byte; the high one is in the next register
@@ -382,12 +417,15 @@ impl State {
     fn listen(&mut self) {
         self.turned = false;
         let queue = self.busy >> TO_COMPUTER & 1 | self.waiting >> FROM_COMPUTER & 1;
-        if self.configured && queue == 0 && self.allocated(FROM_COMPUTER, 1) {
+        let already = RDLCIE_UDLC.any(BULK_RECEIVED);
+        if self.configured && queue == 0 && !already && self.allocated(FROM_COMPUTER, 1) && long::may_listen() {
             listen_bulk();
         }
     }
     fn configure(&mut self) {
         stop_bulk();
+        RDLCIE_UDLC.clear(BULK_SENT | BULK_RECEIVED);
+        long::forget();
         (self.configured, self.busy, self.waiting, self.stalled) = (true, 0, 0, [0; 2]);
         self.listen();
         self.setup = Some(SET_CONFIGURATION_1);
@@ -431,7 +469,7 @@ impl State {
         if event(RESET) {
             return PollResult::Reset;
         }
-        if self.turned {
+        if long::look() || self.turned {
             self.listen();
         }
         let (mut ep_setup, mut ep_out, mut ep_in_complete) = (0, 0, 0);
@@ -475,9 +513,13 @@ impl State {
         }
         if event(BULK_RECEIVED) {
             ep_out |= 1 << FROM_COMPUTER;
+            long::unread(true);
         }
         self.busy &= !ep_in_complete;
         self.waiting |= ep_out;
+        let (sent, received) = long::events();
+        ep_in_complete |= (sent as u16) << TO_COMPUTER;
+        ep_out |= (received as u16) << FROM_COMPUTER;
         if ep_setup | ep_out | ep_in_complete != 0 {
             return PollResult::Data {
                 ep_out,
@@ -539,19 +581,10 @@ impl State {
             if d.len() > bulk_packet() {
                 return Err(UsbError::BufferOverflow);
             }
-            if self.waiting >> FROM_COMPUTER & 1 != 0 {
+            if self.waiting >> FROM_COMPUTER & 1 != 0 || long_active() {
                 return Err(UsbError::WouldBlock);
             }
-            stop_bulk();
-            if RDLCIE_UDLC.any(BULK_RECEIVED) {
-                // It listened, and a packet may be on its way: it must be read before the queue is emptied. `events` will
-                // tell of it.
-                sleep(LONGEST_PACKET);
-                if RDLCIF_UDLC.any(BULK_RECEIVED) {
-                    return Err(UsbError::WouldBlock);
-                }
-                RDLCIE_UDLC.clear(BULK_RECEIVED);
-            }
+            stop_listening()?;
             send_bulk(d);
         } else {
             return Err(UsbError::InvalidEndpoint);
@@ -593,6 +626,7 @@ impl State {
         drain(REP12_VB, REP12_PIPO, to);
         REP12_CTRL.set(PACKET_TAKEN);
         self.waiting &= !(1 << n);
+        long::unread(false);
         self.listen();
         Ok(len)
     }
@@ -656,6 +690,8 @@ impl UsbBus for Usb {
         self.with(|s| {
             stop_bulk();
             empty_dma();
+            RUDC_IRQ_ENABLE.write(0);
+            long::forget();
             RNEWEP_IE.write(0);
             RDLCIE_UDLC.write(ALWAYS);
             *s = State {
