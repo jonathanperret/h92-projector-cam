@@ -35,23 +35,39 @@ fn line_coding(bauds: u32) -> Vec<u8> {
     d
 }
 
-/// The computer sees the device go, once and for long enough, then the next one
+/// The device goes, long enough for the computer to notice, and two more come. Gives the last one:
+/// - of an app that takes the bus or the serial port, after the link that every app starts with;
+/// - of the stock firmware, which disconnects once more by itself.
 fn after_an_unplug(c: &mut Camera, seconds: f64) -> Device {
     let before = c.m.bus.per.usb.host.unplugged;
     assert!(
         c.m.usb_until(1.0, |m| m.bus.per.usb.host.device.is_none()).unwrap(),
         "no unplug"
     );
-    let gone = c.m.cpu.steps;
-    assert!(
-        c.m.usb_until(3.0, |m| m.bus.per.usb.connected()).unwrap(),
-        "no connection"
-    );
-    assert!(c.m.cpu.steps - gone > SECOND / 5);
-    let d = c.m.enumerated(seconds).unwrap();
-    // The stock firmware disconnects once more by itself
-    let times = if d.id() == OURS { 1 } else { 2 };
-    assert_eq!(c.m.bus.per.usb.host.unplugged, before + times);
+    let (mut wait, mut gaps) = (3.0, vec![]);
+    loop {
+        let (gone, times) = (c.m.cpu.steps, c.m.bus.per.usb.host.unplugged);
+        let next = |m: &Machine| m.bus.per.usb.connected() || m.bus.per.usb.host.unplugged != times;
+        assert!(c.m.usb_until(wait, next).unwrap(), "no connection");
+        if c.m.bus.per.usb.host.unplugged != times {
+            // The link came and went between two looks
+            continue;
+        }
+        gaps.push(c.m.cpu.steps - gone);
+        let end = |m: &Machine| m.bus.per.usb.host.device.is_some() || m.bus.per.usb.host.unplugged != times;
+        assert!(c.m.usb_until(seconds, end).unwrap(), "no device");
+        if c.m.bus.per.usb.host.unplugged == times {
+            break;
+        }
+        wait = seconds;
+    }
+    assert_eq!(c.m.bus.per.usb.host.unplugged, before + 2);
+    let d = c.m.enumerated(0.0).unwrap();
+    if d.id() != OURS {
+        // How long its second one lasts is the stock firmware's own affair
+        gaps.truncate(1);
+    }
+    assert!(gaps.iter().all(|g| *g > SECOND / 5), "{gaps:?}");
     d
 }
 

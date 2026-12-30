@@ -1,5 +1,19 @@
-//! The USB socket: the camera as a serial port of the computer, or as any device that a class of the crate
-//! [`usb_device`] makes.
+//! The USB socket: the link to our tools on the computer, a serial port, a disk, or any device that
+//! a class of the crate [`usb_device`] makes. One of them at a time.
+//!
+//! **Every app starts with the link**, which the start-up connects before `main`. The computer can
+//! then read what the app prints, send it text, look at its screen, press its keys and end it:
+//! `tools/usb_link.py`, `tools/remote.py`, `tools/run_app.py`. The app needs to do nothing for it.
+//!
+//! ```ignore
+//! println!("also on the computer");
+//! let mut buffer = [0; 64];
+//! let n = h.usb.read(&mut buffer);        // text from the computer
+//! ```
+//!
+//! [`Usb::serial`] and [`Usb::bus`] end the link and start a device of their own: the computer sees
+//! one device go and another come. [`Usb::disk`] takes the place of the link or the serial port,
+//! and gives it back.
 //!
 //! ```ignore
 //! let mut serial = h.usb.serial();
@@ -10,15 +24,16 @@
 //! serial.write(&buffer[..n]);
 //! ```
 //!
-//! **Loading the next app without touching the camera**: a computer that opens the serial port at 1200 bauds and closes
-//! it brings the loader, see [`restart_to_loader`].
+//! **Loading the next app without touching the camera**: a computer brings the loader by a request
+//! of the link, or by opening the serial port at 1200 bauds and closing it, see
+//! [`restart_to_loader`].
 //!
-//! For a firmware, whose serial port should always be there:
+//! For a firmware, which a computer should always reach:
 //!
 //! ```ignore
-//! h.usb.serial();                         // when a cable comes; from then on a computer can load an app
+//! h.usb.connect();                        // when a cable comes; done at the start-up
 //! if h92::usb::is_connected() { .. }      // a computer, not a charger
-//! h.usb.disk(&mut h.card, end);           // instead of the serial port, which comes back after it
+//! h.usb.disk(&mut h.card, end);           // instead of the link, which comes back after it
 //! h.usb.stop();                           // when the cable has gone
 //! h92::usb::restart_to_download_mode();   // to repair the flash
 //! ```
@@ -80,8 +95,8 @@ impl Usb {
         Usb { token: Some(token) }
     }
 
-    /// The bus for the classes of [`usb_device`], once: `None` if it was taken before. The app must call
-    /// `UsbDevice::poll` often, or from the interrupt `Irq::Usb`.
+    /// The bus for the classes of [`usb_device`], once: `None` if it was taken before. The link
+    /// ends. The app must call `UsbDevice::poll` often, or from the interrupt `Irq::Usb`.
     pub fn bus(&mut self, speed: Speed) -> Option<UsbBusAllocator<Bus>> {
         self.end_link();
         Some(UsbBusAllocator::new(Bus::new(self.token.take()?, speed)))
@@ -94,10 +109,9 @@ impl Usb {
         }
     }
 
-    /// Connects the camera to the computer, as one device that works in the interrupt from then on: every app starts so,
-    /// and [`Usb::bus`] and [`Usb::serial`] end it. A program on the
-    /// computer, `tools/usb_link.py`, can then read what is printed, and bring the loader for the next app. Does nothing
-    /// if it is connected already.
+    /// Connects the link, one device that works in the interrupt from then on. Every app starts
+    /// with it, so this is only needed after [`Usb::stop`]. Does nothing if it is connected
+    /// already.
     ///
     /// # Panics
     /// If [`Usb::bus`] or [`Usb::serial`] was called before, and [`Usb::stop`] was not.
@@ -112,8 +126,9 @@ impl Usb {
         composite::with(|d| d.functions.link.received().take(to)).unwrap_or(0)
     }
 
-    /// Makes the camera a serial port (CDC-ACM), which needs no driver on the computer. It works in the interrupt from
-    /// then on. Takes a quarter of a second the first time.
+    /// Makes the camera a serial port (CDC-ACM), which needs no driver on the computer. The link
+    /// ends. The port works in the interrupt from then on. Takes a quarter of a second the first
+    /// time.
     ///
     /// # Panics
     /// If [`Usb::bus`] was called before.
@@ -142,8 +157,9 @@ impl Usb {
         Serial(())
     }
 
-    /// Ends the serial port, and leaves the bus. Whether there was one. [`Usb::serial`] and [`Usb::bus`] can then be called again;
-    /// the [`Serial`]s of before do nothing, or serve the new port.
+    /// Ends the link or the serial port, and leaves the bus. Whether there was one.
+    /// [`Usb::connect`], [`Usb::serial`] and [`Usb::bus`] can then be called again; the [`Serial`]s
+    /// of before do nothing, or serve the new port.
     pub fn stop(&mut self) -> bool {
         if composite::stop() {
             self.is_free();
@@ -168,8 +184,8 @@ impl Usb {
     }
 }
 
-/// Whether a computer has set the camera up as its serial port ([`Usb::serial`]): a charger never does. A second or so after
-/// the cable or the call.
+/// Whether a computer has set the camera up, with the link or the serial port: a charger never
+/// does. A second or so after the cable or the call.
 pub fn is_connected() -> bool {
     gpcv2247f::system::external_power() && {
         with(|d| d.configured()).unwrap_or(false) || composite::with(|d| d.configured()).unwrap_or(false)
@@ -359,8 +375,7 @@ pub(crate) fn print(args: Arguments) {
 /// Which one depends on what the flash holds, all of which is checked first; it is only read.
 ///
 /// - **The stock firmware**, whole and with its USB commands unlocked: a copy of it starts from RAM, as if the power key
-///   were held, and shows its disk, never its webcam, which takes no app. Without a card that takes 7 seconds more. With
-///   the feature `mute`, the copy makes no sound.
+///   were held, and shows its disk, never its webcam, which takes no app. Without a card that takes 7 seconds more.
 /// - **Anything else**: the SDK's own loader. It is part of every app, and needs neither the flash nor a card. The screen
 ///   says that it waits. The power key, or ten seconds without a cable, end it as an app ends.
 ///

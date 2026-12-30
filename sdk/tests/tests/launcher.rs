@@ -1,6 +1,6 @@
 //! The launcher: what it shows, how it starts apps, and how they come back.
 use fatfs::FatType;
-use h92_app_tests::{Camera, SECOND, built, empty_card, fill};
+use h92_app_tests::{Camera, SECOND, built, empty_card, fill, section};
 use h92emu::machine::Stop;
 use h92emu::periph::sdc::Card;
 use std::path::{Path, PathBuf};
@@ -277,7 +277,10 @@ fn install_tool() {
 
     assert!(run(&[&hello, &wad]).0);
     let app = on_card("HELLO.ELF").unwrap();
-    assert!(app.len() < 100_000 && app.starts_with(b"\x7fELF"));
+    // Without what only a debugger needs. The link and the loader, in every app, are 70,000 bytes
+    assert!(app.len() < 150_000 && app.starts_with(b"\x7fELF"));
+    let has = |elf: &[u8]| section(elf, ".symtab").is_some();
+    assert!(has(&std::fs::read(&hello).unwrap()) && !has(&app));
     assert_eq!(on_card("doom1.wad").unwrap(), [7; 100_000]);
     assert!(run(&[&hello, &wad]).1.contains("there already"));
 

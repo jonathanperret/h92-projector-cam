@@ -1,7 +1,8 @@
 //! The image sensor sends pictures when another program takes the memory over: none may arrive there.
 use fatfs::FatType;
-use h92_app_tests::{Camera, SECOND, built, dump, empty_card, stock_firmware};
+use h92_app_tests::{Camera, SECOND, built, empty_card, stock_firmware};
 use h92emu::elf::App;
+use h92emu::image::patch_usb_unlock;
 use h92emu::machine::{Machine, Stop};
 use h92emu::periph::sdc::Card;
 use std::path::Path;
@@ -91,10 +92,13 @@ fn to_another_app() {
     check(&mut c, ok, &App::new(&hello).unwrap().segments);
 }
 
-/// The port opened at 1200 bauds and closed. The stock firmware is not changed but for a few words (`rt.rs`).
+/// The port opened at 1200 bauds and closed, with a stock firmware that takes apps: otherwise the
+/// SDK's own loader comes. The stock firmware is not changed but for a few words (`rt.rs`).
 #[test]
 fn to_the_stock_firmware_over_usb() {
     let mut m = stock_firmware();
+    patch_usb_unlock(&mut m.bus.per.flash.data).unwrap();
+    let flash = m.bus.per.flash.data.clone();
     m.bus.per.sdc.card = Some(Card::new(card()));
     m.power_key(true);
     let mut c = Camera { m };
@@ -105,17 +109,21 @@ fn to_the_stock_firmware_over_usb() {
     c.m.enumerated(4.0).unwrap();
     c.m.bus.per.uart.out.clear();
     c.m.take_over(&read(built("test-apps", "--bin", "sensor_on"))).unwrap();
-    c.m.enumerated(3.0).unwrap();
+    // The disk goes first
+    assert!(c.m.usb_until(1.0, |m| m.bus.per.usb.host.device.is_none()).unwrap());
+    let port = c.m.enumerated(3.0).unwrap();
+    assert_eq!(port.strings[1].as_deref(), Some("H92 projector camera"));
     let touch = |c: &mut Camera| {
         c.m.control_out([0x21, 0x22, 3, 0, 0, 0], &[]).unwrap();
         c.m.control_out([0x21, 0x20, 0, 0, 0, 0], &[0xB0, 4, 0, 0, 0, 0, 8])
             .unwrap();
         c.m.control_out([0x21, 0x22, 2, 0, 0, 0], &[]).unwrap();
     };
-    let flash = dump("flash.bin");
     let image = &flash[0x200..0x200 + 0xB_5400];
     // Between the words that differ
-    let changed = [0x2_02B0, 0x2_A7E8, 0x2_A7EC, 0x2_A7F0];
+    let changed = [
+        0x2_02B0, 0x2_45CC, 0x2_A7E8, 0x2_A7EC, 0x2_A7F0, 0x2_A8B4, 0x2_A8C0, 0x2_A8C4, 0x2_A8C8, 0x2_A8CC,
+    ];
     let mut from = 0;
     let mut parts = vec![];
     for end in changed.into_iter().chain([image.len()]) {
