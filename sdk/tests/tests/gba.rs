@@ -43,9 +43,9 @@ fn press(c: &mut Camera, key: u32, seconds: f64) {
     c.run(SECOND / 5);
 }
 
-/// The menu that Left and Right open, and a key in it.
+/// The menu that Projector and Left open, and a key in it.
 fn menu(c: &mut Camera, key: u32) {
-    c.m.hold_two([LEFT, RIGHT]);
+    c.m.hold_two([PROJECTOR, LEFT]);
     c.run(SECOND / 5);
     c.m.hold(None);
     c.run(SECOND / 5);
@@ -91,8 +91,11 @@ fn a_cartridge_from_the_launcher() {
         c.run(SECOND / 2);
         press(&mut c, OK, 0.1);
         c.run(SECOND);
+        if let Some(folder) = std::env::var_os("PICTURES") {
+            std::fs::write(Path::new(&folder).join("gba-list.ppm"), c.m.bus.screen.ppm()).unwrap();
+        }
         // The second of two games
-        press(&mut c, SHUTTER, 0.1);
+        press(&mut c, LEFT, 0.1);
         press(&mut c, OK, 0.1);
         c.until_said(8 * SECOND, "APPS/test.sav: written");
         assert!(c.said().contains("test.gba: 32 KiB"), "{}", c.said());
@@ -113,7 +116,7 @@ fn a_cartridge_from_the_launcher() {
         assert!(colour == [0; 3] && a < 20.0 && b < 20.0, "{colour:?} {a} {b}");
 
         if time == 1 {
-            for (key, dx, dy) in [(RIGHT, 1, 0), (LEFT, -1, 0), (PROJECTOR, 0, -1), (SHUTTER, 0, 1)] {
+            for (key, dx, dy) in [(RIGHT, 1, 0), (SHUTTER, -1, 0), (PROJECTOR, 0, -1), (LEFT, 0, 1)] {
                 let from = square(&c);
                 press(&mut c, key, 0.5);
                 let to = square(&c);
@@ -157,6 +160,44 @@ fn a_cartridge_from_the_launcher() {
             menu(&mut c, SHUTTER);
             c.m.hold(None);
             assert_eq!(state(&mut c).0, [0; 3]);
+            // Up and left at once
+            let from = square(&c);
+            c.m.hold_two([PROJECTOR, SHUTTER]);
+            c.run(SECOND / 2);
+            c.m.hold(None);
+            c.run(SECOND / 5);
+            let to = square(&c);
+            assert!(to.0 + 20 < from.0 && to.1 + 20 < from.1, "{from:?} {to:?}");
+            // Up and B do not switch the projector while a game plays, but do in the menu, whichever comes first
+            c.m.hold(Some(PROJECTOR));
+            c.m.power_key(true);
+            c.run(SECOND / 5);
+            assert!(c.m.bus.projection().is_none(), "on in the game");
+            c.m.hold(None);
+            c.m.power_key(false);
+            c.run(SECOND / 5);
+            for (projector_first, on) in [(true, true), (false, false)] {
+                c.m.hold_two([PROJECTOR, LEFT]);
+                c.run(SECOND / 5);
+                c.m.hold(None);
+                c.run(SECOND / 5);
+                c.m.hold(projector_first.then_some(PROJECTOR));
+                c.m.power_key(!projector_first);
+                c.run(SECOND / 20);
+                c.m.hold(Some(PROJECTOR));
+                c.m.power_key(true);
+                c.run(SECOND / 5);
+                c.m.hold(None);
+                c.m.power_key(false);
+                c.run(SECOND / 5);
+                assert_eq!(c.m.bus.projection().is_some(), on);
+                // The menu is still there
+                if let Some(folder) = std::env::var_os("PICTURES") {
+                    std::fs::write(Path::new(&folder).join("gba-menu.ppm"), c.m.bus.screen.ppm()).unwrap();
+                }
+                press(&mut c, SHUTTER, 0.1);
+                assert_eq!(state(&mut c).0, [0; 3]);
+            }
         }
         if let Some(folder) = std::env::var_os("PICTURES") {
             std::fs::write(Path::new(&folder).join("gba.ppm"), c.m.bus.screen.ppm()).unwrap();
@@ -164,7 +205,7 @@ fn a_cartridge_from_the_launcher() {
         // The end: by the menu, then by Power for 3 s
         c.m.bus.per.uart.out.clear();
         if time == 1 {
-            c.m.hold_two([LEFT, RIGHT]);
+            c.m.hold_two([PROJECTOR, LEFT]);
             c.run(SECOND / 5);
             c.m.hold(None);
             c.run(SECOND / 5);

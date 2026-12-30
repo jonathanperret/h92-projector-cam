@@ -33,10 +33,10 @@ struct tm *localtime(const time_t *t) {
 static void words(int y, const char *text, uint16_t colour) { h92_text(10, y, text, colour, false); }
 
 static void show_keys(void) {
-    words(148, "Projector, Shutter   up, down", 0xC618);
-    words(161, "Left, Right          left, right", 0xC618);
+    words(148, "Projector, Left      up, down", 0xC618);
+    words(161, "Shutter, Right       left, right", 0xC618);
     words(174, "OK, Power            A, B", 0xC618);
-    words(187, "Left and Right       Start, Select, L, R, end", 0xC618);
+    words(187, "Projector and Left   Start, Select, L, R, lamp, end", 0xC618);
     words(200, "Power for 3 s        ends at once", 0xC618);
 }
 
@@ -55,12 +55,12 @@ static int choose(int games) {
             h92_text(10, 9 + 22 * (i - first), name, 0xFFFF, true);
         }
         show_keys();
-        words(222, games > 1 ? "Projector, Shutter: choose  OK: start  Power: end" : "OK: start    Power: end", 0xFFFF);
+        words(222, games > 1 ? "Projector, Left: choose   OK: start   Power: end" : "OK: start    Power: end", 0xFFFF);
         h92_show();
         int key;
         while (!(key = plat_key())) h92_sleep_ms(4);
-        if (key == H92_KEY_PROJECTOR || key == H92_KEY_LEFT) at = at ? at - 1 : games - 1;
-        if (key == H92_KEY_SHUTTER || key == H92_KEY_RIGHT) at = at + 1 < games ? at + 1 : 0;
+        if (key == H92_KEY_PROJECTOR || key == H92_KEY_SHUTTER) at = at ? at - 1 : games - 1;
+        if (key == H92_KEY_LEFT || key == H92_KEY_RIGHT) at = at + 1 < games ? at + 1 : 0;
         if (key == H92_KEY_OK) return at;
         if (key == H92_KEY_POWER) return -1;
     }
@@ -93,6 +93,7 @@ static void run(void) {
     enum { PICTURE_US = 16743, MOST_SKIPPED = 4, LATE = 5 * PICTURE_US };
     plat_clear();
     plat_forget_keys();
+    h92_projector_keys(false);
     plat_pause_sound(false);
     uint64_t due = h92_micros() + PICTURE_US;
     unsigned skipped = 0;

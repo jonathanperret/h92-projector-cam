@@ -31,7 +31,8 @@ int main(void) {
             else
                 snprintf(last, sizeof last, "%s held for %u ms", names[e.key], (unsigned)e.held_ms);
             puts(last);
-            if (!e.pressed && e.key == H92_KEY_PROJECTOR) h92_projector(!h92_projector_is_on());
+            /* On the press: Power with it switches the projector too, and the two agree */
+            if (e.pressed && e.key == H92_KEY_PROJECTOR) h92_projector(!h92_projector_is_on());
             if (!e.pressed && e.key == H92_KEY_POWER) {
                 free(picture);
                 return 0;

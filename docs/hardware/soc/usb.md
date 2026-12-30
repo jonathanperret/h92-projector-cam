@@ -263,6 +263,10 @@ clear the variables and set all the stacks (*read*, `0x3C` to `0x150`). So a jum
 and one from the main program start alike (*run*), and what lies above the variables, from
 `0x12B000` on, need not be 0 (*run*).
 
+Before the jump, nothing should use the controller once its transceiver is off, an interrupt
+included: the two restarts that did so ended with the camera off USB (*seen*; whether that is the
+cause is an [open question](../open-questions.md)).
+
 Without the stock firmware in the flash there is nothing to copy: the
 [SDK](../../../sdk/README.md) then brings a loader of its own.
 

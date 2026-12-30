@@ -9,7 +9,14 @@ description = "Emulator for the H92 projector camera (Generalplus GPCV2247F)"
 license = "MIT"
 publish = false
 
+# Without it the program always runs without a window, and needs no other crate
+[features]
+default = ["window"]
+window = ["dep:cpal", "dep:minifb"]
+
 [dependencies]
+cpal = { version = "0.18.2", optional = true }
+minifb = { version = "0.29.1", optional = true, default-features = false, features = ["x11"] }
 
 [lints.clippy]
 all = "deny"
