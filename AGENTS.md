@@ -36,6 +36,8 @@ Start with [README.md](README.md), then [docs/notes/next-steps.md](docs/notes/ne
 - **Commit your work as you go**, without waiting to be asked: one commit for each finished step,
   with its notes. Stage your own files by name, never with `git add -A`: other sessions may have
   uncommitted work in the same tree. Push only when the owner asks.
+- Before a push run `tools/check.py`, not the whole suites:
+  [they run on GitHub afterwards](CONTRIBUTING.md#tests), and hold nothing up.
 - Write "the stock firmware", never only "the firmware", for the one the camera is sold with.
 - Write in neutral, standard technical terms. Lines are at most 100 columns, but for tables and
   links.
