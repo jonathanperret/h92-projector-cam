@@ -8,7 +8,7 @@ mod camera {
     use critical_section::Mutex;
     use firmware::app::{App, State};
     use firmware::avi::{self, Avi, Sink};
-    use firmware::board::{AppFile, Board, Cable, FileError, Files, Lens, Recorder};
+    use firmware::board::{AppFile, Board, Cable, FileError, Files, Lens, Reading, Recorder, Speaker};
     use firmware::photo::{self, Effect, ZOOMS};
     use h92::card;
     use h92::chip::system;
@@ -17,8 +17,9 @@ mod camera {
     use h92::keys::Event;
     use h92::microphone::Listening;
     use h92::prelude::*;
-    use h92::screen::{Frame, HEIGHT, WIDTH};
+    use h92::screen::{Frame, Rows, HEIGHT, WIDTH};
     use h92::sensor::Size as SensorSize;
+    use h92::sound::Queue;
     use h92::usb::DiskEnd;
 
     // The apps come back to it
@@ -76,7 +77,22 @@ mod camera {
         }
     }
 
+    struct Open(card::File);
+    impl Reading for Open {
+        fn size(&self) -> u64 {
+            self.0.size()
+        }
+        fn read_at(&mut self, at: u64, to: &mut [u8]) -> Result<(), FileError> {
+            self.0.seek(at).map_err(told)?;
+            match self.0.read(to).map_err(told)? {
+                n if n == to.len() => Ok(()),
+                _ => Err(FileError::Failed),
+            }
+        }
+    }
+
     struct Camera {
+        speaker: Option<Queue>,
         film: Option<Film>,
         h: H92,
         /// The clock's last answer, and when: it takes a while to ask
@@ -139,10 +155,12 @@ mod camera {
             let (w, h) = jpeg_size(file)?;
             let (w, h) = fit(w, h, WIDTH, HEIGHT);
             let picture = self.h.images.decode_jpeg_to(file, w, h)?;
-            self.h.screen.frame().fill(0);
-            let area = picture.fit(self.h.screen.bounding_box());
-            self.h.screen.draw_image(&picture, area);
-            Ok(())
+            let mut rows = Rows::new();
+            let left = (HEIGHT - h) / 2 * WIDTH + (WIDTH - w) / 2;
+            for (to, from) in rows.0[left..].chunks_mut(WIDTH).zip(picture.pixels().chunks(w)) {
+                to[..w].copy_from_slice(from);
+            }
+            Ok(self.h.screen.draw_rows(&rows)?)
         }
     }
     fn worked<E: core::fmt::Debug>(what: &str, r: Result<(), E>) -> bool {
@@ -164,7 +182,7 @@ mod camera {
         fn live(&mut self, zoom: usize, effect: Effect) -> bool {
             let done = self.next_live(zoom, effect);
             // A photo that failed has switched it off
-            worked("live picture", done) || self.open() && worked("live picture", self.next_live(zoom, effect))
+            worked("live picture", done) || Lens::open(self) && worked("live picture", self.next_live(zoom, effect))
         }
         fn shoot(&mut self, zoom: usize, effect: Effect) -> Option<Vec<u8>> {
             let photo = self.photo(zoom, effect);
@@ -231,6 +249,9 @@ mod camera {
             self
         }
         fn recorder(&mut self) -> &mut dyn Recorder {
+            self
+        }
+        fn speaker(&mut self) -> &mut dyn Speaker {
             self
         }
         fn start_app(&mut self, path: &str, state: u32) {
@@ -350,6 +371,29 @@ mod camera {
         }
     }
 
+    impl Speaker for Camera {
+        fn open(&mut self, rate: u32) {
+            Speaker::close(self);
+            self.speaker = Some(self.h.sound.queue(rate as usize / 2, rate));
+        }
+        fn room(&self) -> usize {
+            self.speaker.as_ref().map_or(0, |q| q.room())
+        }
+        fn write(&mut self, samples: &[i16]) {
+            if let Some(queue) = &mut self.speaker {
+                queue.write(samples);
+            }
+        }
+        fn waiting(&self) -> usize {
+            self.speaker.as_ref().map_or(0, |q| q.len())
+        }
+        fn close(&mut self) {
+            if let Some(queue) = self.speaker.take() {
+                queue.voice().stop();
+            }
+        }
+    }
+
     fn make_folder(fs: &card::Fs, path: &str) -> Result<(), card::Error> {
         match path.rsplit_once('/') {
             Some((folder, _)) if !fs.exists(folder) => fs.create_folder(folder),
@@ -360,6 +404,10 @@ mod camera {
     impl Files for Camera {
         fn read(&mut self, path: &str) -> Result<Vec<u8>, FileError> {
             self.card()?.read(path).map_err(told)
+        }
+        fn open(&mut self, path: &str) -> Result<Box<dyn Reading>, FileError> {
+            let file = self.card()?.open(path).map_err(told)?;
+            Ok(Box::new(Open(file)))
         }
         fn write(&mut self, path: &str, content: &[u8]) -> Result<(), FileError> {
             let write = |fs: card::Fs| {
@@ -373,7 +421,7 @@ mod camera {
             if fs.exists(path) {
                 return Err(FileError::Exists);
             }
-            let done = self.write(path, content);
+            let done = Files::write(self, path, content);
             if done.is_err() {
                 // What there is of it
                 let _ = fs.delete(path);
@@ -427,6 +475,7 @@ mod camera {
             }
         }
         let mut camera = Camera {
+            speaker: None,
             film: None,
             h,
             date: None,

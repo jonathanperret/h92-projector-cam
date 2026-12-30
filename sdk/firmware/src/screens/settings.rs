@@ -202,14 +202,7 @@ impl Screen for AskDefaults {
     fn draw(&self, c: &mut Canvas, v: &View) {
         let t = v.texts();
         title(c, self.row, t);
-        c.centred(&art::TEXT, W / 2, 104, t.ask_defaults, WHITE);
-        for (yes, x, text, colour) in [(true, 20, t.yes, RED), (false, 170, t.no, GREEN)] {
-            let area = Area::new(x, 144, 130, 56);
-            let chosen = yes == self.yes;
-            c.round(area, 18, if chosen { colour } else { NIGHT });
-            let (x, y) = area.middle();
-            c.centred(&art::BIG, x, y, text, if chosen { BLACK } else { colour });
-        }
+        draw_question(c, t, t.ask_defaults, self.yes);
     }
     fn input(&mut self, input: Input, cx: &mut Context) -> Action {
         if input == Input::Press(Key::Ok) {

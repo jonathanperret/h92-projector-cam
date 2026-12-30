@@ -485,13 +485,22 @@ fn stock_with(card: Vec<u8>, keys: &[u32]) -> h92emu::machine::Machine {
     m.run_for(1.2);
     m.power_key(false);
     m.run_for(4.0);
+    stock_keys(&mut m, keys);
+    m
+}
+fn stock_keys(m: &mut h92emu::machine::Machine, keys: &[u32]) {
     for key in keys {
         m.hold(Some(*key));
         m.run_for(0.15);
         m.hold(None);
         m.run_for(1.5);
     }
-    m
+}
+fn stock_home(m: &mut h92emu::machine::Machine) {
+    m.power_key(true);
+    m.run_for(0.15);
+    m.power_key(false);
+    m.run_for(1.5);
 }
 
 /// What stops a photo: no card, and a card that is full. The live picture goes on.
@@ -686,6 +695,166 @@ fn a_video_that_cannot_be_kept() {
     assert!(film.pictures.len() > 30);
 }
 
+/// A photo with a star and a video, all made by the stock firmware, on a card of 2 GiB
+#[test]
+fn the_album_with_the_stock_firmwares_files() {
+    let empty = h92emu::cardimage::with_files(&[]).unwrap();
+    let mut m = stock_with(empty, &[OK]);
+    m.run_for(3.0);
+    stock_keys(&mut m, &[SHUTTER]);
+    m.run_for(3.0);
+    stock_home(&mut m);
+    stock_keys(&mut m, &[RIGHT, OK]);
+    m.run_for(3.0);
+    stock_keys(&mut m, &[SHUTTER]);
+    m.run_for(3.5);
+    stock_keys(&mut m, &[SHUTTER]);
+    m.run_for(2.0);
+    stock_home(&mut m);
+    // Album, My photos, the photo's star
+    stock_keys(&mut m, &[RIGHT, OK, OK, OK]);
+    let mut stock = Firmware(Camera { m });
+    stock.picture("album-stock-star");
+    stock_home(&mut stock.0.m);
+    stock_home(&mut stock.0.m);
+    let mut after = stock.0.card().to_vec();
+    let list = read(&files(&mut after), "SYSTEM/forva.bat");
+    println!("the stock firmware's list: {list:x?}");
+
+    let mut f = Firmware::with(Some(after), false, 0);
+    f.run(700);
+    f.press(&[RIGHT, RIGHT, OK]);
+    f.run(200);
+    f.picture("album-menu");
+    f.press(&[OK]);
+    f.run(800);
+    f.picture("album-photo");
+    shows_the_scene(&f, (0, 0), (320, 240));
+    f.run(3500);
+    f.picture("album-photo-alone");
+    f.power(200);
+    f.press(&[RIGHT, OK]);
+    f.run(800);
+    f.picture("album-video");
+    f.0.m.take_sound();
+    f.press(&[OK]);
+    f.run(1000);
+    f.picture("album-plays");
+    shows_the_scene(&f, (0, 0), (320, 240));
+    let shown = f.rate();
+    let rate = f.0.m.bus.per.sound_rate().unwrap() as f64;
+    let sound = f.0.m.take_sound();
+    let loud = amplitude(&sound[sound.len() / 2..], 1000.0, rate);
+    println!("{shown} pictures a second, sound {loud}");
+    assert!(shown >= 25 && loud > 100.0);
+    f.press(&[OK]);
+    f.picture("album-paused");
+    f.0.m.take_sound();
+    f.run(500);
+    let quiet = f.0.m.take_sound();
+    assert!(quiet[quiet.len() / 2..].iter().all(|s| *s == 0));
+    f.press(&[OK]);
+    f.run(6000);
+    f.picture("album-video-over");
+    f.power(200);
+    f.press(&[RIGHT, OK]);
+    f.run(800);
+    f.picture("album-favourite");
+    shows_the_scene(&f, (0, 0), (320, 240));
+    // Off and on again: the stock firmware finds the list as it was
+    f.press(&[OK]);
+    f.picture("album-no-star");
+    let mut now = f.0.card().to_vec();
+    assert_eq!(read(&files(&mut now), "SYSTEM/forva.bat"), b"");
+    f.press(&[OK]);
+    let mut now = f.0.card().to_vec();
+    assert_eq!(read(&files(&mut now), "SYSTEM/forva.bat"), list);
+    println!("{}", f.0.said());
+    let m = stock_with(now, &[RIGHT, RIGHT, OK, RIGHT, RIGHT, RIGHT, OK]);
+    Firmware(Camera { m }).picture("album-favourite-in-the-stock-album");
+}
+
+/// Files that are not the camera's own, the slide show, and deletion
+#[test]
+fn the_album_with_other_files() {
+    let mut f = Firmware::with(Some(card(&[])), false, 0);
+    f.run(700);
+    f.press(&[SHUTTER]);
+    f.run(1500);
+    for _ in 0..3 {
+        f.press(&[SHUTTER]);
+        f.run(2000);
+        f.press(&[RIGHT]);
+    }
+    let mut after = f.0.card().to_vec();
+    let on_it = files(&mut after);
+    let mut bad = on_it.root_dir().create_file("PHOTO/PHO00003.JPG").unwrap();
+    std::io::Write::write_all(&mut bad, b"no photo").unwrap();
+    drop(bad);
+    drop(on_it);
+    let mut f = Firmware::with(Some(after), false, 0);
+    f.run(700);
+    f.press(&[RIGHT, RIGHT, OK, OK]);
+    f.run(500);
+    f.picture("album-unreadable");
+    f.press(&[LEFT]);
+    f.run(500);
+    let third = f.picture("album-third");
+    f.press(&[OK]);
+    f.picture("album-star");
+    f.hold(OK, 1200);
+    f.picture("album-question");
+    f.press(&[LEFT, OK]);
+    f.run(500);
+    assert!(f.picture("album-deleted") != third);
+    f.press(&[LEFT, SHUTTER]);
+    f.run(1000);
+    let first = f.picture("album-show-1");
+    // Past the one that cannot be shown
+    f.run(5400);
+    assert!(f.picture("album-show-2") != first);
+    f.run(5000);
+    assert!(f.picture("album-show-3") == first);
+    let mut after = f.0.card().to_vec();
+    let on_it = files(&mut after);
+    let folder = on_it.root_dir().open_dir("PHOTO").unwrap();
+    let names: Vec<_> = folder
+        .iter()
+        .map(|e| e.unwrap())
+        .filter(|e| e.is_file())
+        .map(|e| e.file_name())
+        .collect();
+    println!("{}", f.0.said());
+    assert_eq!(names, ["PHO00000.JPG", "PHO00001.JPG", "PHO00003.JPG"]);
+    assert_eq!(read(&on_it, "SYSTEM/forva.bat"), b"");
+}
+
+/// The largest photo that the stock firmware takes, 8000 x 6000 pixels
+#[test]
+fn the_album_with_a_photo_of_48m() {
+    let empty = h92emu::cardimage::with_files(&[]).unwrap();
+    let mut m = stock_with(empty, &[RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, OK]);
+    stock_keys(&mut m, &[RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, OK]);
+    stock_keys(&mut m, &[RIGHT; 8]);
+    stock_keys(&mut m, &[OK]);
+    stock_home(&mut m);
+    stock_keys(&mut m, &[RIGHT, OK]);
+    m.run_for(2.0);
+    stock_keys(&mut m, &[SHUTTER]);
+    m.run_for(3.0);
+    let stock = Firmware(Camera { m });
+    let mut after = stock.0.card().to_vec();
+    let photo = read(&files(&mut after), "PHOTO/PHO00000.JPG");
+    println!("{:?}, {} KiB", jpeg_size(&photo), photo.len() >> 10);
+    let mut f = Firmware::with(Some(after), false, 0);
+    f.run(700);
+    f.press(&[RIGHT, RIGHT, OK, OK]);
+    f.run(4000);
+    f.picture("album-48m");
+    println!("{}", f.0.said());
+    shows_the_scene(&f, (0, 0), (320, 240));
+}
+
 #[test]
 fn apps_without_a_card() {
     let mut f = Firmware::app();
@@ -718,6 +887,28 @@ fn mute() {
     f.press(&[LEFT, LEFT, LEFT, OK, RIGHT, RIGHT, OK, SHUTTER, SHUTTER, SHUTTER]);
     f.press(&[RIGHT, PROJECTOR, OK]);
     f.run(6000);
+    silent(&mut f);
+    // A video: recorded, then played
+    let mut f = Firmware(Camera::with_app(Some(card(&[])), &elf));
+    f.run(700);
+    f.press(&[RIGHT, OK]);
+    f.run(1500);
+    f.press(&[SHUTTER]);
+    f.run(2500);
+    f.press(&[SHUTTER]);
+    f.run(1000);
+    f.power(200);
+    f.press(&[RIGHT, OK, RIGHT, OK]);
+    f.run(800);
+    f.0.m.take_sound();
+    f.press(&[OK]);
+    f.run(1500);
+    f.picture("mute-video");
+    shows_the_scene(&f, (0, 0), (320, 240));
+    silent(&mut f);
+}
+/// Sound was sent, and all of it was silence.
+fn silent(f: &mut Firmware) {
     const VOLUME: u32 = 0xC00E_002C;
     let volume = f.0.m.bus.per.latched(VOLUME) & 63;
     let sound = f.0.m.take_sound();

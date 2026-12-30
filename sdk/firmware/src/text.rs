@@ -122,6 +122,19 @@ texts! {
     photo_fails: "No photo was taken", "La photo a échoué";
     video_fails: "The video broke off", "La vidéo s'est coupée";
     lens_fails: "The camera does not work", "L'appareil ne marche pas";
+    // Album
+    photos: "Photos", "Photos";
+    videos: "Videos", "Vidéos";
+    favourites: "Favourites", "Favoris";
+    no_photos: "No photos on the card", "Pas de photos sur la carte";
+    no_videos: "No videos on the card", "Pas de vidéos sur la carte";
+    no_favourites: "No photo has a star yet", "Aucune photo n'a d'étoile";
+    ask_photo: "Delete this photo?", "Effacer cette photo ?";
+    ask_video: "Delete this video?", "Effacer cette vidéo ?";
+    unreadable: "Cannot be shown", "Illisible";
+    not_played: "Cannot be played", "Lecture impossible";
+    no_star: "Only for photos taken here", "Pour les photos d'ici";
+    not_changed: "The card was not changed", "La carte n'a pas changé";
     // Apps
     no_card: "No memory card", "Pas de carte mémoire";
     no_apps: "No apps on the card", "Pas d'applis sur la carte";
@@ -165,6 +178,9 @@ mod tests {
                 t.alarm,
                 t.calendar,
                 t.date,
+                t.photos,
+                t.videos,
+                t.favourites,
                 t.time_is_up,
                 t.charging,
                 t.charge_me,

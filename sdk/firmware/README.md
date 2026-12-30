@@ -55,6 +55,30 @@ compressed and written. A long one is cut into files of 10 minutes, or of the 3,
 of the loop recording. When the card is nearly full, a loop deletes the oldest files of this same
 recording and goes on; any other recording ends, and is kept.
 
+In Album, which has Photos, Videos and Favourites:
+
+| Key | |
+|---|---|
+| Left, Right | The one before, the one after; the newest comes first |
+| Check mark | Photos: gives a star, or takes it back. Videos: plays |
+| Check mark held | Deletes the photo or video, after a question |
+| Camera | Starts the slide show; it also starts after 20 s without a key. Any key ends it |
+
+While a video plays:
+
+| Key | |
+|---|---|
+| Check mark | Pause, and on |
+| Left, Right | 5 s back, 5 s forward |
+| Projector, Camera | Louder, softer |
+| Power | Back to the album |
+
+Favourites are the photos with a star. A photo that is deleted leaves them too. JPEG and AVI files
+(Motion JPEG with PCM sound) from elsewhere are shown under any name, in the folders `PHOTO` and
+`VIDEO`; a star is only for names like `PHO00012.JPG`, those that the stock firmware can show. A
+slide show that began by itself lets the camera switch off as usual; one started with the key does
+not.
+
 ## Features
 
 What the stock firmware does was tried in the [emulator](../../emulator/README.md) and read in its
@@ -74,7 +98,7 @@ code ([notes](../../docs/notes/firmware.md)). *Waits for*: the driver that must 
 | Settings | Date and time, volume, photo size, video size, loop recording, time-outs, language, defaults, version, format | Done, but for formatting | Formatting a card in the SDK's interface |
 | Photos | `PHOTO/PHOnnnnn.JPG`, burst of 3 and 5, self-timer of 3, 5 and 10 s, zoom, colour effects of our own. The stock firmware's Album shows them | Done, but for the sizes: the setting 1M to 48M has no effect yet | An encoder in the SDK that takes a photo in parts: one of 48M does not fit in the memory |
 | Video | `VIDEO/MOVnnnnn.AVI`, Motion JPEG with sound, loop recording. The stock firmware's Album plays them | Done, but for the sizes: the setting 720P or 1080P has no effect yet | A trial on the camera, for the pictures in a second; the same encoder |
-| Album | Photos, videos, favourites (`SYSTEM/forva.bat`, same format), deletion, slide show after 20 s | | JPEG, card, sound |
+| Album | Photos, videos with sound, the stock firmware's creations among them, favourites (`SYSTEM/forva.bat`, same format), deletion, slide show after 20 s | Done | A trial on the camera, for the pictures in a second of a video |
 | Music | MP3 files of `MP3` | | Sound, card; an MP3 decoder fast enough for 144 MHz |
 | Alarm | A time, and days of the week | | A trial on the camera: can an alarm switch it on? ([open questions](../../docs/hardware/open-questions.md)) |
 | Count down, stop watch, calculator | The count down keeps the camera on and rings | Done | |
@@ -91,6 +115,7 @@ code ([notes](../../docs/notes/firmware.md)). *Waits for*: the driver that must 
 | An alarm rings on any day, and does not come back the next day | It keeps to its days | [Faults](../../emulator/README.md#date-and-time) of the stock firmware |
 | Photos above 1M are enlarged from 640x480 | The same sizes; the largest that has real detail is marked | It is honest |
 | 1080P videos are enlarged by the chip | 960 x 720 only, for now | They show no more, and take more of the card |
+| The slide show changes pictures with effects | It simply shows the next one | |
 | A deleted photo stays in the favourites | It goes from both | Fault |
 | Updates itself from any `xno_upgrade.bin` without a question | A file of another name, checked before anything is erased, after a question | Safety. **Our firmware ignores `xno_upgrade.bin`** |
 | Photos with shapes cut into them (hearts, stars) | Perhaps later, with our own drawings | We copy none of its pictures |
