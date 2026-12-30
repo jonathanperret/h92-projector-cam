@@ -51,7 +51,8 @@ moves, or when the camera was switched on with the cable in, "Charging..." shows
 pressed (*run*; `0x231CC`, `0x10AFC`, `0x64C18`, *read*).
 
 On the camera with a charger (*seen*): plugged in while off, it stays off and a red LED lights.
-Switched on, it shows "Charging..." ([photo](../../../photos/charging-screen-power-led.jpg)).
+Switched on, it shows "Charging..." ([photo](../../../photos/charging-screen-power-led.jpg)). To the
+eye its background is black, as in the emulator; the blue in the photo comes from the photo.
 Switched off again, the screen goes dark and the red LED stays on: the
 [charger](../camera/board.md#connectors) drives it, not the processor (*inferred*).
 
