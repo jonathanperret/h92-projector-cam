@@ -28,6 +28,7 @@ mod panel;
 mod rt;
 pub mod screen;
 pub mod serial;
+pub mod usb;
 
 pub use embedded_graphics;
 pub use gpcv2247f as chip;
@@ -71,6 +72,8 @@ pub struct H92 {
     pub projector: lamp::Projector,
     /// The blue LED below the power button
     pub led: lamp::Led,
+    /// The socket, as a device of the computer at the other end of the cable
+    pub usb: usb::Usb,
     pub card: card::Card,
 }
 
@@ -92,6 +95,7 @@ impl H92 {
             keys: keys::Keys::new(p.adc),
             projector: lamp::Projector::new(lamp),
             led: lamp::Led::new(led),
+            usb: usb::Usb::new(p.usb),
             card,
         }
     }

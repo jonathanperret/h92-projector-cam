@@ -98,6 +98,29 @@ pub mod ppu {
         PPU_3C8 = 0x3C8,
     );
 }
+pub mod usb {
+    //! `soc/usb.md`
+    regs!(0xD110_0000;
+        RUDC_EP12DMA = 0x0, RUDC_EP7DMA = 0x8, REP89_DMA = 0x10, REPAB_DMA = 0x18,
+        RUDPHYI2CCR = 0x20, RUDPHYI2CDR = 0x24, RUDCCS_UDC = 0x80, RUDC_IRQ_ENABLE = 0x84, RUDC_IRQ_FLAG = 0x88,
+        REP4CS = 0x100, REP5CTL = 0x140, REP5EN = 0x150,
+        /// Bit 0: the first DMA channel is endpoint 5's, not endpoint 1's
+        USB_160 = 0x160,
+        REP6CS = 0x180,
+        REP12_CTRL = 0x330, RUDC_AS_CTRL = 0x334, REP0_VB = 0x340, REP0_SETUP_FIFO = 0x348, REP0_CTRL = 0x34C,
+        REP0_CNTR = 0x350, REP0_FIFO = 0x354,
+        /// Bit 2 is set at start, with the emptying of the queues
+        USB_358 = 0x358,
+        REP12_CNTRL = 0x368, REP12_PIPO = 0x370, REP3CS = 0x374, REP12_VB = 0x398, REP12_POCNTL = 0x39C,
+        RUDLC_SET0 = 0x3B0, RUDLC_SET1 = 0x3B4, RUDC_STATUS = 0x3B8, RUDC_STALL_CTRL = 0x3BC, RUDLC_SET2 = 0x3C0,
+        RDLCIF_UDLC = 0x400, RDLCIE_UDLC = 0x404, RSTANDARD_REQ_IF = 0x410, RSTANDARD_REQ_IE = 0x414,
+        RNEWEP_IF = 0x420, RNEWEP_IE = 0x424,
+        REP89_CTRL = 0x500, REP89_PPC = 0x504, REP89_CNT1 = 0x50C, REP89_CNT0 = 0x514, REP89_FIFO = 0x51C,
+        REP89_VB = 0x520,
+        REPAB_CTRL = 0x550, REPAB_PPC = 0x554, REPAB_CNT1 = 0x55C, REPAB_CNT0 = 0x564, REPAB_FIFO = 0x56C,
+        REPAB_VB = 0x570,
+    );
+}
 pub mod cache {
     //! `soc/clocks-power.md`, Cache
     regs!(0xFF00_0000;

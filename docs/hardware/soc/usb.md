@@ -217,6 +217,15 @@ eye its background is black, as in the emulator; the blue in the photo comes fro
 Switched off again, the screen goes dark and the red LED stays on: the
 [charger](../camera/board.md#connectors) drives it, not the processor (*inferred*).
 
+## Restart with a computer on the cable
+
+After a reset, with a cable in and the power key up, the stock firmware switches itself off (*run*;
+*read*, `0x20298` to `0x202C8`): it stays on only if the key is held, or for an alarm. So a program
+that restarts the chip does not bring the disk back by itself. The branch at `0x202B0` is the test
+of the key. A program can copy the stock firmware's image from the flash's window to address 0
+itself, as the BootROM does, write `0xEA000005` ("always") there in the copy, and jump to 0: the
+disk comes back with nobody at the camera (*run*).
+
 **In the emulator**: control, bulk and interrupt pipes, their DMA, and a computer that enumerates
 the device and does transfers. The disk and the webcam of the stock firmware enumerate, and so
 does the BootROM's disk, with the identifiers, sizes and strings *seen* on the camera, the jumbled

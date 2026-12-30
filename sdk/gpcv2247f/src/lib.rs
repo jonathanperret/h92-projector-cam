@@ -21,6 +21,7 @@ pub mod sdc;
 pub mod system;
 pub mod time;
 pub mod uart;
+pub mod usb;
 
 pub use peripherals::Peripherals;
 
