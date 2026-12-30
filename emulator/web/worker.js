@@ -60,7 +60,8 @@ const actions = {
   sound: (m) => { sounding = m.sound; },
   card(m) {
     let failed = 0;
-    if (m.card) {
+    if (m.image) h.h92_load(3, ...give(new Uint8Array(m.image)));
+    else if (m.card) {
       for (const f of m.card) h.h92_card_file(...give(new TextEncoder().encode(f.name)), ...give(new Uint8Array(f.data)));
       failed = h.h92_card_new();
     } else h.h92_card_none();

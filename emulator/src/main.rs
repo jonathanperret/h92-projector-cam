@@ -18,7 +18,8 @@ h92emu [options]
   --start MODE       bootrom (default): from the reset vector
                      direct: SHORTCUT, the firmware copied to RAM and started at address 0
   --card FILE        put a card in the slot: the image of a whole card (default: no card)
-  --card-file FILE   put FILE in the root folder of a new 512 MiB card; may be repeated
+  --card-file FILE   put FILE on a new 2 GiB card; may be repeated. JPEG, AVI and MP3 files go where Album and
+                     My music look for them, others in the root folder
   --scene FILE       what the image sensor sees: a picture, binary PPM (default: a moving test picture)
   --limit N          stop after N instructions (default 200000000; 0 = none); k and M suffixes work
   --break ADDR       stop when the program counter reaches ADDR (hexadecimal); may be repeated
@@ -424,7 +425,7 @@ fn new_card(paths: &[PathBuf]) -> Result<Vec<u8>, String> {
         let name = p.file_name().ok_or("--card-file: not a file")?;
         files.push((name.to_string_lossy().into_owned(), image::load(p)?));
     }
-    cardimage::with_files(&files)
+    cardimage::with_files(&cardimage::placed(files))
 }
 
 fn describe(s: &Stop) -> String {

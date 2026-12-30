@@ -14,8 +14,9 @@ supplier found for it; whether it makes the camera or only resells it is not est
     U80-H92-H63P-3030A-260730
 
 - "H92" is the model name of the listings below.
-- *Inferred*: "260730" is a build date, 2026-07-30. The meaning of "U80", "H63P" and "3030A" is
-  not known; they may name the board or the software kit, the sensor and the screen.
+- *Inferred*: "260730" is a build date, 2026-07-30. "3030A" is the screen's controller, NV3030A, which the
+  firmware names. "H63P" is probably the sensor: its module's cable is marked `HLW-H92-63P`
+  ([photo](../photos/engine-screwed-in-lower-shell.jpg)). The meaning of "U80" is not known.
 
 ## What the box says
 
@@ -70,5 +71,5 @@ that Action sells.
 - Who makes the camera, and who made Action's batch. The label under the camera and the text
   printed on the circuit board could tell.
 - The processor. No listing names it.
-- What "U80", "H63P" and "3030A" stand for in the version string.
+- What "U80" stands for in the version string.
 - Whether the H92 manual on manuals.plus matches this camera's menus and games.

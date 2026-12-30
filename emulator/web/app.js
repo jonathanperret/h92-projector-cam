@@ -50,11 +50,9 @@ const show = {
   image(m) {
     if (!m.image.length) return;
     const a = document.createElement("a");
-    // Only the part of the card in use comes; zeros follow up to the end of its partition
-    const d = new DataView(m.image.buffer), zeros = new Uint8Array(1 << 20), parts = [m.image];
-    let rest = (d.getUint32(454, true) + d.getUint32(458, true)) * 512 - m.image.length;
-    for (; rest > 0; rest -= zeros.length) parts.push(zeros.subarray(0, rest));
-    a.href = URL.createObjectURL(new Blob(parts));
+    // The image ends after the part of the card in use, a few MiB; zeros complete its last cluster
+    const MIB = 1 << 20, zeros = new Uint8Array(MIB - m.image.length % MIB);
+    a.href = URL.createObjectURL(new Blob([m.image, zeros]));
     a.download = "h92-card.img";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
@@ -128,12 +126,15 @@ $("card-empty").onclick = () => { $("card").textContent = "Empty card"; worker.p
 $("card-none").onclick = () => { $("card").textContent = "No card"; worker.postMessage({ card: null }); };
 $("card-save").onclick = () => worker.postMessage({ save: true });
 $("card-files").onclick = () => $("files").click();
-// My music looks in one folder only
-const cardPath = (name) => /\.mp3$/i.test(name) ? `MP3/${name}` : name;
 $("files").onchange = async (e) => {
-  const card = await Promise.all([...e.target.files].map(async (f) => ({ name: cardPath(f.name), data: await f.arrayBuffer() })));
+  const card = await Promise.all([...e.target.files].map(async (f) => ({ name: f.name, data: await f.arrayBuffer() })));
   e.target.value = "";
   if (!card.length) return;
+  const [one] = card;
+  if (card.length === 1 && /\.img$/i.test(one.name)) {
+    $("card").textContent = `Card image ${one.name}`;
+    return worker.postMessage({ card: [], image: one.data });
+  }
   $("card").textContent = `Card with ${card.map((f) => f.name).join(", ")}`;
   worker.postMessage({ card });
 };

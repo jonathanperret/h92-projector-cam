@@ -262,16 +262,22 @@ impl Bus {
     #[inline(always)]
     pub fn tick(&mut self, step: u64) {
         self.per.tick(step);
-        if self.per.picture_work != 0 {
-            self.picture_work();
+        if self.per.memory_work != 0 {
+            self.memory_work();
         }
     }
 
     #[cold]
-    fn picture_work(&mut self) {
-        let due = std::mem::take(&mut self.per.picture_work);
+    fn memory_work(&mut self) {
+        let due = std::mem::take(&mut self.per.memory_work);
         if due & 1 << 4 != 0 {
             self.camera_frame();
+        }
+        if due & 1 << 5 != 0 {
+            while let Some((b, samples)) = self.per.mic.full() {
+                self.poke(b.to, &samples);
+                self.per.dma.buffer_done(b.ch);
+            }
         }
         for i in 0..2 {
             // Taken out while it works, since it works on the bus
@@ -319,8 +325,7 @@ impl Bus {
             }
             End::Spi0 => data.copy_from_slice(&self.per.spi_take(d.len)),
             End::Sdc => data.copy_from_slice(&self.per.sdc.take(d.len)),
-            // Silence
-            End::Dac(_) | End::Mic => {}
+            End::Dac(_) => {}
         }
         match d.dst {
             End::Memory(t) => {
@@ -338,7 +343,6 @@ impl Bus {
             End::Spi0 => self.per.spi_give(&data),
             End::Sdc => self.per.sdc.give(&data),
             End::Dac(ch) => self.per.dac.play(ch, &data),
-            End::Mic => {}
         }
     }
 

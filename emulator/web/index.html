@@ -67,8 +67,10 @@
         <button id="card-none">No card</button>
         <button id="card-save">Save card image</button>
       </div>
-      <p class="note"><span id="card">Empty card</span>. Changing the card restarts the camera. Files go in the root
-        folder, MP3 files in the folder of My music. What the camera writes stays until this page is reloaded; the dumps on disk are never changed.</p>
+      <p class="note"><span id="card">Empty card</span>. Changing the card restarts the camera. JPEG and AVI files go
+        where Album looks for them, under the camera’s own names, MP3 files where My music does, other files in the root
+        folder; an <code>.img</code> file is taken as a whole card. What the camera writes stays until this page is
+        reloaded; the dumps on disk are never changed. A saved image holds the part of the card in use.</p>
       <input type="file" id="files" multiple hidden>
     </fieldset>
     <fieldset>

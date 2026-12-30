@@ -17,8 +17,6 @@ pub enum End {
     Sdc,
     /// Sound output, on this DMA channel
     Dac(usize),
-    /// The microphone's converter
-    Mic,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -90,14 +88,15 @@ impl DmaCtl {
                         }
                         c.active = v & 1 != 0;
                     }
-                    4 => {
-                        c.src = v;
+                    4 => c.src = v,
+                    8 => c.dst = v,
+                    0xc => {
+                        c.count = v;
                         // GUESS: a double-buffered channel, left enabled by the interrupt handler (0x19E2C), goes on
-                        // with the next buffer when it is given its address
+                        // with the next buffer when it is given its length, which comes after the two addresses
+                        // (read, 0x1AECC to 0x1AEEC)
                         c.active |= c.ctrl & 1 != 0;
                     }
-                    8 => c.dst = v,
-                    0xc => c.count = v,
                     _ => return Model::Unmodelled,
                 }
             }

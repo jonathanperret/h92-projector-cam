@@ -16,27 +16,35 @@ One board, marked `XNO-P84-H92-MAIN 20241214 V05` (*seen*:
 | Regulator | `662K` | 3.3 V |
 | Two converters, with inductors marked `2R2` | | Supplies |
 | Converter with an inductor marked `3R3` and diodes `SS54` | | Supply of the projector's lamp, perhaps |
+| Two resistors beside the lamp's connector | `R750` | 0.75 Ω each if read right; perhaps they set or measure the lamp's current |
+| White board on the projector's heat sink | `MT-DM201`, then a character not readable and more under a tape ([photo](../../../photos/engine-screwed-in-lower-shell.jpg), in the mirror) | Probably carries the projector's lamp |
 | Battery | 3.7 V, 2500 mAh, 9.25 Wh | |
 | Loudspeaker | 8 Ω, 1 W | |
 | Pad `TX` beside the processor | | Probably the [serial port](../soc/uart.md)'s output |
 
 ## Connectors
 
-*Seen*. The printed names are in Chinese; the translations are ours.
+*Seen* ([photo with the names](../../../photos/board-in-lower-shell.jpg), the cables of the screens, fan
+and lamp unplugged). Most printed names are in Chinese; the translations are ours. "Left" and
+"right" are for the board held as in that photo, the image sensor's connector at the top.
 
 | Printed | What |
 |---|---|
-| 主屏 | Main screen, flat cable, 22 contacts |
-| 投影屏 | **Projector's screen**, flat cable, 22 contacts |
-| 投影灯 | Projector's lamp |
-| 风扇 | Fan |
+| 主屏 | Main screen, flat cable, 22 contacts, number 1 at the right |
+| 投影屏 | **Projector's screen**, flat cable, 22 contacts, number 22 at the right |
+| 投影灯 | Projector's lamp, 2 contacts, + at the left |
+| 风扇 | Fan, 2 contacts, + at the left |
 | 摄像头 | Image sensor, flat cable, 20 contacts |
 | 电池 | Battery |
 | 喇叭 | Loudspeaker |
-| `KEY1`, `KEY2` | Buttons |
-| `MIC` | Microphone |
+| `KEY1` | Board with three buttons, left of the screen as the camera is held ([photo](../../../photos/rear-screen-and-buttons.jpg)), 7 contacts |
+| `KEY2` | Board with three buttons, right of the screen, 3 contacts |
+| `MIC` | Microphone, on two pads, + at the right |
 
-There are also a USB-C socket, a card socket and a push button beside the USB socket.
+There are also a USB-C socket, a card socket and a push button beside the USB socket. The case has a
+small hole marked `Reset` beside a narrow slot, at the end of one grip (*seen*,
+[photo](../../../photos/shells-together-side.jpg)): probably that button and the USB socket
+(*inferred*). What the button is wired to is not known.
 
 ## Pins
 
@@ -65,8 +73,10 @@ be cooled.
 
 ## Image sensor
 
-Probably a sensor called H63P, by the version string `U80-H92-H63P-3030A-260730`: its last but one
-part, `3030A`, is the panel's NV3030A (*inferred*). It has the [I2C](../soc/i2c.md) address `0x80`
+Probably a sensor called H63P (*inferred*), by two names that agree: the flat cable of its module is
+marked `HLW-H92-63P` (*seen*, [photo](../../../photos/engine-screwed-in-lower-shell.jpg)), and the
+version string is `U80-H92-H63P-3030A-260730`, where `3030A` is the panel's NV3030A. The sensor's
+own marking has not been seen. It has the [I2C](../soc/i2c.md) address `0x80`
 (*run*; the role is *inferred*). We found no data sheet for it.
 Its settings look like those of the SOI (Silicon Optronics) JX-H series, 1280 x 720 (*inferred*).
 The firmware knows only this one: an event "csi flip" (`0xA00000`) only prints a message, and the
