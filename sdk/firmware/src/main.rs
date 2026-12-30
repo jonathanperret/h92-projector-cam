@@ -9,7 +9,7 @@ mod camera {
     use firmware::app::{App, State};
     use firmware::avi::{self, Avi, Sink};
     use firmware::board::{AppFile, Board, Cable, FileError, Files, Lens, Reading, Recorder, Speaker};
-    use firmware::photo::{self, Effect, ZOOMS};
+    use firmware::photo::{self, Effect, Size};
     use h92::card;
     use h92::chip::system;
     use h92::exec;
@@ -94,6 +94,8 @@ mod camera {
     struct Camera {
         speaker: Option<Queue>,
         film: Option<Film>,
+        /// Of the sensor's pictures
+        size: Size,
         h: H92,
         /// The clock's last answer, and when: it takes a while to ask
         date: Option<DateTime>,
@@ -131,8 +133,12 @@ mod camera {
             } = &mut self.h;
             let rows = sensor.next_frame(i2c)?;
             if zoom > 0 {
-                let part = photo::middle(&rows.0, WIDTH, ZOOMS[zoom].live)?;
-                rows.0.copy_from_slice(images.scale(&part, WIDTH, HEIGHT)?.pixels());
+                let zooms = self.size.zooms();
+                let part = photo::middle(&rows.0, WIDTH, zooms[zoom].live)?;
+                // Between the bars, if there are some
+                let (width, height) = zooms[0].live;
+                let above = (HEIGHT - height) / 2 * WIDTH;
+                rows.0[above..above + width * height].copy_from_slice(images.scale(&part, width, height)?.pixels());
             }
             change(&mut self.effect, effect, &mut rows.0);
             Ok(screen.draw_rows(rows)?)
@@ -146,7 +152,7 @@ mod camera {
             let mut picture = self.h.images.decode_jpeg(&file)?;
             drop(file);
             if zoom > 0 {
-                picture = photo::middle(picture.pixels(), picture.width(), ZOOMS[zoom].photo)?;
+                picture = photo::middle(picture.pixels(), picture.width(), self.size.zooms()[zoom].photo)?;
             }
             change(&mut self.effect, effect, picture.pixels_mut());
             self.h.images.encode_jpeg(&picture, QUALITY)
@@ -171,8 +177,13 @@ mod camera {
     }
 
     impl Lens for Camera {
-        fn open(&mut self) -> bool {
-            let on = self.h.sensor.start(&mut self.h.i2c, SensorSize::Middle);
+        fn open(&mut self, size: Size) -> bool {
+            self.size = size;
+            let size = match size {
+                Size::Middle => SensorSize::Middle,
+                Size::Whole => SensorSize::Whole,
+            };
+            let on = self.h.sensor.start(&mut self.h.i2c, size);
             worked("sensor", on)
         }
         fn close(&mut self) {
@@ -182,7 +193,8 @@ mod camera {
         fn live(&mut self, zoom: usize, effect: Effect) -> bool {
             let done = self.next_live(zoom, effect);
             // A photo that failed has switched it off
-            worked("live picture", done) || Lens::open(self) && worked("live picture", self.next_live(zoom, effect))
+            worked("live picture", done)
+                || Lens::open(self, self.size) && worked("live picture", self.next_live(zoom, effect))
         }
         fn shoot(&mut self, zoom: usize, effect: Effect) -> Option<Vec<u8>> {
             let photo = self.photo(zoom, effect);
@@ -311,7 +323,7 @@ mod camera {
             }
             make_folder(&fs, path).map_err(told)?;
             let file = Video(fs.create(path).map_err(told)?);
-            let avi = Avi::new(file, SensorSize::Middle.photo())?;
+            let avi = Avi::new(file, self.size.pixels())?;
             let filming = worked("film", self.h.sensor.start_film());
             // SAFETY: `h` lives as long as `film`, which is dropped before it, and nothing else uses the microphone
             let listening = self
@@ -485,6 +497,7 @@ mod camera {
         let mut camera = Camera {
             speaker: None,
             film: None,
+            size: Size::default(),
             h,
             date: None,
             asked: None,

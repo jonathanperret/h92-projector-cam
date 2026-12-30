@@ -39,8 +39,9 @@ In Camera:
 | Left, Right held | Zoom: 1, 1.5, 2 and 3 times |
 | Any key | Stops the self-timer |
 
-A photo is what the image sensor gives: 960 x 720 pixels, or the part that the zoom leaves of it,
-not enlarged. Without a memory card none is taken. The number of a new photo follows the highest one
+A photo is what the image sensor gives, never enlarged: 960 x 720 pixels, which fill the screen, or
+all of the sensor's 1280 x 720, with black bars above and below on the screen. Settings has the
+choice, for photos and for videos. The zoom keeps the middle of it, so the photo has fewer pixels. Without a memory card none is taken. The number of a new photo follows the highest one
 on the card, and no file is written over.
 
 In Video:
@@ -50,7 +51,7 @@ In Video:
 | Camera, Check mark | Starts a recording, and ends it |
 | Power | Ends a recording and keeps it, then goes back |
 
-A video has 960 x 720 pixels and the microphone's sound, at the rate at which the pictures can be
+A video has 960 x 720 or 1280 x 720 pixels, as chosen in Settings, and the microphone's sound, at the rate at which the pictures can be
 compressed and written. A long one is cut into files of 10 minutes, or of the 3, 5 or 10 minutes
 of the loop recording. When the card is nearly full, a loop deletes the oldest files of this same
 recording and goes on; any other recording ends, and is kept.
@@ -118,9 +119,9 @@ code ([notes](../../docs/notes/firmware.md)). *Waits for*: the driver that must 
 | Screen time-out | Off, 1, 2 or 3 minutes. With the projector on, the screen goes dark after 2 minutes and the projection stays | Done | |
 | Switching off | Power key, time-out (off, 1, 3 or 5 minutes), empty battery. The projector always goes out first | Done | |
 | Battery, charger screen | Battery steps of the stock firmware; "Charging" when switched on with the charger in | Done | USB, to tell a charger from a computer |
-| Settings | Date and time, volume, photo size, video size, loop recording, time-outs, language, defaults, version, format | Done, but for the sizes, which have no effect yet | |
-| Photos | `PHOTO/PHOnnnnn.JPG`, burst of 3 and 5, self-timer of 3, 5 and 10 s, zoom, colour effects of our own. The stock firmware's Album shows them | Done, but for the sizes: the setting 1M to 48M has no effect yet | An encoder in the SDK that takes a photo in parts: one of 48M does not fit in the memory |
-| Video | `VIDEO/MOVnnnnn.AVI`, Motion JPEG with sound, loop recording. The stock firmware's Album plays them | Done, but for the sizes: the setting 720P or 1080P has no effect yet | A trial on the camera, for the pictures in a second; the same encoder |
+| Settings | Date and time, volume, photo size, video size, loop recording, time-outs, language, defaults, version, format | Done | |
+| Photos | `PHOTO/PHOnnnnn.JPG`, burst of 3 and 5, self-timer of 3, 5 and 10 s, zoom, colour effects of our own. The stock firmware's Album shows them | Done | A trial on the camera, for 1280 x 720 |
+| Video | `VIDEO/MOVnnnnn.AVI`, Motion JPEG with sound, loop recording. The stock firmware's Album plays them | Done | A trial on the camera, for the pictures in a second and for 1280 x 720 |
 | Album | Photos, videos with sound, the stock firmware's creations among them, favourites (`SYSTEM/forva.bat`, same format), deletion, slide show after 20 s | Done | A trial on the camera, for the pictures in a second of a video |
 | Music | MP3 files of `MP3`, and those of `STORY`, which the stock firmware's My music does not list | Done. The [decoder](../mp3/README.md) and all else take [about half of the processor](#the-processor-while-music-plays) | A trial on the camera, for this share |
 | Alarm | A time, and days of the week | | A trial on the camera: can an alarm switch it on? ([open questions](../../docs/hardware/open-questions.md)) |
@@ -136,20 +137,19 @@ code ([notes](../../docs/notes/firmware.md)). *Waits for*: the driver that must 
 |---|---|---|
 | Settings in the flash | `SYSTEM/H92.CFG` on the card, a text file | We do not write the flash |
 | An alarm rings on any day, and does not come back the next day | It keeps to its days | [Faults](../../emulator/README.md#date-and-time) of the stock firmware |
-| Photos above 1M are enlarged from 640x480 | The same sizes; the largest that has real detail is marked | It is honest |
-| 1080P videos are enlarged by the chip | 960 x 720 only, for now | They show no more, and take more of the card |
+| Photos of 1M to 48M, videos of 720P and 1080P, all but the smallest enlarged | 960 x 720 and 1280 x 720, the pixels that the sensor gives | Enlarged ones show no more, and take more of the card |
 | The slide show changes pictures with effects | It simply shows the next one | |
 | A deleted photo stays in the favourites | It goes from both | Fault |
 | Updates itself from any `xno_upgrade.bin` without a question | A file of another name, checked before anything is erased, after a question | Safety. **Our firmware ignores `xno_upgrade.bin`** |
-| Photos with shapes cut into them (hearts, stars) | Perhaps later, with our own drawings | We copy none of its pictures |
 
 ### Left out
 
 | Feature | Why |
 |---|---|
 | The five games | Apps on the card take their place |
-| My card, the alphabet with its voice | Its pictures and voice are the stock firmware's |
-| My Creations, a video made of eight photos with music | The same, for its music; the videos in `Myvideo` can still be played |
+| My card, the alphabet with its voice | |
+| My Creations, a video made of eight photos with music | The videos that are in `Myvideo` can still be played |
+| Photos with shapes cut into them (hearts, stars) | |
 | Themes | One look of our own |
 | Frequency, 50 or 60 Hz | It has no effect in the stock firmware; it comes back if our exposure control needs it |
 | Check of the flash chip | It is a protection against copies |

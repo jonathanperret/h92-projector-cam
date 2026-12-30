@@ -1,7 +1,7 @@
 //! The whole firmware on a camera that is only memory.
 use super::*;
 use crate::board::{AppFile, Files, Lens, Reading, Recorder, Speaker};
-use crate::photo::Effect;
+use crate::photo::{Effect, Size};
 use crate::settings::Item;
 use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
@@ -99,6 +99,7 @@ impl Files for Memory {
 #[derive(Default)]
 struct Eye {
     on: bool,
+    size: Size,
     broken: bool,
     live: u32,
     last: Option<(usize, Effect)>,
@@ -107,7 +108,8 @@ struct Eye {
     shots: u8,
 }
 impl Lens for Eye {
-    fn open(&mut self) -> bool {
+    fn open(&mut self, size: Size) -> bool {
+        self.size = size;
         self.on = !self.broken;
         self.on
     }
@@ -349,13 +351,13 @@ fn starts_in_the_home_menu_with_the_projector_off() {
 fn a_setting_is_kept_on_the_card() {
     let mut t = Test::new();
     t.press(&TO_SETTINGS);
-    t.press(&[Right, Key::Ok, Right, Right, Key::Ok]);
-    assert_eq!((t.depth(), t.get(Item::PhotoSize)), (2, 2));
+    t.press(&[Right, Key::Ok, Right, Key::Ok]);
+    assert_eq!((t.depth(), t.get(Item::PhotoSize)), (2, 1));
     let files = t.b.files.files;
     assert!(String::from_utf8(files[settings::FILE].clone())
         .unwrap()
-        .contains("photo=5M"));
-    assert_eq!(Test::with(Cable::None, true, files).get(Item::PhotoSize), 2);
+        .contains("photo=1280x720"));
+    assert_eq!(Test::with(Cable::None, true, files).get(Item::PhotoSize), 1);
 }
 #[test]
 fn a_volume_left_with_the_power_key_is_kept_too() {
@@ -381,11 +383,11 @@ fn without_a_card_it_says_so_once() {
 #[test]
 fn defaults_ask_first() {
     let mut t = Test::new();
-    t.app.settings.set(Item::PhotoSize, 3);
+    t.app.settings.set(Item::PhotoSize, 1);
     t.app.settings.set(Item::Language, 1);
     t.press(&TO_SETTINGS);
     t.press(&[Left, Left, Key::Ok, Key::Ok]);
-    assert_eq!(t.get(Item::PhotoSize), 3);
+    assert_eq!(t.get(Item::PhotoSize), 1);
     t.press(&[Key::Ok, Left, Key::Ok]);
     assert_eq!((t.get(Item::PhotoSize), t.get(Item::Language)), (0, 1));
 }
@@ -628,6 +630,17 @@ fn photos_go_to_the_card_after_the_last() {
     assert!(t.b.eye.live > live);
     t.press(&[Power]);
     assert!(!t.b.eye.on && t.depth() == 1);
+}
+#[test]
+fn the_sizes_chosen_are_used() {
+    let mut t = Test::with(Cable::None, true, BTreeMap::new());
+    t.app.settings.set(Item::VideoSize, 1);
+    t.press(&[Key::Ok]);
+    t.run(100);
+    assert_eq!((t.b.eye.on, t.b.eye.size), (true, Size::Middle));
+    t.press(&[Power, Right, Key::Ok]);
+    t.run(100);
+    assert_eq!((t.b.eye.on, t.b.eye.size), (true, Size::Whole));
 }
 #[test]
 fn bursts_and_the_timer() {

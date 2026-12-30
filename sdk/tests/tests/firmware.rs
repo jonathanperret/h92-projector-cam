@@ -656,6 +656,79 @@ fn a_video_with_sound() {
     assert!(amplitude(played, 1000.0, rate) > 100.0, "{rate} Hz");
 }
 
+/// Photos and videos of all that the sensor gives, as the settings say
+#[test]
+fn the_whole_picture() {
+    let settings = b"photo=1280x720\r\nvideo=1280x720\r\n";
+    let mut f = Firmware::with(Some(card(&[("SYSTEM/H92.CFG", settings)])), false, 0);
+    f.run(700);
+    f.press(&[LEFT, LEFT, OK, RIGHT, OK]);
+    f.picture("whole-setting");
+    f.power(200);
+    f.power(200);
+    f.press(&[SHUTTER]);
+    f.run(1500);
+    f.picture("whole-camera");
+    let plain = f.rate();
+    f.press(&[SHUTTER]);
+    f.run(2000);
+    f.hold(RIGHT, 700);
+    f.run(300);
+    f.picture("whole-camera-zoom");
+    f.press(&[SHUTTER]);
+    f.run(2500);
+    f.power(200);
+    f.press(&[RIGHT, RIGHT, RIGHT, OK]);
+    f.run(1500);
+    f.picture("whole-video");
+    f.press(&[SHUTTER]);
+    f.run(3000);
+    f.picture("whole-video-records");
+    f.press(&[SHUTTER]);
+    f.run(2500);
+    f.power(200);
+    let said = f.0.said();
+    println!("{plain} live pictures in a second\n{said}");
+    assert!(plain >= 25 && said.contains(" 0 sound samples lost"));
+    // Our album
+    f.press(&[RIGHT, OK, OK]);
+    f.run(800);
+    f.picture("whole-album-zoom");
+    f.press(&[LEFT]);
+    f.run(800);
+    f.picture("whole-album");
+    f.power(200);
+    f.press(&[RIGHT, OK]);
+    f.run(800);
+    f.press(&[OK]);
+    f.run(500);
+    let shown = f.rate();
+    f.picture("whole-album-video");
+    println!("{shown} pictures a second of the video in the album");
+    assert!(shown >= 15);
+
+    let mut after = f.0.card().to_vec();
+    let on_it = files(&mut after);
+    assert_eq!(jpeg_size(&read(&on_it, "PHOTO/PHO00000.JPG")), (1280, 720));
+    assert_eq!(jpeg_size(&read(&on_it, "PHOTO/PHO00001.JPG")), (848, 480));
+    let film = avi(&read(&on_it, "VIDEO/MOV00000.AVI"));
+    assert!(film.pictures.iter().all(|p| jpeg_size(p) == (1280, 720)));
+    let seconds = film.sound.len() as f64 / 16000.0;
+    println!("{} pictures in {seconds:.2} s", film.pictures.len());
+    assert!(film.pictures.len() as f64 > 15.0 * seconds);
+    drop(on_it);
+    // The stock firmware shows them too
+    let mut m = stock_with(after, &[RIGHT, RIGHT, OK, OK]);
+    m.run_for(1.0);
+    let mut stock = Firmware(Camera { m });
+    stock.picture("whole-stock-photo");
+    stock_keys(&mut stock.0.m, &[LEFT]);
+    stock.picture("whole-stock-photo-2");
+    stock_home(&mut stock.0.m);
+    stock_keys(&mut stock.0.m, &[RIGHT, OK, OK]);
+    stock.picture("whole-stock-video");
+}
+
 /// With the loop recording on, in French
 #[test]
 fn a_video_loop() {

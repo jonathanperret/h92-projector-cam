@@ -8,7 +8,7 @@ use h92::program::Icon;
 use h92::screen::Frame;
 use h92::Micros;
 
-use crate::photo::Effect;
+use crate::photo::{Effect, Size};
 
 pub trait Board {
     /// Time since the start
@@ -54,10 +54,10 @@ pub enum Cable {
     Computer,
 }
 
-/// The image sensor, and photos on the screen. `zoom` is a place in [`crate::photo::ZOOMS`].
+/// The image sensor, and photos on the screen. `zoom` is a place in [`Size::zooms`], of the size it was opened with.
 pub trait Lens {
     /// Switches the sensor on, in 0.2 s; whether that works.
-    fn open(&mut self) -> bool;
+    fn open(&mut self, size: Size) -> bool;
     fn close(&mut self);
     /// Waits for the next live picture, and puts it in [`Board::frame`]. False if none comes.
     fn live(&mut self, zoom: usize, effect: Effect) -> bool;
@@ -67,7 +67,7 @@ pub trait Lens {
     fn view(&mut self, file: &[u8]) -> bool;
 }
 
-/// Films with sound, from the open [`Lens`] to the card.
+/// Films with sound, from the open [`Lens`] to the card, in its size.
 pub trait Recorder {
     /// Makes the file: [`FileError::Exists`] if there is one of this name.
     fn start(&mut self, path: &str) -> Result<(), FileError>;
