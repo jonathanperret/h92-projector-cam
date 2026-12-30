@@ -21,14 +21,26 @@ With v the result, 0 to 4095:
 The power button is bit 0 of `0xD0000000+0x68`, code 9. The firmware takes a button after three
 equal readings.
 
-**Which button gives which code was not checked on the camera**, nor the exact value of each. In the
+**Which button gives which code is not tested on the camera**, nor the exact value of each. In the
 home menu 7 goes back, 8 forward, 1 opens, 12 opens the camera (*run*). Code 2 held for 0.9 s
-switches the [projector](screen.md#the-projector) (*read*, *run*). The games' own start screens draw
-the buttons beside what they do: the projector's sign for up, the camera's for down, the triangles
-for left and right; and in the box-pushing game code 2 moves up, 12 down, 7 left and 8 right
-(*run*). So 2 is the projector button, 12 the shutter, 7 left and 8 right (*inferred*). The same
-assignment, from a shop's labelled picture of the same case: [the emulator's
-notes](../../../emulator/README.md#the-cameras-back).
+switches the [projector](screen.md#the-projector) (*read*, *run*).
+
+The keys, as the camera is held (symbols *seen*,
+[photo](../../../photos/rear-part-clips.jpg)), with their likely codes (*inferred*, from what each
+code does in the firmware):
+
+| Key | Symbol | Board | Likely code |
+|---|---|---|---|
+| Left, top | A projection screen on its stand | `KEY1` | 2 |
+| Left, middle | Triangle to the left | `KEY1` | 7 |
+| Left, bottom | Power | `KEY1` | 9 |
+| Right, top | A frame, its content not readable; the shutter | `KEY2` | 12 |
+| Right, middle | Triangle to the right | `KEY2` | 8 |
+| Right, bottom | Check mark | `KEY2` | 1 |
+
+The games' own start screens agree: they draw the buttons beside what they do, the projector's sign
+for up, the camera's for down, the triangles for left and right; and in the box-pushing game code 2
+moves up, 12 down, 7 left and 8 right (*run*).
 
 A button held for 90 ticks of 10 ms sends its code with `0x4000` added, once (*read*).
 
