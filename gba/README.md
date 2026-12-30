@@ -32,6 +32,9 @@ python3 gba/build.py --run --card-file game.gba     # in the emulator's window
 python3 gba/build.py --run --card-file game.gba --press 72M:1:7M --limit 700M --screen a.ppm
 ```
 
+The emulator's window keeps [its card](../emulator/README.md#the-windows-card), with the games and
+what they saved, from run to run: `--card-file` is needed only the first time.
+
 It starts with a list of the games. Projector and Shutter choose one, OK starts it.
 
 | Key | In the game |

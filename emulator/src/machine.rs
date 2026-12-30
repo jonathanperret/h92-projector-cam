@@ -198,7 +198,7 @@ impl Machine {
         let (old, per) = (&mut self.bus.per, &mut new.bus.per);
         per.flash.keep_identity(&mut old.flash);
         std::mem::swap(&mut per.pmu, &mut old.pmu);
-        per.sdc.card = old.sdc.card.take().map(|c| Card::new(c.data));
+        per.sdc.card = old.sdc.card.take().map(Card::restarted);
         per.sys.power = old.sys.power;
         (per.adc.button, per.adc.second) = (old.adc.button, old.adc.second);
         per.adc.battery = old.adc.battery;

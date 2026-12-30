@@ -112,8 +112,10 @@ cargo run --release -- --screen a.ppm                          # 5 seconds, the 
 cargo run --release -- --card-file level.bin --press 100M:1:15M  # a file on the card, a key pressed
 ```
 
-[The window](../emulator/README.md#the-window) has the camera's picture, sound and keys. On Linux it
-needs ALSA's development package; `--no-default-features` installs the emulator without the window.
+[The window](../emulator/README.md#the-window) has the camera's picture, sound and keys, and
+[a card that is kept](../emulator/README.md#the-windows-card) from run to run; a run without a
+window gets a new card each time. On Linux the window needs ALSA's development package;
+`--no-default-features` installs the emulator without the window.
 `h92emu --help` lists the options; [its README](../emulator/README.md#command-line) says more. It
 reads the dumps from Cargo's copy of the repository: after `cargo clean gc` or the like, install it
 again with `--force`. The "App…" button of the

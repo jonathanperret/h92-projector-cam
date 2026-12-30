@@ -2,6 +2,7 @@
 //! or in folders one level down (`PHOTO/PHO00001.JPG`). Laid out after Microsoft's FAT specification; nothing here
 //! comes from the camera. Only the part of the card in use is made: `Card` holds the rest as zeros.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 const SECTOR: usize = 512;
@@ -120,6 +121,16 @@ impl Clusters {
 /// `MOV00001.AVI` (read, 0x43D34), so files with other names get the first free number. Other kinds stay in the root
 /// folder.
 pub fn placed(files: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
+    placed_among(files, &[], |_, _| false)
+}
+
+/// The same for a card that has files already, `there`. A photo or video gets a number that is free there, but for one
+/// that is there already: `same` tells whether the file of that path has these contents.
+pub fn placed_among(
+    files: Vec<(String, Vec<u8>)>,
+    there: &[String],
+    mut same: impl FnMut(&str, &[u8]) -> bool,
+) -> Vec<(String, Vec<u8>)> {
     let kind = |name: &str| {
         let name = name.to_ascii_uppercase();
         match name.rsplit_once('.')?.1 {
@@ -143,15 +154,21 @@ pub fn placed(files: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
         };
         Some(format!("{folder}/{name}"))
     };
-    let mut used: BTreeSet<String> = files.iter().filter_map(|(n, _)| own(n)).collect();
+    let given: BTreeSet<String> = files.iter().filter_map(|(n, _)| own(n)).collect();
+    let mut used = given.clone();
+    used.extend(there.iter().map(|p| p.to_ascii_uppercase()));
     files
         .into_iter()
         .map(|(name, d)| {
             let path = own(&name).or_else(|| other(&name)).or_else(|| {
                 let (start, end) = kind(&name)?;
-                (0..10000)
-                    .map(|i| format!("{start}{i:05}{end}"))
-                    .find(|p| used.insert(p.clone()))
+                let mut old = there.iter().map(|p| p.to_ascii_uppercase());
+                let old = old.find(|p| p.starts_with(start) && !given.contains(p) && same(p, &d));
+                old.or_else(|| {
+                    (0..10000)
+                        .map(|i| format!("{start}{i:05}{end}"))
+                        .find(|p| used.insert(p.clone()))
+                })
             });
             (path.unwrap_or(name), d)
         })
@@ -228,20 +245,61 @@ pub fn with_files(files: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> {
 
 /// All the files on a card, FAT16 or FAT32, with the path of each: folders before the name, separated by `/`.
 pub fn files(card: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
-    let fs = Volume::new(card)?;
-    let mut out = vec![];
-    let root = if fs.root_cluster == 0 {
-        fs.get(fs.root, fs.data - fs.root)
-    } else {
-        fs.chain(fs.root_cluster)?
+    // The image may end early; zeros follow
+    let get = |at: usize, n: usize| {
+        let have = card.get(at..).unwrap_or(&[]);
+        let mut d = have[..n.min(have.len())].to_vec();
+        d.resize(n, 0);
+        d
     };
-    fs.folder(&root, "", 0, &mut out)?;
+    let fs = Volume::new(&get)?;
+    let mut out = vec![];
+    fs.folder(&fs.root()?, "", 0, &mut |name, clusters, len| {
+        if !name.ends_with('/') {
+            let mut d = fs.contents(&clusters);
+            d.truncate(len);
+            out.push((name, d));
+        }
+        Ok(())
+    })?;
     Ok(out)
 }
 
+/// Looks whether a card of `size` bytes is sound: a volume that is all there, each file and folder with its chain of
+/// clusters, and no cluster in two of them. Clusters that belong to nothing are no fault: they stay behind when a card
+/// is taken out during a write. `get` gives the bytes from a place on.
+pub fn check(size: usize, get: &dyn Fn(usize, usize) -> Vec<u8>) -> Result<(), String> {
+    let fs = Volume::new(get)?;
+    if fs.end > size {
+        return Err(format!("{size} bytes of {} are there", fs.end));
+    }
+    let used = RefCell::new(vec![false; fs.clusters + 2]);
+    let take = |name: &str, clusters: &[usize]| {
+        let mut used = used.borrow_mut();
+        match clusters
+            .iter()
+            .find(|c| std::mem::replace(&mut used[**c], true))
+        {
+            Some(c) => Err(format!("{name}: its cluster {c} is in use twice")),
+            None => Ok(()),
+        }
+    };
+    if fs.root_cluster != 0 {
+        take("the root folder", &fs.chain(fs.root_cluster)?)?;
+    }
+    fs.folder(&fs.root()?, "", 0, &mut |name, clusters, _| {
+        take(&name, &clusters)
+    })
+}
+
+/// What `Volume::folder` calls for each file and folder
+type Each<'a> = dyn FnMut(String, Vec<usize>, usize) -> Result<(), String> + 'a;
+
 /// A volume being read; places are in bytes from the start of the card
 struct Volume<'a> {
-    card: &'a [u8],
+    get: &'a dyn Fn(usize, usize) -> Vec<u8>,
+    /// Where it ends
+    end: usize,
     fat: usize,
     /// FAT32: 4 bytes for each cluster
     wide: bool,
@@ -255,9 +313,10 @@ struct Volume<'a> {
 }
 
 impl<'a> Volume<'a> {
-    fn new(card: &'a [u8]) -> Result<Self, String> {
+    fn new(get: &'a dyn Fn(usize, usize) -> Vec<u8>) -> Result<Self, String> {
         let mut v = Volume {
-            card,
+            get,
+            end: 0,
             fat: 0,
             wide: false,
             root: 0,
@@ -270,7 +329,7 @@ impl<'a> Volume<'a> {
             return Err("the card is not formatted".into());
         }
         // A card without a partition table begins with the volume itself: a jump
-        let start = match card[0] {
+        let start = match v.number(0, 1) {
             0xeb | 0xe9 => 0,
             _ => v.number(454, 4) * SECTOR,
         };
@@ -297,26 +356,32 @@ impl<'a> Volume<'a> {
         let wide = clusters >= 65525;
         let root_cluster = if wide { field(44, 4) } else { 0 };
         (v.fat, v.wide, v.root, v.data) = (fat, wide, root, data);
+        v.end = start + total * SECTOR;
         (v.cluster, v.clusters, v.root_cluster) = (cluster, clusters, root_cluster);
         Ok(v)
     }
-    /// The image may end early; zeros follow.
-    fn get(&self, at: usize, n: usize) -> Vec<u8> {
-        let have = self.card.get(at..).unwrap_or(&[]);
-        let mut d = have[..n.min(have.len())].to_vec();
-        d.resize(n, 0);
-        d
-    }
     fn number(&self, at: usize, n: usize) -> usize {
-        let bytes = self.get(at, n);
+        let bytes = (self.get)(at, n);
         bytes.iter().rev().fold(0, |v, b| v << 8 | *b as usize)
     }
-    /// The contents of a chain of clusters
-    fn chain(&self, first: usize) -> Result<Vec<u8>, String> {
+    /// The records of the root folder
+    fn root(&self) -> Result<Vec<u8>, String> {
+        Ok(if self.root_cluster == 0 {
+            (self.get)(self.root, self.data - self.root)
+        } else {
+            self.contents(&self.chain(self.root_cluster)?)
+        })
+    }
+    fn contents(&self, clusters: &[usize]) -> Vec<u8> {
+        let get = |c: &usize| (self.get)(self.data + (c - 2) * self.cluster, self.cluster);
+        clusters.iter().flat_map(get).collect()
+    }
+    /// The clusters of a chain
+    fn chain(&self, first: usize) -> Result<Vec<usize>, String> {
         let mut out = vec![];
         let (mut c, mut left) = (first, self.clusters);
         while (2..self.clusters + 2).contains(&c) && left > 0 {
-            out.extend(self.get(self.data + (c - 2) * self.cluster, self.cluster));
+            out.push(c);
             c = if self.wide {
                 self.number(self.fat + 4 * c, 4) & 0xfff_ffff
             } else {
@@ -330,12 +395,13 @@ impl<'a> Volume<'a> {
         }
         Ok(out)
     }
+    /// Gives each file and folder in a folder to `each`: path, clusters, length. A folder's path ends with `/`.
     fn folder(
         &self,
         records: &[u8],
         path: &str,
         depth: usize,
-        out: &mut Vec<(String, Vec<u8>)>,
+        each: &mut Each,
     ) -> Result<(), String> {
         if depth > 16 {
             return Err(format!("{path}: too deep"));
@@ -363,19 +429,19 @@ impl<'a> Volume<'a> {
                     let cluster = number(26) | if self.wide { number(20) << 16 } else { 0 };
                     let len = number(28) | number(30) << 16;
                     let name = format!("{path}{name}");
+                    let chain = || self.chain(cluster).map_err(|e| format!("{name}: {e}"));
                     if a & FOLDER == 0 {
-                        let mut d = match len {
-                            0 => vec![],
-                            _ => self.chain(cluster).map_err(|e| format!("{name}: {e}"))?,
-                        };
-                        if d.len() < len {
+                        let clusters = if len == 0 { vec![] } else { chain()? };
+                        if clusters.len() * self.cluster < len {
                             return Err(format!("{name}: shorter than its {len} bytes"));
                         }
-                        d.truncate(len);
-                        out.push((name, d));
+                        each(name, clusters, len)?;
                     } else if first != b'.' {
-                        let inner = self.chain(cluster).map_err(|e| format!("{name}: {e}"))?;
-                        self.folder(&inner, &(name + "/"), depth + 1, out)?;
+                        let clusters = chain()?;
+                        let inner = self.contents(&clusters);
+                        let name = name + "/";
+                        each(name.clone(), clusters, 0)?;
+                        self.folder(&inner, &name, depth + 1, each)?;
                     }
                 }
             }
@@ -420,6 +486,36 @@ mod tests {
         let card = with_files(&files).unwrap();
         assert_eq!(super::files(&card).unwrap(), files);
         assert!(super::files(&[0; 512]).is_err() && super::files(&[]).is_err());
+    }
+
+    #[test]
+    fn checked() {
+        let files = [("A.TXT", 1), ("APPS/B.TXT", CLUSTER + 1), ("C.TXT", 9)];
+        let files = files.map(|(n, len)| (n.to_string(), vec![7; len]));
+        let card = with_files(&files).unwrap();
+        let check = |card: &[u8], size| {
+            super::check(size, &|at, n| {
+                let mut d = card.get(at..).unwrap_or(&[]).to_vec();
+                d.resize(n, 0);
+                d
+            })
+        };
+        let all = TOTAL * SECTOR;
+        assert_eq!(check(&card, all), Ok(()));
+        assert!(check(&card, all - 1).is_err());
+        assert!(check(&[], all).is_err());
+        // Clusters: 2 for A, 3 and 4 for B, 5 for C, 6 the folder
+        for (cluster, next, sound) in [
+            (3, 0u16, false),  // B ends early
+            (3, 5, false),     // and goes on in C
+            (6, 6, false),     // the folder goes round
+            (9, 0xffff, true), // belongs to nothing
+        ] {
+            let mut bad = card.clone();
+            bad[(START + RESERVED) * SECTOR + 2 * cluster..][..2]
+                .copy_from_slice(&next.to_le_bytes());
+            assert_eq!(check(&bad, all).is_ok(), sound, "{cluster} {next}");
+        }
     }
 
     #[test]
@@ -469,6 +565,23 @@ mod tests {
             "xno_upgrade.bin",
             "MP3/My song.mp3",
             "APPS/doom1.wad",
+            "APPS/game.gba",
+        ];
+        assert_eq!(placed, expected);
+
+        // On a card with photos
+        let there = ["PHOTO/PHO00000.JPG", "photo/pho00002.jpg", "APPS/game.gba"];
+        let there = there.map(String::from);
+        let files = ["a.jpg", "b.jpg", "PHO00000.JPG", "game.gba"];
+        let files = files.map(|n| (n.to_string(), n.into())).into();
+        let placed = placed_among(files, &there, |path, d| {
+            path.contains("00002") && d == b"b.jpg"
+        });
+        let placed: Vec<String> = placed.into_iter().map(|f| f.0).collect();
+        let expected = [
+            "PHOTO/PHO00001.JPG",
+            "PHOTO/PHO00002.JPG",
+            "PHOTO/PHO00000.JPG",
             "APPS/game.gba",
         ];
         assert_eq!(placed, expected);

@@ -12,6 +12,8 @@ use h92emu::scene::{Picture, Scene};
 use std::path::{Path, PathBuf};
 
 #[cfg(feature = "window")]
+mod kept;
+#[cfg(feature = "window")]
 mod window;
 
 const USAGE: &str = "\
@@ -28,9 +30,12 @@ is no display.
                      BootROM or the stock firmware
 * --takeover N       with --app: the stock firmware runs N instructions first, then the app takes its place, as
                      the loader for the camera does it. --limit counts from the start
-  --card FILE        put a card in the slot: the image of a whole card (default: no card)
-  --card-file FILE   put FILE on a new 2 GiB card; may be repeated. JPEG, AVI and MP3 files go where Album and
-                     My music look for them, ELF, WAD, GBA and SAV files in APPS, others in the root folder
+  --card FILE        put a card in the slot: the image of a whole card, which is never changed (default: in the
+                     window a card of 2 GiB that is kept from run to run, in a file that the start names; without
+                     a window none)
+  --card-file FILE   put FILE on that card, in place of one with its name, or without a window on a new one; may be
+                     repeated. JPEG, AVI and MP3 files go where Album and My music look for them, ELF, WAD, GBA and
+                     SAV files in APPS, others in the root folder
   --scene FILE       what the image sensor sees: a picture, binary PPM (default: a moving test picture)
 * --limit N          stop after N instructions (default 200M, with --app 360M; 0 = none); k and M suffixes work
 * --break ADDR       stop when the program counter reaches ADDR (hexadecimal); may be repeated
@@ -198,8 +203,14 @@ fn main() {
     if card.is_some() && !card_files.is_empty() {
         fail("--card and --card-file exclude each other");
     }
-    let card_data = match &card {
-        Some(p) => Some(image::load(p).unwrap_or_else(|e| fail(&e))),
+    let slot = match &card {
+        Some(p) => {
+            if in_window {
+                eprintln!("card: a copy of {}, which is not kept", p.display());
+            }
+            Some(Card::new(image::load(p).unwrap_or_else(|e| fail(&e))))
+        }
+        None if in_window => Some(window_card(&card_files).unwrap_or_else(|e| fail(&e))),
         None if card_files.is_empty() => None,
         None => Some(new_card(&card_files).unwrap_or_else(|e| fail(&e))),
     };
@@ -210,7 +221,7 @@ fn main() {
             .set_identity(&d)
             .unwrap_or_else(|e| fail(&e));
     }
-    m.bus.per.sdc.card = card_data.map(Card::new);
+    m.bus.per.sdc.card = slot;
     m.bus.scene = scene;
     m.bus.per.uart.echo = true;
     m.bus.per.sys.power = power;
@@ -550,13 +561,42 @@ fn save_copy(to: &PathBuf, loaded: Option<&PathBuf>, data: &[u8]) {
     std::fs::write(to, data).unwrap_or_else(|e| fail(&format!("{}: {e}", to.display())));
 }
 
-fn new_card(paths: &[PathBuf]) -> Result<Vec<u8>, String> {
+/// The card of the window, with the files of --card-file: the one that is kept, or a new one if that cannot be used.
+#[cfg(feature = "window")]
+fn window_card(paths: &[PathBuf]) -> Result<Card, String> {
+    match kept::folder(|name| std::env::var_os(name)).and_then(|f| kept::Kept::open(&f)) {
+        Ok(kept) => {
+            kept.put(card_files(paths)?)?;
+            eprintln!(
+                "card: {}, kept from run to run; delete the file for a new card",
+                kept.path.display()
+            );
+            Ok(kept.card())
+        }
+        Err(e) => {
+            eprintln!("{e}\ncard: a new one for this run, WHICH IS NOT KEPT");
+            new_card(paths)
+        }
+    }
+}
+#[cfg(not(feature = "window"))]
+fn window_card(paths: &[PathBuf]) -> Result<Card, String> {
+    new_card(paths)
+}
+
+fn new_card(paths: &[PathBuf]) -> Result<Card, String> {
+    let files = cardimage::placed(card_files(paths)?);
+    cardimage::with_files(&files).map(Card::new)
+}
+
+/// The files, with their names
+fn card_files(paths: &[PathBuf]) -> Result<Vec<(String, Vec<u8>)>, String> {
     let mut files = vec![];
     for p in paths {
         let name = p.file_name().ok_or("--card-file: not a file")?;
         files.push((name.to_string_lossy().into_owned(), image::load(p)?));
     }
-    cardimage::with_files(&cardimage::placed(files))
+    Ok(files)
 }
 
 fn describe(s: &Stop) -> String {
