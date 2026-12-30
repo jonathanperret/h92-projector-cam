@@ -9,6 +9,10 @@
 //! - The controller answers most standard requests itself. The driver tells `usb_device` of a new configuration as if
 //!   the request had come, so that its state is right.
 //!
+//! - **Large control requests.** `usb_device` takes 128 bytes from the computer at most. A vendor request with more, up to
+//!   [`LARGE`], is received here: the class sees it once all data are there, as a request without data, and finds them
+//!   with [`large_data`].
+//!
 //! No DMA: the processor moves the data.
 use crate::reg::Reg;
 use crate::regs::system::R_SYSTEM_MIPI_CTRL;
@@ -84,6 +88,10 @@ const FROM_COMPUTER: u8 = 2;
 const LONGEST_PACKET: Micros = Micros(60);
 
 const CONTROL_SIZE: usize = 64;
+/// The most that a vendor request can bring from the computer
+pub const LARGE: usize = 4096;
+/// What `usb_device` can receive with a request
+const SMALL_REQUEST: usize = 128;
 /// How long the computer must see nothing to notice that the device has changed: a hub looks every 100 ms or so
 const UNPLUGGED: Micros = Micros::from_millis(250);
 
@@ -107,6 +115,8 @@ struct Control {
     done: usize,
     /// The packet that goes ends the answer
     last: bool,
+    /// The data go to `LARGE_DATA`
+    large: bool,
 }
 
 #[derive(Default)]
@@ -129,6 +139,17 @@ struct State {
 
 /// When the computer last lost sight of the camera, in microseconds since the start
 static UNPLUGGED_AT: Mutex<Cell<u64>> = Mutex::new(Cell::new(0));
+
+/// The data of a large request, and how many there are
+static LARGE_DATA: Mutex<RefCell<([u8; LARGE], usize)>> = Mutex::new(RefCell::new(([0; LARGE], 0)));
+
+/// The data of the vendor request that a class has just been given without any: empty if it had none.
+pub fn large_data<T>(f: impl FnOnce(&[u8]) -> T) -> T {
+    critical_section::with(|cs| {
+        let d = LARGE_DATA.borrow_ref(cs);
+        f(&d.0[..d.1])
+    })
+}
 
 pub struct Usb {
     #[allow(dead_code)] // held, so that nobody else has the controller
@@ -283,6 +304,8 @@ impl Control {
             expected: u16::from_le_bytes([setup[6], setup[7]]) as usize,
             done: 0,
             last: false,
+            large: setup[0] & 0xE0 == 0x40
+                && (SMALL_REQUEST + 1..=LARGE).contains(&(u16::from_le_bytes([setup[6], setup[7]]) as usize)),
         }
     }
     /// `usb_device` ends an answer of whole packets with an empty one, even when the computer has all that it asked for
@@ -388,8 +411,30 @@ impl State {
         if !self.control.to_computer && self.control.expected > 0 {
             Control::listen();
         }
+        critical_section::with(|cs| LARGE_DATA.borrow_ref_mut(cs).1 = 0);
+        if self.control.large {
+            [setup[6], setup[7]] = [0, 0];
+        }
         self.setup = Some(setup);
-        true
+        !self.control.large
+    }
+    /// A packet of a large request. Whether it was the last one.
+    fn take_large(&mut self) -> bool {
+        let len = REP0_CNTR.read() as usize & 0x7F;
+        critical_section::with(|cs| {
+            let (data, had) = &mut *LARGE_DATA.borrow_ref_mut(cs);
+            let part = len.min(self.control.expected - *had);
+            drain(REP0_VB, REP0_FIFO, &mut data[*had..*had + part]);
+            *had += part;
+            let last = len < CONTROL_SIZE || *had == self.control.expected;
+            if last {
+                REP0_CTRL.set(TAKEN);
+                self.control.large = false;
+            } else {
+                Control::listen();
+            }
+            last
+        })
     }
     fn events(&mut self) -> PollResult {
         if event(RESET) {
@@ -406,7 +451,11 @@ impl State {
         if self.up(CONFIGURED) {
             self.configure();
             ep_setup |= 1;
-        } else if self.setup.is_none() && ep_in_complete == 0 && self.up(SETUP) && self.take_setup() {
+        } else if (self.setup.is_none() || self.control.large)
+            && ep_in_complete == 0
+            && self.up(SETUP)
+            && self.take_setup()
+        {
             ep_setup |= 1;
         }
         let answered = RSTANDARD_REQ_IF.read() & REQUESTS;
@@ -425,8 +474,12 @@ impl State {
             }
         }
         if event(EP0_OUT) {
-            self.waiting |= 1;
-            ep_out |= 1;
+            if self.control.large {
+                ep_setup |= self.take_large() as u16;
+            } else {
+                self.waiting |= 1;
+                ep_out |= 1;
+            }
         }
         for (n, .., flag) in SMALL {
             if event(flag) {
@@ -553,13 +606,24 @@ impl State {
     }
 }
 
-/// The largest bulk packet at the speed of the bus
-fn largest() -> usize {
+/// The speed of the bus, once the computer has reset it
+pub fn speed() -> Speed {
     const FULL_SPEED: u32 = 1 << 1;
     if RUDC_STATUS.any(FULL_SPEED) {
-        64
+        Speed::Full
     } else {
-        512
+        Speed::High
+    }
+}
+/// The settings of the interfaces 0 to 7 that the computer has chosen, 4 bits for each
+pub fn settings() -> u32 {
+    REPIFALTIF.read()
+}
+/// The largest bulk packet at the speed of the bus
+fn largest() -> usize {
+    match speed() {
+        Speed::Full => 64,
+        Speed::High => 512,
     }
 }
 
@@ -718,6 +782,9 @@ mod tests {
         assert!(whole.superfluous(0));
         let short = Control { expected: 255, ..whole };
         assert!(!short.superfluous(0) && !short.superfluous(5));
+        let large = |kind, len: u16| Control::of([kind, 1, 0, 0, 0, 0, len as u8, (len >> 8) as u8]).large;
+        assert!(large(0x41, 129) && large(0x40, 4096));
+        assert!(!large(0x41, 128) && !large(0x41, 4097) && !large(0xC1, 200) && !large(0x21, 200));
         // The status of a transfer from the computer is an empty packet too
         assert!(!Control::of([0x21, 0x22, 1, 0, 0, 0, 0, 0]).superfluous(0));
     }
