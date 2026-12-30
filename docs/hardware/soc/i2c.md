@@ -7,7 +7,7 @@ stock firmware has the same routines, and also a queue which the *SDK* does not 
 |---|---|---|
 | 0x0 | `R_I2C_ICCR` | 3:0 high part of the clock setting; 4 byte done, its interrupt flag; 5 interrupt enable; 7 acknowledge |
 | 0x4 | `R_I2C_ICSR` | 7:6 = 3 master sends, 2 master receives; 5 start, or stop when written 0; read: bus busy; 4 on; 0 no acknowledge received |
-| 0x8 | `R_I2C_IAR` | Not used by our code |
+| 0x8 | `R_I2C_IAR` | Not used by the stock firmware |
 | 0xC | `R_I2C_IDSR` | The byte sent or received; the first one is the device's address, bit 0 set to read |
 | 0x10 | `R_I2C_IDEBCLK` | Debounce time (*inferred* from the name) |
 | 0x14 | `R_I2C_TXCLKLSB` | Clock setting, low 8 bits; the stock firmware sets `0xCF` |

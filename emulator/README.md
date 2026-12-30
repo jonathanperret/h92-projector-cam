@@ -108,7 +108,7 @@ flash or card is kept only with `--save-flash` or `--save-card`.
 | Memory card | *run*: FAT16 recognised, folders created |
 | Card update | *run* with the stock firmware's own updater: see [the tests](#tests) |
 | Sound | *run*: button, game, alarm and music sounds, at their pace and with the volume of Setting; the page plays them |
-| Microphone | *run*: a steady tone of 1000 Hz at the right pace, so that sound can be followed into the files and back. A video's sound [ends with a whole second](../docs/hardware/soc/audio.md#microphone) |
+| Microphone | *run*: a steady tone of 1000 Hz at the right pace, so that sound can be followed into the files and back. A video's sound [ends with a whole second](../docs/notes/firmware.md#the-sound-of-a-video) |
 | Date and time | *run*: right in the home menu, in Setting and past midnight; can be set in Setting. [More below](#date-and-time) |
 | Tool menu | *run*: Alarm clock rings and shows its window; Count down, Calculator, Calendar, Stop watch and the three themes work. Count down and Stop watch do not use the clocks |
 | Entertainment | *run*: My music plays the MP3 files of the card's folder `MP3`; My card, the alphabet with its voice; My game, five games, played to the end but for the box-pushing one. The second game makes no sound |
@@ -199,7 +199,7 @@ Seen in the emulator, and explained by the stock firmware's code; the camera sho
 (*inferred*).
 
 - A video's sound stops up to 1 s before its pictures; a video of less than 1 s has none
-  ([why](../docs/hardware/soc/audio.md#microphone)).
+  ([why](../docs/notes/firmware.md#the-sound-of-a-video)).
 - Pure magenta turns black in the slide show: its transitions use RGB565 `0xF81F` as their
   transparent colour (*read*, `0x2CDDC`).
 - A favourite whose photo was deleted stays in My favorites: the counter counts it, the picture

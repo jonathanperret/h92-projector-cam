@@ -4,7 +4,7 @@
 
 | Offset | Name | Meaning |
 |---|---|---|
-| 0x0, 0x4 | `R_INT_IRQFLAG`, `R_INT_FIQFLAG` | Not used by our code |
+| 0x0, 0x4 | `R_INT_IRQFLAG`, `R_INT_FIQFLAG` | Not used by the stock firmware |
 | 0x20 | `R_INT_KECON` | Three external lines: bits 2:0 enable, 5:3 which edge, 8:6 flags (write 1 to clear) |
 | 0x28 | `R_INT_IRQNUM` | Number of the IRQ to serve, 0 if none |
 | 0x2C | `R_INT_FIQNUM` | The same for FIQ |

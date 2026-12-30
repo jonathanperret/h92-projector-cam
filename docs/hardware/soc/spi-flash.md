@@ -43,9 +43,9 @@ chip select is then `IOD0`, and `R_FUNPOS0` bits 15:14 choose the pins. The Boot
 | Offset | Name | Meaning |
 |---|---|---|
 | 0x0 | `R_SPI0_CTRL` | Control; the BootROM sets bits 15 and 11, and the speed in 2:0 (*read*; speed *inferred*) |
-| 0x4 | `R_SPI0_TX_STATUS` | Not used by our code |
+| 0x4 | `R_SPI0_TX_STATUS` | Not used by the stock firmware |
 | 0x8 | `R_SPI0_TX_DATA` | Data out |
-| 0xC | `R_SPI0_RX_STATUS` | Not used by our code |
+| 0xC | `R_SPI0_RX_STATUS` | Not used by the stock firmware |
 | 0x10 | `R_SPI0_RX_DATA` | Data in |
 | 0x14 | `R_SPI0_MISC` | The BootROM sets bit 8 |
 

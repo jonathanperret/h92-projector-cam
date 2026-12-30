@@ -15,7 +15,7 @@ it (*read*):
 Bit 15 is set on the camera, but not in what the stock firmware writes in the emulator, `0x171D`:
 its meaning is not known.
 
-Bits 13:9 are a divider for the flash (*read*). To change the clock, the code waits until
+Bits 13:9 are a divider for the flash (*read*). To change the clock, the stock firmware waits until
 `R_SYSTEM_POWER_STATE` (+0x3C) is not 0, before and after (*read*). It read 2 on the camera, with
 the stock firmware running (*seen*).
 
@@ -35,10 +35,9 @@ restart a chip (*read*). **A program that replaces the stock firmware must there
 watchdog or clear bit 15**. A comment in the *SDK* gives 0.5 s for a period of 2; the stock firmware
 uses 5, whose time is not known.
 
-In the stock firmware the audio task (`0x6531C`, priority 1, the most urgent) feeds it at each turn
-of a loop, 50 ms apart at most (*read*, *run*). A program called over USB runs in a task of priority
-11 (`0x10DB0`), so the feeding goes on while it runs, if interrupts are on: 1 s without giving way
-does not restart the camera (*seen*, [example](../examples.md#projector-lamp-and-fan)).
+Beside the stock firmware, a program called over USB need not feed it while interrupts are on: a
+more urgent task of that firmware does (`0x6531C`; *read*, *run*). 1 s without giving way does not
+restart the camera (*seen*, [example](../examples.md#projector-lamp-and-fan)).
 
 Both control registers are written after `+0x88` = `0xA12B` and `+0x8C` = `0x2495`, probably a key
 that unlocks them (*inferred*).
@@ -121,20 +120,14 @@ notes](../../../emulator/README.md#date-and-time).
 ## Switching off, and on again
 
 `R_SYSTEM_POWER_CTRL0`, `0xD0000000+0x64`: bit 0 is the 3.3 V regulator that supplies the camera
-(*SDK*: `sys_ldo33_off`; the stock firmware's way off fits, *read*, `0x98634`). To switch off, the
-stock firmware clears it, slows the CPU to 22.5 MHz, and waits. If it still runs, with a charger in
-or the power key held, it waits for the key for 21 looks of 2.7 ms in a row, sets the
-[watchdog](#watchdog) to period 3 and loops until that restarts the chip (*read*, *run*). On the
-camera, plugged into a charger while off, switched on and then off again, the power key starts it
-once more with the charger still in (*seen*). Whether it also does when the charger came while the
-camera was on is [open](../open-questions.md).
+(*SDK*: `sys_ldo33_off`; the stock firmware's way off fits, *read*, `0x98634`). To switch off, clear
+it. With a charger in, or the power key held, the chip goes on running (*inferred*: the stock
+firmware provides for it): the program must then wait, or restart it with the [watchdog](#watchdog).
 
-At start the stock firmware goes on only if the power key is held 0.3 s after power-on, or if the
-alarm is enabled in register `0x50` of the power unit (*read*, `0x20298`). **The alarm therefore
-does not switch the camera on**, as far as the code shows: the start of the clocks clears `0x50` and
-`0x40` first (`0x142D4` to `0x14304`), so the camera is off again after 0.4 s (*run*). The maker's
-driver notes the wake-up in a variable before it clears them (*SDK*), which this firmware's test
-does not use. Not checked on the camera: [open questions](../open-questions.md#chip).
+An alarm of the power unit, enabled in its register `0x50`, may start the chip (a *guess*); not
+checked on the camera: [open questions](../open-questions.md#chip). In passing: the stock firmware
+switches itself off again after such a start ([how it switches off and
+on](../../notes/firmware.md#switching-off-and-on)).
 
 ## Power inputs
 

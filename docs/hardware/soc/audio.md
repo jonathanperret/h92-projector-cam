@@ -5,8 +5,7 @@
 `0xC00E0000`. The stock firmware sends 16-bit samples by [DMA](dma.md), request `0x0A`, to +0x4, and
 sets [timer 4](timers.md) to twice the sample rate (*read*, `0x19774`; the *SDK* does the same). So
 one sample is taken every second time timer 4 overflows (*seen*: 16000.1 samples a second with a
-preload of `0xF736`, clock / 2). The stock firmware plays its own sounds at 16000 samples a second
-and music at the file's rate (*run*). The *SDK* has this block at `0xC00D0000`, with the same
+preload of `0xF736`, clock / 2). The *SDK* has this block at `0xC00D0000`, with the same
 offsets and bits.
 
 | Offset | Name | Meaning | Known |
@@ -16,8 +15,8 @@ offsets and bits.
 | 0x4 | `R_DAC_CHA_DATA` | Sample | *read*, *SDK* |
 | 0x8 | `R_DAC_CHA_FIFO` | 8 empties the queue; 15 full; 7:4 level at which its interrupt comes, 8 in the stock firmware | *read* (bit 8), *SDK* |
 | 0x20, 0x24, 0x28 | `R_DAC_CHB_CTRL`, `_DATA`, `_FIFO` | Channel B, the same. The stock firmware sets it up, but the data sheet has one output | *read*, *SDK* |
-| 0x2C | `R_DAC_PGA` | 5:0 volume: 6, 12, 18, 25, 31, 37, 44, 50, 56, 63 for the ten steps of the Setting menu (*run*); 8 mute, waited for until 0 after a change of bit 12 of +0x0 | *read*, *SDK* |
-| 0x3C | `R_DAC_FILTER` | Not used by our code | *SDK* |
+| 0x2C | `R_DAC_PGA` | 5:0 volume, 0 to 63 (the stock firmware's Setting menu goes from 6 to 63, *run*); 8 mute, waited for until 0 after a change of bit 12 of +0x0 | *read*, *SDK* |
+| 0x3C | `R_DAC_FILTER` | Not used by the stock firmware | *SDK* |
 
 The chip's DAC gives a differential output, `AUDP` and `AUDN` (data sheet), to the amplifier on the
 [board](../camera/board.md).
@@ -45,11 +44,7 @@ request `0x0F`, from +0x14, into two buffers in turn. Bit 0 of +0x10 starts the 
 is in `0xD0000000+0x70`: bit 10 on, bits 9:0 = clock / (64 x rate) - 1. The stock firmware records
 16000 samples a second (*run*).
 
-**The recorder** (*read*, `0x77F0`) takes buffers of 16000 samples and hands on full ones only. At
-the end of a video the stock firmware first clears its "recording" flag (`0x5CCC`), then waits for
-the buffer that is being filled, and drops it since the flag is off (`0x7914`). So the sound of a
-video is a whole number of seconds, up to 1 s shorter than the picture, and a video under 1 s has
-none (*run*: 3 s of sound for 3.6 s of picture).
+How the stock firmware records the sound of a video: [notes](../../notes/firmware.md#the-sound-of-a-video).
 
 **In the emulator**: the sound samples are taken at timer 4's pace and played, the louder the higher
 the volume register, in proportion (a *guess*); the output's other registers are not modelled. The
