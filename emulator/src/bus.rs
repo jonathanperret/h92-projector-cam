@@ -329,6 +329,8 @@ impl Bus {
     /// Advances the peripherals to instruction number `step`, and does the memory work that has come due.
     #[inline(always)]
     pub fn tick(&mut self, step: u64) {
+        // Also when the time passes without instructions: an access from outside, as by `Machine::take_over`, comes now
+        self.step = step;
         self.per.tick(step);
         if self.per.usb.computer {
             self.usb_transfer();

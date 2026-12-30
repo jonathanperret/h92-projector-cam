@@ -1,6 +1,6 @@
 //! Images for the flash, made by `../../image.py`: which program starts, from the chip's reset on. Pictures go to
 //! `sdk/target/pictures`.
-use h92_app_tests::{built, dump};
+use h92_app_tests::{assert_loud, assert_silent, built, dump, open_music, song};
 use h92emu::machine::{Machine, Stop};
 use std::path::PathBuf;
 use std::process::Command;
@@ -8,7 +8,6 @@ use std::sync::OnceLock;
 
 /// Key codes of the stock firmware
 const PROJECTOR: u32 = 2;
-const OK: u32 = 1;
 const RIGHT: u32 = 8;
 const SHUTTER: u32 = 12;
 /// The BootROM's USB loop (read)
@@ -221,36 +220,13 @@ fn rehearse() -> Machine {
 }
 /// On, up to the home menu, then through it to the first song of the card, which plays for a second
 fn play_music(m: &mut Machine) {
-    // 5 s of silence: MPEG-1 layer III, 128 kbit/s, 44100 Hz
-    let mut frame = vec![0u8; 417];
-    frame[..4].copy_from_slice(&[0xFF, 0xFB, 0x90, 0xC0]);
-    m.insert_card(&[("MP3/A.MP3".into(), frame.repeat(200))]).unwrap();
+    m.insert_card(&[song()]).unwrap();
     m.power_key(true);
     assert_eq!(m.run_for(1.5), Stop::Limit);
     m.power_key(false);
     assert_eq!(m.run_for(4.5), Stop::Limit);
-    for (key, seconds) in [
-        (RIGHT, 0.6),
-        (RIGHT, 0.6),
-        (RIGHT, 0.6),
-        (OK, 2.0),
-        (OK, 2.0),
-        (OK, 1.0),
-    ] {
-        m.hold(Some(key));
-        assert_eq!(m.run_for(0.2), Stop::Limit);
-        m.hold(None);
-        assert_eq!(m.run_for(seconds), Stop::Limit);
-    }
+    open_music(m);
 }
-/// Different values that were written to a register, the first of each instruction
-fn written(m: &Machine, register: u32) -> Vec<u32> {
-    let entries = m.bus.log.entries.iter();
-    let writes = entries.filter(|((a, write, ..), _)| *write && *a == register);
-    writes.flat_map(|(_, e)| e.values.clone()).collect()
-}
-const DAC: u32 = 0xC00E_0000;
-const VOLUME: u32 = 0xC00E_002C;
 
 /// The stock firmware runs, and no sound can leave the camera, whatever is opened: nothing is sent to the output, whose volume
 /// stays 0 and whose last stage stays off.
@@ -267,13 +243,7 @@ fn rehearsal() {
     let mut m = rehearse();
     play_music(&mut m);
     std::fs::write(target("boot-rehearsal-music.ppm"), m.bus.screen.ppm()).unwrap();
-    assert_eq!(m.take_sound().len(), 0);
-    let (dac, volume) = (written(&m, DAC), written(&m, VOLUME));
-    assert!(!dac.is_empty() && dac.iter().all(|v| v & 0xF == 0), "{dac:x?}");
-    assert!(
-        !volume.is_empty() && volume.iter().all(|v| v & 0x3F == 0),
-        "{volume:x?}"
-    );
+    assert_silent(&mut m);
 
     // With the same keys, as it is in the flash
     let mut m = switch_on(dump("flash.bin"), None);
@@ -281,9 +251,7 @@ fn rehearsal() {
     m.take_sound();
     m.bus.log.entries.clear();
     play_music(&mut m);
-    assert!(m.take_sound().len() > 30_000);
-    assert!(written(&m, DAC).iter().any(|v| v & 0xF == 0xF));
-    assert!(written(&m, VOLUME).iter().any(|v| v & 0x3F != 0));
+    assert_loud(&mut m);
 }
 
 /// `run_app.py` takes the rehearsal for silent; the first stage as it goes to the flash is not marked so, nor changed: it has none of

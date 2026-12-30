@@ -1,9 +1,9 @@
 //! The USB driver and the serial port, with the emulator's computer at the other end of the cable.
-use h92_app_tests::{Camera, SECOND, elf, stock_firmware};
+use h92_app_tests::{Camera, SECOND, assert_loud, assert_silent, elf, open_music, song, stock_firmware};
 use h92emu::cardimage;
 use h92emu::computer::{Device, Failure, Speed};
 use h92emu::image::{dumps_dir, load};
-use h92emu::machine::Machine;
+use h92emu::machine::{Machine, Stop};
 use h92emu::periph::sdc::Card;
 
 const OURS: (u16, u16) = (0x1209, 0x0001);
@@ -145,9 +145,9 @@ fn touch_for_the_next_app() {
 
     touch(&mut c);
     c.m.take_sound();
+    c.m.bus.log.entries.clear();
     assert_eq!(after_an_unplug(&mut c, 8.0).id(), DISK);
-    // Started by a muted app, the stock firmware makes no sound either
-    assert!(c.m.take_sound().iter().all(|s| *s == 0));
+    assert_silent(&mut c.m);
     // And the next app
     c.m.take_over(&elf("usb_serial", true)).unwrap();
     assert_eq!(after_an_unplug(&mut c, 3.0).id(), OURS);
@@ -156,6 +156,28 @@ fn touch(c: &mut Camera) {
     c.m.control_out(lines(3), &[]).unwrap();
     c.m.control_out(SET_LINE, &line_coding(1200)).unwrap();
     c.m.control_out(lines(2), &[]).unwrap();
+}
+
+/// Started by a muted app, the stock firmware makes no sound: not at its start, nor when My music is open. With
+/// a cable in it only shows its USB screen, and it switches off when the cable goes: so that goes before the start.
+#[test]
+fn touch_from_a_muted_app_is_silent() {
+    for mute in [true, false] {
+        let (mut c, _) = app_after(stock_firmware(), mute);
+        c.m.insert_card(&[song()]).unwrap();
+        touch(&mut c);
+        c.m.take_sound();
+        c.m.bus.log.entries.clear();
+        assert_eq!(c.m.run(3 * SECOND, &[0], |_| {}), Stop::Breakpoint(0));
+        c.m.bus.per.usb.computer = false;
+        c.m.bus.per.sys.power = 0;
+        c.run(SECOND * 6);
+        open_music(&mut c.m);
+        match mute {
+            true => assert_silent(&mut c.m),
+            false => assert_loud(&mut c.m),
+        }
+    }
 }
 
 /// The disk comes back with the start-up sound, and also when a random number leaves the sound out: the USB screen then

@@ -1,6 +1,8 @@
 //! Runs an example app or a game in the emulator, for the tests in `tests/`.
 mod camera;
+mod silence;
 pub use camera::*;
+pub use silence::*;
 
 use h92emu::image;
 use h92emu::machine::{Machine, Stop};

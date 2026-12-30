@@ -90,6 +90,7 @@ impl Machine {
     /// The same for a machine just made or restarted, which may have its card, date and scene already.
     pub fn start_app(&mut self, elf: &[u8]) -> Result<(), String> {
         let app = App::new(elf)?;
+        self.bus.step = self.cpu.steps;
         // Not zeros, so that an app that forgets to clear its .bss fails here too
         self.bus.sdram.fill(0xa5);
         self.bus.sdram_at_0 = true;
@@ -104,6 +105,7 @@ impl Machine {
     /// it, watchdog on.
     pub fn take_over(&mut self, elf: &[u8]) -> Result<(), String> {
         let app = App::new(elf)?;
+        self.bus.step = self.cpu.steps;
         self.bus.sdram_at_0 = true;
         self.cpu.set_cpsr(SUPERVISOR);
         for (a, clear, set) in SILENCE {

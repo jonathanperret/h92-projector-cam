@@ -1,4 +1,5 @@
 //! From the first instruction to the app's `main`; exceptions; panics; the heap.
+use crate::silent::{Change, SILENT};
 use crate::{exec, H92};
 use core::arch::global_asm;
 use core::cell::Cell;
@@ -276,10 +277,6 @@ impl Wrapped {
 const FLASH: *const u32 = 0xB000_0000 as *const u32;
 const IMAGE_AT: usize = 0x200;
 const IMAGE_SIZE: usize = 0xB_5400;
-/// A word changed in the copy of the image: its place, what the flash holds there, what the copy gets
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct Change(usize, u32, u32);
 /// `soc/usb.md`, "Restart with a computer on the cable"
 const CHANGES: &[Change] = &[
     // Stay on as if the power key were held: the branch is always taken
@@ -289,12 +286,6 @@ const CHANGES: &[Change] = &[
     Change(0x2_A7E8, 0xE250_4002, 0xE350_0001),
     Change(0x2_A7EC, 0x13A0_4001, 0xE240_4002),
     Change(0x2_A7F0, 0xEA00_0018, 0xEA00_0017),
-];
-/// For a muted app: the player of the menus' sounds, the start-up sound included, returns 0 without playing, as it
-/// can do by itself
-const SILENT: &[Change] = &[
-    Change(0x6_5B0C, 0xE59F_0328, 0xE3A0_0000),
-    Change(0x6_5B10, 0xEB00_0745, 0xEA00_0021),
 ];
 /// The chip's own memory, which the image does not touch
 const IRAM: *mut u32 = 0xF800_0000 as *mut u32;
