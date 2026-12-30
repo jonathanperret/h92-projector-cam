@@ -147,16 +147,17 @@ B1 and B2 are the posts for the battery's strap, in the next step.
    A weak adhesive holds the battery to the tray: place it right the first
    time, then press it down gently with a flat hand. To take it off again, peel it slowly, without
    bending the battery or prying with metal.
-2. Put the strap across it, from B1 beside the lens to B2, and screw both. The strap must hold the
-   battery without pressing into it.
+2. **Plug in the battery** (电池). The board prints `-` and `+` beside the socket: check that the black
+   wire is at `-` and the red at `+`.
+3. Check now that the camera starts, with the power button: bottom left, seen from the rear. Leave the
+   projector off until step 8, and switch the camera off again.
 
-![The fan, the battery and the cables](../photos/reassembly/7-cables.jpg)
+![The strap over the battery](../photos/reassembly/7-strap.jpg)
 
-3. Arrange the cables as in the photo, clear of the fan's blades.
-4. **Battery** (电池), last. The board prints `-` and `+` beside the socket: check that the black wire
-   is at `-` and the red at `+`.
-5. Check now that the camera starts, with the power button: bottom left, seen from the rear. Leave the
-   projector off until step 8.
+4. Put the strap across the battery, from B1 beside the lens to B2, and screw both. The camera's cable
+   and the fan's wires stay out from under it. The strap must hold the battery without pressing into
+   it.
+5. Arrange the cables as in the photo, clear of the fan's blades.
 
 ## 8. Outer lens, and a try before closing
 
