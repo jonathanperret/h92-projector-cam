@@ -124,7 +124,7 @@ fn timers_clock_microphone_and_usb() {
     assert!(said.contains("all is well"));
     m.enumerated(3.0).unwrap();
     assert_eq!(m.usb_in(0x81, 64, 0.5).unwrap(), b"all is well\r\n");
-    m.usb_out(9, b"Hello", 0.5).unwrap();
+    m.usb_out(2, b"Hello", 0.5).unwrap();
     assert_eq!(m.usb_in(0x81, 64, 0.5).unwrap(), b"hELLO");
     assert!(!m.bus.per.blue_led());
     m.control_out([0x21, 0x22, 3, 0, 0, 0], &[]).unwrap();

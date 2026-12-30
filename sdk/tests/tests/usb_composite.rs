@@ -1,4 +1,4 @@
-//! The composite device of `h.usb.connect()`, with the emulator's computer at the other end of the cable.
+//! The composite device that every app starts with, and the emulator's computer at the other end.
 use h92_app_tests::{Camera, SECOND, elf};
 use h92emu::computer::{Device, Failure};
 

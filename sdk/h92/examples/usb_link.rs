@@ -11,7 +11,6 @@ h92::about!("USB link");
 const QUIET: Micros = Micros::from_secs(30);
 
 fn main(mut h: H92) {
-    h.usb.connect();
     println!("hello from the camera");
     let mut last = Instant::now();
     let mut buffer = [0; 512];

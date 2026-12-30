@@ -78,7 +78,7 @@ class Status:
             f"shows {'the picture of the computer' if s.covered else 'the screen of the app'}; {s.pictures} pictures of the app, {s.changes} changes, the last {s.since_change/1000:.1f} s ago\n"
             f"keys: {'+'.join(s.keys) or 'none'}, {s.events} events; running for {s.uptime/1000:.0f} s")
 class Camera:
-    """An app of the SDK that has called h.usb.connect()"""
+    """An app of the SDK, over the link that it starts with"""
     def __init__(s,link=None): s.link=link or usb_link.Link(); s.lock=threading.RLock(); s.most=s.link.largest; s.asked=False
     def transfer(s,request,value,f,again):
         for left in 2,1,0:

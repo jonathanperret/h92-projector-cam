@@ -261,6 +261,11 @@ h92_date h92_date_from_seconds(int64_t seconds);
 
 /* ---- USB: the camera as a serial port of the computer, without a driver
  *
+ * Without any of these functions, every app has a link to the computer from its start:
+ * tools/usb_link.py shows what it prints and ends it, tools/remote.py reads its screen and presses
+ * its keys. The first call of any of them ends the link and starts the serial port: the computer
+ * sees one device go and another come.
+ *
  * Nothing here waits for the computer. When the port is opened at 1200 bauds and closed, a loader starts, ready for the
  * next app: tools/run_app.py. */
 

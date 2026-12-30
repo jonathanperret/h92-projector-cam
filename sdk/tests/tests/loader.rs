@@ -208,12 +208,10 @@ fn one_app_after_the_other() {
 
     load(&mut c, example("usb_serial"));
     assert_eq!(product(&next(&mut c)), APP);
+    // Until this is read, nothing from the computer gets in: both ways share a queue
+    assert_eq!(c.m.usb_in(IN, 64, 0.5).unwrap(), b"hello from the camera\r\n");
     c.m.usb_out(OUT, b"abc", 0.5).unwrap();
-    let mut echo = vec![];
-    while let Ok(d) = c.m.usb_in(IN, 256, 0.2) {
-        echo.extend(d);
-    }
-    assert!(echo.ends_with(b"ABC"), "{echo:?}");
+    assert_eq!(c.m.usb_in(IN, 64, 0.5).unwrap(), b"ABC");
     touch_to_loader(&mut c);
 
     // One that shows pictures of the sensor, by DMA into its heap, when the touch comes
