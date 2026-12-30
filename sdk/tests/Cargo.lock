@@ -15,6 +15,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816"
 
 [[package]]
+name = "fat"
+version = "0.1.0"
+
+[[package]]
 name = "fatfs"
 version = "0.3.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -29,6 +33,7 @@ dependencies = [
 name = "h92-app-tests"
 version = "0.1.0"
 dependencies = [
+ "fat",
  "fatfs",
  "h92emu",
 ]

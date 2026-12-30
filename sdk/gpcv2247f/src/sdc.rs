@@ -209,18 +209,12 @@ impl Sdc {
 
     /// From any state to the end of the initialisation. Whether the card counts in blocks.
     fn wake(&mut self) -> Result<bool, Error> {
-        // CMD0 twice, with clocks around: as the stock firmware
-        for _ in 0..2 {
-            self.clocks()?;
-            self.command(0, 0)?;
+        let mut second = self.knows_command_8()?;
+        if !second {
+            // An old card, or one that came into the slot only now and must be asked again
+            self.app(0, 41 | R3, 0).map_err(|_| Error::NoCard)?;
+            second = self.knows_command_8()?;
         }
-        self.clocks()?;
-        const PATTERN: u32 = 0x1AA;
-        let second = match self.ask(8 | R1, PATTERN) {
-            Ok(echo) if echo & 0xFFF == PATTERN => true,
-            Ok(_) => return Err(Error::Unusable),
-            Err(_) => false,
-        };
         // 3.3 V, and that we know SDHC if the card knew CMD8
         let wish = if second { 0x4020_0000 } else { 0x0020_0000 };
         let start = Instant::now();
@@ -236,6 +230,22 @@ impl Sdc {
                 return Err(Error::Unusable);
             }
             sleep(Micros(1000));
+        }
+    }
+
+    /// Puts the card in its first state, and asks for what only cards of version 2 answer.
+    fn knows_command_8(&mut self) -> Result<bool, Error> {
+        // CMD0 twice, with clocks around: as the stock firmware
+        for _ in 0..2 {
+            self.clocks()?;
+            self.command(0, 0)?;
+        }
+        self.clocks()?;
+        const PATTERN: u32 = 0x1AA;
+        match self.ask(8 | R1, PATTERN) {
+            Ok(echo) if echo & 0xFFF == PATTERN => Ok(true),
+            Ok(_) => Err(Error::Unusable),
+            Err(_) => Ok(false),
         }
     }
 

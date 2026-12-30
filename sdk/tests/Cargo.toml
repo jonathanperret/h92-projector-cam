@@ -14,6 +14,9 @@ bench = false
 fatfs = { version = "0.3.6", default-features = false, features = ["std", "alloc"] }
 h92emu = { path = "../../emulator" }
 
+[dev-dependencies]
+fat = { path = "../fat" }
+
 [lints.clippy]
 all = "deny"
 

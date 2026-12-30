@@ -54,17 +54,36 @@ cargo run --release --example sound --features h92/mute -- --camera
 | Crate | What it holds | Described in |
 |---|---|---|
 | [h92](h92) | The camera: start-up, screen, keys, projector, and what else is on its board | [hardware/camera](../docs/hardware/camera) |
+| [fat](fat) | The files of a card, for any kind of disk; used through `h92::card` | |
 | [gpcv2247f](gpcv2247f) | The chip: one module for each peripheral | [hardware/soc](../docs/hardware/soc) |
 
 The drivers fit the usual crates: the screen is a `DrawTarget` of
 [embedded-graphics](https://docs.rs/embedded-graphics), pins and delays are those of
 [embedded-hal](https://docs.rs/embedded-hal). There is a heap: `alloc` works.
 
-## The card's blocks
+## The memory card
 
-`h.card.start()?` finds the card, `h.card.read_blocks(number, &mut buffer)?` and `write_blocks` move
-blocks of 512 bytes. The calls return when the card is done. A card that was taken out gives `Gone`,
-an empty slot `NoCard`.
+```rust
+let fs = h.card.mount()?;                         // call it again at any time: it notices another card
+let level = fs.read("GAMES/level 1.bin")?;        // the whole file, a Vec<u8>
+fs.write("GAMES/score.txt", b"1200")?;            // makes or replaces it; `append` adds to it
+for entry in fs.list("GAMES")? {
+    println!("{} {}", entry.name, entry.size);
+}
+let mut film = fs.open("VIDEO/film.bin")?;        // piece by piece: read, seek; `create` to write
+let n = film.read(&mut buffer)?;
+```
+
+- FAT16 and FAT32, long names, folders; FAT12 and exFAT work too. Small and capital letters in a
+  path are the same.
+- What `write`, `append`, `delete`, `rename` and `create_folder` do is on the card when they return.
+  What goes to an open file is there after `flush` or `close`.
+- An error has a text for the user: `println!("{e}")`. A card taken out gives `NoCard`; `mount`
+  again when there is one.
+- Large pieces are fast, small ones are not: read a file whole, or 32 KiB and more at a time.
+- **Never write to `xno_upgrade.bin` in the root folder**: the stock firmware takes that file for an
+  update.
+- `h.card.read_blocks` and `write_blocks` move blocks of 512 bytes without the file system.
 
 ## For those who change the SDK
 
@@ -80,5 +99,6 @@ an empty slot `NoCard`.
 - What does not touch registers has unit tests. They run on the computer, from the repository's main
   folder, where this folder's cargo settings do not apply:
   `cargo test --manifest-path sdk/Cargo.toml --target-dir sdk/target/host --lib`
-- Apps are tested in the emulator by [tests](tests), a crate for the computer: `cd sdk/tests && cargo test`. It needs
-  the dumps. It runs the examples, and apps made only for tests, in [test-apps](test-apps).
+- Apps are tested in the emulator by [tests](tests), a crate for the computer:
+  `cd sdk/tests && cargo test`. It needs the dumps. It runs the examples, and apps made only for
+  tests, in [test-apps](test-apps).

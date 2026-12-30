@@ -13,5 +13,10 @@ name = "blocks"
 test = false
 bench = false
 
+[[bin]]
+name = "files"
+test = false
+bench = false
+
 [lints]
 workspace = true
