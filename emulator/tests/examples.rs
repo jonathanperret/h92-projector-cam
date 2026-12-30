@@ -145,6 +145,38 @@ fn dma() {
     assert_eq!(e.ask(3)[0], 0);
 }
 
+/// The sequence only: the emulator copies without the rectangle and without the transparent colour.
+#[test]
+fn sprite() {
+    let mut e = Example::new("sprite");
+    for arg in 1..4 {
+        let r = e.ask(arg);
+        println!("sprite {arg}: {r:x?}");
+        assert_eq!((r[0], r[3]), (1, 8));
+        assert_eq!(e.reg(0xd030_01fc), 0);
+    }
+    assert_eq!([0, 4].map(|arg| e.ask(arg)[0]), [0x10, 0x10]);
+    e.m.bus.poke(0xb_c9b4 + 3, &[1]);
+    assert_eq!(e.ask(1)[0], 0);
+}
+
+#[test]
+fn forget() {
+    let mut e = Example::new("forget");
+    for words in [64, 4096] {
+        for arg in 0..4 {
+            let r = e.ask(words << 8 | arg);
+            println!("forget {words} {arg}: {r:x?}");
+            assert_eq!(r[..4], [1, words, 0, 0]);
+        }
+    }
+    // No words, too many, an unknown command
+    assert_eq!(
+        [0, 4097 << 8, 64 << 8 | 4].map(|arg| e.ask(arg)[0]),
+        [0x10; 3]
+    );
+}
+
 /// The stock firmware in its home menu, switched on at 01:11:41
 fn home_menu() -> Machine {
     let load = |name| image::load(&image::dumps_dir().join(name)).unwrap();
@@ -661,11 +693,8 @@ fn projector_refusals() {
     }
 }
 
-/// In disk mode, called through the stock firmware's own USB code and its task, with everything else running.
-#[test]
-fn projector_beside_firmware() {
-    /// The stock firmware's routine that feeds the watchdog
-    const FEED: u32 = 0x9_87c8;
+/// The stock firmware in disk mode, with everything running, and the program where its USB code will call it
+fn disk_mode(name: &str) -> camera::Camera {
     let mut c = camera::Camera::new("2026-12-30T10:00", Some(&[]));
     c.switch_on();
     c.m.bus.per.usb.computer = true;
@@ -675,10 +704,44 @@ fn projector_beside_firmware() {
     let m = &mut c.m;
     m.bus.per.usb.connect();
     m.bus.usb_transfer();
-    let code = image::dumps_dir().join("../tools/ram/examples/projector.bin");
+    let code = image::dumps_dir().join(format!("../tools/ram/examples/{name}.bin"));
     m.bus.poke(CODE, &image::load(&code).unwrap());
     m.bus.poke32(DISPATCHER, CODE);
     c.run(0.3);
+    c
+}
+
+/// Sends the command over USB.
+fn send(m: &mut Machine, arg: u32) {
+    let mut command = b"USBC\x07\0\0\0\x20\0\0\0\x80\0\x10\xf1\xf1".to_vec();
+    command.extend(arg.to_be_bytes());
+    command.resize(29, 0);
+    command.extend(b"GP");
+    m.bus.per.usb.to_host.clear();
+    m.bus.per.usb.send(&command);
+    m.bus.usb_transfer();
+}
+
+/// The words that came back over USB
+fn answer(m: &mut Machine) -> [u32; 7] {
+    let answer: Vec<_> = m.bus.per.usb.to_host.drain(..).collect();
+    let [In::Packet(data), In::Packet(status)] = &answer[..] else {
+        panic!("{answer:?}")
+    };
+    assert_eq!((data.len(), &data[..4]), (32, &b"H92E"[..]));
+    assert_eq!(
+        (status.len(), &status[..4], status[12]),
+        (13, &b"USBS"[..], 0)
+    );
+    std::array::from_fn(|i| u32::from_le_bytes(data[4 * i + 4..][..4].try_into().unwrap()))
+}
+
+/// In disk mode, called through the stock firmware's own USB code and its task, with everything else running.
+#[test]
+fn projector_beside_firmware() {
+    /// The stock firmware's routine that feeds the watchdog
+    const FEED: u32 = 0x9_87c8;
+    let mut c = disk_mode("projector");
     let m = &mut c.m;
     // Timers run, and the watchdog
     assert_eq!(m.bus.per.read(TIMERD_CTRL, m.cpu.steps).0 & 0x7fff, 0x2061);
@@ -687,13 +750,7 @@ fn projector_beside_firmware() {
         let port = [4, 8, 12].map(|o| m.bus.per.latched(PORT_C + o));
         assert_eq!(port, PORT_C_USUAL);
         m.bus.log.entries.clear();
-        let mut command = b"USBC\x07\0\0\0\x20\0\0\0\x80\0\x10\xf1\xf1".to_vec();
-        command.extend(arg.to_be_bytes());
-        command.resize(29, 0);
-        command.extend(b"GP");
-        m.bus.per.usb.to_host.clear();
-        m.bus.per.usb.send(&command);
-        m.bus.usb_transfer();
+        send(m, arg);
         let mut pin = Edges::default();
         let (mut fed, mut hungry, mut feeds) = (m.cpu.steps, 0, 0);
         let steps = (seconds + 0.5) * 144e6 / CYCLES_PER_INSTRUCTION as f64;
@@ -706,25 +763,16 @@ fn projector_beside_firmware() {
             }
         });
         assert_eq!(stop, Stop::Limit);
-        let answer: Vec<_> = m.bus.per.usb.to_host.drain(..).collect();
-        let [In::Packet(data), In::Packet(status)] = &answer[..] else {
-            panic!("{answer:?}")
-        };
-        assert_eq!((data.len(), &data[..4]), (32, &b"H92E"[..]));
-        assert_eq!(
-            (status.len(), &status[..4], status[12]),
-            (13, &b"USBS"[..], 0)
-        );
-        let word = |i: usize| u32::from_le_bytes(data[4 * i..][..4].try_into().unwrap());
+        let r = answer(m);
         let (on, ms) = (pin.time_on(), hungry * CYCLES_PER_INSTRUCTION / 144_000);
         println!(
             "projector beside the stock firmware, argument {arg}: {on:.4} s, {} ticks, the watchdog fed {feeds} times \
              meanwhile, {ms} ms apart at most",
-            word(7) >> 24
+            r[6] >> 24
         );
-        assert_eq!((word(1), word(5), word(6)), (1, 0xf0 << 16, 0xb0 << 16));
+        assert_eq!((r[0], r[4], r[5]), (1, 0xf0 << 16, 0xb0 << 16));
         assert!((on / seconds - 1.0).abs() < 0.01);
-        assert!((word(7) >> 24).abs_diff((seconds * 100.0) as u32) <= 1);
+        assert!((r[6] >> 24).abs_diff((seconds * 100.0) as u32) <= 1);
         assert!(ms <= 70 && feeds >= (seconds * 15.0) as u32);
         // Nobody else wrote to the port
         let port: Vec<_> = written(m);
@@ -734,4 +782,357 @@ fn projector_beside_firmware() {
             [&(PORT_C_OUTPUT, vec![0xf0]), &(PORT_C_OUTPUT, vec![0xb0])]
         );
     }
+}
+
+/// The image converter: the program's sequence, and that it puts the registers back.
+#[test]
+fn turn() {
+    let mut e = Example::new("turn");
+    let regs = [0x00, 0x04, 0x08, 0x0c, 0x10, 0x20].map(|o| 0xc024_0000 + o);
+    for (i, a) in regs.iter().enumerate() {
+        let v = 0x1000 * (i as u32 + 1);
+        e.m.bus.per.write(*a, v, !0, e.m.cpu.steps);
+    }
+    for mode in 0..7 {
+        let r = e.ask(0x1_2800 | mode);
+        assert_eq!((r[0], r[1], r[2]), (1, 0x70_0000, 0x70_4000));
+        assert_eq!((r[4], r[5]), (0x5000, 0x1_2800 | mode));
+        for (i, a) in regs.iter().enumerate() {
+            assert_eq!(e.reg(*a), 0x1000 * (i as u32 + 1));
+        }
+    }
+    // Its interrupt, or an unknown bit
+    assert_eq!([0x200, 0x1_2808].map(|arg| e.ask(arg)[0]), [0x10, 0x10]);
+}
+
+/// Sends the command and runs until its answer is there; `each` is called before each instruction.
+fn ask_over_usb(m: &mut Machine, arg: u32, mut each: impl FnMut(&mut Machine)) -> [u32; 7] {
+    send(m, arg);
+    let last = m.cpu.steps + 80_000_000;
+    while m.bus.per.usb.to_host.len() < 2 {
+        assert_eq!(m.run(100_000, &[], &mut each), Stop::Limit);
+        assert!(m.cpu.steps < last, "no answer");
+    }
+    answer(m)
+}
+
+/// The registers that the loaded program wrote, without those of the driver it calls
+fn written_by_program(m: &Machine) -> Vec<u32> {
+    let own = |k: &&(u32, bool, u32, u8, _)| k.1 && (CODE..CODE + 0x1000).contains(&k.2);
+    let mut a: Vec<_> = m.bus.log.entries.keys().filter(own).map(|k| k.0).collect();
+    a.dedup();
+    a
+}
+
+const KECON: u32 = 0xd010_0020;
+const IRQMASK: u32 = 0xd010_0030;
+const PPU_STATUS: u32 = 0xd050_018c;
+const TFT2_CTRL: u32 = 0xd050_02c0;
+/// The stock firmware's: not 0 while its picture is on its way
+const SENDING: u32 = 0xd_1a5c;
+/// Units of the examples' times, 256 cycles, in a second
+const UNITS: f64 = 144e6 / 256.0;
+
+/// Beside the stock firmware. The rate, and that a start during a picture is ignored, are the emulator's guesses: this
+/// shows only that the program measures them, and puts everything back.
+#[test]
+fn refresh() {
+    let mut c = disk_mode("refresh");
+    let m = &mut c.m;
+    let regs = |m: &mut Machine| {
+        [
+            KECON,
+            IRQMASK,
+            0xd010_0054,
+            TFT2_CTRL,
+            0xd050_0188,
+            0xd050_01e0,
+        ]
+        .map(|a| m.bus.per.read(a, m.cpu.steps).0)
+    };
+    let before = regs(m);
+    // As read on the camera, but for the bits of IRQs that this has nothing to do with
+    assert_eq!((before[0] & 0x3f, before[1] & (1 << 26 | 1 << 5)), (9, 0));
+    let feeds = |m: &Machine, n: &mut u32| *n += (m.cpu.pc() == 0x9_87c8) as u32;
+    m.bus.log.entries.clear();
+    let (mut fed, start) = (0, m.cpu.steps);
+    let r = ask_over_usb(m, 1, |m| feeds(m, &mut fed));
+    let ms = (m.cpu.steps - start) * CYCLES_PER_INSTRUCTION / 144_000;
+    let (edges, close) = (r[1] & 0xffff, r[1] >> 16);
+    let hz = UNITS * (edges - 1) as f64 / r[2] as f64;
+    println!(
+        "refresh: {r:x?}, {close} of {edges} edges, {hz:.2} Hz, {ms} ms, watchdog fed {fed} times"
+    );
+    assert_eq!((r[0], edges), (1, 25));
+    assert!((hz - 60.0).abs() < 0.05 && close >= 12 && fed >= 6 && ms < 600);
+    let (short, long) = (r[3] & 0xffff, r[3] >> 16);
+    assert!(short <= long && short.abs_diff(9375) < 32 && long.abs_diff(9375) < 32);
+    assert_eq!(regs(m), before);
+    assert_eq!(written_by_program(m), [KECON, IRQMASK]);
+
+    m.bus.log.entries.clear();
+    let r = ask_over_usb(m, 2, |_| ());
+    println!("refresh, two starts: {r:x?}");
+    let near = |v: u32, ms: f64| assert!((v as f64 / UNITS * 1e3 - ms).abs() < 0.1, "{v}");
+    assert_eq!((r[0], r[2] >> 16, r[3]), (1, 0, 1 << 16));
+    near(r[1] & 0xffff, 5.0);
+    near(r[2], 16.04);
+    near(r[6], 16.04);
+    assert_eq!((r[4], r[5]), (1 << 19, 0x20d4_20d4));
+    assert_eq!(regs(m), before);
+    // The flag "picture sent" went to the stock firmware's handler
+    assert_eq!(m.bus.per.read(PPU_STATUS, m.cpu.steps).0, 0);
+    let ours = [KECON, IRQMASK, PPU_STATUS, TFT2_CTRL];
+    assert_eq!(written_by_program(m), ours);
+
+    // The stock firmware's picture never ends
+    m.bus.poke32(SENDING, 1);
+    m.bus.log.entries.clear();
+    assert_eq!(ask_over_usb(m, 2, |_| ())[0], 0x14);
+    assert_eq!(regs(m), before);
+    assert_eq!(written_by_program(m), [IRQMASK]);
+    m.bus.poke32(SENDING, 0);
+}
+
+/// The program alone, with the registers and variables it looks at as they are beside the stock firmware
+fn beside_registers(name: &str, set: &[(u32, u32)]) -> Example {
+    let mut e = Example::new(name);
+    let cpsr = e.m.cpu.cpsr();
+    e.m.cpu.set_cpsr(cpsr & !0xc0);
+    for (a, v) in set.iter().chain(&[(TIMERD_CTRL, 0x2061)]) {
+        e.m.bus.per.write(*a, *v, !0, e.m.cpu.steps);
+    }
+    e.m.bus.poke32(TICKS, 1000);
+    e.m.bus.log.entries.clear();
+    e
+}
+
+/// The ticks go on, as the stock firmware's interrupt makes them
+fn tick(m: &mut Machine) {
+    m.bus.poke32(
+        TICKS,
+        1000 + (m.cpu.steps * CYCLES_PER_INSTRUCTION / 1_440_000) as u32,
+    );
+}
+
+/// Changes of the common conditions, with the result that refuses them
+const REFUSALS: [(u32, u32, u32); 5] = [
+    (TIMERD_CTRL, 0x61, 0x12),
+    (0xd000_005c, 0x1702, 0x12),
+    (OS, 1, 0x13),
+    (OS, 0x100, 0x13),
+    (TICKS, 500, 0x13),
+];
+
+fn refuses(new: impl Fn() -> Example, more: &[(u32, u32, u32)]) {
+    for arg in [0, 3, 0x100, 0xff_ffff] {
+        let mut e = new();
+        assert_eq!(e.ask(arg)[0], 0x10, "argument {arg:#x}");
+        assert_eq!(written(&e.m), []);
+    }
+    for (a, v, result) in REFUSALS.iter().chain(more) {
+        let mut e = new();
+        if *a >> 28 == 0 {
+            e.m.bus.poke32(*a, *v);
+        } else {
+            e.m.bus.per.write(*a, *v, !0, e.m.cpu.steps);
+        }
+        assert_eq!(e.ask(1)[0], *result, "{a:#x} = {v:#x}");
+        assert_eq!(written(&e.m), []);
+    }
+    let mut e = new();
+    let cpsr = e.m.cpu.cpsr();
+    e.m.cpu.set_cpsr(cpsr | 0x80);
+    assert_eq!(e.ask(1)[0], 0x13);
+    assert_eq!(written(&e.m), []);
+}
+
+#[test]
+fn refresh_limits() {
+    // As read on the camera
+    let new = || {
+        let set = [(KECON, 9), (IRQMASK, 0xdaec_6650), (TFT2_CTRL, 0x20d4)];
+        beside_registers("refresh", &set)
+    };
+    refuses(
+        new,
+        &[
+            (TFT2_CTRL, 0x2084, 0x11),
+            (KECON, 8, 0x11),
+            (IRQMASK, 0xdeec_6650, 0x11),
+            (IRQMASK, 0xdaec_6670, 0x11),
+        ],
+    );
+    // No edge ever comes, or no picture is ever sent
+    for (arg, flag, most) in [(1, KECON, 610), (2, PPU_STATUS, 130)] {
+        let mut e = new();
+        let start = e.m.cpu.steps;
+        let r = e.ask_and(arg, |m| {
+            tick(m);
+            let v = if flag == KECON { 0x49 } else { 1 << 19 };
+            m.bus.per.write(flag, v, !0, m.cpu.steps);
+        });
+        let ms = (e.m.cpu.steps - start) * CYCLES_PER_INSTRUCTION / 144_000;
+        println!("refresh, argument {arg}, no flag: {r:x?}, {ms} ms");
+        assert_eq!((r[0], r[1] & 0xffff == 0), (2, arg == 1));
+        assert!(ms < most);
+        assert_eq!(e.reg(IRQMASK), 0xdaec_6650);
+        assert_eq!(e.reg(KECON) & 0x3f, 9);
+    }
+}
+
+const DAC_CTRL: u32 = 0xc00e_0000;
+const DAC_CHB_CTRL: u32 = 0xc00e_0020;
+const DAC_PGA: u32 = 0xc00e_002c;
+const TIMERE_CTRL: u32 = 0xc002_0080;
+const TIMERE_PRELOAD: u32 = 0xc002_0088;
+/// The stock firmware's: its player's state, the DMA channel of its sounds, the table of channels taken
+const PLAYER: u32 = 0xc_cb6c;
+const PLAYER_DMA: u32 = 0xc_cb22;
+const CHANNELS: u32 = 0xb_c9b4;
+
+/// What the tone example sends: a triangle of 11 periods in 400 samples, 12000 high, with fades of 256 samples
+fn tone_samples() -> Vec<i16> {
+    let sample = |i: i32| {
+        let n = if i < 400 {
+            i
+        } else if i < 7600 {
+            400 + i % 400
+        } else {
+            i - 6800
+        };
+        let p = i * 11 % 400;
+        let v = if p <= 100 {
+            p
+        } else if p <= 300 {
+            200 - p
+        } else {
+            p - 400
+        };
+        ((v * 120 * n.min(1152 - n).clamp(0, 256)) >> 8) as i16
+    };
+    (0..8000).map(sample).collect()
+}
+
+/// Beside the stock firmware, whose DMA driver it uses.
+#[test]
+fn tone() {
+    let mut c = disk_mode("tone");
+    let m = &mut c.m;
+    let regs = |m: &mut Machine| {
+        let r = [
+            DAC_CTRL,
+            DAC_CHB_CTRL,
+            DAC_PGA,
+            TIMERE_CTRL,
+            TIMERE_PRELOAD,
+            IRQMASK,
+        ];
+        r.map(|a| m.bus.per.read(a, m.cpu.steps).0)
+    };
+    let free = |m: &mut Machine| {
+        assert_eq!(m.bus.peek32(CHANNELS), 0);
+        assert!((0..4).all(|ch| !m.bus.per.dma.running(ch)));
+    };
+    // The lowest step of the volume, as in the dump, then a higher one
+    for volume in [6, 0x25] {
+        m.bus.per.write(DAC_PGA, volume, !0, m.cpu.steps);
+        let before = regs(m);
+        assert_eq!(before[..5], [0xb840, 0xbc00, volume, 0x60, 0xf736]);
+        m.bus.per.dac.samples.clear();
+        m.bus.log.entries.clear();
+        let (mut fed, mut loudest, start) = (0, 0, m.cpu.steps);
+        let r = ask_over_usb(m, 1, |m| {
+            fed += (m.cpu.pc() == 0x9_87c8) as u32;
+            let running = m.bus.per.latched(TIMERE_CTRL) & 0x2000 != 0;
+            if let Some(rate) = m.bus.per.sound_rate().filter(|_| running) {
+                assert_eq!(rate, 16000);
+                loudest = loudest.max(m.bus.per.latched(DAC_PGA));
+            }
+        });
+        let ms = (m.cpu.steps - start) * CYCLES_PER_INSTRUCTION / 144_000;
+        let seconds = r[6] as f64 / UNITS;
+        println!(
+            "tone: {r:x?}, 19 buffers in {seconds:.4} s, {ms} ms in all, watchdog fed {fed} times"
+        );
+        assert_eq!(r[..5], [1, 0xb840, 0xbc00, volume, 0xf736_0060]);
+        assert_eq!((r[5] & 0xff, loudest), (20, 6));
+        assert!((seconds - 0.475).abs() < 0.001 && ms < 550 && fed >= 6);
+        assert!(m.bus.per.dac.samples.make_contiguous() == tone_samples());
+        assert_eq!(regs(m), before);
+        free(m);
+        let mut ours = vec![TIMERE_CTRL, TIMERE_PRELOAD, DAC_CTRL, DAC_CHB_CTRL, DAC_PGA];
+        ours.sort();
+        assert_eq!(written_by_program(m), ours);
+    }
+    let before = regs(m);
+
+    // The timer stops, so the DMA never ends
+    let stop_timer = |m: &mut Machine| {
+        if m.bus.per.dac.samples.len() > 1000 {
+            m.bus.per.write(TIMERE_CTRL, 0x60, !0, m.cpu.steps);
+        }
+    };
+    m.bus.per.dac.samples.clear();
+    let r = ask_over_usb(m, 1, stop_timer);
+    println!("tone, timer 4 stopped: {r:x?}");
+    assert_eq!((r[0], r[5] & 0xff), (2, 2));
+    assert_eq!(regs(m), before);
+    free(m);
+
+    // No channel
+    m.bus.poke(CHANNELS, &[1; 4]);
+    let r = ask_over_usb(m, 1, |_| ());
+    assert_eq!((r[0], r[5] & 0xffff), (5, 0x400));
+    m.bus.poke(CHANNELS, &[0; 4]);
+    assert_eq!(regs(m), before);
+    free(m);
+
+    // The stock firmware begins a sound of its own: the volume is put back, the timer and the output stay on
+    m.bus.per.dac.samples.clear();
+    let r = ask_over_usb(m, 1, |m| {
+        if m.bus.per.dac.samples.len() > 1000 {
+            m.bus.poke(PLAYER_DMA, &[3]);
+        }
+    });
+    assert_eq!((r[0], r[5] & 0xff), (3, 20));
+    let mut left = regs(m);
+    left[3] &= !0x8000; // the overflow flag
+    assert_eq!(left[..5], [0xb80f, 0xbc00, 0x25, 0x2060, 0xf736]);
+    free(m);
+    // Then its sound ends, as at 0x63DAC, and the next tone is as the first
+    m.bus.poke(PLAYER_DMA, &[0xff]);
+    m.bus.per.write(TIMERE_CTRL, 0x8060, !0, m.cpu.steps);
+    m.bus.per.write(DAC_CTRL, 0xb840, !0, m.cpu.steps);
+    assert_eq!(ask_over_usb(m, 1, |_| ())[0], 1);
+    assert_eq!(regs(m), before);
+}
+
+#[test]
+fn tone_refusals() {
+    let new = || {
+        let set = [
+            (DAC_CTRL, 0xb840),
+            (DAC_CHB_CTRL, 0xbc00),
+            (DAC_PGA, 6),
+            (TIMERE_PRELOAD, 0xf736),
+            (TIMERE_CTRL, 0x60),
+        ];
+        let mut e = beside_registers("tone", &set);
+        e.m.bus.poke(PLAYER, &[0]);
+        e.m.bus.poke(PLAYER_DMA, &[0xff]);
+        e
+    };
+    refuses(
+        new,
+        &[
+            (TIMERE_CTRL, 0x2060, 0x11),
+            (PLAYER, 1, 0x11),
+            (PLAYER_DMA & !3, 0, 0x11),
+            (TIMERE_CTRL, 0x61, 0x12),
+            (DAC_CTRL, 0, 0x12),
+            (DAC_CTRL, 0xf840, 0x12),
+            (DAC_PGA, 0x106, 0x12),
+        ],
+    );
 }

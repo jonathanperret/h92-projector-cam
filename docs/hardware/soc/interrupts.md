@@ -21,7 +21,7 @@ flag; read +0x28 again, until it is 0. Nothing is written to the controller.
 | IRQ | Source |
 |---|---|
 | `0x11` | Real-time clock |
-| `0x15`, `0x16`, `0x26` | External lines 2, 1, 0. Line 0 is the panel's refresh ([display](display.md#timing)) |
+| `0x15`, `0x16`, `0x26` | External lines 2, 1, 0. Line 0 is the panel's refresh, 49.76 Hz ([display](display.md#timing)) |
 | `0x17`, `0x18`, `0x1C`, `0x32`, `0x29`, `0x2A`, `0x31`, `0x39` | Timers 7, 6, 5, 4, 3, 2, 1, 0 |
 | `0x1F`, `0x20` | Scalers 1, 0 ([scaler](scaler.md)) |
 | `0x23` | External real-time clock ([clocks-power](clocks-power.md#power-unit)) |
