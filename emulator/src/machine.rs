@@ -1,9 +1,13 @@
 //! CPU + bus, and the ways to start them.
 use crate::bus::Bus;
-use crate::cpu::{Cpu, Event};
+use crate::cardimage;
+use crate::cpu::{Cpu, Event, Memory};
+use crate::elf::App;
 use crate::image::{FW_OFFSET, FW_SIZE};
+use crate::periph::adc::BUTTONS;
 use crate::periph::sdc::Card;
 use crate::periph::sysctl::End;
+use crate::periph::CYCLES_PER_INSTRUCTION;
 
 pub struct Machine {
     pub cpu: Cpu,
@@ -13,6 +17,23 @@ pub struct Machine {
 }
 
 const RECENT: usize = 4096;
+
+/// Supervisor mode, ARM state, IRQ and FIQ off
+const SUPERVISOR: u32 = 0xd3;
+/// What ../tools/ram/load.s writes before it starts an app: interrupts masked, all together, one by one, FIQ, and the
+/// external lines off; the four DMA channels reset and their flags cleared
+const HAND_OVER: [(u32, u32); 10] = [
+    (0xd010_0038, 1),
+    (0xd010_0030, !0),
+    (0xd010_0054, !0),
+    (0xd010_0034, 0xf),
+    (0xd010_0020, 0x1c0),
+    (0xd030_0000, 1 << 9),
+    (0xd030_0040, 1 << 9),
+    (0xd030_0080, 1 << 9),
+    (0xd030_00c0, 1 << 9),
+    (0xd030_01fc, 0xff),
+];
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Stop {
@@ -48,6 +69,98 @@ impl Machine {
             .copy_from_slice(&m.bus.per.flash.data[FW_OFFSET..FW_OFFSET + FW_SIZE]);
         m.bus.sdram_at_0 = true;
         m
+    }
+
+    /// SHORTCUT: an app of ours, an ELF file, in the SDRAM at address 0 of a camera otherwise as at power-on. No
+    /// BootROM ran: the clock is at its lowest and the watchdog off, where a real start sets both.
+    pub fn app(rom: Vec<u8>, flash: Vec<u8>, elf: &[u8]) -> Result<Self, String> {
+        let mut m = Self::from_reset(rom, flash);
+        m.start_app(elf)?;
+        Ok(m)
+    }
+
+    /// The same for a machine just made or restarted, which may have its card, date and scene already.
+    pub fn start_app(&mut self, elf: &[u8]) -> Result<(), String> {
+        let app = App::new(elf)?;
+        // Not zeros, so that an app that forgets to clear its .bss fails here too
+        self.bus.sdram.fill(0xa5);
+        self.bus.sdram_at_0 = true;
+        self.enter(&app);
+        Ok(())
+    }
+
+    /// An app of ours takes the place of the stock firmware, in the state in which ../tools/ram/load.s starts it on the
+    /// camera: the last picture sent, interrupts masked, DMA channels reset, all the rest as the stock firmware left
+    /// it, watchdog on.
+    pub fn take_over(&mut self, elf: &[u8]) -> Result<(), String> {
+        let app = App::new(elf)?;
+        self.bus.sdram_at_0 = true;
+        self.cpu.set_cpsr(SUPERVISOR);
+        for (a, v) in HAND_OVER {
+            self.bus.write32(a, v);
+        }
+        while self.bus.per.display.sending() {
+            self.cpu.steps += 64;
+            self.bus.tick(self.cpu.steps);
+        }
+        self.enter(&app);
+        Ok(())
+    }
+
+    fn enter(&mut self, app: &App) {
+        for (at, d) in &app.segments {
+            self.bus.poke(*at, d);
+        }
+        self.cpu.set_cpsr(SUPERVISOR);
+        self.cpu.set_pc_bx(app.entry);
+    }
+
+    /// Runs for `seconds` of the camera's time, also when its clock changes, or until something stops it.
+    pub fn run_for(&mut self, seconds: f64) -> Stop {
+        let mut left = seconds;
+        while left > 0.0 {
+            let step = left.min(0.01);
+            left -= step;
+            let n = step * self.bus.per.sys.cpu_hz() as f64 / CYCLES_PER_INSTRUCTION as f64;
+            let stop = self.run(n as u64, &[], |_| ());
+            if stop != Stop::Limit {
+                return stop;
+            }
+        }
+        Stop::Limit
+    }
+
+    /// Holds one of the five buttons, by its code (2, 7, 8, 12 or 1), or lets go. The power key is `power_key`.
+    pub fn hold(&mut self, code: Option<u32>) {
+        self.bus.per.adc.button = code.map(|c| {
+            let i = BUTTONS.iter().position(|b| *b == c);
+            i.unwrap_or_else(|| panic!("no button {c}"))
+        });
+    }
+    pub fn power_key(&mut self, down: bool) {
+        self.bus.per.sys.power = self.bus.per.sys.power & !1 | down as u32;
+    }
+
+    /// All that was sent to the serial port
+    pub fn serial(&self) -> String {
+        String::from_utf8_lossy(&self.bus.per.uart.out).into_owned()
+    }
+
+    /// The sound samples given to the output since the last call, before the volume. Only the last 32768 are kept
+    /// unless `bus.per.dac.kept` is raised.
+    pub fn take_sound(&mut self) -> Vec<i16> {
+        self.bus.per.dac.samples.drain(..).collect()
+    }
+
+    /// Puts in a new card of 2 GiB with these files (name, contents); a name may begin with a folder's.
+    pub fn insert_card(&mut self, files: &[(String, Vec<u8>)]) -> Result<(), String> {
+        self.bus.per.sdc.card = Some(Card::new(cardimage::with_files(files)?));
+        Ok(())
+    }
+    /// All the files on the card, as `insert_card` takes them, in the order of their folders
+    pub fn card_files(&self) -> Result<Vec<(String, Vec<u8>)>, String> {
+        let card = self.bus.per.sdc.card.as_ref().ok_or("no card")?;
+        cardimage::files(&card.data)
     }
 
     /// Starts again from reset, as after a power-off or by the watchdog. What outlives the supply stays: flash, card,

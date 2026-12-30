@@ -11,16 +11,28 @@ pub const TIMER: usize = 4;
 pub const OVERFLOWS: u64 = 2;
 /// R_DAC_PGA, bits 5-0 the volume. The stock firmware gives it 6 to 63 for the ten steps of its Setting menu (run)
 pub const VOLUME: u32 = 0xc00e_002c;
-/// Samples kept for whoever listens; older ones are dropped
+/// Samples kept for whoever listens, unless told otherwise; older ones are dropped
 const KEPT: usize = 0x8000;
 
-#[derive(Default)]
 pub struct Dac {
     /// The DMA channel being played and the samples it has left
     playing: Option<(usize, usize)>,
     /// Overflows since the last sample
     overflows: u64,
     pub samples: VecDeque<i16>,
+    /// How many of them to keep
+    pub kept: usize,
+}
+
+impl Default for Dac {
+    fn default() -> Self {
+        Dac {
+            playing: None,
+            overflows: 0,
+            samples: VecDeque::new(),
+            kept: KEPT,
+        }
+    }
 }
 
 impl Dac {
@@ -29,7 +41,7 @@ impl Dac {
         self.playing = Some((ch, data.len() / 2));
         let new = data.as_chunks().0.iter().map(|b| i16::from_le_bytes(*b));
         self.samples.extend(new);
-        let extra = self.samples.len().saturating_sub(KEPT);
+        let extra = self.samples.len().saturating_sub(self.kept);
         self.samples.drain(..extra);
     }
     /// Timer 4 has overflowed `n` times. Gives the DMA channel, if its transfer is now over.

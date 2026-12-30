@@ -6,16 +6,26 @@
 //! The stock firmware starts a picture on each edge of external line 0 (0x77890, set up at 0x77924): the panel's
 //! tearing-effect output, once per refresh (inferred). Without it, it stops once its three frame buffers are full.
 //!
+//! Here a picture is taken from the frame buffer at once when it is started, and the panel gets it if its set-up (see
+//! `panel`) and the settings of this controller are those of the stock firmware. If not, none is shown, the log marks
+//! the start as not modelled, and `Bus::refused` says why.
+//!
 //! +0x188 interrupt enable, +0x18C interrupt status (write 1 to clear), bit 19 a picture has been sent; IRQ 0x3B
-//! +0x1E0 address of the picture
-//! +0x2C0 bit 0 start, reads 0 again at once, long before the end (seen: docs/hardware/examples.md, square); bits 7-4 what is sent: 8 a command, 10 its data, 13 a picture
-//!    (inferred, from the values written); +0x2EC the command or data
+//! +0x1E0 address of the picture; +0x2C4 and +0x2D4 vertical and horizontal period; +0x2E4 order of the colours
+//! +0x2C0 bit 0 start, reads 0 again at once, long before the end (seen: docs/hardware/examples.md, square); bits 7-4 what is sent: 8 a command, 10 its data, 12
+//!    pictures without end, 13 a picture (inferred, from the values written); +0x2EC the command or data. Modes 8 and 10
+//!    are untried on the camera, and not modelled
 //! +0x380, +0x384 R_RANDOM0 and 1 (the maker's names for related chips): a new random number at each read (inferred: the
 //!    games take their pieces, places and enemies from the first, 0x70F7C)
 use crate::log::Model;
 
 const SENT: u32 = 1 << 19;
 const START: u32 = 1;
+/// Values of bits 7-4 of +0x2C0
+const PICTURES: u32 = 12;
+const PICTURE: u32 = 13;
+/// Bit 13 of +0x2C0, for a bus of 8 bits (inferred, 0x16040)
+const NARROW: u32 = 1 << 13;
 /// GUESS: refreshes of the panel per second
 const REFRESH: u64 = 60;
 /// A picture is sent in 16.04 ms at a CPU clock of 144 MHz (seen, the same example)
@@ -26,6 +36,15 @@ pub struct Display {
     enable: u32,
     status: u32,
     ctrl: u32,
+    /// Address of the picture
+    pub source: u32,
+    v_period: u32,
+    h_period: u32,
+    colours: u32,
+    /// A picture has begun, for the bus to fetch
+    pub begun: bool,
+    /// Mode 12: another picture follows each one
+    endless: bool,
     /// Clock cycles since the picture on its way was started
     elapsed: Option<u64>,
     /// Clock cycles since the panel's last refresh
@@ -47,11 +66,31 @@ impl Display {
         if let Some(t) = &mut self.elapsed {
             *t += cycles;
             if *t >= hz * SEND_US / 1_000_000 {
-                self.elapsed = None;
+                self.elapsed = self.endless.then_some(0);
+                self.begun |= self.endless;
                 self.status |= SENT;
             }
         }
         edge
+    }
+    /// Whether the pins are plain outputs now, with no picture on its way. That a command sent during one is lost is a
+    /// GUESS.
+    pub fn leaves_the_pins(&self) -> bool {
+        self.ctrl == 0 && self.elapsed.is_none()
+    }
+    /// A picture is on its way.
+    pub fn sending(&self) -> bool {
+        self.elapsed.is_some()
+    }
+    /// Why the picture would not come out as it should, if so: only the stock firmware's settings are modelled.
+    pub fn trouble(&self) -> Option<&'static str> {
+        if (self.v_period, self.h_period, self.colours) != (0xef, 0x13f, 0) {
+            Some("R_TFT2_V_PERIOD, R_TFT2_H_PERIOD and R_TFT2_LINE_RGB_ORDER are not 0xEF, 0x13F and 0")
+        } else if self.ctrl & NARROW == 0 {
+            Some("bit 13 of R_TFT2_CTRL is 0")
+        } else {
+            None
+        }
     }
     /// GUESS: 15 bits, evenly spread. The stock firmware divides the number as a signed one (0x97434) and uses the
     /// remainder
@@ -69,7 +108,11 @@ impl Display {
         match o {
             0x188 => Some((self.enable, Model::Modelled)),
             0x18c => Some((self.status, Model::Modelled)),
+            0x1e0 => Some((self.source, Model::Modelled)),
             0x2c0 => Some((self.ctrl, Model::Modelled)),
+            0x2c4 => Some((self.v_period, Model::Modelled)),
+            0x2d4 => Some((self.h_period, Model::Modelled)),
+            0x2e4 => Some((self.colours, Model::Modelled)),
             0x380 | 0x384 => Some((self.random(), Model::Guess)),
             _ => None,
         }
@@ -79,12 +122,24 @@ impl Display {
             0x188 => self.enable = v,
             0x18c => self.status &= !v,
             0x2c0 => {
-                // Commands take no time, and a start during a picture is ignored: GUESS
-                if v & START != 0 && v >> 4 & 15 == 13 && self.elapsed.is_none() {
+                let mode = v >> 4 & 15;
+                let pictures = v & START != 0 && matches!(mode, PICTURES | PICTURE);
+                // GUESS: a start during a picture is ignored
+                if pictures && self.elapsed.is_none() {
                     self.elapsed = Some(0);
+                    self.begun = true;
                 }
+                // GUESS: any other write ends the pictures without end, after the one on its way
+                self.endless = pictures && mode == PICTURES;
                 self.ctrl = v & !START;
+                if v & START != 0 && !pictures {
+                    return Model::Unmodelled;
+                }
             }
+            0x1e0 => self.source = v,
+            0x2c4 => self.v_period = v,
+            0x2d4 => self.h_period = v,
+            0x2e4 => self.colours = v,
             _ => return Model::Unmodelled,
         }
         Model::Modelled
