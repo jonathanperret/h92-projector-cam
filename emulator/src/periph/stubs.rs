@@ -1,7 +1,7 @@
 //! Blocks of later stages that the boot waits for. Only what ends the wait is here: they say "done" and do nothing.
 use crate::log::Model;
 
-/// 0xC0240000: image conversion, 320x240 (read in the firmware, 0x137A0 to 0x13AB8).
+/// 0xC0240000: image conversion, 320x240 (read in the stock firmware, 0x137A0 to 0x13AB8).
 /// +0x10 bit 9 interrupt enable, +0x14 bit 0 start, reads 1 while busy, +0x18 bit 0 done (write 1 to clear), IRQ 64.
 /// +0 source, +4 destination, +8 width, +0xC height; the pictures are 16 bits per pixel, RGB565 (seen in the
 /// emulator: the source of each conversion is a complete screen). The last stage before the display.

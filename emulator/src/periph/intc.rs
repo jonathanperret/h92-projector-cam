@@ -1,4 +1,4 @@
-//! Interrupt controller, 0xD0100000. Read in the firmware: handler loop at 0x1CA78, enable at 0x1C880, disable at
+//! Interrupt controller, 0xD0100000. Read in the stock firmware: handler loop at 0x1CA78, enable at 0x1C880, disable at
 //! 0x1C8FC, set-up at 0x1CB10.
 //!
 //! +0x28 number of the pending IRQ, 0 if none (1..64); +0x2C the same for FIQ (1..4)
@@ -16,7 +16,7 @@ pub struct IntC {
 
 impl Default for IntC {
     fn default() -> Self {
-        // GUESS: masked at reset. Both the BootROM and the firmware mask everything first.
+        // GUESS: masked at reset. Both the BootROM and the stock firmware mask everything first.
         IntC {
             mask: !0,
             all: true,

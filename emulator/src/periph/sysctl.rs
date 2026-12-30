@@ -5,7 +5,7 @@ pub struct SysCtl {
     pll: u32,
     /// Bits 0-2 of +0x68, the power inputs: 0 the power key, 2 the charger or USB (inferred)
     pub power: u32,
-    /// The firmware took its supply away: it cleared bit 0 of +0x64
+    /// The stock firmware took its supply away: it cleared bit 0 of +0x64
     off: bool,
     /// +0x28: bits 2-0 period, 15 on
     watchdog: u32,
@@ -29,7 +29,8 @@ pub enum End {
 
 impl Default for SysCtl {
     fn default() -> Self {
-        // Bit 0, the power key, is held at power-on. When it is not, the firmware goes to standby (seen in a run).
+        // Bit 0, the power key, is held at power-on. When it is not, the stock firmware goes to standby (seen in a
+        // run).
         SysCtl {
             pll: 0,
             power: KEY,
@@ -43,14 +44,14 @@ impl Default for SysCtl {
 type R = Option<(u32, Model)>;
 
 impl SysCtl {
-    /// Read in the BootROM (0x24D4) and the firmware (0x987DC): (18 MHz * n + 54 MHz) / 4, n = +0x5C bits 5-0.
+    /// Read in the BootROM (0x24D4) and the stock firmware (0x987DC): (18 MHz * n + 54 MHz) / 4, n = +0x5C bits 5-0.
     pub fn cpu_hz(&self) -> u64 {
         ((self.pll & 0x3f) as u64 * 18_000_000 + 54_000_000) / 4
     }
     pub fn advance(&mut self, cycles: u64) {
         self.hungry += cycles;
     }
-    /// The firmware has given up the 3.3 V supply: the camera is off to its owner, even if the chip still runs.
+    /// The stock firmware has given up the 3.3 V supply: the camera is off to its owner, even if the chip still runs.
     pub fn given_up(&self) -> bool {
         self.off
     }
@@ -62,7 +63,7 @@ impl SysCtl {
         self.watchdog & WATCHDOG_ON != 0
     }
     /// Whether the chip stops here. GUESS: the supply lasts as long as the power key is held or the charger is in, for
-    /// the firmware waits there for the key, and restarts by the watchdog (read, 0x98634).
+    /// the stock firmware waits there for the key, and restarts by the watchdog (read, 0x98634).
     /// GUESS: the watchdog's period doubles at each step from 0.5 s for 2, the only one that the maker's code states.
     pub fn end(&self) -> Option<End> {
         if self.off && self.power & (KEY | CHARGER) == 0 {
@@ -74,7 +75,7 @@ impl SysCtl {
     pub fn read(&self, o: u32, _old: u32) -> R {
         match o {
             // The code waits for "not 0" around clock changes (BootROM 0x3B70, firmware 0x15DF4). 2 on the camera, with
-            // the firmware running (seen). There, +0x5C also has bit 15 set, which nothing here explains.
+            // the stock firmware running (seen). There, +0x5C also has bit 15 set, which nothing here explains.
             0x3c => Some((2, Model::Modelled)),
             0x5c => Some((self.pll, Model::Modelled)),
             0x68 => Some((self.power, Model::Guess)),
@@ -98,7 +99,7 @@ impl SysCtl {
                 }
                 Model::Modelled
             }
-            // "LDO 3.3 V off" in the maker's code (sys_ldo33_off); the firmware's at 0x9861C
+            // "LDO 3.3 V off" in the maker's code (sys_ldo33_off); the stock firmware's at 0x9861C
             0x64 => {
                 self.off = v & 1 == 0;
                 Model::Modelled

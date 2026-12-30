@@ -129,7 +129,7 @@ fn records_a_video() {
     // 3.65 s at 30 pictures a second, with some time to start
     assert!((90..=112).contains(&pictures.len()), "{}", pictures.len());
     assert!(pictures.iter().all(|n| *n > 1000), "empty pictures");
-    // Whole seconds of 16000 samples only, as the firmware's recorder does it
+    // Whole seconds of 16000 samples only, as the stock firmware's recorder does it
     let sound: Vec<i16> = entries
         .chunks(16)
         .filter(|e| &e[2..4] == b"wb")
@@ -146,7 +146,7 @@ fn records_a_video() {
     assert!(longest_tone(&heard) > 16000);
 }
 
-/// 48M, the largest: the firmware enlarges a picture of 640x480, 32 lines at a time.
+/// 48M, the largest: the stock firmware enlarges a picture of 640x480, 32 lines at a time.
 #[test]
 fn takes_the_largest_photo() {
     let mut c = Camera::on();

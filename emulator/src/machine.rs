@@ -24,7 +24,7 @@ pub enum Stop {
     Unpredictable(u32, u32),
     /// `b .`: nothing but an interrupt can leave it, and interrupts are masked; nor will the watchdog
     DeadLoop(u32),
-    /// The firmware switched the camera off
+    /// The stock firmware switched the camera off
     Off,
     /// The watchdog restarts the chip: `restart` goes on
     Reset,
@@ -40,7 +40,7 @@ impl Machine {
         }
     }
 
-    /// SHORTCUT, not what the hardware does: the firmware is copied to the SDRAM and started at 0, without the
+    /// SHORTCUT, not what the hardware does: the stock firmware is copied to the SDRAM and started at 0, without the
     /// BootROM. Registers that the BootROM or the flash header would have set keep their reset values.
     pub fn direct(rom: Vec<u8>, flash: Vec<u8>) -> Self {
         let mut m = Self::from_reset(rom, flash);

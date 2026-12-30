@@ -17,7 +17,7 @@ usbhost FLASH [ROM]
 
 /// The BootROM's USB loop (read)
 const LOOP: u32 = 0xf000_37a8;
-/// The firmware's idle task (read)
+/// The stock firmware's idle task (read)
 const IDLE: u32 = 0xb80;
 const PATIENCE: u64 = 400_000_000;
 

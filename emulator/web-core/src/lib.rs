@@ -6,7 +6,7 @@ use h92emu::scene::{Picture, Scene};
 use h92emu::{cardimage, debug};
 use std::cell::RefCell;
 
-/// The power key's code in the firmware; it has its own input
+/// The power key's code in the stock firmware; it has its own input
 const POWER_KEY: u32 = 9;
 /// The power input for the cable
 const CABLE: u32 = 1 << 2;
@@ -261,7 +261,7 @@ pub extern "C" fn h92_seconds() -> f64 {
     with(|w| w.seconds)
 }
 
-/// Holds a button, by the firmware's code, or lets go of it.
+/// Holds a button, by the stock firmware's code, or lets go of it.
 #[no_mangle]
 pub extern "C" fn h92_button(code: u32, down: u32) {
     with(|w| {

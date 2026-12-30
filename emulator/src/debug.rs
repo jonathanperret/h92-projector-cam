@@ -1,7 +1,7 @@
 //! Observers for the stock firmware. They only look: nothing here changes what the code does.
 use crate::machine::Machine;
 
-/// The firmware's debug print, reduced to `mov pc, lr` in this build (read): its texts go nowhere on the camera.
+/// The stock firmware's debug print, reduced to `mov pc, lr` in this build (read): its texts go nowhere on the camera.
 const PRINT: u32 = 0x514;
 /// uC/OS-II task table by priority (read, 0x3B48 and 0x3C10); task record: +0 stack pointer, +0x1C event waited for,
 /// +0x2A ticks left, +0x2C state (read, for the offsets that the scheduler code uses; the names are uC/OS-II's).

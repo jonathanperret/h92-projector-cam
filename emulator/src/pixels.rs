@@ -6,7 +6,7 @@ pub enum Format {
     /// Y0 Cb Y1 Cr
     Yuyv,
     /// 1.5 bytes per pixel, three lines of bytes for two of pixels: the luminance of the first, the chrominance of
-    /// both, the luminance of the second. Read in the firmware's date stamp, 0x6BC8, and crop, 0x26878.
+    /// both, the luminance of the second. Read in the stock firmware's date stamp, 0x6BC8, and crop, 0x26878.
     /// GUESS: Cb comes before Cr
     Yuv420,
 }

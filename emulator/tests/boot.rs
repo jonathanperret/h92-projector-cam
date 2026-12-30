@@ -15,7 +15,7 @@ fn dumps() -> (Vec<u8>, Vec<u8>) {
     )
 }
 
-/// Runs until the firmware prints `text`; gives everything it printed.
+/// Runs until the stock firmware prints `text`; gives everything it printed.
 fn runs_to(m: &mut Machine, text: &str, limit: u64) -> String {
     let mut out = String::new();
     while !out.contains(text) {
@@ -46,7 +46,7 @@ fn home_works(m: &mut Machine) {
     assert!(s.pixels.iter().any(|b| *b != 0), "the screen is black");
     m.bus.per.adc.button = BUTTONS.iter().position(|b| *b == 1);
     assert_eq!(m.run(15_000_000, &[], |_| ()), Stop::Limit);
-    // The firmware acts when the button is let go
+    // The stock firmware acts when the button is let go
     m.bus.per.adc.button = None;
     let limit = m.cpu.steps + 20_000_000;
     runs_to(m, "app start camera", limit);
@@ -125,7 +125,7 @@ fn without_a_card() {
     let (rom, flash) = dumps();
     let before = flash.clone();
     let mut m = Machine::from_reset(rom, flash);
-    // The BootROM copies the firmware and jumps to it
+    // The BootROM copies the stock firmware and jumps to it
     while !m.bus.sdram_at_0 {
         assert_eq!(m.run(1, &[], |_| ()), Stop::Limit);
         assert!(m.cpu.steps < 1_000_000);
@@ -207,7 +207,7 @@ fn projector() {
     let mut m = with_card(dumps().1, &[]);
     runs_to(&mut m, "home : start", 400_000_000);
     m.bus.per.sys.power = 0;
-    // The firmware refuses in the first 5 seconds
+    // The stock firmware refuses in the first 5 seconds
     hold(&mut m, 2, 1.2);
     assert!(m.bus.projection().is_none(), "on too early");
     wait(&mut m, 4.0);

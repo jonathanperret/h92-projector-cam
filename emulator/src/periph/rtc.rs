@@ -1,5 +1,7 @@
-//! RTC, the real-time clock, 0xC0040000, IRQ 0x11. Read in the firmware: set-up at 0x14320, handler at 0x13AD8, start of its
-//! interrupts at 0x146EC. It has the time of day only: the firmware counts the days in RAM, and at start takes the
+//! RTC, the real-time clock, 0xC0040000, IRQ 0x11. Read in the stock firmware: set-up at 0x14320, handler at 0x13AD8,
+//! start of its
+//! interrupts at 0x146EC. It has the time of day only: the stock firmware counts the days in RAM, and at start takes
+//! the
 //! time from the counter of EXT_RTC ([`super::pmu`]), which goes on while the camera is off.
 //!
 //! The names are the maker's for related chips; the same facts are in docs/hardware/soc/clocks-power.md.
@@ -10,7 +12,8 @@
 //! +0x58 R_RTC_INT_CTRL: interrupt enable, same bits
 //! +0x5C R_RTC_BUSY: bits 15, 14 and 13 while seconds, minutes, hours are written; always ready here
 //!
-//! Not modelled, for the firmware never turns them on (read: no caller): the alarm (control and status bit 10), the
+//! Not modelled, for the stock firmware never turns them on (read: no caller): the alarm (control and status bit 10),
+//! the
 //! periodic interrupt (bit 8), and status bits 0 and 4: half a second and a day in the maker's code for related chips.
 use crate::log::Model;
 
@@ -78,11 +81,12 @@ impl Rtc {
     }
 }
 
-/// 2026-01-01 00:00 in seconds since 1970: the date that the flash dump gives to a counter at 0. The firmware keeps
+/// 2026-01-01 00:00 in seconds since 1970: the date that the flash dump gives to a counter at 0. The stock firmware
+/// keeps
 /// the year in its settings, in the flash, and the counter holds the time since that year began (read, 0x7ECC8;
 /// run). A year set in the camera's own menu changes this.
 const EPOCH: i64 = 1_767_225_600;
-/// The firmware packs the days in 12 bits (read, 0x70EF8)
+/// The stock firmware packs the days in 12 bits (read, 0x70EF8)
 const MAX_DAYS: i64 = 1 << 12;
 
 /// The counter of EXT_RTC, in seconds, for a local date and time given in seconds since 1970.

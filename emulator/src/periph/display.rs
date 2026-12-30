@@ -1,8 +1,9 @@
 //! 0xD0500000: the display controller, as far as the end of a picture, and the panel, an NV3030A (its name is in the
-//! firmware's settings, 0xB219C). Read in the firmware: start at 0x15F4C, commands at 0x63FA8 and 0x63FE8, interrupt
+//! firmware's settings, 0xB219C). Read in the stock firmware: start at 0x15F4C, commands at 0x63FA8 and 0x63FE8,
+//! interrupt
 //! handler at 0x63E18, which gives the frame buffer back (0x77960).
 //!
-//! The firmware starts a picture on each edge of external line 0 (0x77890, set up at 0x77924): the panel's
+//! The stock firmware starts a picture on each edge of external line 0 (0x77890, set up at 0x77924): the panel's
 //! tearing-effect output, once per refresh (inferred). Without it, it stops once its three frame buffers are full.
 //!
 //! +0x188 interrupt enable, +0x18C interrupt status (write 1 to clear), bit 19 a picture has been sent; IRQ 0x3B
@@ -52,7 +53,8 @@ impl Display {
         }
         edge
     }
-    /// GUESS: 15 bits, evenly spread. The firmware divides the number as a signed one (0x97434) and uses the remainder
+    /// GUESS: 15 bits, evenly spread. The stock firmware divides the number as a signed one (0x97434) and uses the
+    /// remainder
     /// as a place in a table, so bit 31 cannot be set; it also takes the low 16 bits as signed (0x9454C). Here the
     /// number depends on the time and on how many came before, so the same run gives the same numbers.
     fn random(&mut self) -> u32 {

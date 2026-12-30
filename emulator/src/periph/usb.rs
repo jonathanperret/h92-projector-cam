@@ -3,16 +3,19 @@
 //!
 //! +0x000 DMA. Bits 23-0 length, 28 from the host to memory, 31 start; 29 empties the buffer, 30 says that it is done
 //! +0x004 DMA address; +0x080 bit 18 reset, reads 0 once done; +0x084, +0x088 enable and status: bit 25 data received
-//! +0x010 DMA of a second pair of pipes; bits 29 and 30 as above (read in the firmware, 0x5C658). Not modelled further
-//! +0x020 registers of the transceiver (read in the firmware, 0x5E2F0, 0x5E318): bit 0 start, 0 when done, 1 write; 2 is
+//! +0x010 DMA of a second pair of pipes; bits 29 and 30 as above (read in the stock firmware, 0x5C658). Not modelled
+//! further
+//! +0x020 registers of the transceiver (read in the stock firmware, 0x5E2F0, 0x5E318): bit 0 start, 0 when done, 1
+//! write; 2 is
 //! always set. +0x024 bits 15-8 number, 7-0 value. Here a plain memory
 //! +0x330 bulk pipes. Bit 3 received packet taken, 4 packet to send complete, 8 send enabled, 9 receive enabled
 //! +0x348 the 8 bytes of a set-up packet, 4 at a time; +0x34C control pipe, bits 1 and 2 set with a set-up packet;
-//! +0x350 length, +0x354 data and +0x340 lanes of its answers (read in the firmware, 0x5CF7C, 0x5C704, 0x5CDC0)
+//! +0x350 length, +0x354 data and +0x340 lanes of its answers (read in the stock firmware, 0x5CF7C, 0x5C704, 0x5CDC0)
 //! +0x370 bulk data, 4 bytes at a time; +0x398 which of them count, one bit each
 //! +0x39C, +0x3A0 length received, low and high bytes; +0x3B8 bit 1 full speed; +0x3BC bit 1 stalls the IN pipe
 //! +0x400, +0x404 status (write 1 to clear) and enable. Bits 0 bus reset, 2 set-up packet, 6 packet sent, 7 packet received,
-//! 15 DMA to the host done, 18 configured. IRQ 0x35, for these and for +0x88 (read in the firmware, 0x5E38C, 0x5E404)
+//! 15 DMA to the host done, 18 configured. IRQ 0x35, for these and for +0x88 (read in the stock firmware, 0x5E38C,
+//! 0x5E404)
 //!
 //! Not modelled: the answers on the control pipe. `connect` gives the two events that end the enumeration, and no more:
 //! the host's requests and the descriptors are left out. With `computer`, the stock firmware gets the bus reset and the

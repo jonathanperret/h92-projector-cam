@@ -1,4 +1,4 @@
-//! The firmware's own USB command code, stock and with the one-byte patch of ../tools/mkupdate.py.
+//! The stock firmware's own USB command code, stock and with the one-byte patch of ../tools/mkupdate.py.
 //! Reads the flash dump from ../dumps. The routines that drive the USB hardware are replaced.
 use h92emu::cpu::Event;
 use h92emu::image;
@@ -60,7 +60,7 @@ impl Session {
         panic!("{f:x} did not return");
     }
 
-    /// One command block, in its USB wrapper. Returns what the firmware sends.
+    /// One command block, in its USB wrapper. Returns what the stock firmware sends.
     fn cmd(&mut self, op: u16, body: &[u8], n: u32, data: Option<&[u8]>) -> Vec<Vec<u8>> {
         self.sent.clear();
         let mut cbw = b"USBC".to_vec();
@@ -118,7 +118,8 @@ fn patched_reads_and_writes_memory() {
     println!("patched write a word: done, status 0");
 }
 
-/// ../tools/ram/identity.s reads the numbers of the flash chip with the firmware's own routines, and changes nothing.
+/// ../tools/ram/identity.s reads the numbers of the flash chip with the stock firmware's own routines, and changes
+/// nothing.
 #[test]
 fn flash_identity_from_ram() {
     const CODE: u32 = 0x7f_e000;

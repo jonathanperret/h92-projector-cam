@@ -1,4 +1,4 @@
-//! The clocks: the model alone, then the firmware's alarm clock tool.
+//! The clocks: the model alone, then the stock firmware's alarm clock tool.
 #[path = "common/camera.rs"]
 mod camera;
 use camera::Camera;
@@ -34,7 +34,7 @@ impl Clocks {
     fn read(&mut self, a: u32) -> u32 {
         self.per.read(a, self.step).0
     }
-    /// The serial registers, as the firmware's routines at 0x13BF4 and 0x13E34 use them
+    /// The serial registers, as the stock firmware's routines at 0x13BF4 and 0x13E34 use them
     fn get(&mut self, n: u32) -> u8 {
         self.write(EXT_RTC + 4, n);
         self.write(EXT_RTC + 0xc, 2);

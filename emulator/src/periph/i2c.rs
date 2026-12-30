@@ -1,6 +1,6 @@
 //! I2C, 0xC00B0000: the bus of the image sensor. The names are the maker's for related chips; +0x20 to +0x28 are not
 //! among them. The same facts are in docs/hardware/soc/i2c.md.
-//! Read in the firmware's driver, 0x1BB6C to 0x1C750, and its interrupt handler, 0x1C3BC.
+//! Read in the stock firmware's driver, 0x1BB6C to 0x1C750, and its interrupt handler, 0x1C3BC.
 //!
 //! +0x00 R_I2C_ICCR: bit 7 transmitter, bit 5 interrupt enable, bit 4 a byte is done, bit 6 a queued
 //!    transfer is done (write 1 to clear); IRQ 0x28
@@ -9,7 +9,8 @@
 //! +0x18 R_I2C_MISC: bit 7 queued mode; +0x20 the device's address; +0x24 bytes for the queue;
 //!    +0x28 bit 0 empties the queue
 //!
-//! The sensor. The firmware writes the settings at 0xB1E24 to device 0x80, pairs of a register and a value. It reads
+//! The sensor. The stock firmware writes the settings at 0xB1E24 to device 0x80, pairs of a register and a value. It
+//! reads
 //! each back, but does nothing with the answer: no identification number is checked. It is a JX-H63P of SOI (Silicon
 //! Optronics), 1280x720: registers 0x09 to 0x0B read 0x01, 0x08, 0x48 on the camera (seen), the last two its number in
 //! the driver of OpenIPC. It answers only once its clock and the image

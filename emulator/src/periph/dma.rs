@@ -1,4 +1,5 @@
-//! DMA controller, 0xD0300000, 4 channels 0x40 apart. Read in the BootROM (0x2610, 0x29AA) and the firmware (0x19A40
+//! DMA controller, 0xD0300000, 4 channels 0x40 apart. Read in the BootROM (0x2610, 0x29AA) and the stock firmware
+//! (0x19A40
 //! to 0x1AA80).
 //! +0 control: bit 0 start, bit 9 reset, bits 13-12 unit (0 byte, 1 halfword, 2 word), bit 14 paced by a peripheral,
 //!    bit 11 that peripheral is the source, bit 10 the destination

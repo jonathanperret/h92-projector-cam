@@ -57,7 +57,7 @@ pub struct Peripherals {
     pub mic: mic::Mic,
     pub adc: adc::Adc,
     pub display: display::Display,
-    /// CODEC0 at 0xD0700000, CODEC1 at 0xD0400000: numbered as in the firmware
+    /// CODEC0 at 0xD0700000, CODEC1 at 0xD0400000: numbered as in the stock firmware
     pub codec: [codec::Codec; 2],
     pub scaler: [scaler::Scaler; 2],
     pub i2c: i2c::I2c,

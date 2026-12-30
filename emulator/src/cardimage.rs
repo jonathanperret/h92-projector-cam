@@ -55,7 +55,7 @@ fn records(name: &str, index: usize, cluster: usize, len: usize) -> Vec<u8> {
     if let Some(short) = short_name(name) {
         return record(&short, FILE, cluster, len).into();
     }
-    // The firmware looks for the ending of this one
+    // The stock firmware looks for the ending of this one
     let ending = name.rsplit_once('.').map_or("", |(_, e)| e);
     let ending = ending.chars().filter(char::is_ascii_alphanumeric).take(3);
     let ending = ending.collect::<String>().to_ascii_uppercase();

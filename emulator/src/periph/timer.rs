@@ -1,4 +1,4 @@
-//! Eight 16-bit timers, 0xC0020000, 0x20 bytes apart. Read in the firmware (set-up at 0x16304, handlers from
+//! Eight 16-bit timers, 0xC0020000, 0x20 bytes apart. Read in the stock firmware (set-up at 0x16304, handlers from
 //! 0x1634C, IRQ numbers in 0x16D98) and in the BootROM (delays at 0x24E8 and 0x2502).
 //!
 //! +0x00 control: bits 3-0 source A, 7-4 source B, 13 run, 14 interrupt enable, 15 overflow flag (write 1 to clear)

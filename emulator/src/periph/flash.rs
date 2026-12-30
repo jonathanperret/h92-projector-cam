@@ -1,7 +1,7 @@
 //! The SPI NOR flash, Puya P25Q64 or P25D64SH class, 8 MiB. Works on a copy in memory: the dump on disk is never
-//! written. Commands: those the firmware sends, with their usual meaning on 25-series chips.
+//! written. Commands: those the stock firmware sends, with their usual meaning on 25-series chips.
 //!
-//! The firmware compares the security registers (command 0x48) with a value it derives from the unique number
+//! The stock firmware compares the security registers (command 0x48) with a value it derives from the unique number
 //! (0x4B), once at start (read, 0x71250). When they do not match it limits the menus to 8 drawn objects (0x6EE00),
 //! which leaves two icons on the home screen. Both were read from the camera (tools/read_identity.py) and are given
 //! with `set_identity`; without them these commands read as nothing.

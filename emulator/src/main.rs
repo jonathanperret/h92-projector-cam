@@ -16,7 +16,7 @@ h92emu [options]
   --rom FILE         BootROM image (default: dumps/bootrom.bin)
   --patch usb-unlock apply the patch of tools/mkupdate.py to the copy in memory
   --start MODE       bootrom (default): from the reset vector
-                     direct: SHORTCUT, the firmware copied to RAM and started at address 0
+                     direct: SHORTCUT, the stock firmware copied to RAM and started at address 0
   --card FILE        put a card in the slot: the image of a whole card (default: no card)
   --card-file FILE   put FILE on a new 2 GiB card; may be repeated. JPEG, AVI and MP3 files go where Album and
                      My music look for them, others in the root folder
@@ -31,20 +31,20 @@ h92emu [options]
   --date DATE        date and time at power-on, YYYY-MM-DDTHH:MM[:SS] (default 2026-01-01T00:00)
   --power N          value of the power inputs, 0xD0000068 bits 2-0 (default 1; a guess, see README)
   --computer         with bit 2 of --power: a computer at the other end of the USB cable, not a charger
-  --battery N        what the battery reads (default 512, full; the firmware switches off below 415)
+  --battery N        what the battery reads (default 512, full; the stock firmware switches off below 415)
   --press N:B:T      hold button B (its code: 2, 8, 7, 1 or 12; 9 = power) from instruction N, for T; may be repeated
   --release-power N  let go of the power key at instruction N
   --screen FILE      write the last picture sent to the display to FILE (PPM)
   --projection FILE  the same for what the projector shows at the end; no file if it is off. Button 2 held for 0.9 s
                      of the camera (65M instructions) switches it
-  --debug-print      show the texts given to the firmware's debug print, which this build of it discards
-  --tasks            at the end, list the firmware's uC/OS-II tasks and what they wait for
+  --debug-print      show the texts given to the stock firmware's debug print, which this build of it discards
+  --tasks            at the end, list the stock firmware's uC/OS-II tasks and what they wait for
   --dump ADDR LEN    print LEN bytes (hexadecimal numbers) of memory at the end; may be repeated
   --save-flash FILE  write the flash as the run left it to FILE (never to the image that was loaded)
   --save-card FILE   the same for the card
 What the code sends to the serial port goes to standard output, everything else to standard error.";
 
-/// The power key's code in the firmware (table at 0xB1288); it is on its own input
+/// The power key's code in the stock firmware (table at 0xB1288); it is on its own input
 const POWER_KEY: u32 = 9;
 
 fn fail(m: &str) -> ! {
@@ -444,7 +444,7 @@ fn describe(s: &Stop) -> String {
             format!("instruction 0x{op:08x} at 0x{a:08x}, whose result is not defined")
         }
         Stop::DeadLoop(a) => format!("endless loop at 0x{a:08x} with interrupts masked"),
-        Stop::Off => "the firmware switched the camera off".into(),
+        Stop::Off => "the stock firmware switched the camera off".into(),
         Stop::Reset => "the watchdog restarts the chip".into(),
     }
 }

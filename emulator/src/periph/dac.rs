@@ -1,4 +1,4 @@
-//! Sound output, 0xC00E0000, as far as the DMA goes. The firmware sends 16-bit samples to +4 by DMA, request 0x0A
+//! Sound output, 0xC00E0000, as far as the DMA goes. The stock firmware sends 16-bit samples to +4 by DMA, request 0x0A
 //! (read in a run: channel 0, 0x800 halfwords). It sets timer 4 to twice the sample rate (read, 0x19774; the maker's
 //! driver for related chips does the same), so one sample is taken every second time that timer 4 overflows
 //! (inferred). Of the registers only the volume is modelled.
@@ -9,7 +9,7 @@ pub const REQUEST: u32 = 0x0a;
 pub const TIMER: usize = 4;
 /// Overflows of the timer for one sample
 pub const OVERFLOWS: u64 = 2;
-/// R_DAC_PGA, bits 5-0 the volume. The firmware gives it 6 to 63 for the ten steps of its Setting menu (run)
+/// R_DAC_PGA, bits 5-0 the volume. The stock firmware gives it 6 to 63 for the ten steps of its Setting menu (run)
 pub const VOLUME: u32 = 0xc00e_002c;
 /// Samples kept for whoever listens; older ones are dropped
 const KEPT: usize = 0x8000;
@@ -45,7 +45,7 @@ impl Dac {
         self.playing = None;
         Some(ch)
     }
-    /// The channel was stopped by the firmware.
+    /// The channel was stopped by the stock firmware.
     pub fn stop(&mut self, ch: usize) {
         if self.playing.is_some_and(|(c, _)| c == ch) {
             self.playing = None;

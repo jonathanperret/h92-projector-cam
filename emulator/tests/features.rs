@@ -1,4 +1,4 @@
-//! The firmware's Entertainment, Tool and Setting, its power-off, and the cable.
+//! The stock firmware's Entertainment, Tool and Setting, its power-off, and the cable.
 #[path = "common/camera.rs"]
 mod camera;
 use camera::{Camera, LEFT, OK, RIGHT};
@@ -52,7 +52,7 @@ fn settings_and_clock_outlive_a_power_off() {
     assert_ne!(c.m.bus.per.flash.data[THEME], theme);
 }
 
-/// The firmware sets the alarm and lets it wake the power unit, but forgets it in its own start, and switches off
+/// The stock firmware sets the alarm and lets it wake the power unit, but forgets it in its own start, and switches off
 /// again: see README.md.
 #[test]
 fn alarm_switches_the_camera_on() {
@@ -106,7 +106,7 @@ fn key_restarts_a_camera_on_its_charger() {
     c.run_to("deamon : usb DCIN", 4.0);
 }
 
-/// Blue follows the firmware, red the charger, with the camera on or off.
+/// Blue follows the stock firmware, red the charger, with the camera on or off.
 #[test]
 fn power_light() {
     let light = |c: &Camera| (c.m.bus.per.blue_led(), c.m.bus.per.red_led());
@@ -211,7 +211,7 @@ fn random_numbers() {
     assert!(n.len() > 90 && n.iter().all(|v| *v < 1 << 15));
 }
 
-/// Without a card the firmware looks for one all the time: the emulator must not run every turn of that wait.
+/// Without a card the stock firmware looks for one all the time: the emulator must not run every turn of that wait.
 #[test]
 fn waits_for_a_card_without_work() {
     let mut c = Camera::new(DATE, None);
@@ -223,7 +223,7 @@ fn waits_for_a_card_without_work() {
     assert!(share < 0.2, "{share}");
 }
 
-/// The sound of a button, 3286 samples in the firmware, is played once and whole.
+/// The sound of a button, 3286 samples in the stock firmware, is played once and whole.
 #[test]
 fn button_sound() {
     let mut c = Camera::new(DATE, Some(&[]));

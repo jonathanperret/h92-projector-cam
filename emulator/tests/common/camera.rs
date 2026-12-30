@@ -10,12 +10,12 @@ pub const UP: u32 = 2;
 pub const RIGHT: u32 = 8;
 pub const LEFT: u32 = 7;
 pub const OK: u32 = 1;
-/// The firmware's own clock: days (16 bits), hours, minutes, seconds (read, 0x646CC)
+/// The stock firmware's own clock: days (16 bits), hours, minutes, seconds (read, 0x646CC)
 const FIRMWARE_CLOCK: u32 = 0xccb50;
 
 pub struct Camera {
     pub m: Machine,
-    /// What the firmware printed
+    /// What the stock firmware printed
     pub out: String,
     pub samples: Vec<i16>,
 }
@@ -40,7 +40,7 @@ impl Camera {
     pub fn go(&mut self, seconds: f64) -> Stop {
         let mut left = seconds;
         while left > 0.0 {
-            // In steps, since the firmware changes its clock
+            // In steps, since the stock firmware changes its clock
             let step = left.min(0.03);
             left -= step;
             let n = step * self.m.bus.per.sys.cpu_hz() as f64 / CYCLES_PER_INSTRUCTION as f64;
@@ -60,7 +60,7 @@ impl Camera {
     pub fn run(&mut self, seconds: f64) {
         assert_eq!(self.go(seconds), Stop::Limit, "{}", self.out);
     }
-    /// Until the firmware has printed `text`
+    /// Until the stock firmware has printed `text`
     pub fn run_to(&mut self, text: &str, seconds: f64) {
         let mut left = seconds;
         while !self.out.contains(text) {
@@ -78,7 +78,7 @@ impl Camera {
         self.run_to("home : start", 6.0);
         self.run(1.0);
     }
-    /// Holds the power key until the firmware switches off
+    /// Holds the power key until the stock firmware switches off
     pub fn switch_off(&mut self) {
         self.m.bus.per.sys.power |= 1;
         self.run(1.5);

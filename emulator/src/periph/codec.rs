@@ -1,11 +1,13 @@
-//! CODEC0, 0xD0700000, and CODEC1, 0xD0400000: two copies of a JPEG codec, numbered as in the firmware (0x57860). Read
-//! in the firmware's driver, 0x55CAC to 0x57890, and its interrupt handler, 0x55FC8. The firmware does the headers; the
+//! CODEC0, 0xD0700000, and CODEC1, 0xD0400000: two copies of a JPEG codec, numbered as in the stock firmware (0x57860).
+//! Read
+//! in the stock firmware's driver, 0x55CAC to 0x57890, and its interrupt handler, 0x55FC8. The stock firmware does the
+//! headers; the
 //! block does the compressed data. The register names are the maker's for related chips, which have one such block, JPG,
 //! at 0xD0700000. The same facts are in docs/hardware/soc/jpeg.md.
 //!
 //! +0x0000 P_JPG_QUANT_LUM, +0x0100 P_JPG_QUANT_CHROM: 64 words in row order, divisors as in the file
 //! +0x1220 R_JPG_RESTART_MCU_NUM: MCUs between restarts, 0 for none. To compress, +0x1238, R_JPG_PROGRESSIVE, must also
-//!    be 7; to decompress the firmware leaves that at 0, for files with restarts too (*run*)
+//!    be 7; to decompress the stock firmware leaves that at 0, for files with restarts too (*run*)
 //! +0x12C4 R_JPG_HSIZE, +0x12CC R_JPG_VSIZE; +0x12D8 R_JPG_EXTENDED_HSIZE, +0x12E0 R_JPG_EXTENDED_VSIZE: the same rounded
 //!    up to whole MCUs, read only
 //! +0x2380 +0x2384 +0x2388 R_JPG_Y_FRAME_ADDR, _U_, _V_: pictures, Y or packed pixels, Cb, Cr
@@ -337,7 +339,7 @@ impl Codec {
         }
     }
 
-    /// NOT DONE: pixels in parts; the firmware's own routine for it (0x56E44) has no caller.
+    /// NOT DONE: pixels in parts; the stock firmware's own routine for it (0x56E44) has no caller.
     fn compress(&mut self, data: Vec<u8>, bus: &mut Bus) {
         if self.status & OUTPUT_FULL != 0 {
             self.job = Job::Compress(data);
@@ -400,7 +402,8 @@ impl Codec {
             }
         }
         e.flush();
-        // For photos the firmware writes a restart marker over the last byte of each strip but the last (read, 0x7BF10):
+        // For photos the stock firmware writes a restart marker over the last byte of each strip but the last (read,
+        // 0x7BF10):
         // the block adds the end marker, and counts it.
         e.output.extend([0xff, 0xd9]);
         e.output
@@ -417,7 +420,7 @@ mod tests {
     const DATA: u32 = 0x1_0000;
     const RING: u32 = 0x2_0000;
 
-    /// Tables that hold every value the pictures below need, set the way the firmware sets them
+    /// Tables that hold every value the pictures below need, set the way the stock firmware sets them
     fn tables(c: &mut Codec) {
         for i in 0..128 {
             c.write(i / 64 * 0x100 + i % 64 * 4, 4);
@@ -460,7 +463,8 @@ mod tests {
         c.read(0x23e4).unwrap().0
     }
 
-    /// As the firmware does it: a photo is compressed; then decompressed into a ring of lines, the data given in parts.
+    /// As the stock firmware does it: a photo is compressed; then decompressed into a ring of lines, the data given in
+    /// parts.
     #[test]
     fn compress_then_decompress_through_a_ring() {
         let mut bus = Bus::new(vec![0; 0x8000], vec![0; 0x100]);

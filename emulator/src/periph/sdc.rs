@@ -1,4 +1,5 @@
-//! 0xC0260000: the SD card controller, and the card behind it. Read in the firmware: driver at 0x10FA4 to 0x11870,
+//! 0xC0260000: the SD card controller, and the card behind it. Read in the stock firmware: driver at 0x10FA4 to
+//! 0x11870,
 //! card start-up at 0xC5C8, reads and writes at 0xD27C and 0xD354.
 //!
 //! +0x00 data to the card, +0x04 data from the card (32 bits; also the DMA addresses, request 0x18)
@@ -8,7 +9,7 @@
 //! +0x14 status (write 1 to clear): bit 0 controller busy, 1 card busy, 2 command over, 6 response waiting, 7 data
 //!    waiting, 8 transfer over, 10 transfer failed; 4, 5 and 9 are errors (mask 0x230), 9 when no answer comes
 //! +0x18 control: bits 7-0 clock divisor, 8 four data wires, 11 clock on, 27-16 block length
-//! +0x1C interrupt enable: the firmware never sets it
+//! +0x1C interrupt enable: the stock firmware never sets it
 //!
 //! Commands and transfers take no time, but for a command that nothing answers: see `UNANSWERED`. The card is an SDHC
 //! card: its answers follow the SD specification, for the commands that this firmware sends.
@@ -17,7 +18,7 @@ use std::collections::VecDeque;
 
 const BUSY: u32 = 1;
 const COMMAND_OVER: u32 = 1 << 2;
-/// The timeout bit of the SDK of related chips. The firmware treats the three error bits alike.
+/// The timeout bit of the SDK of related chips. The stock firmware treats the three error bits alike.
 const NO_ANSWER: u32 = 1 << 9;
 const RESPONSE: u32 = 1 << 6;
 const DATA: u32 = 1 << 7;
@@ -106,7 +107,7 @@ pub struct Sdc {
     transfer: Transfer,
     /// CPU clock cycles until the command that has no answer is over
     wait: u64,
-    /// The firmware read the status during that time
+    /// The stock firmware read the status during that time
     polled: bool,
     /// Commands that the card does not know: (number, after CMD55)
     pub unknown: Vec<(u32, bool)>,
@@ -123,7 +124,7 @@ impl Sdc {
             }
         }
     }
-    /// The firmware polls the status for the end of a command.
+    /// The stock firmware polls the status for the end of a command.
     pub fn awaited(&mut self) -> bool {
         std::mem::take(&mut self.polled) && self.waiting()
     }

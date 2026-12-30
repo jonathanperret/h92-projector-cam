@@ -1,4 +1,4 @@
-//! SCALER0, 0xD1300000, and SCALER1, 0xD1400000: two copies of a picture scaler. Read in the firmware's driver,
+//! SCALER0, 0xD1300000, and SCALER1, 0xD1400000: two copies of a picture scaler. Read in the stock firmware's driver,
 //! 0x6247C to 0x62E60, and its interrupt handler, 0x97DD4.
 //! The names are the maker's for related chips, whose scalers have the same registers up to +0x24, but with other bits in
 //! the first; from +0x28 on they differ. The same facts are in docs/hardware/soc/scaler.md.

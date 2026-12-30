@@ -1,4 +1,4 @@
-//! MIC, 0xC0200000, the microphone's converter, as far as the DMA goes. Read in the firmware's driver,
+//! MIC, 0xC0200000, the microphone's converter, as far as the DMA goes. Read in the stock firmware's driver,
 //! 0x135B0 to 0x13780, and in the sound recorder, 0x6380.
 //!
 //! +0x10 bit 0 on; +0x14 the samples, 16 bits, taken by DMA in words of two. The register 0xD0000070 of the
@@ -16,7 +16,7 @@ pub const DATA: u32 = 0xc020_0014;
 pub const PACE: u32 = 0xd000_0070;
 const PACE_ON: u32 = 1 << 10;
 
-/// One period of the tone, a sine: 1000 Hz at the 16000 samples a second that the firmware sets
+/// One period of the tone, a sine: 1000 Hz at the 16000 samples a second that the stock firmware sets
 const TONE: [i16; 16] = [
     0, 3135, 5793, 7568, 8192, 7568, 5793, 3135, 0, -3135, -5793, -7568, -8192, -7568, -5793, -3135,
 ];
@@ -71,7 +71,7 @@ impl Mic {
         let data = samples.flat_map(|n| TONE[n % 16].to_le_bytes()).collect();
         Some((b, data))
     }
-    /// The channel was stopped by the firmware: what its buffers lack never comes.
+    /// The channel was stopped by the stock firmware: what its buffers lack never comes.
     pub fn stop(&mut self, ch: usize) {
         self.buffers.retain(|b| b.ch != ch);
         if self.buffers.is_empty() {

@@ -1,25 +1,27 @@
 //! EXT_RTC, 0xC0050000: a window on the 8-bit registers of another block, which keeps the time while the camera is off
-//! (inferred from the BootROM keeping a signature there and the firmware its time). IRQ 0x23.
-//! Read in the BootROM (0x2672 read, 0x26B8 write) and the firmware (0x13BF4, 0x13E34). The names are those of the
+//! (inferred from the BootROM keeping a signature there and the stock firmware its time). IRQ 0x23.
+//! Read in the BootROM (0x2672 read, 0x26B8 write) and the stock firmware (0x13BF4, 0x13E34). The names are those of
+//! the
 //! maker's driver for related chips (drv_l1_rtc.h, .c), which does the same at 0xC0090000: the "external" clock.
 //! +0x04 R_EXT_RTC_ADDR, +0x08 R_EXT_RTC_WR_DATA, +0x0C R_EXT_RTC_REQ (1 write, 2 read), +0x10 R_EXT_RTC_READY: bit 0 =
 //! done, +0x14 R_EXT_RTC_RD_DATA.
 //!
-//! The registers behind it, read in the firmware; the same facts are in docs/hardware/soc/clocks-power.md:
-//! 0x00 R_EXTRTC_CTRL: bit 4 = busy; the firmware waits for 0 after most writes (0x13EFC)
+//! The registers behind it, read in the stock firmware; the same facts are in docs/hardware/soc/clocks-power.md:
+//! 0x00 R_EXTRTC_CTRL: bit 4 = busy; the stock firmware waits for 0 after most writes (0x13EFC)
 //! 0x10-0x15 R_EXTRTC_LOAD_TIME0 to 5: new value of the counter, lowest byte first (0x14438)
 //! 0x21-0x25 R_EXTRTC_ALARM0 to 4: bits 47-8 of the counter value that sets status bit 1 (0x140B0). 0x20, taken here as
 //!      bits 7-0, is never written
 //! 0x30-0x35 R_EXTRTC_TIME0 to 5: the counter, 48 bits, 32768 a second (0x13C44)
 //! 0x40 R_EXTRTC_INT_STATUS, 0x50 R_EXTRTC_INT_ENABLE: bit 1 alarm; bits 0 and 2 have handlers too (0x13F44): a second and
-//!      a wake-up in the maker's driver. The firmware enables bit 2 before it switches off with an alarm set (0x646A0);
+//!      a wake-up in the maker's driver. The stock firmware enables bit 2 before it switches off with an alarm set
+//! (0x646A0);
 //!      here it lets the alarm switch the camera on, and does no more
 use crate::log::Model;
 
 const BUSY: u8 = 1 << 4;
 const ALARM: u8 = 1 << 1;
 const WAKE: u8 = 1 << 2;
-/// Counts a second: the firmware divides by 32768 (0x13D70)
+/// Counts a second: the stock firmware divides by 32768 (0x13D70)
 const HZ: u64 = 32768;
 const COUNTER_MASK: u64 = (1 << 48) - 1;
 
@@ -97,7 +99,7 @@ impl Pmu {
     fn get(&mut self) {
         let n = self.index as usize;
         if n == 0x30 {
-            // GUESS: reading the lowest byte holds the others still. The firmware reads it first, and only once.
+            // GUESS: reading the lowest byte holds the others still. The stock firmware reads it first, and only once.
             self.regs[0x30..0x36].copy_from_slice(&self.counter.to_le_bytes()[..6]);
         }
         self.rdata = self.regs[n];
@@ -114,7 +116,7 @@ impl Pmu {
             _ => *r = v,
         }
         if self.index == 0x15 {
-            // GUESS: the last byte the firmware writes puts all six in the counter.
+            // GUESS: the last byte the stock firmware writes puts all six in the counter.
             self.counter = self.six_bytes(0x10);
             self.frac = 0;
         }

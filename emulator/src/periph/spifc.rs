@@ -1,4 +1,5 @@
-//! 0xC0010000: the flash controller, behind the window at 0xB0000000 and for commands. Read in the firmware, in the
+//! 0xC0010000: the flash controller, behind the window at 0xB0000000 and for commands. Read in the stock firmware, in
+//! the
 //! one routine that drives it (0x152F8, and the wait at 0x15DAC):
 //!
 //! +0x00 control. Bit 0 ready, 10 the data goes out, 13 write done, 14 nothing to read yet, 15 done (write 1 to clear)
@@ -19,7 +20,7 @@ pub struct Spifc {
     rx: VecDeque<u8>,
     /// Bytes waiting to be fetched from memory for a write: (address, length)
     pub write_from: Option<(u32, usize)>,
-    /// Bytes still to come through +0x14. The firmware has code for it (0x154F0) but no use of
+    /// Bytes still to come through +0x14. The stock firmware has code for it (0x154F0) but no use of
     /// it was found; ours works on the camera (seen).
     pub to_come: usize,
 }
@@ -64,7 +65,7 @@ impl Spifc {
         }
     }
     fn begin(&self, f: &mut Flash) -> (bool, bool) {
-        // Bits of their own, for the firmware leaves bit 14 as it was when it sets the other two (0x153DC)
+        // Bits of their own, for the stock firmware leaves bit 14 as it was when it sets the other two (0x153DC)
         let alone = self.r[1] & 1 << 9 != 0;
         let addr = !alone && self.r[2] & 1 << 12 == 0;
         let data = !alone && self.r[2] & 1 << 13 == 0;
@@ -83,7 +84,7 @@ impl Spifc {
         self.rx.clear();
         self.to_come = 0;
         if self.r[1] & 0xff == 0 {
-            // Not a flash command: after each transaction the firmware puts the registers back as they were
+            // Not a flash command: after each transaction the stock firmware puts the registers back as they were
             // (read), and here they were 0. On the camera they hold the set-up of the 0xB0000000 window.
             return;
         }
