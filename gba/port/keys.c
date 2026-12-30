@@ -1,12 +1,15 @@
-/* The camera's six keys for the ten of a Game Boy Advance. Any two are seen at once and Power beside them, but Shutter
- * only alone or with Power.
+/* The camera's six keys for the ten of a Game Boy Advance. Any two are seen at once and Power beside them; Shutter with
+ * Right counts as Shutter.
  *
- *   Projector, Shutter   up, down
- *   Left, Right          left, right
+ *   Projector, Left      up, down: under the left thumb
+ *   Shutter, Right       left, right: under the right one
  *   OK                   A
  *   Power                B
- *   Left and Right       stops the game and shows a menu, where the next key is Start, Select, L or R in the game,
- *                        for as long as it is held, or ends the game */
+ *   Projector and Left   stops the game and shows a menu, where the next key is Start, Select, L or R in the game,
+ *                        for as long as it is held, or ends the game
+ *
+ * Up and B are often pressed together in games. So these two keys do not switch the projector while one plays, as they do
+ * in other programs, but only in the menu. */
 #include "common.h"
 
 #include "plat.h"
@@ -49,22 +52,38 @@ static const struct { int key; u16 button; const char *text; } menu[] = {
     { H92_KEY_SHUTTER, 0, "Shutter    Back to the game" },
     { H92_KEY_POWER, 0, "Power      End the game" },
 };
-enum { LINES = sizeof menu / sizeof *menu };
+enum { LINES = sizeof menu / sizeof *menu, TOGETHER_MS = 120 };
 
 /* The key and the button that the menu has given, until the key is let go. */
 static int menu_key;
 static u16 menu_button;
 
+/* The next key. Projector may be the first of the two that switch the projector: then it is none. */
+static int menu_choice(void) {
+    const bool lamp = h92_projector_is_on();
+    int key;
+    /* The two keys that opened the menu are let go first */
+    while (!(key = plat_key()) || ignored) h92_sleep_ms(4);
+    if (key == H92_KEY_PROJECTOR)
+        for (const uint32_t start = h92_millis(); h92_millis() - start < TOGETHER_MS; h92_sleep_ms(4)) {
+            plat_poll();
+            if (h92_projector_is_on() != lamp) return 0;
+        }
+    return key;
+}
+
 static bool show_menu(void) {
     plat_pause_sound(true);
     plat_keep_save(true);
-    h92_fill(15, 50, 290, 20 + 20 * LINES, 0x0000);
-    for (int i = 0; i < LINES; i++) h92_text(25, 60 + 20 * i, menu[i].text, 0xFFFF, true);
+    h92_fill(15, 40, 290, 40 + 20 * LINES, 0x0000);
+    for (int i = 0; i < LINES; i++) h92_text(25, 50 + 20 * i, menu[i].text, 0xFFFF, true);
+    h92_text(25, 50 + 20 * LINES, "Projector+Power  Lamp", 0xFFFF, true);
     h92_show();
     plat_forget_keys();
+    h92_projector_keys(true);
     int key;
-    /* The two keys that opened it are let go first */
-    while (!(key = plat_key()) || ignored) h92_sleep_ms(4);
+    while (!(key = menu_choice())) {}
+    h92_projector_keys(false);
     plat_clear();
     for (int i = 0; i < LINES; i++)
         if (menu[i].key == key) {
@@ -93,7 +112,7 @@ bool plat_give_keys(void) {
     static int least;    /* pictures that the menu's button stays down, however short the press */
     plat_poll();
     uint32_t held = h92_keys_held() & ~ignored;
-    if (held & BIT(H92_KEY_LEFT) && held & BIT(H92_KEY_RIGHT)) {
+    if (held & BIT(H92_KEY_PROJECTOR) && held & BIT(H92_KEY_LEFT)) {
         if (!show_menu()) return false;
         least = 6;
         held = h92_keys_held() & ~ignored;
@@ -110,8 +129,8 @@ bool plat_give_keys(void) {
         held &= ~BIT(menu_key);
     }
     if (held & BIT(H92_KEY_PROJECTOR)) keys |= BUTTON_UP;
-    if (held & BIT(H92_KEY_SHUTTER)) keys |= BUTTON_DOWN;
-    if (held & BIT(H92_KEY_LEFT)) keys |= BUTTON_LEFT;
+    if (held & BIT(H92_KEY_LEFT)) keys |= BUTTON_DOWN;
+    if (held & BIT(H92_KEY_SHUTTER)) keys |= BUTTON_LEFT;
     if (held & BIT(H92_KEY_RIGHT)) keys |= BUTTON_RIGHT;
     if (held & BIT(H92_KEY_OK)) keys |= BUTTON_A;
     if (held & BIT(H92_KEY_POWER)) keys |= BUTTON_B;

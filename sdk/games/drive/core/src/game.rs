@@ -294,9 +294,9 @@ impl Game {
         self.lane = None;
         self.cam = 0;
         self.say(if self.settings.pedals {
-            "GARDE △ ENFONCÉ POUR ROULER"
+            "GARDE ⏏ ENFONCÉ POUR ROULER"
         } else {
-            "APPUIE SUR △ POUR ROULER"
+            "APPUIE SUR ⏏ POUR ROULER"
         });
     }
 

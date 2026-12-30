@@ -1,16 +1,18 @@
 //! The keys' symbols as the camera has them, each cut out of a round disc. Four levels a pixel, two sizes.
 //!
-//! In a line of text a key is one character, its marker: `"✓ start   ◁ ▷ turn"`. [`layout`] splits such a line into
+//! In a line of text a key is one character, its marker: `"✓ start   ▣ ▷ turn"`. [`layout`] splits such a line into
 //! runs of text and keys, and [`width`] measures it.
 use crate::icons_data::{LARGE, SMALL};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
-    /// The key for up: it has a projection screen on it
+    /// The key for up, left, top: it has a projection screen on it
     Projector,
-    /// The key for down: it has a camera on it
+    /// The key for left, right, top: it has a camera on it
     Shutter,
+    /// The key for down, left, middle: a triangle to the left
     Left,
+    /// The key for right, right, middle: a triangle to the right
     Right,
     Ok,
     Power,
@@ -53,8 +55,8 @@ impl Icon {
     /// The character that stands for this key in a line of text.
     pub const fn marker(self) -> char {
         match self {
-            Icon::Projector => '△',
-            Icon::Shutter => '▽',
+            Icon::Projector => '⏏',
+            Icon::Shutter => '▣',
             Icon::Left => '◁',
             Icon::Right => '▷',
             Icon::Ok => '✓',

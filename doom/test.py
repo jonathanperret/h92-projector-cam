@@ -15,7 +15,7 @@ WIDE=['--wide']*('--wide' in sys.argv)
 def run(build,name,seconds,presses,wad,folder):
     out='%s/%s'%(folder,name); build+='-wide'*bool(WIDE)
     a=[TOP+'/emulator/target/release/h92emu','--app','%s/build/%s/doom.elf'%(HERE,build),'--power','0','--log','off','--summary','off',
-       '--card-file',wad,'--limit',str(int(seconds*S)),'--screen',out+'.ppm']
+       '--card-file',wad,'--limit',str(int(seconds*S)),'--screen',out+'.ppm','--projection',out+'-projected.ppm']
     for at,key,time in presses: a+=['--press','%d:%d:%d'%(at*S,key,time*S)]
     r=subprocess.run(a,capture_output=True,text=True); said=r.stdout.replace('\r','')
     open(out+'.txt','w').write(said+r.stderr)
@@ -33,16 +33,23 @@ def keys(wad,folder):
     dist=lambda s:((s[1]-x0)**2+(s[2]-y0)**2)**.5
     held,_=go('forward',2.5,(0,PROJECTOR,.6)); far=dist(held)
     assert far>100,'forward: %d'%far
-    tapped,_=go('goes_on',2.5,(0,PROJECTOR,.1),(1,SHUTTER,.1)); assert dist(tapped)>far/2,'a tap: %d'%dist(tapped)
-    turned,_=go('turned',2.5,(0,LEFT,.4)); assert 10<(turned[3]-a0)%360<180 and dist(turned)<5,'left: %d'%turned[3]
+    tapped,_=go('goes_on',2.5,(0,PROJECTOR,.1),(1,LEFT,.1)); assert dist(tapped)>far/2,'a tap: %d'%dist(tapped)
+    turned,_=go('turned',2.5,(0,SHUTTER,.4)); assert 10<(turned[3]-a0)%360<180 and dist(turned)<5,'left: %d'%turned[3]
     both,_=go('turned_going',2.5,(0,PROJECTOR,.1),(.4,RIGHT,.3)); assert 10<(a0-both[3])%360<180 and dist(both)>100,'both'
     # Two keys at once
     held,_=go('held_turning',2.5,(0,PROJECTOR,.8),(.4,RIGHT,.3)); assert 10<(a0-held[3])%360<180 and dist(held)>100,'forward and right held: %s'%held
-    fired,_=go('turn_firing',2.5,(0,LEFT,.5),(.2,OK,.1)); assert 10<(fired[3]-a0)%360<180 and fired[6]==b0-1,'left and fire: %s'%fired
+    left,_=go('held_turning_left',2.5,(0,PROJECTOR,.8),(.4,SHUTTER,.3)); assert 10<(left[3]-a0)%360<180 and dist(left)>100,'forward and left held: %s'%left
+    # Together they switch the projector, and nothing else happens
+    for name,a,b in ('lamp_1',PROJECTOR,POWER),('lamp_2',POWER,PROJECTOR):
+        lit=folder+'/'+name+'-projected.ppm'
+        if os.path.exists(lit): os.remove(lit)
+        same,after=go(name,2.5,(0,a,.2),(.05,b,.2)); assert dist(same)<60 and same[5]==w0 and not after,'%s: %s%s'%(name,same,after)
+        assert open(lit,'rb').read()==open(folder+'/'+name+'.ppm','rb').read(),'the projector shows something else'
+    fired,_=go('turn_firing',2.5,(0,SHUTTER,.5),(.2,OK,.1)); assert 10<(fired[3]-a0)%360<180 and fired[6]==b0-1,'left and fire: %s'%fired
     shot,_=go('shot',2.5,(0,OK,.1)); assert shot[6]==b0-1,'fire: %d'%shot[6]
     other,_=go('weapon',3.5,(0,POWER,.1)); assert other[5]!=w0,'weapon'
     _,after=go('menu',2.5,(0,POWER,.8)); assert ', menu' in after,'menu'
-    _,after=go('map',4.5,(0,POWER,.8),(1.2,SHUTTER,.1),(1.5,SHUTTER,.1),(1.8,SHUTTER,.1),(2.1,SHUTTER,.1),(2.4,OK,.1)); assert after==', map','map'
+    _,after=go('map',4.5,(0,POWER,.8),(1.2,LEFT,.1),(1.5,LEFT,.1),(1.8,LEFT,.1),(2.1,LEFT,.1),(2.4,OK,.1)); assert after==', map','map'
     said=run('stats','saved',7.5+4,START+[(7.5+a,k,.1 if k!=POWER else .8) for a,k in ((0,POWER),(1.2,PROJECTOR),(1.5,PROJECTOR),(1.8,OK),(2.2,OK))],wad,folder)
     assert 'APPS/doom.sav: written' in said,'save'
     said=run('stats','no_wad',2,[],HERE+'/LICENSE',folder); assert "Copy doom1.wad to the card's folder APPS" in said,'no WAD'
