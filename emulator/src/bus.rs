@@ -1,29 +1,49 @@
 //! Address map, memories, and the way to the peripherals.
+use crate::cache::{Cache, Command};
 use crate::cpu::Memory;
 use crate::log::{AccessLog, Model};
 use crate::periph::cdsp::Cdsp;
 use crate::periph::converter::upright;
 use crate::periph::usb::Copy;
-use crate::periph::{pins, Dma, End, Peripherals};
+use crate::periph::{pins, Dma, End, Peripherals, CYCLES_PER_INSTRUCTION};
 use crate::scene::Scene;
 
 pub const SDRAM_SIZE: usize = 0x80_0000; // 8 MiB: from the flash header through the BootROM's 0x33D8 (read)
 pub const SRAM_SIZE: usize = 0x1_0000; // the first 4 KiB are RAM (seen); the rest up to 64 KiB is a guess
 pub const VECRAM_SIZE: usize = 0x1000; // size is a guess
 
+/// What a read of the SDRAM without the cache costs beyond the 2 cycles of an instruction, in hundredths of a CPU
+/// cycle. Seen with tools/ram/examples/loop.s, 1000 turns: 4014 cycles with the cache, 68948 without, for 4 fetches a
+/// turn, as an ARM7TDMI fetches 3 times for a branch taken.
+pub const UNCACHED_READ: u64 = (68_948 - 4_014) * 100 / 4_001;
+/// The same for others, as tools/ram/examples/cost.s saw them, 64 at a time: a line fill, against a hit
+pub const LINE_FILL: u64 = (1_650 - 526) * 100 / 64;
+/// A write to the SDRAM without the cache, against one through it: 846 or 844 cycles, 460 or 462
+pub const UNCACHED_WRITE: u64 = 600;
+/// A read of the internal RAM or of a timer's register, against a hit. GUESS: the same for the other peripherals
+pub const OTHER_READ: u64 = 500;
+const OWED_PER_STEP: u64 = 100 * CYCLES_PER_INSTRUCTION;
+
 pub struct Bus {
     pub rom: Vec<u8>,
-    pub sdram: Vec<u8>,
+    pub sdram: Box<[u8; SDRAM_SIZE]>,
     pub sram: Vec<u8>,
     /// 0xF8400000: exception vectors and three status bytes of the BootROM
     pub vecram: Vec<u8>,
     /// What is at address 0: the BootROM at reset, the SDRAM later
     pub sdram_at_0: bool,
+    pub cache: Cache,
+    /// Time that accesses took beyond the instructions' own and that has not passed yet, in hundredths of a CPU cycle
+    owed: u64,
+    /// Where the next instruction is fetched if there is no branch, when the last came without the cache
+    next_fetch: u32,
     pub per: Peripherals,
     pub log: AccessLog,
     pub screen: Screen,
     /// Why the last picture that was sent did not get to the panel, if so
     pub refused: Option<&'static str>,
+    /// Why what was sent last is not the picture in the memory, if so
+    pub spoilt: Option<&'static str>,
     /// What the camera looks at
     pub scene: Scene,
     /// Set by the machine before each instruction, for the log
@@ -91,6 +111,21 @@ fn rgba(rgb565: [u8; 2]) -> [u8; 4] {
     [wide(v >> 11, 5), wide(v >> 5 & 63, 6), wide(v & 31, 5), 255]
 }
 
+/// Where an address is in the SDRAM; accesses are aligned, and written so the compiler knows that they stay inside.
+#[inline(always)]
+fn offset(a: u32, n: usize) -> usize {
+    a as usize & (SDRAM_SIZE - n)
+}
+
+#[inline(always)]
+fn get(m: &[u8], o: usize, n: usize) -> u32 {
+    let mut v = 0;
+    for (i, b) in m[o..o + n].iter().enumerate() {
+        v |= (*b as u32) << (8 * i);
+    }
+    v
+}
+
 enum Place {
     Rom(usize),
     Flash(usize),
@@ -106,14 +141,18 @@ impl Bus {
         let per = Peripherals::new(flash);
         Bus {
             rom,
-            sdram: vec![0; SDRAM_SIZE],
+            sdram: vec![0; SDRAM_SIZE].try_into().expect("the size is right"),
             sram: vec![0; SRAM_SIZE],
             vecram: vec![0; VECRAM_SIZE],
             sdram_at_0: false,
+            cache: Cache::default(),
+            owed: 0,
+            next_fetch: 1,
             per,
             log: AccessLog::default(),
             screen: Screen::default(),
             refused: None,
+            spoilt: None,
             scene: Scene::default(),
             pc: 0,
             step: 0,
@@ -182,37 +221,149 @@ impl Bus {
 
     #[inline(always)]
     fn read(&mut self, a: u32, n: usize) -> u32 {
-        let get = |m: &[u8], o: usize| -> u32 {
-            let mut v = 0;
-            for (i, b) in m[o..o + n].iter().enumerate() {
-                v |= (*b as u32) << (8 * i);
+        if self.cache.reads_through(a) {
+            return get(&self.sdram[..], offset(a, n), n);
+        }
+        if self.cache.caches(a) {
+            return self.search(a, n);
+        }
+        self.read_memory(a, n)
+    }
+
+    /// Reads through the cache.
+    #[inline(never)]
+    fn search(&mut self, a: u32, n: usize) -> u32 {
+        if let Some(v) = self.cache.read(a, n, self.pc, &self.sdram[..]) {
+            return v;
+        }
+        // Read again after it: the line that had to go may have been written to this same memory
+        if self.fill(a) {
+            if let Some(v) = self.cache.filled(a, n, self.pc, &self.sdram[..]) {
+                return v;
             }
-            v
+        }
+        self.read_memory(a, n)
+    }
+
+    /// Line fill. False if there is no memory there, or no way for it.
+    fn fill(&mut self, a: u32) -> bool {
+        let Some((m, _)) = self.slice(a & !15) else {
+            return false;
         };
+        let line = *m.first_chunk::<16>().expect("memories end with a line");
+        let done = self.cache.fill(a, &line, &mut self.sdram[..]);
+        if done {
+            self.owed += LINE_FILL;
+        }
+        done
+    }
+
+    /// Reads without the cache.
+    #[inline(always)]
+    fn read_memory(&mut self, a: u32, n: usize) -> u32 {
+        let get = |m: &[u8], o: usize| get(m, o, n);
         match self.place(a) {
-            Place::Sdram(o) => get(&self.sdram, o),
+            Place::Sdram(o) => {
+                if a >= 0x8000_0000 {
+                    self.owed += UNCACHED_READ;
+                }
+                get(&self.sdram[..], o)
+            }
             Place::Rom(o) => get(&self.rom, o),
-            Place::Sram(o) => get(&self.sram, o),
+            Place::Sram(o) => {
+                self.owed += OTHER_READ;
+                get(&self.sram, o)
+            }
             Place::Vec(o) => get(&self.vecram, o),
             Place::Flash(_) if self.per.flash.working() => {
                 self.per.flash.window_too_early += 1;
                 !0 >> (32 - 8 * n)
             }
             Place::Flash(o) => get(&self.per.flash.data, o),
-            Place::Reg => self.reg_read(a, n),
+            Place::Reg => {
+                let v = self.reg_read(a, n);
+                if a >> 24 != 0xff {
+                    self.owed += OTHER_READ;
+                }
+                v
+            }
             Place::None => {
+                let tag = (a >> 24 == 0xf7).then(|| self.cache.tag(a & 0xff_ffff));
+                let (v, model) = match tag.flatten() {
+                    Some(v) => (v, Model::Modelled),
+                    None => (0, Model::Unmapped),
+                };
                 self.log
-                    .add(self.step, self.pc, a, n as u8, false, 0, Model::Unmapped);
-                0
+                    .add(self.step, self.pc, a, n as u8, false, v, model);
+                v
             }
         }
     }
 
     #[inline(always)]
+    fn fetch(&mut self, a: u32, n: usize) -> u32 {
+        let v = if self.cache.reads_through(a) {
+            get(&self.sdram[..], offset(a, n), n)
+        } else {
+            self.fetch_slowly(a, n)
+        };
+        // The CPU fetches two instructions ahead: in the next line, when this is one of the last two of its line
+        let ahead = a.wrapping_add(2 * n as u32);
+        if a as usize & 15 >= 16 - 2 * n && !self.cache.reads_through(ahead) {
+            self.fetch_line(ahead);
+        }
+        v
+    }
+    #[inline(never)]
+    fn fetch_line(&mut self, a: u32) {
+        if self.cache.caches(a) && !self.cache.hit(a) && self.fill(a) {
+            self.cache.hit(a);
+        }
+    }
+    #[inline(never)]
+    fn fetch_slowly(&mut self, a: u32, n: usize) -> u32 {
+        if a >> 24 == 0xa0 {
+            // A branch taken costs two fetches more, of the instructions after it
+            if a != self.next_fetch {
+                self.owed += 2 * UNCACHED_READ;
+            }
+            self.next_fetch = a.wrapping_add(n as u32);
+        }
+        self.fetch_line(a);
+        self.read(a, n)
+    }
+
+    /// Whole instructions of the time that is owed, to be let pass in steps of 64
+    #[inline(always)]
+    pub fn take_owed(&mut self) -> u64 {
+        if self.owed < 64 * OWED_PER_STEP {
+            return 0;
+        }
+        let n = self.owed / (64 * OWED_PER_STEP);
+        self.owed %= 64 * OWED_PER_STEP;
+        64 * n
+    }
+    fn now(&self) -> u64 {
+        self.step + self.owed / OWED_PER_STEP
+    }
+
+    #[inline(always)]
     fn write(&mut self, a: u32, n: usize, v: u32) {
         let b = v.to_le_bytes();
+        if self.cache.writes_through(a) {
+            let o = offset(a, n);
+            self.sdram[o..o + n].copy_from_slice(&b[..n]);
+            return;
+        }
         match self.place(a) {
-            Place::Sdram(o) => self.sdram[o..o + n].copy_from_slice(&b[..n]),
+            Place::Sdram(o) => {
+                if a >= 0x8000_0000 {
+                    self.owed += UNCACHED_WRITE;
+                }
+                if self.cache.idle() || !self.cache.write(a, o, &b[..n], &mut self.sdram[..]) {
+                    self.sdram[o..o + n].copy_from_slice(&b[..n])
+                }
+            }
             Place::Sram(o) => self.sram[o..o + n].copy_from_slice(&b[..n]),
             Place::Vec(o) => self.vecram[o..o + n].copy_from_slice(&b[..n]),
             Place::Reg => self.reg_write(a, n, v),
@@ -226,7 +377,10 @@ impl Bus {
     #[cold]
     fn reg_read(&mut self, a: u32, n: usize) -> u32 {
         let sh = (a & 3) * 8;
-        let (w, model) = self.per.read(a & !3, self.step);
+        let (w, model) = match (a >> 24 == 0xff).then(|| self.cache.register(a & 0xff_fffc)) {
+            Some(Some(v)) => (v, Model::Modelled),
+            _ => self.per.read(a & !3, self.now()),
+        };
         // Before the program can see that it is done
         self.convert();
         let v = if n == 4 {
@@ -249,7 +403,10 @@ impl Bus {
             ((1u32 << (8 * n)) - 1) << sh
         };
         let w = self.per.latched(a & !3) & !mask | v << sh & mask;
-        let mut model = self.per.write(a & !3, w, mask, self.step);
+        let mut model = self.per.write(a & !3, w, mask, self.now());
+        if a >> 24 == 0xff {
+            model = self.cache_write(a & 0xff_fffc, w);
+        }
         if self.per.display.begun && !self.send_picture() {
             model = Model::Unmodelled;
         }
@@ -281,6 +438,13 @@ impl Bus {
     /// GUESS: the whole picture is read at that moment.
     fn send_picture(&mut self) -> bool {
         self.per.display.begun = false;
+        let zeros = self.per.display.sends_zeros();
+        let held = self.per.uart.holds_ioa7();
+        self.spoilt = if held {
+            Some("the serial port is on (bit 12 of 0xC0070008) and holds the screen's data line IOA7 at 1")
+        } else {
+            zeros.then_some("R_PPU_ENABLE is 0, so zeros are sent")
+        };
         let at = self.per.display.source;
         let len = 2 * SCREEN_WIDTH * SCREEN_HEIGHT;
         let in_ram = matches!(self.place(at), Place::Sdram(o) if o + len <= SDRAM_SIZE);
@@ -293,7 +457,15 @@ impl Bus {
         if self.refused.is_some() {
             return false;
         }
-        self.screen.memory = upright(&self.peek(at, len), SCREEN_WIDTH, SCREEN_HEIGHT);
+        let mut sent = if zeros {
+            vec![0; len]
+        } else {
+            self.peek(at, len)
+        };
+        if held {
+            sent.iter_mut().for_each(|b| *b |= 0x80);
+        }
+        self.screen.memory = upright(&sent, SCREEN_WIDTH, SCREEN_HEIGHT);
         self.screen.count += 1;
         self.show();
         true
@@ -310,6 +482,21 @@ impl Bus {
             }
             None => vec![0; s.memory.len()],
         };
+    }
+
+    fn cache_write(&mut self, o: u32, v: u32) -> Model {
+        match self.cache.command(o, v, &mut self.sdram[..]) {
+            Command::Done => Model::Modelled,
+            Command::Unknown => Model::Unmodelled,
+            Command::Lock(a) => {
+                if let Some((m, _)) = self.slice(a) {
+                    let line = *m.first_chunk::<16>().expect("memories end with a line");
+                    let way = v as usize >> 2 & 3;
+                    self.cache.lock(a, way, &line, &mut self.sdram[..]);
+                }
+                Model::Guess
+            }
+        }
     }
 
     /// What the projector shows, if it is on: its panel gets the same pictures as the screen (see `pins`).
@@ -329,7 +516,7 @@ impl Bus {
                     let d = self.peek(from, n);
                     self.per.usb.sound_fetched(d);
                 }
-                Copy::ToMemory(to, d) => self.poke(to, &d),
+                Copy::ToMemory(to, d) => self.master_write(to, &d),
             }
         }
     }
@@ -339,7 +526,7 @@ impl Bus {
     pub fn tick(&mut self, step: u64) {
         // Also when the time passes without instructions: an access from outside, as by `Machine::take_over`, comes now
         self.step = step;
-        self.per.tick(step);
+        self.per.tick(self.now());
         if self.per.usb.computer {
             self.usb_transfer();
         }
@@ -352,7 +539,7 @@ impl Bus {
     fn convert(&mut self) {
         if let Some(c) = self.per.conv.ended.take() {
             let source = self.peek(c.from, 2 * c.width * c.height);
-            self.poke(c.to, &c.convert(&source));
+            self.master_write(c.to, &c.convert(&source));
         }
     }
 
@@ -368,7 +555,7 @@ impl Bus {
         }
         if due & 1 << 5 != 0 {
             while let Some((b, samples)) = self.per.mic.full() {
-                self.poke(b.to, &samples);
+                self.master_write(b.to, &samples);
                 self.per.dma.buffer_done(b.ch);
             }
         }
@@ -422,16 +609,7 @@ impl Bus {
         }
         match d.dst {
             End::Memory(t) => {
-                for (i, b) in data.iter().enumerate() {
-                    let a = t.wrapping_add(i as u32);
-                    match self.slice(a) {
-                        Some((m, true)) => m[0] = *b,
-                        _ => {
-                            self.log
-                                .add(self.step, self.pc, a, 1, true, *b as u32, Model::Unmapped)
-                        }
-                    }
-                }
+                self.master_write(t, &data);
             }
             End::Spi0 => self.per.spi_give(&data),
             End::Sdc => self.per.sdc.give(&data),
@@ -439,7 +617,8 @@ impl Bus {
         }
     }
 
-    /// Read memory without side effects or logging, for the tests and the command line.
+    /// Read memory without side effects or logging: for the bus masters, the tests and the command line. The cache is
+    /// passed by.
     pub fn peek32(&mut self, a: u32) -> u32 {
         let mut v = 0;
         for i in 0..4 {
@@ -462,16 +641,45 @@ impl Bus {
         }
         out
     }
+    /// Changes memory from outside the camera, for the tests and the command line: in the cache too, so that the CPU
+    /// sees it. What a part of the chip writes goes through `master_write`.
     pub fn poke(&mut self, a: u32, d: &[u8]) {
+        self.store(a, d, false);
+    }
+    /// A bus master other than the CPU writes: the cache does not notice, and its lines may become stale.
+    pub fn master_write(&mut self, a: u32, d: &[u8]) {
+        self.store(a, d, true);
+    }
+    fn store(&mut self, a: u32, d: &[u8], master: bool) {
         let mut done = 0;
         while done < d.len() {
-            match self.slice(a.wrapping_add(done as u32)) {
+            let to = a.wrapping_add(done as u32);
+            let rest = &d[done..];
+            if let Place::Sdram(o) = self.place(to) {
+                let n = rest.len().min(SDRAM_SIZE - o);
+                if master {
+                    self.cache.overwritten(o, n, &self.sdram[..]);
+                } else {
+                    self.cache.poked(o, &rest[..n]);
+                }
+                self.sdram[o..o + n].copy_from_slice(&rest[..n]);
+                done += n;
+                continue;
+            }
+            match self.slice(to) {
                 Some((m, true)) => {
-                    let n = m.len().min(d.len() - done);
-                    m[..n].copy_from_slice(&d[done..done + n]);
+                    let n = m.len().min(rest.len());
+                    m[..n].copy_from_slice(&rest[..n]);
                     done += n;
                 }
-                _ => done += 1,
+                _ => {
+                    if master {
+                        let v = d[done] as u32;
+                        self.log
+                            .add(self.step, self.pc, to, 1, true, v, Model::Unmapped);
+                    }
+                    done += 1;
+                }
             }
         }
     }
@@ -483,11 +691,11 @@ impl Bus {
 impl Memory for Bus {
     #[inline(always)]
     fn fetch32(&mut self, a: u32) -> u32 {
-        self.read(a, 4)
+        self.fetch(a, 4)
     }
     #[inline(always)]
     fn fetch16(&mut self, a: u32) -> u16 {
-        self.read(a, 2) as u16
+        self.fetch(a, 2) as u16
     }
     #[inline(always)]
     fn read8(&mut self, a: u32) -> u8 {

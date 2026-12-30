@@ -129,16 +129,18 @@ impl Sdc {
         if self.wait > 0 {
             self.wait = self.wait.saturating_sub(cycles);
             if self.wait == 0 {
+                self.polled = false;
                 self.status |= COMMAND_OVER | NO_ANSWER;
             }
         }
     }
     /// The stock firmware polls the status for the end of a command.
-    pub fn awaited(&mut self) -> bool {
-        std::mem::take(&mut self.polled) && self.waiting()
+    pub fn awaited(&self) -> bool {
+        self.polled && self.wait > 0
     }
-    pub fn waiting(&self) -> bool {
-        self.wait > 0
+    /// Something else runs now, until the next poll.
+    pub fn interrupted(&mut self) {
+        self.polled = false;
     }
     /// The card's clock is the CPU's divided by this (read, 0x11268)
     fn divisor(&self) -> u64 {

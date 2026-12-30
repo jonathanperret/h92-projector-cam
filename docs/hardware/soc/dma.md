@@ -16,7 +16,7 @@
 | 0x1F0 | `R_DMA_LINE_LEN` | Pixels in a line of the destination, for copies of a sprite; one register for all channels (*seen* on channel 3) |
 | 0x1F4 | `R_DMA_DEVICE` | Request number of each channel, 4 bits a channel |
 | 0x1F8 | `R_DMA_CEMODE` | Bits 11:8: the fifth bit of the request of channels 0 to 3 (*read*; the *SDK* has no such bits) |
-| 0x1FC | `R_DMA_INT` | Bit n: channel n done; bit n + 4: out of time, which our code takes as a failure; bit n + 8: busy (*SDK*). Write 1 to clear |
+| 0x1FC | `R_DMA_INT` | Bit n: channel n done; bit n + 4: out of time, which the stock firmware takes as a failure; bit n + 8: busy (*SDK*). Write 1 to clear |
 
 **Control as written** (*read*): `0x22109` for a copy (BootROM, seen below); `0x498D` from SPI0 and
 `0x454D` to it (BootROM); `0x2698D` from the card and `0x2654D` to it (stock firmware, `0x1AA80`).

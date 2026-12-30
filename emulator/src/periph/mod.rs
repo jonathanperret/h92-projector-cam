@@ -32,8 +32,9 @@ pub use dma::{Dma, End};
 pub use names::name;
 use std::collections::HashMap;
 
-/// CPU clock cycles per instruction. GUESS: about the average of an ARM7TDMI; wait states and any cache are not
-/// known. It only sets how fast the timers run against the code.
+/// CPU clock cycles per instruction. GUESS: about the average of an ARM7TDMI. The loop of tools/ram/examples/loop.s,
+/// all in the cache, takes this on the camera (seen); what a miss costs is not known, and not counted. It only sets how
+/// fast the timers run against the code. Reads that pass by the cache cost more: `bus::UNCACHED_READ`.
 pub const CYCLES_PER_INSTRUCTION: u64 = 2;
 
 /// The card controller's DMA request and its data register (read, 0x1AB14 to 0x1AB64)
@@ -125,9 +126,8 @@ impl Peripherals {
 
     /// Advance the timers to instruction number `step`.
     pub fn tick(&mut self, step: u64) {
-        let cycles =
-            step.checked_sub(self.last_step).expect("time goes back") * CYCLES_PER_INSTRUCTION;
-        self.last_step = step;
+        let cycles = step.saturating_sub(self.last_step) * CYCLES_PER_INSTRUCTION;
+        self.last_step = step.max(self.last_step);
         self.sys.advance(cycles);
         self.timer.advance(cycles, self.sys.cpu_hz());
         self.rtc
@@ -135,8 +135,9 @@ impl Peripherals {
         self.usb.advance(cycles, self.sys.cpu_hz());
         self.sdc.advance(cycles);
         self.flash.advance(cycles, self.sys.cpu_hz());
-        if self.display.advance(cycles, self.sys.cpu_hz()) {
-            self.intc.edge(0);
+        self.display.advance(cycles, self.sys.cpu_hz());
+        for (line, high) in self.display.refreshes().into_iter().enumerate() {
+            self.intc.level(line as u32, high);
         }
         self.memory_work |= (self.display.begun as u32) << 6;
         self.memory_work |= (self.conv.advance(cycles) as u32) << 7;
@@ -168,7 +169,7 @@ impl Peripherals {
             }
             0xd020 => sysctl::sdram_read(o, old),
             0xd030 => self.dma.read(o, old),
-            0xc000 => sysctl::gpio_read(o, old),
+            0xc000 => sysctl::gpio_read(o, old).or_else(|| self.input(o, old)),
             0xc001 => self.spifc.read(o, old),
             0xc002 => self.timer.read(o),
             0xc004 => self.rtc.read(o),
@@ -228,12 +229,8 @@ impl Peripherals {
                 self.spi0
                     .chip_select(&mut self.flash, &self.latch, a, old, v);
                 if o < 0x40 {
-                    let [a, b] = [0, 0x20].map(|port| {
-                        [pins::OUTPUT, pins::DIRECTION, pins::ATTRIBUTE]
-                            .map(|r| self.latched(r + port))
-                    });
-                    self.panel
-                        .pins(panel::Pins::new(a, b), self.display.leaves_the_pins());
+                    let pins = panel::Pins::new(self.port(0), self.port(1));
+                    self.panel.pins(pins, self.display.leaves_the_pins());
                 }
                 Model::Unmodelled
             }

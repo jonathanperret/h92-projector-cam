@@ -15,7 +15,7 @@ it (*read*):
 Bit 15 is set on the camera, but not in what the stock firmware writes in the emulator, `0x171D`:
 its meaning is not known.
 
-Bits 13:9 are a divider for the flash (*read*). To change the clock, the code waits until
+Bits 13:9 are a divider for the flash (*read*). To change the clock, the stock firmware waits until
 `R_SYSTEM_POWER_STATE` (+0x3C) is not 0, before and after (*read*). It read 2 on the camera, with
 the stock firmware running (*seen*).
 
@@ -35,10 +35,9 @@ restart a chip (*read*). **A program that replaces the stock firmware must there
 watchdog or clear bit 15**. A comment in the *SDK* gives 0.5 s for a period of 2; the stock firmware
 uses 5, whose time is not known.
 
-In the stock firmware the audio task (`0x6531C`, priority 1, the most urgent) feeds it at each turn
-of a loop, 50 ms apart at most (*read*, *run*). A program called over USB runs in a task of priority
-11 (`0x10DB0`), so the feeding goes on while it runs, if interrupts are on: 1 s without giving way
-does not restart the camera (*seen*, [example](../examples.md#projector-lamp-and-fan)).
+Beside the stock firmware, a program called over USB need not feed it while interrupts are on: a
+more urgent task of that firmware does (`0x6531C`; *read*, *run*). 1 s without giving way does not
+restart the camera (*seen*, [example](../examples.md#projector-lamp-and-fan)).
 
 Both control registers are written after `+0x88` = `0xA12B` and `+0x8C` = `0x2495`, probably a key
 that unlocks them (*inferred*).
@@ -136,20 +135,14 @@ The stock firmware packs the days since then in 12 bits (*read*, `0x70EF8`), so 
 ## Switching off, and on again
 
 `R_SYSTEM_POWER_CTRL0`, `0xD0000000+0x64`: bit 0 is the 3.3 V regulator that supplies the camera
-(*SDK*: `sys_ldo33_off`; the stock firmware's way off fits, *read*, `0x98634`). To switch off, the
-stock firmware clears it, slows the CPU to 22.5 MHz, and waits. If it still runs, with a charger in
-or the power key held, it waits for the key for 21 looks of 2.7 ms in a row, sets the
-[watchdog](#watchdog) to period 3 and loops until that restarts the chip (*read*, *run*). On the
-camera, plugged into a charger while off, switched on and then off again, the power key starts it
-once more with the charger still in (*seen*). Whether it also does when the charger came while the
-camera was on is [open](../open-questions.md).
+(*SDK*: `sys_ldo33_off`; the stock firmware's way off fits, *read*, `0x98634`). To switch off, clear
+it. With a charger in, or the power key held, the chip goes on running (*inferred*: the stock
+firmware provides for it): the program must then wait, or restart it with the [watchdog](#watchdog).
 
-At start the stock firmware goes on only if the power key is held 0.3 s after power-on, or if the
-alarm is enabled in register `0x50` of the power unit (*read*, `0x20298`). **The alarm therefore
-does not switch the camera on**, as far as the code shows: the start of the clocks clears `0x50` and
-`0x40` first (`0x142D4` to `0x14304`), so the camera is off again after 0.4 s (*run*). The maker's
-driver notes the wake-up in a variable before it clears them (*SDK*), which this firmware's test
-does not use. Not checked on the camera: [open questions](../open-questions.md#chip).
+An alarm of the power unit, enabled in its register `0x50`, may start the chip (a *guess*); not
+checked on the camera: [open questions](../open-questions.md#chip). In passing: the stock firmware
+switches itself off again after such a start ([how it switches off and
+on](../../notes/firmware.md#switching-off-and-on)).
 
 ## Power inputs
 
@@ -168,30 +161,81 @@ It read `0x24`, bits 5 and 2, with USB plugged in and the button not held, and `
 
 ## Cache
 
-`0xFF000000` (*read*, with the *SDK*'s names and bits, which the stock firmware's values fit):
+16 KiB, for code and data together (*data sheet*): 4 ways of 256 lines of 16 bytes (*read*: the
+commands take a way of 0 to 3 and bits 11:4 of the address, and the ranges are whole 16 bytes). A
+line is known by bits 29:4 of its address (*read*), so an address from 0 and the same one from
+`0x20000000` are two different lines: a write at one, or invalidating it, leaves the other as it was
+(*seen*).
+
+| Address | Cached? |
+|---|---|
+| From 0, where the stock firmware runs and has its data | Yes (*seen*) |
+| `0x20000000`, the same memory | Yes, in lines of their own (*seen*); the stock firmware does not read there (*run*) |
+| `0xA0000000`, the same memory | No (*seen*) |
+| `0x30000000`, `0xB0000000`, the flash | *Guess*: yes, no, as bit 31 says for the SDRAM |
+| Internal RAM | No: the 64th read of a word is as slow as the first (*seen*) |
+| Registers | *Inferred*: no |
+
+Registers at `0xFF000000` (*read*, with the *SDK*'s names and bits, which the stock firmware's
+values fit):
 
 | Offset | Name | Meaning |
 |---|---|---|
 | 0x0 | `R_CACHE_CTRL` | 0 cache on, 1 write buffer on, 2 write back. It reads 3 with the stock firmware running (*seen*) |
-| 0x4 | `R_CACHE_CFG` | 2 opens the tags at `0xF7000000`; 0 bursts (*SDK*) |
-| 0x8 | `R_CACHE_INVALID_LINE` | Command on a line: 31 go, 11:4 line, 3:2 way, 1 write it to memory, 0 forget it |
-| 0xC | `R_CACHE_LOCKDOWN` | 31 keep the line of the address in 29:4, 3:2 way |
-| 0x10 | `R_CACHE_DRAIN_WRITE_BUFFER` | Write 1 to empty the write buffer |
+| 0x4 | `R_CACHE_CFG` | 2 opens the tags at `0xF7000000`; 0 bursts, not with write back; 1 single accesses (*SDK*) |
+| 0x8 | `R_CACHE_INVALID_LINE` | Command on a line: 31 go, 11:4 line, 3:2 way, 1 write it back to memory (*drain* in the *SDK*), 0 invalidate it |
+| 0xC | `R_CACHE_LOCKDOWN` | 31 keep the line of the address in 29:4, 3:2 way. No code of the stock firmware calls the routine that does it, `0x17DB8` (*read*) |
+| 0x10 | `R_CACHE_DRAIN_WRITE_BUFFER` | Write 1 to drain the write buffer |
+| 0x14 | `R_CACHE_DRAIN_LINE` | *SDK* only: as +0x8 with bit 1 |
 | 0x18 | `R_CACHE_INVALID_BANK` | As +0x8, for a whole way |
-| 0x1C, 0x20 | `R_CACHE_INVALID_RANGE_SEZE`, `_ADDR` | The same for a range of addresses (*SDK*; spelt so) |
+| 0x1C, 0x20 | `R_CACHE_INVALID_RANGE_SEZE`, `_ADDR` | The same for a range of addresses (*SDK*; spelt so): size, then bit 31, 29:4 address, 1 and 0 as in +0x8 |
+| 0x40, 0x44 | `R_CACHE_ACCESS_COUNT`, `R_CACHE_HIT_COUNT` | Fetches and reads through the cache, and those that hit (*inferred*, below); names from the *SDK* |
+
+**Tags**, while bit 2 of +0x4 is 1: a word for each line at `0xF7000000` + way x `0x100000` + bits
+11:4 of the address. Bits 17:0 are bits 29:12 of the address, 18 locked, 19 valid (*read*; the
+*SDK*'s chips, with half the cache, have one more bit of address and these two one place higher).
+With one line in the set, way 0 read `0x807F8`, as expected, and each of the three others `0x7FE`
+(*seen*): the address bits of the program that asked, with bit 19 at 0. Why these is not known.
+
+**Counters**: both went up by `0x61` = 97 in a loop of 16 reads that all hit (*seen*). This is 51
+instructions, the 2 more that an ARM7TDMI fetches after each of 15 branches taken, and 16 reads
+(*inferred*; whether a write counts is not known).
 
 A loop of two instructions, 1000 turns, took 4014 cycles with the cache and 68948 through
-`0xA0000000`, which bypasses it (*seen*).
+`0xA0000000`, which bypasses it (*seen*). An ARM7TDMI makes 4 fetches a turn there, as it fetches
+two instructions more after each branch taken. That is 1 cycle for a fetch from the cache, and 17
+for one past it (*inferred*).
+
+**What an access costs**, in CPU cycles at 144 MHz: 64 times the same one, less the empty loop
+(*seen*, [cost](../examples.md#cost-of-an-access)). The last column is what is beyond the time of
+the instruction on an ARM7TDMI with a memory that answers in 1 cycle: 3 for a load, 2 for a store
+(*inferred*).
+
+| Access | Cycles | Beyond |
+|---|---|---|
+| Read that hits | 3.0 | 0 |
+| Read that misses, with its line fill | 20.6 | 17.6 |
+| Read through `0xA0000000` | 19.3 to 19.5 | 16.4 |
+| Write that hits, or that misses, 64 in a row | 2.0 | 0 |
+| Write through `0xA0000000` | 8.0 | 6 |
+| Read of the internal RAM | 8.0 | 5 |
+| Read of a timer's register | 8.0 | 5 |
+| Read of `R_CACHE_CTRL` | 3.0 | 0 |
+| Multiplication by `0x12345678` | 5.0 | 0 |
+
+So a line fill, 16 bytes, costs hardly more than one word past the cache, and the internal RAM is
+slower than the cache. The empty loop, three instructions, takes 5 cycles a turn, as on an ARM7TDMI.
 
 **Around DMA**, with +0x0 = 3 as the stock firmware leaves it:
 
 - What the CPU writes reaches the memory without a command: 64 words were copied right by a DMA
   started just after the last write (*seen*). This fits bit 2 = 0, no write back.
-- **What DMA writes is not seen through the cache** if the old contents were in it (*seen*). Read it
-  through `0xA0000000`, or forget the old lines first, after emptying the write buffer (+0x10 = 1).
+- **What DMA writes is not seen through the cache** if it holds those addresses: its lines are then
+  stale (*seen*). Read through `0xA0000000`, or invalidate the lines first, after draining the write
+  buffer (+0x10 = 1).
   All three ways work (*seen*, for 256, 4096 and 16384 bytes):
 
-| To forget | Write | CPU cycles, at most |
+| To invalidate | Write | CPU cycles, at most |
 |---|---|---|
 | **A range of addresses**: the simplest | Its size in +0x1C, then `0x80000001` + address in +0x20 | 1024, whatever the size |
 | Lines | For each line and each way: `0x80000001` + bits 11:4 of the address + way x 4 in +0x8 | 1280 for 256 bytes, 54016 for 16384 |
@@ -199,11 +243,64 @@ A loop of two instructions, 1000 turns, took 4014 cycles with the cache and 6894
 
 So one range is the best at every size tried; larger ones were not.
 
-The address is the normal one, from 0. While bit 2 of +0x0 is 0, forgetting loses nothing.
+The address is the normal one, from 0. While bit 2 of +0x0 is 0, invalidating loses nothing.
+
+**A write that misses** brings no line in (no write-allocate). One that hits changes the line and
+the memory. A write through `0xA0000000` changes the memory only, and the line is then stale
+(*seen*).
+
+**Which line a line fill replaces**: an invalid way if there is one (*seen*); otherwise **the way
+after the one last used in the set** (*inferred*). *Seen* on 16 sets, with
+[cache](../examples.md#cache-how-it-works) and
+[replace](../examples.md#replace-which-way-a-line-fill-replaces), after reads of lines A, B, C, D:
+
+- A read or written again, then E read: B is gone, C and D stay. So a read or a write that hits is a
+  use of the way.
+- A read again, then E and F read: B is gone, C and D stay. F took the way of E: **the line
+  fill of a data read is no use of the way**, only a later hit is.
+- Running the last instruction of a line brings the next line in: the CPU fetches two instructions
+  ahead.
+
+**The line fill of a fetch is a use** (*inferred*): the rule above then gives what
+[invalidate](../examples.md#invalidate-see-what-dma-wrote) found, and otherwise 24 words more, all in
+two sets where the program fetches one instruction ahead of a line and no more. The rules tried in
+the emulator with the same programs:
+
+| Rule | replace, argument 2 | Stale words of 4096 | Of 1024 |
+|---|---|---|---|
+| **Camera** (*seen*) | 16 0 16 16 | 3728 | 996 |
+| **The way after the last used one**; hits and the line fills of fetches are uses | The same | 3728 | 992 to 1024 |
+| The same, but no line fill is a use | The same | 3752 | 996 to 1024 |
+| The same, but every line fill is a use | 16 0 0 16 | 3728 | 992 to 1024 |
+| The way without a use for longest, or a tree that pairs ways 0 and 2; only if their order starts anew at an invalidation or a line fill of an invalid way | The same | 3728 | 1024 |
+| The lowest way without a recent use | The same | 1384 to 2728 | 1024 |
+| The way after the last used one of all sets | The same | 876 to 980 | 1012 to 1024 |
+
+The range for 1024 words depends on what other code left in the cache before, which on the camera is
+not known: 996 is within it, but not predicted. A test of a single fetch is
+[open](../open-questions.md#chip).
+
+So single reads of other addresses may not evict a line, as they all replace the same way
+(*inferred*). Invalidate the line instead.
+
+**What the stock firmware does**: it starts with the cache off, invalidates all four ways and sets
++0x0 to 3 (`0x18158`). `0x17FEC` invalidates a range, `0x17F5C` writes one back to memory, which
+does nothing without write back. It invalidates the destination before each DMA (`0x1A9AC`,
+`0x1AC04`, `0x1AEAC`, `0x1B200`, `0x1B3D4`), the sectors read from the card (`0xF4FC`, `0xF530`,
+`0xFB6C`) and the buffers of codec, scalers and sound (`0x9FE4`, `0xB688`, `0x32034`, `0x34510`,
+`0x78270`, `0x7BFF4`, `0x7D2C8`, `0x7D2FC`, `0x7D550`) (*read*; which buffer is whose is
+*inferred*). In the emulator it never reads stale data, and never reads through `0xA0000000`; with
+its invalidate commands ignored, photos, videos and music fail (*run*).
+
+**A program of ours**: what it writes at an address from 0 can be run from there at once, as code
+and data share the cache (*data sheet*, *seen*). Code that DMA, USB or a write through `0xA0000000`
+put there needs its lines invalidated first: the old code runs otherwise (*seen* for a write through
+`0xA0000000`).
 
 **Example:** [loop](../examples.md#loop-with-the-cache-and-without),
 [dma](../examples.md#dma-a-copy-and-the-cache),
-[forget](../examples.md#forget-see-what-dma-wrote).
+[invalidate](../examples.md#invalidate-see-what-dma-wrote),
+[cache](../examples.md#cache-how-it-works), [cost](../examples.md#cost-of-an-access).
 
 **In the emulator**: the clock is modelled, with 2 cycles for each instruction (a *guess*); +0x3C
 reads 2 and bit 15 of +0x5C stays as written. The real-time clock and the power unit keep the time
@@ -215,8 +312,20 @@ ring. The other registers of the power unit are a memory, zeros without a batter
 counter outlive a power-off. The camera goes off when bit 0 of +0x64 is cleared and neither the
 power key nor a charger supplies it (*inferred*). An alarm switches it on if bits 1 and 2 of `0x50`
 are set (*guess*). The watchdog is modelled, with a period that doubles at each step from 0.5 s for
-2 (a *guess* but for the 0.5 s). The cache is not: a program that forgets it works there and may
-fail on the camera.
+2 (a *guess* but for the 0.5 s).
+
+The cache is modelled for its contents: DMA, codecs, scalers, microphone and USB write the memory
+only, so what was *seen* around DMA happens there too, and `h92emu` lists at its end the
+instructions that read stale data. Its line fills replace as described above. *Guesses*: of several
+invalid ways the lowest is filled; with write back, a write that misses does a line fill; an
+invalidate command takes locked lines too; the lockdown command does a line fill; the write buffer
+is always empty. The two counters are not modelled, and the tag of an invalid line reads 0.
+
+The table's last column is added to the 2 cycles of the instruction: 17.6 for a line fill, 16.2 for
+a read or a fetch through `0xA0000000`, 6 for a write there, 5 for a read of the internal RAM or of
+any peripheral (*inferred* from the timer's register). So a load still takes 1 cycle too few, this
+multiplication 3 too few, and a branch 1 too few. Writes to registers and to the internal RAM, whose
+cost is [open](../open-questions.md#chip), cost nothing more.
 
 **Sources.** Stock firmware: `0x987DC` (clock), `0x15DF4` (clock change), `0x15284` (flash divider),
 `0x9853C`, `0x9855C`, `0x987C8` and `0x64AA0` (watchdog), `0x14320`, `0x13AD8` and `0x146EC`

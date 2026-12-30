@@ -262,6 +262,11 @@ fn main() {
         m.cpu.steps,
         m.cpu.steps as f64 / dt / 1e6
     );
+    for (pc, (n, a)) in &m.bus.cache.stale {
+        eprintln!(
+            "stale: {n} reads of stale data from the cache at pc 0x{pc:x}, the last of 0x{a:x}"
+        );
+    }
     print_state(&m);
     let sp = m.cpu.reg(13);
     eprint!("stack:");
@@ -379,6 +384,9 @@ fn main() {
     }
     if let Some(why) = m.bus.refused {
         eprintln!("the last picture sent was not shown: {why}");
+    }
+    if let Some(why) = m.bus.spoilt {
+        eprintln!("the last picture sent was not the one in the memory: {why}");
     }
     if let Some(p) = screen {
         save_copy(&p, None, &m.bus.screen.ppm());

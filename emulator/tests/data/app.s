@@ -1,11 +1,13 @@
 @ A small app of ours for the tests of the emulator and of the loader (../app.rs), linked at 0: vectors first, ARM state.
 @ It says "app" on the serial port, sets the panel up if bit 0 of `flags` is 1, draws, sends the picture (without end if bit 1 is 1),
-@ says "sent" when it is over, then feeds the watchdog for ever. The tests change `flags`. Build: python3 tools/ram/build.py
+@ says "sent" when it is over, then feeds the watchdog for ever. With bit 2 it leaves the picture processor off, with bit 3 it switches
+@ the serial port on, which holds the screen's data line IOA7. The tests change `flags`. Build: python3 tools/ram/build.py
         .syntax unified
         .arm
         .equ    IOA, 0xc0000000
         .equ    PPU, 0xd0500000
         .equ    FRAME, 0x300000
+        .equ    UART, 0xc0070000
 start:  b       entry
         .space  28
 flags:  .word   1                       @ at 0x20
@@ -16,6 +18,15 @@ entry:  mov     sp, #0x400000
         ldr     r5, =PPU
         mov     r0, #0
         str     r0, [r5, #0x2c0]
+        ldr     r1, flags
+        ldr     r2, =UART
+        tst     r1, #8
+        ldrne   r0, =0x1060
+        strne   r0, [r2, #8]
+        tst     r1, #4
+        ldreq   r0, =0x1000080          @ R_PPU_ENABLE, as the stock firmware has it
+        movne   r0, #0
+        str     r0, [r5, #0x1fc]
         ldr     r0, flags
         tst     r0, #1
         beq     draw
@@ -76,7 +87,7 @@ fill:   strh    r1, [r0], #2
         subs    r2, r2, #1
         bne     fill
         bx      lr
-say:    ldr     r1, =0xc0070000
+say:    ldr     r1, =UART
 1:      ldrb    r2, [r0], #1
         cmp     r2, #0
         bxeq    lr
