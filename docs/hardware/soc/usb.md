@@ -215,10 +215,10 @@ Endpoint 1 sends with DMA if bit 0 of +0x160 is 0; endpoint 5 has the same chann
   `rEP12_CTRL`.
 
 **Write `0x08000000` to `rUDC_EP12DMA` before the length**, and the start bit last. This write
-clears the start bit and the direction together, so that the length is never written while they still have
-the values of the transfer before. The stock firmware does so to receive; to send, it only ORs the
-length into the register, and relies on bit 31 being 0 again after a transfer (*read*). Whether a
-length written while bit 31 is 1 starts a transfer, as on a channel of the [DMA
+clears the start bit and the direction together, so that the length is never written while they
+still have the values of the transfer before. The stock firmware does so to receive; to send, it
+only ORs the length into the register, and relies on bit 31 being 0 again after a transfer (*read*).
+Whether a length written while bit 31 is 1 starts a transfer, as on a channel of the [DMA
 controller](dma.md#channel-left-enabled-after-a-transfer), is not known.
 
 ## Speed
