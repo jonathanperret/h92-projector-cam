@@ -375,15 +375,20 @@ pub fn start_own_loader() -> ! {
 }
 
 /// Leaves the app for the download mode of the BootROM, `1b3f:8006`, where `tools/write_flash.py` repairs the flash without
-/// opening the case. This writes nothing. The way out is to switch the camera off. Tried in the emulator only.
+/// opening the case. This writes nothing. The way out is to switch the camera off. The last picture stays on the screen.
+/// A first stage without this crate calls `gpcv2247f::bootrom::usb_mode` itself.
 pub fn restart_to_download_mode() -> ! {
-    disconnect();
-    // Long enough for the computer to notice
-    crate::sleep(Micros::from_millis(250));
     #[cfg(target_os = "none")]
     crate::rt::download_mode();
     #[cfg(not(target_os = "none"))]
     crate::restart()
+}
+
+/// The download mode for so many seconds, then the app goes on: for trials, see `examples/download_mode.rs`. Nothing else may use
+/// USB, sound, a timer or a card at the time.
+#[cfg(target_os = "none")]
+pub fn rehearse_download_mode(seconds: u32) -> gpcv2247f::bootrom::Rehearsal {
+    crate::rt::rehearse_download_mode(seconds)
 }
 
 /// Before the loader, which begins with an empty heap: nothing is freed, since the heap of before is no more.
