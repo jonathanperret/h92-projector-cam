@@ -36,6 +36,19 @@ request `0x0F`, from +0x14, into two buffers in turn. Bit 0 of +0x10 starts the 
 is in `0xD0000000+0x70`: bit 10 on, bits 9:0 = clock / (64 x rate) - 1. The stock firmware records
 16000 samples a second (*run*).
 
+| Register | Meaning | Known |
+|---|---|---|
+| `0xD0000064`, `R_SYSTEM_POWER_CTRL0` | 8: supply, shared with the output (*inferred*) | *read* |
+| `0xC00D0040`, `R_MIC_SETUP` in the *SDK* | 4:0 = `0x17` for the microphone, `0x1B` for another input, which also sets `0x8400` | *read*; which bit does what is not known |
+| `0xC00D0044` | 4:0 gain, probably: `0xF`, and up to `0x1F` in a branch that is never taken; 8 set with it. 11 and 14:8 have routines that nothing calls | *read*, *run*; role *inferred* |
+| `0xC0200010` | 0 on; 18 written 1, then 0: empties the queue (*inferred*). The rest is set to `0x284820` | *read*; other roles not known |
+
+**To record**, as the stock firmware does (*read*): the first three registers at start (`0x13554`),
+and then nothing in them changes. The DMA next, control `0x698D`, with both buffers given at once: the
+channel goes on to the second by itself, and at each end of a buffer the next is given. Then
+`0x284820` in `0xC0200010`; the pace, and its bit 10; bit 18 to 1 and to 0; bit 0 to 1, waited for
+until it reads 1. To stop: bit 10 of the pace to 0, bit 18 to 1 and to 0, the DMA channel reset.
+
 **The recorder** (*read*, `0x77F0`) takes buffers of 16000 samples and hands on full ones only. At
 the end of a video the stock firmware first clears its "recording" flag (`0x5CCC`), then waits for
 the buffer that is being filled, and drops it since the flag is off (`0x7914`). So the sound of a
@@ -52,4 +65,4 @@ a button's sound is 3286 samples, 0.2 s; the microphone's tone is 1000 Hz in the
 Album plays it.
 
 **Sources.** Stock firmware: `0x19284` to `0x19824`, `0x63D04`, `0x63D74`, `0x63DD8`; microphone
-`0x6380` to `0x6470`, `0x135B0` to `0x13780`, recorder's task `0x77F0`.
+`0x6380` to `0x6470`, `0x13378` to `0x1379C`, `0x7A00` to `0x7B98`, recorder's task `0x77F0`.

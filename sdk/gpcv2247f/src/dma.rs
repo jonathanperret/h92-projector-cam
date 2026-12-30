@@ -236,7 +236,8 @@ impl Channel {
         let ctrl = PACED | FROM_PERIPHERAL | (unit as u32) << 12;
         self.go(from.register, mem::bus_address(to), count, ctrl);
     }
-    /// The next buffer of a stream, when the one before is full.
+    /// One more buffer for a stream, while the one before is being filled or right after it: the channel goes on to it
+    /// by itself.
     ///
     /// # Safety
     /// As for [`Channel::receive`].
@@ -291,6 +292,7 @@ mod tests {
         let on = INTERRUPT | START;
         assert_eq!(BURST_8 | (Unit::Word as u32) << 12 | on, 0x22109);
         assert_eq!(PACED | TO_PERIPHERAL | (Unit::Halfword as u32) << 12 | on, 0x554D);
+        assert_eq!(PACED | FROM_PERIPHERAL | (Unit::Word as u32) << 12 | on, 0x698D);
         assert_eq!((burst(24), burst(12), burst(6)), (BURST_8, BURST_4, 0));
     }
 }
