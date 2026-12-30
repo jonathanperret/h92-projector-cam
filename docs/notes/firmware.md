@@ -69,6 +69,29 @@ Consequences on this camera:
 
 [tools/mkupdate.py](../../tools/mkupdate.py) builds the file: our whole dump with one byte changed.
 
+## What it writes to the flash
+
+Addresses in the code are those of the program in RAM; those of the flash are offsets.
+
+| Flash | What | Written |
+|---|---|---|
+| `0x0` to `0x5C9000` | Header, program, its pictures and sounds | By the update only (*read*) |
+| `0x5C9000` | Settings, one sector (`config: save`, `0x35C8C`) | When a setting changes (*read*) |
+| about `0x5CA000` to `0x5DA000` | A picture for the home menu, "desktop" (`0x721C0`, erased by `0x72264`). Blank in our dump | When one is chosen (*read*) |
+| `0x5DA000` | List of the photos in the flash, signature `nuph` | With each such photo (*run*) |
+| `0x5DB000` to `0x7FB000` | **Photos taken without a card**, 34 places of 64 KiB; the oldest gives way when all are used | From the first photo without a card (*run*) |
+| `0x7FB000` to `0x800000` | Nothing, 20 KiB | By the update only: it erases the whole chip (*read*) |
+
+So **the blank space after `0x5EF000` in our dump is not free**. In the emulator, with no card, four
+photos changed the sectors `0x5DA000`, `0x5EB000`, `0x5EC000`, `0x5FB000`, `0x5FC000`, `0x60B000`,
+`0x60C000`, `0x61B000` and `0x61C000` (*run*). Our dump holds one photo at `0x5DB000`, which the list
+names, and a JPEG at `0x5EB000`, which it does not: probably a deleted one (*inferred*).
+
+The code (*read*): set-up `0x716A8`, open `0x71890`, write `0x71AC4`, delete `0x71C80`, format
+`0x71E78`; its parameters are at `0xB39C8`, the size of a place among them. The size of the chip comes
+from its ID (`0x6488C`). All writing goes through `0x649E8` (erase a sector), `0x649CC` (program) and
+`0x64A18` (erase the chip); the last has one caller, `0x725D0`, in the update.
+
 ## `SYSTEM/forva.bat`: the list of favourite photos
 
 "forva" is presumably a misspelling of "favor" (*inferred*). The file is not a batch file: it is the

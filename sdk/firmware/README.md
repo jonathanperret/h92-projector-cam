@@ -119,9 +119,10 @@ variable `FROM_FLASH` tells the two starts apart.
 
 ## In the flash
 
-Not ready. What is known so far: the stock firmware's image and its settings end at `0x5EF000`; the
-2116 KiB from there to the end of the flash are blank. Both firmwares may therefore fit side by
-side.
+Not ready. The flash has little room beside the stock firmware: what looks blank after its settings
+is where it keeps
+[photos taken without a card](../../docs/notes/firmware.md#what-it-writes-to-the-flash). Only the
+last 20 KiB are never written.
 
 To solve first: an app ends with a restart, and our firmware, like the stock firmware, goes off
 again if the power key is not held at the start. It must then know that an app has just ended.
