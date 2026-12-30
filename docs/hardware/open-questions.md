@@ -24,7 +24,7 @@ What a game needs first ([coverage](coverage.md#what-an-app-needs)).
 | Question | What is known | Test |
 |---|---|---|
 | Do the values of the keys move with the battery? | [keys](camera/keys.md#two-keys-at-once): measured on USB only | RAM: each key held once with the battery low, [key_pairs.py](../../tools/key_pairs.py) for the pairs |
-| Can a rise of `IOC13`, the projector's refresh, raise an interrupt? | [display](soc/display.md#timing); external lines 1 and 2 are not used ([interrupts](soc/interrupts.md)) | RAM: with their interrupts masked, switch lines 1 and 2 on in `R_INT_KECON` and look whether their flags follow the pin |
+| Which pin feeds external line 2? | It stayed silent while `IOC12` and `IOC13` changed ([interrupts](soc/interrupts.md#external-lines)) | No safe test known: drive no pin whose use is unknown |
 
 ## Chip
 
@@ -91,6 +91,7 @@ What a game needs first ([coverage](coverage.md#what-an-app-needs)).
 | Does the panel take a command while a picture is being sent? Is it black after `0x28`? | the emulator: no, and yes, both *guesses* | RAM: `0x21` 5 ms after a start, then `0x2C` and a picture; `0x28` for a second, with the light on |
 | Does mode `0xC` of `R_TFT2_CTRL` send pictures without end, and set bit 19 for each? How is it stopped? | *SDK* (name); the emulator: yes, and by any other write, *guesses* | RAM: start it, count bit 19 of `R_PPU_IRQ_STATUS` for a second, then write `0x20D4` |
 | Does the controller send commands itself, in modes `0x8` and `0xA`? | [display](soc/display.md): *read*, untried | RAM: `0x21` and `0x2C` that way |
+| Is the kept result of the flash chip's check 0, so that no sound is dropped? | `0xB39C4` and `0xB36C0` say that the check passes (*seen*), so it should be ([notes](../notes/firmware.md#what-a-failed-check-does), *inferred*) | Word: `0xB35BC`, with the stock firmware running |
 | Is the pad `TX` the chip's serial output, at 115200 bauds? | [uart](soc/uart.md) | Bench: oscilloscope on the pad at power-up |
 | Does the Frequency setting change anything? | the stock firmware's code says no ([notes](../notes/firmware.md#the-frequency-setting)) | Owner: in Video, film a lamp that flickers with the mains, once with each choice, and compare the bands |
 | Which bits awaken the image sensor? | [board](camera/board.md#image-sensor): `0x2900`, `0x4800` and `0x19` in three registers, together (*seen*) | RAM, after a restart without opening Camera: the same with one bit less at a time; a restart after each success |

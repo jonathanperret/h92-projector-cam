@@ -75,8 +75,7 @@ look the same.
 
 **The panel refreshes about 49 times a second**, every 20 ms or so, and tells it on `IOC12`, its
 tearing-effect output: the pin rises once per refresh and stays at 1 for 1.9 ms. External interrupt
-line 0 gets an edge each time, with the pin at 1 (*seen*; that the line is fed by this pin is
-*inferred* from it). The flag is bit 6 of `R_INT_KECON` ([interrupts](interrupts.md)), and is set
+line 0 gets an edge at each rise of the pin (*seen*). The flag is bit 6 of `R_INT_KECON` ([interrupts](interrupts.md)), and is set
 with the line's interrupt masked too (*seen*).
 
 **The rate is not fixed**: 48.84, 49.57 and 49.76 Hz were measured at different times (*seen*),
@@ -98,8 +97,9 @@ sending, then for the edge, and start at once. What a white bar moving up and do
 | 3 ms after the rise of `IOC13` | | Broken in one place, 2/3 from the left |
 
 **So follow the projector's signal while it is on, and the screen's otherwise.** The two panels have
-clocks of their own, and one picture cannot be in step with both. No interrupt is known for `IOC13`:
-the program that did this read the pin in a loop (`0xC0000040`, bit 13), which is at 1 for 1.9 ms.
+clocks of their own, and one picture cannot be in step with both. `IOC13` feeds external interrupt
+line 1, as `IOC12` feeds line 0 (*seen*, [how to use it](interrupts.md#external-lines)). The program
+that drew this read the pin in a loop instead (`0xC0000040`, bit 13); it is at 1 for 1.9 ms.
 
 The fixed break fits a panel that is read out from left to right, as held, during nearly the whole
 refresh: the writing, which is faster, then catches up with it at 0.7 of the width (*inferred*).

@@ -189,10 +189,8 @@ maker of the product can write. The registers hold the unique number, encrypted:
    `(r + 13) * previous offset`, low byte, at most `0xF0`. There, one bit of each byte is inverted
    first: bit `(0x47 * r + k + 13) mod 8`, where k is 1, then 2.
 
-When the check passes, `0xB39C4` is 1. When it fails, the camera still starts, but the home menu
-shows only two of its six icons ([emulator/README.md](../../emulator/README.md)), and one sound in
-four is left out, by the random number `R_RANDOM0` (*read*, `0x65B0C`): without its start-up sound,
-the stock firmware reaches the home menu some 3.7 s sooner (*run*).
+When the check passes, `0xB39C4` is 1. When it fails, the camera still starts, but not as it should:
+[below](#what-a-failed-check-does).
 
 - On the owner's chip all three places hold the right value (*computed* from
   `dumps/flash-identity.bin` with the steps above). The other bytes of the first 256 look random;
@@ -207,6 +205,42 @@ the stock firmware reaches the home menu some 3.7 s sooner (*run*).
   `0x68`, `0x5E`, `0xEF`, `0x0B` and `0x0E`; the steps above were not tried for them.
 - The card updater does not touch the registers. They are not locked on the owner's chip (*seen*:
   [dumps/README.md](../../dumps/README.md)), so an erase command (`44H`) would wipe them.
+
+### What a failed check does
+
+The result is kept at `0xB35BC`: 0 when the check passed (*read*, `0x677F0`, `0x67840`). `0x6782C`
+gives it to those who ask, for "resource" `0x5118` after a new check, for `0x5119` as it was kept.
+When it is not 0:
+
+| Where | Effect |
+|---|---|
+| `0x65B0C`, the start of every sound | A [random number](#random-numbers) is read, and when it is 1 modulo 4 the routine gives 0, as if all were well, without a sound (*read*, *run*) |
+| `0x65874`, set-up of the sound, once in a start | Setting 12 is a count of such starts: it goes up by one, and at 64 the code stays in a loop at `0x65894`, before the logo (*read*, *run*) |
+| `0x6EE00` | 8 drawn objects instead of 128: two of the home menu's six icons (*read*, *run*) |
+| `0x68738` | A table read from the flash is taken to have 32 entries (*read*; not looked at further) |
+| `0x7CC00` | Three times in four a routine, `0x7CB70`, leaves early (*read*; its purpose was not looked for) |
+
+**The missing start-up sound.** Until 2026-12-30 some starts in the emulator had no start-up sound,
+by the length of the slices given to `Machine::run`. The first difference that mattered was the
+random number read at `0x65B1C`, after the logo came on (the caller is `0x21F5C`). The runs that
+failed had not been given the numbers of the flash chip. With 60 lengths each (*run*):
+
+| | Random number modulo 4: 0, 1, 2, 3 | Without the sound |
+|---|---|---|
+| Without the chip's numbers | 17, 14, 11, 18 | the 14 with 1, no other |
+| With them | not read | none |
+
+No sound also means no wait for its end, so the home menu came at instruction 32 million and not at
+299 million, some 3.7 s sooner. It is no race, and no fault of the emulated hardware. The owner's
+camera cannot lose its sound this way (*inferred*): its check passes (`0xB39C4` 1 and `0xB36C0` 128,
+*seen*). The length of the slices did matter, by a fault of the emulator: it changed the time at
+which waits ended, and with it the random number. That is corrected.
+
+**The count of starts.** The settings begin with 4 there (*read*, the table at `0xB2298`), and the
+dump holds 4 (*run*). In the emulator, without the chip's numbers, each start that ended with a
+normal power-off added one; 60 starts worked, and the 61st stayed in the loop (*run*). **So a camera
+with a flash chip that fails the check stops starting after some 60 uses** (*inferred*, not tried).
+Writing the whole dump again would put the count back to 4 (*inferred*).
 
 ## Unlocking the USB memory commands
 
@@ -454,4 +488,5 @@ the file's rate (*run*).
 
 The games take their pieces and places from
 [`R_RANDOM0`](../hardware/soc/display.md#display-controller), and the alarm which of three tunes it
-plays (`0x70F7C`). The register is also written, to pass the time (*read*).
+plays (`0x70F7C`). So does the code that drops sounds after a
+[failed check of the flash chip](#what-a-failed-check-does). The register is also written, to pass the time (*read*).

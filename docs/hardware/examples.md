@@ -25,6 +25,8 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [square](#square-draw-on-the-screen) | The same, corrected after the camera | The square blinks in the middle of the screen, inverting the USB logo behind it; a picture takes 16.0 ms to send |
 | [turn](#turn-a-picture-turned) | The same, corrected after the camera; 1792 to 2560 cycles | All seven modes right, each pixel compared; 1792 to 2048 cycles for 32 x 16 pixels |
 | [refresh](#refresh-the-panels-pace) | 49.76 Hz, corrected after the camera; a second start is ignored | **49.76 Hz** one time, 48.84 Hz another; a second start 4.98 ms after the first is ignored, the picture takes 16.03 ms |
+| [lines](#lines-the-external-interrupt-lines) | Line 0 only; the test makes the edges of the others itself | **Line 1 follows `IOC13`**, 13 flags for 13 rises, or 12 for 12 falls; line 0 follows `IOC12`; line 2 stays silent |
+| [handler](#handler-an-interrupt-at-each-projector-refresh) | 25 interrupts for the 25 rises that the test makes | **13 interrupts for 13 rises of `IOC13`**, then 12 for 12, each with the pin at 1 |
 | [tear](#tear-a-moving-bar) | The sequence only: tearing is not modelled | **The bar is whole on the panel whose refresh the pictures follow**, screen or projector, and broken otherwise |
 | [tone](#tone-a-sound) | 8000 samples, each as computed, at 16000 a second | 16000.1 samples a second; everything put back. **The tone is heard**, softly |
 | [sprite](#sprite-a-small-picture-into-a-larger-one) | Its sequence only: rectangles are not modelled yet | **Rectangle, transparent colour and fill all right**, each of 864 pixels compared; 10752 to 13568 cycles for 512 pixels |
@@ -54,6 +56,7 @@ python3 tools/examples.py projector    # the same; lights the lamp: keep eyes aw
 python3 tools/examples.py backlight    # the same; the screen goes dark for 2 s, three times
 python3 tools/examples.py alternate    # the same; lights the lamp: keep eyes away from the lens
 python3 tools/examples.py tone         # the same; a soft sound for half a second
+python3 tools/examples.py handler      # the same; an interrupt routine for a quarter of a second
 python3 tools/examples.py cache cost   # the same; the first opens the cache's tags
 python3 tools/examples.py replace      # the same; not run on the camera yet
 python3 tools/tear.py                  # tear: 3 rounds of 8 s to watch; --projector for its panel
@@ -338,6 +341,42 @@ ack:    irq_off r2                      @ the flag of line 0 and no other
 The stock firmware's handlers clear the flags that the program looks at, so it masks their two
 interrupts meanwhile, in the interrupt controller. The flags still come. At each edge it also reads
 `IOC12` and `IOC13`: the first was at 1 at all 25, the second at none, though it rose 24 times.
+
+## lines: the external interrupt lines
+
+Switches external lines 1 and 2 on for a quarter of a second, and notes which change of `IOC12` or
+`IOC13` comes with each flag. Then the same with the other edge.
+[lines.s](../../tools/ram/examples/lines.s), [interrupts](soc/interrupts.md#external-lines)
+
+```asm
+        str     r0, [r4]                @ the edges first
+        orr     r0, r0, #6
+        str     r0, [r4]                @ then the lines
+        orr     r0, r0, #FLAGS
+        str     r0, [r4]                @ what this may have caused is not counted
+```
+
+Interrupts `0x15` and `0x16` stay masked, and `0x26` is masked meanwhile: the stock firmware's
+routine for it would clear the flags of the other lines too.
+
+## handler: an interrupt at each projector refresh
+
+Has a routine of its own called at each rise of `IOC13` for a quarter of a second, beside the stock
+firmware. [handler.s](../../tools/ram/examples/handler.s),
+[interrupts](soc/interrupts.md#external-lines)
+
+```asm
+        ldr     r0, =ROUTINE            @ 0xBCA10
+        adr     r1, rise
+        str     r1, [r0]
+        ldr     r0, =HANDLER            @ 0xBCA70
+        ldr     r1, =STOCK_HANDLER      @ 0x1B520
+        str     r1, [r0]
+```
+
+The line and its interrupt are switched on after that, and off before the two places get their 0
+back. The routine may change `r0` to `r3` only. It switches the line off after 100 calls, so that a
+signal far too fast cannot take all the time.
 
 ## tear: a moving bar
 

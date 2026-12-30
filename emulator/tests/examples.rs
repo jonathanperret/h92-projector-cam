@@ -1286,6 +1286,64 @@ fn lines_limits() {
     assert_eq!((e.reg(KECON) & 0x3f, e.reg(IRQMASK)), (9, 0xdaec_6650));
 }
 
+/// The test makes the projector's signal, 100 Hz, as in `lines`
+#[test]
+fn handler() {
+    let mut c = disk_mode("handler");
+    let m = &mut c.m;
+    let state = |m: &mut Machine| {
+        let r = [KECON, IRQMASK, 0xd010_0054].map(|a| m.bus.per.read(a, m.cpu.steps).0 & !0x1c0);
+        (r, m.bus.peek32(0xb_ca10), m.bus.peek32(0xb_ca70))
+    };
+    let before = state(m);
+    assert_eq!((before.1, before.2), (0, 0));
+    // A signal at the usual pace, then one far too fast: the routine switches the line off. The stock
+    // firmware's handler still calls it with line 0's interrupts, as it looks at the flags only: up to 16 more
+    for (half, calls) in [(720_000, 24..=26), (36_000, 100..=117)] {
+        let (mut last, start) = (0, m.cpu.steps);
+        let r = ask_over_usb(m, 1, |m| {
+            let level = ((m.cpu.steps - start) * CYCLES_PER_INSTRUCTION / half % 2) as u32;
+            if level != last {
+                last = level;
+                m.bus.per.write(PORT_C, level << 13, 1 << 13, m.cpu.steps);
+                if level == 1 {
+                    m.bus.per.intc.edge(1);
+                }
+            }
+        });
+        println!("handler: {r:x?}");
+        assert_eq!((r[0], r[4]), (1, 0));
+        assert!(calls.contains(&r[1]));
+        if r[1] < 100 {
+            assert!(r[2] == r[1] && r[3].abs_diff(r[1]) <= 1);
+        }
+        assert_eq!(state(m), before);
+    }
+}
+
+#[test]
+fn handler_limits() {
+    let new = || beside_registers("handler", &[(KECON, 9), (0xd010_0054, !0)]);
+    let more = [
+        (KECON, 0xb, 0x11),
+        (0xd010_0054, !(1 << 10), 0x11),
+        (0xb_ca10, 1, 0x11),
+        (0xb_ca70, 1, 0x11),
+    ];
+    for (a, v, result) in REFUSALS.iter().chain(&more) {
+        let mut e = new();
+        if *a >> 28 == 0 {
+            e.m.bus.poke32(*a, *v);
+        } else {
+            e.m.bus.per.write(*a, *v, !0, e.m.cpu.steps);
+        }
+        e.m.bus.log.entries.clear();
+        assert_eq!(e.ask(1)[0], *result, "{a:#x}");
+        assert_eq!(written(&e.m), []);
+    }
+    assert_eq!(new().ask(2)[0], 0x10);
+}
+
 const DAC_CTRL: u32 = 0xc00e_0000;
 const DAC_CHB_CTRL: u32 = 0xc00e_0020;
 const DAC_PGA: u32 = 0xc00e_002c;

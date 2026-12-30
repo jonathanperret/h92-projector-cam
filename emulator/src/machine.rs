@@ -227,7 +227,8 @@ impl Machine {
         self.cpu.step(&mut self.bus)
     }
 
-    /// Run until something stops it. `trace` is called before each instruction.
+    /// Run until something stops it. `trace` is called before each instruction. It may go up to 1024 instructions, or
+    /// the time of a slow access, beyond `limit`; into how many calls a run is divided changes nothing.
     pub fn run(&mut self, limit: u64, breaks: &[u32], mut trace: impl FnMut(&mut Machine)) -> Stop {
         let end = self.cpu.steps.saturating_add(limit);
         let mut first = true;
@@ -244,7 +245,11 @@ impl Machine {
                     None => {}
                 }
                 if self.bus.per.sdc.awaited() {
-                    self.wait_until(end, |m| !m.bus.per.sdc.waiting());
+                    if self.hop() {
+                        first = true; // still at the same instruction
+                        continue;
+                    }
+                    self.bus.per.sdc.interrupted();
                 }
             }
             if !self.executable(pc) {
@@ -262,26 +267,26 @@ impl Machine {
             {
                 return Stop::DeadLoop(pc);
             }
+            // `b .` with interrupts on: the idle task
             if self.cpu.pc() == pc && self.cpu.cpsr() & crate::cpu::I == 0 {
-                self.wait_for_interrupt(end);
+                self.hop();
             }
         }
         Stop::Limit
     }
 
-    /// `b .` with interrupts on, the idle task: let the time pass without running it.
-    fn wait_for_interrupt(&mut self, end: u64) {
-        self.wait_until(end, |_| false);
-    }
-
-    /// Let the time pass until `done`, or an interrupt: for a loop that does nothing but wait.
-    fn wait_until(&mut self, end: u64, done: impl Fn(&Machine) -> bool) {
+    /// Lets the time pass to the next multiple of 1024 instructions, for code that does nothing but wait; or gives
+    /// false if an interrupt waits. How far depends on the state alone, never on where `run` is to end: so the same
+    /// machine always does the same.
+    fn hop(&mut self) -> bool {
         const HOP: u64 = 1024;
-        while self.cpu.steps + HOP < end && !self.bus.per.irq() && !done(self) {
-            self.cpu.steps += HOP;
+        let free = !self.bus.per.irq();
+        if free {
+            self.cpu.steps = (self.cpu.steps / HOP + 1) * HOP;
             self.bus.tick(self.cpu.steps);
         }
         self.cpu.irq_line = self.bus.per.irq();
+        free
     }
 
     #[inline(always)]
