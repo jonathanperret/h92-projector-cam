@@ -239,8 +239,8 @@ leave is the port opened at 1200 bauds and closed; any program can give it (`stt
 /dev/cu.usbmodem... 1200`). What comes then depends on what the flash holds:
 
 - **The stock firmware, whole and with its USB commands unlocked**: its disk, for which
-  `run_app.py` needs the [broker](../tools/gpbroker.py). A card must be in: without one the stock
-  firmware is a webcam, which takes no app.
+  `run_app.py` needs the [broker](../tools/gpbroker.py). It is never the
+  webcam, which takes no app; without a card, the disk comes some 7 seconds later.
 - **Anything else**, our own firmware alone or nothing at all: the SDK's loader. It is in every
   app, and needs neither broker, nor card, nor flash. The power key ends it, and so do ten seconds
   without a cable.
