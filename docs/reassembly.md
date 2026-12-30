@@ -8,7 +8,8 @@ right. No photo shows the rear part of the case, or the camera before its shells
 [what is missing](#what-the-photos-do-not-show).
 
 Screws counted: 4 for the board, 4 for the projector unit, 6 for the tray, 2 for the battery strap,
-2 for the fan. Lengths were not noted: keep each group apart, and do not force a screw.
+2 for the fan, 2 for each blue cap, 1 for each button board. Lengths were not noted: keep each group
+apart, and do not force a screw.
 
 ## Before you start
 
@@ -214,9 +215,15 @@ This is a view from the front, with the lens towards you.
 
 7. At the rear, check that the main screen sits flat in its recess, with its cable free in the opening
    on the right.
-8. Place the button boards over their openings, buttons outwards, `KEY1` (red wires) on the left and
-   `KEY2` (black wires) on the right. The notch at the top of each board fits the peg, with the tab
-   outwards (*inferred* from their shapes). Fold the wires in behind.
+8. Fold the wires in, and lay the button boards in their rims, buttons outwards: `KEY1` (red wires) on
+   the left, `KEY2` (black wires) on the right. The notch at the top of each board fits the peg, with
+   the tab outwards. Fix each board with one screw in its **tab**, K1 and K2.
+
+   **On `KEY2`, do not put the screw in the hole at the bottom of the board: the microphone is behind
+   it.** That hole stays empty.
+
+![The button boards, each held by one screw in its tab](../photos/reassembly/9-buttons.jpg)
+
 9. Fit the rear part. The slots along the edge of the shells are probably for its clips (*inferred*).
 
 ![The front ring, beside the open shells](../photos/reassembly/9-ring.jpg)
@@ -226,8 +233,7 @@ This is a view from the front, with the lens towards you.
 
 ## What the photos do not show
 
-- The rear part of the case: how it fits on the shells, and its screws. The holes in the tabs of the
-  button boards may be for screws (*inferred*).
+- The rear part of the case: how it fits on the shells, and its screws if it has any.
 - Any other screws between the two shells. The front corners of the shell have two holes that could
   take some (*inferred*).
 
