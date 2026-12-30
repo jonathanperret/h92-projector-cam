@@ -1852,9 +1852,9 @@ fn timers_limits() {
         ];
         beside_registers("timers", &set)
     };
-    let groups = [0x116, 0x200, 0x310, 0x400];
+    let groups = [0x116, 0x200, 0x310, 0x400, 0x500];
     for arg in [
-        0, 1, 0xff, 0x106, 0x126, 0x203, 0x210, 0x304, 0x320, 0x404, 0x500, 0x1_0116, 0xff_ffff,
+        0, 1, 0xff, 0x106, 0x126, 0x203, 0x210, 0x304, 0x320, 0x404, 0x501, 0x1_0116, 0xff_ffff,
     ] {
         let mut e = new();
         assert_eq!(e.ask(arg)[0], 0x10, "argument {arg:#x}");
@@ -2098,7 +2098,7 @@ fn extrtc_limits() {
     let read = 0x2_0540;
     for arg in [
         0, 1, 0x1_0001, 0x2_0000, 0x2_0021, 0x2_0921, 0x2_0480, 0x2_0183, 0x3_0001, 0x4_0003,
-        0x5_0001, 0x6_0000, 0xff_ffff,
+        0x5_0001, 0x6_0e11, 0xff_ffff,
     ] {
         let mut e = extrtc_alone();
         assert_eq!(e.ask(arg)[0], 0x10, "{arg:#x}");
@@ -2529,4 +2529,82 @@ fn tone_refusals() {
             (DAC_PGA, 0x106, 0x12),
         ],
     );
+}
+
+/// Timer F stands still in the emulator with source A 5: the test counts the edges of one pin for it, a rise or a fall.
+#[test]
+fn panel() {
+    let mut c = disk_mode("timers");
+    let m = &mut c.m;
+    let before = timers_state(m);
+    for (k, bit, level) in [(0, 12, 1), (1, 12, 0), (2, 13, 1), (3, 13, 0)] {
+        let (mut last, mut from) = (None, None);
+        let r = ask_over_usb(m, 0x500, |m| {
+            let steps = m.cpu.steps;
+            let ctrl = m.bus.per.read(TIMERF_CTRL, steps).0;
+            if ctrl & 1 << 13 == 0 {
+                return;
+            }
+            let count = m.bus.per.read(TIMERF_CTRL + 0x10, steps).0;
+            let now = m.bus.per.read(0xc000_0040, steps).0 >> bit & 1;
+            if last.is_some_and(|l| l != now) && now == level {
+                from = Some(count);
+            }
+            // Source A 0 until the count moves
+            if from.is_some_and(|f| f != count) {
+                from = None;
+            }
+            let a = if from.is_some() { 0 } else { 5 };
+            if ctrl & 15 != a {
+                m.bus.per.write(TIMERF_CTRL, ctrl & 0x7ff0 | a, !0, steps);
+            }
+            last = Some(now);
+        });
+        println!("panel, edge {k}: {r:x?}");
+        assert_eq!(r[0], 1);
+        let (all, near) = (r[2].to_le_bytes(), r[3].to_le_bytes());
+        assert!((10..14).contains(&near[k]) && near[k].abs_diff(all[k]) <= 1);
+        assert!(r[1] >= near[k] as u32);
+        assert!(all.iter().all(|n| (10..14).contains(n)));
+        assert!((0..4).all(|other| other == k || near[other] <= 2));
+        assert_eq!(timers_state(m), before);
+    }
+}
+
+/// The alarm that `wake` leaves on starts a camera that went off as its cable was pulled; the stock firmware then goes
+/// off again by itself. `wakeoff` takes the alarm off.
+#[test]
+fn wake() {
+    let mut c = disk_mode("extrtc");
+    let before = c.m.bus.per.pmu.seconds();
+    let r = ask_over_usb(&mut c.m, 0x6_003c, |_| ());
+    println!("wake: {r:x?}");
+    assert_eq!((r[0], r[2] - r[1], r[3]), (1, 60 * 128, 2));
+    assert_eq!(ask_over_usb(&mut c.m, 0x6_003c, |_| ())[0], 0x11);
+    let r = ask_over_usb(&mut c.m, 0x6_0000, |_| ());
+    assert_eq!((r[0], r[2], r[3]), (1, 0, 0));
+    assert_eq!(c.m.bus.per.pmu.regs[0x21..0x26], [0; 5]);
+    assert_eq!(ask_over_usb(&mut c.m, 0x6_0e11, |_| ())[0], 0x10);
+
+    assert_eq!(ask_over_usb(&mut c.m, 0x6_003c, |_| ())[0], 1);
+    c.m.bus.per.sys.power = 0;
+    assert_eq!(c.go(10.0), Stop::Off, "{}", c.out);
+    let left = 60 - (c.m.bus.per.pmu.seconds() - before);
+    println!(
+        "wake: off with {left} s left, enable {:#x}",
+        c.m.bus.per.pmu.regs[0x50]
+    );
+    assert!(!c.m.bus.per.pmu.sleep(left as f64 - 2.0));
+    assert!(c.m.bus.per.pmu.sleep(5.0));
+    c.m.restart();
+    // Nothing outside shows it: off again before the blue LED would be lit
+    let (mut off, mut lit) = (false, false);
+    for _ in 0..100 {
+        off = c.go(0.01) == Stop::Off;
+        lit |= c.m.bus.per.blue_led() || c.m.bus.per.drives(pins::BACKLIGHT);
+        if off {
+            break;
+        }
+    }
+    assert!(off && !lit);
 }
