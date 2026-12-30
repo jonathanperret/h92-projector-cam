@@ -37,9 +37,9 @@ What a game needs first ([coverage](coverage.md#what-an-app-needs)).
 | Is the flash at `0x30000000` cached? What does the lockdown command do? | *guesses* | RAM: the time of a second read of the same word, against the first; then lock a line, read ten others of its set, and see if it is still there |
 | Does write back work as described? | bit 2 of `R_CACHE_CTRL`: *SDK* | RAM, with interrupts off and all put back: set it, write a word, read it through `0xA0000000` before and after the command 2 on its range |
 | What replaces the BootROM by the SDRAM at address 0? | a *guess* | RAM: read `0xD0200000` to `+0x3FC` and `0xC0000100` to `+0x17C`; then look in the BootROM for the write |
-| What does timer source B do? Does the count go beyond 16 bits? | [timers](soc/timers.md) | RAM: a free timer (5 to 7) against timer 3, for each value of source B; then a preload of `0xFFF0`, to see whether it overflows at `0x10000` |
-| Do the time bases work as described? | *read* | RAM: start one with its interrupt off, watch bit 15 |
-| Which IRQ wins when several wait? | the emulator: the lowest | RAM: mask all, raise two timers' flags, read `0xD0100028` |
+| What does timer source B do? Does the count go beyond 16 bits? | [timers](soc/timers.md) | RAM, written: [timers](examples.md#timers-source-b-width-time-bases-which-irq). A free timer (5 to 7) against timer 3, for each value of source B; then a preload of `0xFFF0`, to see whether it overflows at `0x10000` |
+| Do the time bases work as described? | *read* | RAM, written: the same. Start one with its interrupt off, watch bit 15 |
+| Which IRQ wins when several wait? | the emulator: the lowest | RAM, written: the same. With the CPU's interrupts off, raise two timers' flags, read `0xD0100028` |
 | Source of IRQ `0x27` | [interrupts](soc/interrupts.md) | RAM: mask all, read the pending number while each part is used |
 | Are +0x8, +0xC and +0x10 of a port what the *SDK* says? What does each attribute give? | [gpio](soc/gpio.md) | RAM and bench: on a pin that goes nowhere (to be found first), the eight settings, with a meter and a 10 kΩ resistor to each supply |
 | Which pins are the startup straps? | `IOA0` to `IOA7`, *inferred* | Bench: one data line of the screen pulled high through a resistor at power-up; look for `1b3f:8006` |

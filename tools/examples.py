@@ -1,6 +1,6 @@
 """Runs the examples of docs/hardware/examples.md (ram/examples/) from the camera's RAM and prints what they find. Disk mode, patched firmware, broker running.
     python3 tools/examples.py [NAME ...]     clock timer loop adc dma rtc square turn refresh lines sprite invalidate; all of them if none is named
-                                             sensor, projector, backlight, alternate, tone, handler and pace run only if named
+                                             sensor, projector, backlight, alternate, tone, handler, pace and timers run only if named
                                              cache, cost and replace likewise
     python3 tools/examples.py --look         only reads: the state of the camera and where the code would go
 The code and the pointer are put back (see run_ram.py). Does not touch the flash."""
@@ -179,6 +179,43 @@ def pace(c,at):
             put(h,v); time.sleep(.5); a,b=rates(); print(f'0xB1 {h:#04x} {v:#04x} 0x04: screen {a:.3f} Hz, {1e3/a:.3f} ms; projector {b:.3f} Hz, {1e3/b:.3f} ms',flush=True); time.sleep(1)
     finally:
         put(*SETTINGS[0]); time.sleep(.5); print('stock values again: screen {:.3f} Hz, projector {:.3f} Hz'.format(*rates()))
+SOURCE_B=('2048 Hz','1024 Hz','256 Hz','time base B','time base A','0','1','external input B')    # the SDK's names
+RAISED=(0x1c,0x18,0x17)    # the IRQs of timers F, G, H
+def timers(c,at):
+    # Not compared: the counts of the timers, which a start changes, and their overflow flags
+    regs=lambda:[run_ram.word(c,a)&m for a,m in ({0xc00200a0+i*0x20+o:m for i in range(3) for o,m in((0,0x7fff),(8,~0))}|{0xc0030000:0x7fff,0xc0030004:0x7fff,0xd0100030:1<<30,0xd0100054:0x1310}).items()]
+    before=regs(); ms=lambda n:n*UNIT*1e3
+    def go(arg):
+        r=ask(c,arg); now=regs(); assert now==before,'not put back: '+' '.join(map(hex,now))
+        assert r[0] in(1,2),'nothing done: '+(COMMON|{0x11:'timers F to H, time bases A and B or their interrupts are not as expected'}).get(r[0],hex(r[0]))
+        if r[0]==2: late.append(arg); print(f'{arg:#x}: time ran out')
+        return r
+    late=[]
+    for a,name in((1,'clock / 256'),(5,'5, constantly 1 in the SDK')):
+        print(f'timer F, source A {name}:')
+        for b in range(16):
+            r=go(0x100|a<<4|b); print(f'  source B {b:2} ({SOURCE_B[b] if b<8 else "not in the SDK"}): {r[1]} counts in {ms(r[2]):.2f} ms, {r[1]/r[2] if r[2] else 0:.4f} of the clock / 256, {r[1]/(r[2]*UNIT) if r[2] else 0:.1f} a second; stood still {r[3]} times, {ms(r[4]):.3f} ms at most; control {r[5]:#x}',flush=True)
+    for i,p in enumerate((0xfff0,0x1fff0,0xfffffff0)):
+        r=go(0x200+i); n=r[6]&0xffff; print(f'preload {p:#x}, 4096 Hz: first count {r[1]:#x}, highest {r[2]:#x}; '+(f'went down {n} times, first to {r[3]:#x} after {ms(r[4]):.3f} ms' if n else 'never went down')+'; flag '+(f'seen after {ms(r[5]):.3f} ms' if r[5] else 'not seen')+f'; control {r[6]>>16:#x}')
+    for b,s in((1,0),(1,1),(1,2),(1,3),(0,3)):
+        r=go(0x300|b<<4|s); print(f'time base {"AB"[b]}, setting {s} ({(8<<s) if b else 4} Hz in the SDK), control {r[6]:#x}: {r[1]} flags in {ms(r[5]):.1f} ms'+(f', the first after {ms(r[2]):.2f} ms' if r[1] else '')+(f', {(r[1]-1)/(r[3]*UNIT):.3f} Hz' if r[1]>1 and r[3] else '')+f'; {r[4]} still at 1 after being cleared',flush=True)
+    rules=dict(lowest=min,highest=max,first=lambda w:w[0],last=lambda w:w[-1]); fits=set(rules); clean=0
+    for k in range(4):
+        order=RAISED[::-1] if k&1 else RAISED; drops=RAISED if k&2 else RAISED[::-1]
+        for _ in range(5):
+            r=go(0x400+k)
+            if r[0]!=1: break
+            one,two=(struct.pack('<I',w) for w in r[2:4])
+            print(f'raised in the order {" ".join(map(hex,order))}, dropped in the order {" ".join(map(hex,drops))}: R_INT_IRQNUM '+' '.join(map(hex,one))+(', the same again' if one==two else ', then '+' '.join(map(hex,two)))+f'; {r[1]&0xff:#x} before, {r[1]>>8&0xff:#x} after; flags {r[5]:#05b}; interrupts off for {ms(r[4])*1e3:.0f} us')
+            if r[1]==0 and r[5]==7 and set(one+two)<=set(RAISED)|{0}: break
+            print('  another interrupt waited, or a flag is missing: again')
+        else: continue
+        if r[0]!=1: continue
+        clean+=1; left=[tuple(n for n in order if n not in drops[:i]) for i in range(4)]
+        if one!=two or one[3]: fits=set()
+        fits={f for f in fits if all(rules[f](w)==n for w,n in zip(left[:3],one))}
+    print('of several IRQs that wait, the one that wins: '+(' or '.join(sorted(fits)) or 'none of lowest, highest, first and last raised') if clean==4 else 'which IRQ wins: not all four orders were seen without another interrupt')
+    assert not late,'time ran out: '+' '.join(map(hex,late))
 # Compared after tone, without the flags: the sound output, the volume, timer 4, the mask of the DMA's interrupt, the table of DMA channels taken
 SOUND={0xc00e0000:0x7fff,0xc00e0020:0x7fff,0xc00e002c:~0,0xc0020080:0x7fff,0xc0020088:~0,0xd0100030:1<<8,0xbc9b4:~0}
 def tone(c,at):
@@ -234,7 +271,7 @@ def cost(c,at):
         r=ask(c,arg); assert r[0]==1,'result '+hex(r[0]); base=base or r
         print(f'{name}: {r[1]} cycles, then {r[2]}; {(r[1]-base[1])/64:.2f} and {(r[2]-base[2])/64:.2f} each')
 ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square,turn=turn,refresh=refresh,lines=lines,sprite=sprite,invalidate=invalidate)
-NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate,tone=tone,handler=handler,pace=pace,cache=cache,replace=replace,cost=cost)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment, or make a sound
+NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate,tone=tone,handler=handler,pace=pace,timers=timers,cache=cache,replace=replace,cost=cost)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment, or make a sound
 def run(c,names,wait=1,look=False):
     failed=[]
     for n in names:
