@@ -67,16 +67,16 @@ write `0x40` and wait until the bit falls, then `0x100C`, then clocks until bit 
 transfer.
 
 **A write whose DMA starts too early** goes wrong without any error. *Seen* with an earlier driver
-of ours, one data wire, 36 MHz: every write that came right after a read put 8 zero words on the card
-first, then the data from word 7 on. So the whole transfer, over all its blocks, was one word late,
-and its last word was missing. Eight words are one burst of the DMA. Every write of one block that
-came after a write was right. Interrupts, 8000 a second, changed nothing.
+of ours, one data wire, 36 MHz: every write that came right after a read put 8 zero words on the
+card first, then the data from word 7 on. So the whole transfer, over all its blocks, was one word
+late, and its last word was missing. Eight words are one burst of the DMA. Every write of one block
+that came after a write was right. Interrupts, 8000 a second, changed nothing.
 
 That driver started the DMA as soon as bit 2 of the status was 1 **or bit 0 was 0**. Bit 0 can still
 be 0 just after the command, before the controller has begun it, so the DMA started before the
 command was over (*inferred*). The code did the same after a write; why only the turn from reading
-to writing suffers is not known. The stock firmware goes on in the same two cases, but starts its DMA
-some 2400 CPU cycles after the command, that driver after 340 to 1000 (*run*).
+to writing suffers is not known. The stock firmware goes on in the same two cases, but starts its
+DMA some 2400 CPU cycles after the command, that driver after 340 to 1000 (*run*).
 
 Our driver now
 
