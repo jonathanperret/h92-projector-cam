@@ -21,8 +21,6 @@ pub enum Error {
     TooLarge,
     /// The memory that is free now is not enough
     NoMemory,
-    /// This program was built with the feature `mute`, and that one was not
-    MakesSound,
     Card(card::Error),
 }
 impl From<card::Error> for Error {
@@ -38,7 +36,6 @@ impl core::fmt::Display for Error {
             Error::Damaged => "the file is damaged: copy it again",
             Error::TooLarge => "too large for the camera",
             Error::NoMemory => "not enough free memory",
-            Error::MakesSound => "not built to be silent",
             Error::Card(e) => return e.fmt(f),
         })
     }
@@ -245,20 +242,9 @@ fn section(file: &mut impl Source, layout: &Layout, name: &str) -> Result<Option
 
 /// Whether this program could start that file, and what the file says of itself. Reads little of it.
 pub fn inspect(mut file: impl Source) -> Result<About, Error> {
-    let layout = check(&mut file)?;
+    let layout = layout(&mut file)?;
     let d = section(&mut file, &layout, ".h92.about")?;
     Ok(d.and_then(|d| about(&d)).unwrap_or_default())
-}
-fn check(file: &mut impl Source) -> Result<Layout, Error> {
-    let layout = layout(file)?;
-    if gpcv2247f::dac::MUTE {
-        // Zeros may fill the section up
-        let built = section(file, &layout, ".h92.sound")?.unwrap_or_default();
-        if built.split(|b| *b == 0).next() != Some(b"mute") {
-            return Err(Error::MakesSound);
-        }
-    }
-    Ok(layout)
 }
 
 /// An app in memory, ready for [`exec::start`](crate::exec::start).
@@ -273,7 +259,7 @@ pub(crate) const TAIL: usize = 32;
 impl Program {
     /// Reads the program out of an ELF file.
     pub fn read(mut file: impl Source) -> Result<Program, Error> {
-        let layout = check(&mut file)?;
+        let layout = layout(&mut file)?;
         let words = layout.end.next_multiple_of(16) as usize / 4 + TAIL;
         let mut image = Vec::new();
         image.try_reserve_exact(words).map_err(|_| Error::NoMemory)?;

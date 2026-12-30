@@ -262,7 +262,7 @@ pub(crate) fn print(args: Arguments) {
 /// is only read. If the flash holds another program, the chip restarts.
 ///
 /// The computer gets the disk if a card is in, however long the card takes to be ready; without a card, the webcam, which
-/// takes no app. With the feature `mute`, the stock firmware leaves out the sounds of its menus and of its start.
+/// takes no app.
 pub fn restart_to_loader() -> ! {
     disconnect();
     #[cfg(target_os = "none")]

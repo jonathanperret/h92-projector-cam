@@ -18,9 +18,6 @@ or the camera restarts. Holding the power key for 3 seconds does the same.
 [build.py](build.py), whose first lines list its options. The first program to try is
 [examples/hello.c](examples/hello.c).
 
-**Without sound**: with `--mute` the app runs as usual, but the loudspeaker stays silent, whatever the
-app asks for ([more](../README.md#without-sound)).
-
 **For the launcher**, `H92_ABOUT("Snake");` in one source file gives the app a title, and
 `H92_ABOUT_ICON` an icon too.
 

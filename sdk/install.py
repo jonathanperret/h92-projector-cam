@@ -8,9 +8,10 @@ An app, an ELF file as cargo makes it, becomes NAME.ELF, without what only a deb
 file is copied as it is, beside the apps, unless another file has its name already. Nothing goes to the card's root folder, where the stock
 firmware looks for an update of its own. Nothing is written unless everything fits."""
 import os,shutil,struct,sys
+def is_app(b): return b[:4]==b'\x7fELF' and b[4:6]==b'\1\1' and b[16:20]==struct.pack('<2H',2,40)
 def slim(b):
     """The program and the sections .h92.* of an ELF file, as a new one."""
-    if b[:4]!=b'\x7fELF' or b[4:6]!=b'\1\1' or struct.unpack_from('<2H',b,16)!=(2,40): raise ValueError('no app: not a 32-bit ARM executable')
+    if not is_app(b): raise ValueError('no app: not a 32-bit ARM executable')
     entry,programs,sections,flags=struct.unpack_from('<4I',b,24); count=struct.unpack_from('<H',b,44)[0]; n,names=struct.unpack_from('<2H',b,48)
     load=[h for h in (struct.unpack_from('<8I',b,programs+32*i) for i in range(count)) if h[0]==1]
     head=[struct.unpack_from('<10I',b,sections+40*i) for i in range(n)]
@@ -67,7 +68,7 @@ def main(a):
         if not os.path.isfile(there): sys.exit(f'{folder}/{name} on the card is no file. Nothing was copied.')
         old=read(there)
         if old==d: print(f'{folder}/{name}: there already'); del files[name]
-        elif not over and not (d[:4]==old[:4]==b'\x7fELF' and b'.h92.' in old):
+        elif not over and not (is_app(d) and is_app(old)):
             sys.exit(f'{folder}/{name} on the card is another file: --replace writes over it. Nothing was copied.')
     unit=max(os.statvfs(card).f_frsize,512); need=sum(-(-len(d)//unit)*unit for d in files.values())+unit    # and one for the folder
     free=shutil.disk_usage(card).free
