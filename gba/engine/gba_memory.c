@@ -2034,6 +2034,9 @@ typedef struct
 #define FLAGS_RTC            0x0400   // Enables RTC support by default.
 #define FLAGS_EEPROM         0x0800   // Forces EEPROM storage.
 
+// Changed for the H92 port: idle_loop_waits
+#define FLAGS_WAIT_LOOP      0x1000   // The idle loop starts there and waits for interrupts.
+
 #define FLAGS_SERIAL         0x8000   // Configure a serial mode by default.
 #define FLAGS_SERIAL_MASK    0x00FF
 
@@ -2060,6 +2063,7 @@ static void load_game_config_over(const char *gamecode)
 
      if (gbaover[i].idle_loop_target_pc != 0)
         idle_loop_target_pc = gbaover[i].idle_loop_target_pc;
+     idle_loop_waits = (gbaover[i].flags & FLAGS_WAIT_LOOP) != 0;
 
      if (gbaover[i].flags & FLAGS_FLASH_128KB) {
        flash_device_id = FLASH_DEVICE_SANYO_128KB;
@@ -3384,6 +3388,7 @@ u32 load_gamepak(const struct retro_game_info* info, const char *name,
    }
 
    idle_loop_target_pc = 0xFFFFFFFF;
+   idle_loop_waits = false;
    translation_gate_targets = 0;
    flash_device_id = FLASH_DEVICE_MACRONIX_64KB;
    flash_bank_cnt = FLASH_SIZE_64KB;

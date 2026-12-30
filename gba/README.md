@@ -168,6 +168,13 @@ which came after ARMv4T, `BLX` and `CLZ`.
   paces the sound does not stop the processor for each sample. Block transfers with the base
   register in the list or with an empty list, and stores of the base register with write-back, do
   as on an ARM7TDMI.
+- Loops that wait: the engine finds the short ones by itself, and `gba_over.h` lists addresses of
+  others. The translator only looks at such an address where the game branches, so the start of a
+  loop did nothing there. `FLAGS_WAIT_LOOP` marks an entry whose address is the start of a loop, in
+  Thumb code, that waits for an interrupt and looks at nothing else that changes by itself
+  (`update_gba_wait` in `cpu.c`). The loop then runs once after each interrupt and once per
+  picture, and time goes on to the next interrupt without it. Check such a loop in the game's code
+  before marking it: one that waits for a timer or a line of the picture would miss it.
 - [port/files.c](port/files.c): the games, their saves, and the memory for the cartridge.
 - [port/screen.c](port/screen.c) makes 4 pixels of 3, with blending: 320 x 212.
 - [port/keys.c](port/keys.c): keys and menu. [port/sound_h92.c](port/sound_h92.c): sound, one

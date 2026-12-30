@@ -133,7 +133,17 @@ for 40 s. None crashed (*run*). Open, the most important first:
 2. **Speed**: 7 of the 19 fell below 80 % of the console's pace after the start, the slowest to
    64 %. In one, `translate_block_arm` and `translate_block_thumb` take 26 % of the time; perhaps it
    changes its code in RAM again and again (*inferred*). Everything else is spread over many
-   functions.
+   functions. In `AWRE`, the slowest part went from 64 % to 77 to 82 % when the loop in which it
+   waits was skipped (`FLAGS_WAIT_LOOP`, *run*). What is left there, in shares of the time (*run*):
+   - Some 228 interrupts per picture, one at each HBlank. Changes of the processor's mode take
+     10 %; with the handler's own translated code perhaps a quarter (*inferred*).
+   - The console's picture, 17 %.
+   - `update_gba` and what it calls for each event, 9 %, and sound, 7 %.
+
+   With 3424 KiB of memory for its 4 MiB, it loses 1 to 4 points of its pace. It loaded 22 pages in
+   115 s, but the emulator's card gives one in 0.2 ms, which a real card does not.
+   The engine's own search for waiting loops, turned on for listed games as well, made two others
+   slower, by 10 to 25 points: leave it off for them.
 3. **Saves**: one of 128 KiB in flash was written from the game's own menu (*run*). None was
    loaded again, and neither EEPROM nor a cartridge's clock was checked.
 4. **Sound**: two cartridges were silent through a whole scene, where the game may have none; in

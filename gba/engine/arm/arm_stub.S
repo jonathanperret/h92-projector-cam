@@ -183,10 +183,10 @@ _##symbol:
 #define load_pc_straight()  ldr r0, [lr, #-12]
 #define load_pc_add()       ldr r0, [lr]
 
-#define cycles_straight()  mvn r0, reg_cycles
-#define cycles_add()       mov r0, #0
+#define cycles_left()      mvn r0, reg_cycles
+#define cycles_none()      mov r0, #0
 
-#define arm_update_gba_builder(name, mode, return_op)                        ;\
+#define arm_update_gba_builder(name, mode, return_op, cycles, function)      ;\
                                                                              ;\
 defsymbl(arm_update_gba_##name)                                              ;\
   load_pc_##return_op()                                                      ;\
@@ -196,8 +196,8 @@ defsymbl(arm_update_gba_##name)                                              ;\
   collapse_flags(r0)                      /* update the flags              */;\
                                                                              ;\
   store_registers_##mode()                /* save out registers            */;\
-  cycles_##return_op()                    /* remaining cycles in arg0      */;\
-  call_c_function(update_gba_dynarec)     /* update GBA state              */;\
+  cycles_##cycles()                       /* remaining cycles in arg0      */;\
+  call_c_function(function)               /* update GBA state              */;\
                                                                              ;\
   cmp r0, #0                              /* check MSB for frame completion*/;\
   blt return_to_main                                                         ;\
@@ -229,11 +229,14 @@ defsymbl(arm_update_gba_##name)                                              ;\
   bx r0                                   /* jump to new ARM block         */;\
 .size arm_update_gba_##name, .-arm_update_gba_##name
 
-arm_update_gba_builder(arm, arm, straight)
-arm_update_gba_builder(thumb, thumb, straight)
+arm_update_gba_builder(arm, arm, straight, left, update_gba_dynarec)
+arm_update_gba_builder(thumb, thumb, straight, left, update_gba_dynarec)
 
-arm_update_gba_builder(idle_arm, arm, add)
-arm_update_gba_builder(idle_thumb, thumb, add)
+arm_update_gba_builder(idle_arm, arm, add, none, update_gba_dynarec)
+arm_update_gba_builder(idle_thumb, thumb, add, none, update_gba_dynarec)
+
+@ Changed for the H92 port: at the start of a loop that waits for an interrupt
+arm_update_gba_builder(wait_thumb, thumb, add, left, update_gba_wait)
 
 
 @ Cheat hooks for master function

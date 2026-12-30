@@ -37,6 +37,7 @@ u32 arm_update_gba_arm(u32 pc);
 u32 arm_update_gba_thumb(u32 pc);
 u32 arm_update_gba_idle_arm(u32 pc);
 u32 arm_update_gba_idle_thumb(u32 pc);
+u32 arm_update_gba_wait_thumb(u32 pc);
 
 /* Although these are defined as a function, don't call them as
  * such (jump to it instead) */
@@ -87,6 +88,7 @@ void execute_swi_thumb(u32 pc);
 #define armfn_block_load          20
 #define armfn_block_store         21
 #define armfn_block_store_safe    22
+#define armfn_gbaup_wait_thumb    23
 
 #define STORE_TBL_OFF     0x118
 #define SPSR_RAM_OFF      0x100
@@ -463,6 +465,12 @@ u32 arm_disect_imm_32bit(u32 imm, u32 *stores, u32 *rotations)
   generate_function_far_call(armfn_gbaup_idle_##mode);                        \
   write32(new_pc);                                                            \
   generate_branch_filler(ARMCOND_AL, writeback_location)                      \
+
+/* Changed for the H92 port: at the start of a loop that waits for an interrupt
+ * (idle_loop_waits). The PC is behind the call, as for the idle updates. */
+#define generate_wait_gate()                                                  \
+  generate_function_far_call(armfn_gbaup_wait_thumb);                         \
+  write32(pc)                                                                 \
 
 #define generate_branch_update(writeback_location, new_pc, mode)              \
   ARM_MOV_REG_IMMSHIFT(0, reg_a0, reg_cycles, ARMSHIFT_LSR, 31);              \
@@ -2449,6 +2457,7 @@ void init_emitter(bool must_swap) {
   // Intialize function table
   reg[REG_USERDEF + armfn_gbaup_idle_arm]   = (u32)arm_update_gba_idle_arm;
   reg[REG_USERDEF + armfn_gbaup_idle_thumb] = (u32)arm_update_gba_idle_thumb;
+  reg[REG_USERDEF + armfn_gbaup_wait_thumb] = (u32)arm_update_gba_wait_thumb;
   reg[REG_USERDEF + armfn_gbaup_arm]   = (u32)arm_update_gba_arm;
   reg[REG_USERDEF + armfn_gbaup_thumb] = (u32)arm_update_gba_thumb;
   reg[REG_USERDEF + armfn_block_user] = (u32)arm_execute_block_user;

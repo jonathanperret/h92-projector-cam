@@ -20,7 +20,7 @@ static const ini_t gbaover[] = {
    {
       // Advance Wars (U)
       "AWRE",                      /* gamepak_code         */
-      FLAGS_SERIAL | FLAGS_SERIAL_AW1,     /* flags        */
+      FLAGS_SERIAL | FLAGS_SERIAL_AW1 | FLAGS_WAIT_LOOP,     /* flags        */
       0x803880a,                   /* idle_loop_target_pc  */
       0,                           /* translation_gate_target_1 */
       0,                           /* translation_gate_target_2 */
@@ -38,8 +38,8 @@ static const ini_t gbaover[] = {
    {
       // Advance Wars 2: Black Hole Rising (U)
       "AW2E",                      /* gamepak_code         */
-      FLAGS_SERIAL | FLAGS_SERIAL_AW2,     /* flags        */
-      0x8036e2a,                   /* idle_loop_target_pc  */
+      FLAGS_SERIAL | FLAGS_SERIAL_AW2 | FLAGS_WAIT_LOOP,     /* flags        */
+      0x8036dfe,                   /* idle_loop_target_pc  */
       0,                           /* translation_gate_target_1 */
       0,                           /* translation_gate_target_2 */
       0,                           /* translation_gate_target_3 */
