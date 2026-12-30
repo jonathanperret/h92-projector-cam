@@ -36,6 +36,11 @@ pub struct Fs<D, const LINES: usize> {
     pub clock: Option<fn() -> Time>,
 }
 
+/// Whether this is FAT32's sector with the number of free clusters.
+pub fn is_info(b: &[u8]) -> bool {
+    u32_at(b, 0) == 0x4161_5252 && u32_at(b, 484) == 0x6141_7272 && u16_at(b, 510) == 0xaa55
+}
+
 pub fn u16_at(b: &[u8], at: usize) -> u16 {
     u16::from_le_bytes([b[at], b[at + 1]])
 }
@@ -120,9 +125,30 @@ impl<D: Disk, const LINES: usize> Fs<D, LINES> {
             ),
         })
     }
+    /// Whether the FAT begins as every FAT does, before its first sector is changed: if not, it was read wrong, or is no FAT.
+    fn check_start(&mut self) -> Result<(), Error> {
+        let b = self.cache.sector(self.table, Fill::Line)?;
+        let (first, second) = (u32_at(b, 0), u32_at(b, 4));
+        // The upper bits of the second entry say that the volume was not closed
+        let right = match self.format {
+            Format::Fat12 => first & 0x00ff_fff0 == 0x00ff_fff0,
+            Format::Fat16 => first & 0x3ff8_fff0 == 0x3ff8_fff0,
+            Format::Fat32 => first & 0x0fff_fff0 == 0x0fff_fff0 && second & 0x03ff_fff8 == 0x03ff_fff8,
+            _ => first == 0xffff_fff8 && second == u32::MAX,
+        };
+        if !right {
+            self.cache.forget(self.table, 1);
+            return Err(Error::Damaged);
+        }
+        Ok(())
+    }
     pub fn set_entry(&mut self, cluster: u32, value: u32) -> Result<(), Error> {
         if !self.valid(cluster) {
             return Err(Error::Damaged);
+        }
+        // At most as many entries as a sector of FAT12 has
+        if cluster < 342 {
+            self.check_start()?;
         }
         let (table, line, kind) = (self.table, Fill::Line, Kind::Table);
         match self.format {
@@ -347,6 +373,11 @@ impl<D: Disk, const LINES: usize> Fs<D, LINES> {
         self.cache.flush(Kind::Directory)?;
         if self.info_changed && self.info != 0 {
             let (free, hint) = (self.free, self.hint);
+            if !is_info(self.cache.sector(self.info, Fill::One)?) {
+                // It was right when the volume was mounted
+                self.cache.forget(self.info, 1);
+                return Err(Error::Damaged);
+            }
             let b = self.cache.sector_mut(self.info, Fill::One, Kind::Directory)?;
             put(b, 488, free.to_le_bytes());
             put(b, 492, hint.to_le_bytes());

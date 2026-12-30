@@ -45,6 +45,28 @@ const EMPTY: Line = Line {
 #[repr(C, align(32))]
 struct Bytes<const LINES: usize>([[u8; PER_LINE * SECTOR]; LINES]);
 
+/// To read back what was written.
+#[repr(C, align(32))]
+struct Spare([u8; SECTOR]);
+/// Times that a sector which reads back wrong is written
+const TRIES: usize = 3;
+
+/// Writes sectors of the file system's own, and reads them back: one that is wrong can lose many files.
+fn write_checked<D: Disk>(disk: &mut D, spare: &mut Spare, sector: u32, data: &[u8]) -> Result<(), Error> {
+    for _ in 0..TRIES {
+        disk.write(sector, data)?;
+        let mut right = true;
+        for (i, wanted) in data.chunks(SECTOR).enumerate() {
+            disk.read(sector + i as u32, &mut spare.0)?;
+            right &= spare.0 == *wanted;
+        }
+        if right {
+            return Ok(());
+        }
+    }
+    Err(Error::Io)
+}
+
 pub struct Cache<D, const LINES: usize> {
     pub disk: D,
     /// The volume: once it is known, nothing outside it is read or written.
@@ -56,6 +78,7 @@ pub struct Cache<D, const LINES: usize> {
     unsynced: bool,
     lines: [Line; LINES],
     bytes: Bytes<LINES>,
+    spare: Spare,
 }
 
 impl<D: Disk, const LINES: usize> Cache<D, LINES> {
@@ -71,6 +94,7 @@ impl<D: Disk, const LINES: usize> Cache<D, LINES> {
             unsynced: false,
             lines: [EMPTY; LINES],
             bytes,
+            spare: Spare([0; SECTOR]),
         }
     }
 
@@ -98,14 +122,20 @@ impl<D: Disk, const LINES: usize> Cache<D, LINES> {
             let (from, data) = (first * SECTOR, &self.bytes.0[line]);
             self.inside(sector, count)?;
             self.unsynced = true;
-            self.disk.write(sector, &data[from..from + count * SECTOR])?;
+            let part = &data[from..from + count * SECTOR];
+            if l.kind == Kind::Data as u8 {
+                self.disk.write(sector, part)?;
+            } else {
+                write_checked(&mut self.disk, &mut self.spare, sector, part)?;
+            }
             // the part of it that is in the FAT, to its second copy
             let (fat, length) = self.mirrored;
             let (a, b) = (sector.max(fat), (sector + count as u32).min(fat + length));
             if a < b {
                 let (skip, n) = ((a - sector) as usize * SECTOR, (b - a) as usize * SECTOR);
                 self.inside(a + length, (b - a) as usize)?;
-                self.disk.write(a + length, &data[from + skip..from + skip + n])?;
+                let part = &data[from + skip..from + skip + n];
+                write_checked(&mut self.disk, &mut self.spare, a + length, part)?;
             }
             first += count;
         }
@@ -230,7 +260,7 @@ impl<D: Disk, const LINES: usize> Cache<D, LINES> {
         });
         Ok(())
     }
-    fn forget(&mut self, sector: u32, count: usize) {
+    pub fn forget(&mut self, sector: u32, count: usize) {
         let lines = self.lines;
         Self::overlap(&lines, sector, count, |i, at, _| {
             self.lines[i].present &= !(1 << at);
@@ -249,7 +279,14 @@ impl<D: Disk, const LINES: usize> Cache<D, LINES> {
         self.inside(sector, count as usize)?;
         self.forget(sector, count as usize);
         let line = self.free_line()?;
-        self.zeros(line, 1, sector, count)
+        self.zeros(line, 1, sector, count)?;
+        for s in sector..sector + count {
+            self.disk.read(s, &mut self.spare.0)?;
+            if self.spare.0 != [0; SECTOR] {
+                return Err(Error::Io);
+            }
+        }
+        Ok(())
     }
     /// The same with the whole cache for buffer, which must have nothing in it (see [`Cache::reset`]).
     pub fn wipe(&mut self, sector: u32, count: u32) -> Result<(), Error> {
