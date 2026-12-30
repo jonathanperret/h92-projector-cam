@@ -41,6 +41,11 @@ fn with_card(flash: Vec<u8>, files: &[(String, Vec<u8>)]) -> Machine {
     m
 }
 
+/// The stock firmware and the BootROM do none of what the emulator takes for a mistake.
+fn channels_are_reset(m: &Machine) {
+    assert_eq!(m.bus.per.dma.mistake, None);
+}
+
 /// The home screen is drawn, and the button of code 1 opens the camera; nothing faults later.
 fn home_works(m: &mut Machine) {
     m.bus.per.sys.power = 0;
@@ -57,6 +62,7 @@ fn home_works(m: &mut Machine) {
     assert_eq!(m.run(400_000_000, &[], |_| ()), Stop::Limit);
     // All the tasks still come to wait
     assert_eq!(m.run(100_000_000, &[IDLE], |_| ()), Stop::Breakpoint(IDLE));
+    channels_are_reset(m);
 }
 
 /// With the numbers of the camera's flash chip its check passes, as on the camera (seen: 128 and 1). Each press moves
@@ -118,6 +124,7 @@ fn calculator_has_its_background() {
     near(300, 60, [48, 0, 150]);
     near(180, 128, [16, 182, 255]);
     near(300, 210, [214, 60, 60]);
+    channels_are_reset(&m);
 }
 
 #[test]
@@ -287,4 +294,5 @@ fn projector() {
     assert!(m.bus.projection().is_none(), "still on in Camera");
     hold(&mut m, 2, 1.2);
     assert!(m.bus.projection().is_none(), "switched on in Camera");
+    channels_are_reset(&m);
 }

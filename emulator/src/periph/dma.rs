@@ -11,6 +11,7 @@
 //! written again (seen on the camera).
 use crate::log::Model;
 
+const RESET: u32 = 1 << 9;
 const FROM_PERIPHERAL: u32 = 1 << 11;
 const SDC_DATA_OUT: u32 = 0xC026_0000;
 
@@ -45,6 +46,11 @@ struct Channel {
     active: bool,
     /// Its count was written while it was still on from a read of the card, for a write to it
     stray: bool,
+    /// The control of its last start, until it is reset or stopped. Whether the camera leaves a channel on after a copy
+    /// or SPI0 is not known: for `DmaCtl::mistake` it is taken as on.
+    last: Option<u32>,
+    /// A count was written since then
+    counted: bool,
 }
 
 #[derive(Default)]
@@ -53,6 +59,8 @@ pub struct DmaCtl {
     status: u32,
     request: u32,
     request_hi: u32,
+    /// What a program did wrong, the first time: tests fail with it
+    pub mistake: Option<String>,
 }
 
 impl DmaCtl {
@@ -86,11 +94,22 @@ impl DmaCtl {
                 return Model::Modelled;
             }
             _ if o < 0x100 => {
-                let c = &mut self.ch[o as usize / 0x40];
+                let n = o as usize / 0x40;
+                let c = &mut self.ch[n];
                 match o & 0x3f {
                     0 => {
+                        // Seen with the card; inferred for the other peripherals and for copies
+                        let old = c.last.unwrap_or(v);
+                        let starts = v & (RESET | 1) == 1;
+                        if starts && c.counted && v != old {
+                            self.mistake.get_or_insert(format!(
+                                "DMA channel {n} was not reset: if still on, its count started it with control {old:#x}, before \
+                                 {v:#x} was written. Reset the channel first"
+                            ));
+                        }
+                        (c.last, c.counted) = (starts.then_some(v), false);
                         c.ctrl = v;
-                        if v & 1 << 9 != 0 {
+                        if v & RESET != 0 {
                             // The addresses stay (seen)
                             (c.ctrl, c.stray) = (0, false);
                         }
@@ -106,6 +125,7 @@ impl DmaCtl {
                         let on = c.ctrl & 1 != 0;
                         c.stray = on && c.ctrl & FROM_PERIPHERAL != 0 && c.dst == SDC_DATA_OUT;
                         c.active |= on && !c.stray;
+                        c.counted = true;
                     }
                     _ => return Model::Unmodelled,
                 }
@@ -195,5 +215,38 @@ mod tests {
     fn a_channel_left_on() {
         assert!(write_after_read(false));
         assert!(!write_after_read(true));
+    }
+    /// For any peripheral: what a count on a channel that is on, then this control, are taken for
+    fn next_on_channel_2(old: u32, between: Option<u32>, new: Option<u32>) -> Option<String> {
+        let mut d = DmaCtl::default();
+        for (o, v) in [(0x8C, 64), (0x80, old)] {
+            d.write(o, v);
+        }
+        d.done(2);
+        between.map(|v| d.write(0x80, v));
+        d.write(0x8C, 64);
+        new.map(|v| d.write(0x80, v));
+        d.mistake
+    }
+    #[test]
+    fn another_control_after_the_count_is_a_mistake() {
+        const SOUND: u32 = 0x554D;
+        const MICROPHONE: u32 = 0x698D;
+        let said = next_on_channel_2(MICROPHONE, None, Some(SOUND)).unwrap();
+        assert!(
+            said.contains("channel 2") && said.contains("0x698d"),
+            "{said}"
+        );
+        // After a copy too
+        assert!(next_on_channel_2(0x22109, None, Some(0x1109)).is_some());
+        // A stream, the same again, the end of a stream, and a channel that was reset
+        assert_eq!(next_on_channel_2(SOUND, None, None), None);
+        assert_eq!(next_on_channel_2(SOUND, None, Some(SOUND)), None);
+        assert_eq!(next_on_channel_2(SOUND, None, Some(RESET)), None);
+        assert_eq!(next_on_channel_2(SOUND, None, Some(0)), None);
+        assert_eq!(
+            next_on_channel_2(MICROPHONE, Some(RESET), Some(SOUND)),
+            None
+        );
     }
 }

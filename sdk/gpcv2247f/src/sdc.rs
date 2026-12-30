@@ -441,10 +441,14 @@ impl Sdc {
     /// Waits for the DMA: at worst a card that rests half a second, then 100 KB/s.
     fn transferred(&mut self, count: usize) -> Result<(), Error> {
         self.dma.wait(Micros(1_000_000 + 5_000 * count as u64))?;
-        if self.dma.failed() {
-            return Err(Error::TimedOut);
+        let failed = self.dma.failed();
+        // Off again, as the stock firmware leaves it: the count of the next transfer must not start this one's
+        self.dma.reset();
+        if failed {
+            Err(Error::TimedOut)
+        } else {
+            Ok(())
         }
-        Ok(())
     }
     /// Waits until the last data and their check code are over, and looks whether it was right. The controller says only
     /// that it has room for more: the last two words, the check code and the card's answer to it (89 clocks) may
