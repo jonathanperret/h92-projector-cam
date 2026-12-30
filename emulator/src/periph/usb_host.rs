@@ -64,6 +64,19 @@ pub struct Endpoint {
     pub kind: u8,
     pub largest: usize,
 }
+impl Endpoint {
+    /// Whether the specification allows its packet size at this speed (5.6.3, 5.7.3, 5.8.3)
+    fn allowed(&self, speed: Speed) -> bool {
+        match (self.kind, speed) {
+            (1, Speed::Full) => self.largest <= 1023,
+            (2, Speed::Full) => [8, 16, 32, 64].contains(&self.largest),
+            (3, Speed::Full) => self.largest <= 64,
+            (2, Speed::High) => self.largest == 512,
+            (_, Speed::High) => self.largest <= 1024,
+            _ => false,
+        }
+    }
+}
 impl Device {
     /// Vendor and product
     pub fn id(&self) -> (u16, u16) {
@@ -292,12 +305,18 @@ impl Host {
                     .collect(),
             )
         };
-        self.device = Some(Device {
+        let device = Device {
             speed: self.speed.unwrap(),
             strings: [1, 2, 3].map(string),
             descriptor: self.known[DESCRIPTOR].clone(),
             configuration: self.known[CONFIGURATION].clone(),
-        });
+        };
+        let wrong = |e: &Endpoint| !e.allowed(device.speed);
+        if let Some(e) = device.endpoints().into_iter().find(wrong) {
+            self.failed = Some(format!("not allowed at this speed: {e:?}"));
+            return;
+        }
+        self.device = Some(device);
     }
 
     /// One packet for each pipe
