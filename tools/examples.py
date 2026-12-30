@@ -1,6 +1,6 @@
 """Runs the examples of docs/hardware/examples.md (ram/examples/) from the camera's RAM and prints what they find. Disk mode, patched firmware, broker running.
     python3 tools/examples.py [NAME ...]     clock timer loop adc dma rtc square; all of them if none is named
-                                             sensor, projector and backlight run only if named
+                                             sensor, projector, backlight and alternate run only if named
     python3 tools/examples.py --look         only reads: the state of the camera and where the code would go
 The code and the pointer are put back (see run_ram.py). Does not touch the flash."""
 import struct,sys,time
@@ -101,8 +101,19 @@ def backlight(c,at):
             light(0); time.sleep(2); light(1)
     finally:
         light(1)
+def alternate(c,at):
+    def light(which):
+        r=ask(c,which); assert r[0]==1,'nothing done: '+{0x10:'unknown argument',0x11:'IOC5 or IOC6 is not a plain output'}.get(r[0],hex(r[0]))
+        print(['','screen','projector','both'][which]+f': output {r[1]:#x} before, {r[4]:#x} after'); assert r[4]>>5&3==which,'the pins did not follow'
+    before=run_ram.word(c,PORT_C[0])>>5&3
+    print('WARNING: this switches the projector on and off. Do not look into its lens. The screen and the projection take turns, 2 s each, five times')
+    try:
+        for i in range(5):
+            for which in(1,2): light(which); time.sleep(2)
+    finally:
+        light(before or 1)
 ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square)
-NAMED=dict(sensor=sensor,projector=projector,backlight=backlight)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment
+NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment
 def run(c,names,wait=1,look=False):
     failed=[]
     for n in names:

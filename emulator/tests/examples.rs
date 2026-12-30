@@ -563,6 +563,31 @@ fn backlight() {
     assert_eq!(written(&e.m), []);
 }
 
+#[test]
+fn alternate() {
+    let mut e = beside_port_c("alternate");
+    for (arg, after) in [(1, 0xb0), (2, 0xd0), (3, 0xf0), (1, 0xb0)] {
+        e.m.bus.log.entries.clear();
+        let r = e.ask(arg);
+        assert_eq!((r[0], r[4]), (1, after));
+        let lit = [pins::BACKLIGHT, pins::PROJECTOR].map(|p| e.m.bus.per.drives(p));
+        assert_eq!(lit, [arg & 1 != 0, arg & 2 != 0]);
+        assert_eq!(written(&e.m), [(PORT_C_OUTPUT, vec![after])]);
+    }
+    e.m.bus.log.entries.clear();
+    for arg in [0, 4] {
+        assert_eq!(e.ask(arg)[0], 0x10);
+    }
+    for pin in [1 << 5, 1 << 6] {
+        e.m.bus
+            .per
+            .write(PORT_C + 8, 0xf1 & !pin, !0, e.m.cpu.steps);
+        e.m.bus.log.entries.clear();
+        assert_eq!(e.ask(1)[0], 0x11);
+        assert_eq!(written(&e.m), []);
+    }
+}
+
 /// Timer D stops while the projector is on: the ticks end it, or the number of turns if they stand still too.
 #[test]
 fn projector_other_limits() {

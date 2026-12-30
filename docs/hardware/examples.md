@@ -25,6 +25,7 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [sensor](#sensor-which-image-sensor-is-it) | The same, corrected after the camera | Registers `0x09` to `0x0B`: `0x01`, `0x08`, `0x48`, a JX-H63P |
 | [projector](#projector-lamp-and-fan) | `IOC6` at 1 for 0.2000 s, then 1.0000 s | The same times; **the lamp lights, the fan turns, and the USB logo is projected** |
 | [backlight](#backlight-the-screens-light) | `IOC5` at 0, then at 1 again | The same, the pin reads as it is set; **the screen goes dark and comes back, the projection stays** |
+| [alternate](#alternate-screen-and-projection-in-turn) | `IOC5` and `IOC6` change together | The same; **the screen and the projection take turns, and the fan starts and stops each time** |
 
 ## To run them
 
@@ -41,6 +42,7 @@ python3 tools/examples.py              # all of them; or name some: clock adc
 python3 tools/examples.py sensor       # runs only when named
 python3 tools/examples.py projector    # the same; lights the lamp: keep eyes away from the lens
 python3 tools/examples.py backlight    # the same; the screen goes dark for 2 s, three times
+python3 tools/examples.py alternate    # the same; lights the lamp five times: eyes away from the lens
 python3 tools/ram/build.py             # after a change in a .s file
 ```
 
@@ -265,3 +267,20 @@ Sets `IOC5` to 0 or to 1. [backlight.s](../../tools/ram/examples/backlight.s),
 
 The computer waits 2 s between the two, and sets the pin to 1 at the end. If the screen stays dark,
 press a key. It refuses if the screen is dark already.
+
+## alternate: screen and projection in turn
+
+Sets `IOC5` and `IOC6` in one write, so that only the screen, only the projector or both are lit.
+[alternate.s](../../tools/ram/examples/alternate.s), [projector](camera/screen.md#the-projector)
+
+```asm
+        irq_off r2
+        ldr     r7, [r4, #O_DATA]       @ again: interrupts were on
+        bic     r7, r7, #BOTH
+        orr     r7, r7, r6, lsl #5
+        str     r7, [r4, #O_DATA]
+        irq_back r2
+```
+
+**Do not look into the lens.** The computer waits 2 s between two changes, five rounds, and puts back
+what it found. If the projector stays on, hold the top left key, or switch the camera off.
