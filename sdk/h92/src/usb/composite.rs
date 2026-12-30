@@ -213,6 +213,7 @@ pub(crate) fn with<T>(f: impl FnOnce(&mut Composite) -> T) -> Option<T> {
 }
 
 /// A panic has come while the device was at work: it serves the computer no more, nor does [`tick`] end the app.
+#[cfg(target_os = "none")]
 pub(crate) fn is_stuck() -> bool {
     critical_section::with(|cs| DEVICE.borrow(cs).try_borrow_mut().is_err())
 }

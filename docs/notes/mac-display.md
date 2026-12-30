@@ -81,6 +81,8 @@ computer finds it.
 - The firmware comes back with its page Apps, as after any app (*run*). The link answers there. The
   power key leads to the home menu, at the second tap: the firmware takes the first after each start
   for the one that switched the camera on (*read*, `input.rs`; *run*).
+- The tests that stay run the limit with 0.5 s in the place of 60: they write it into the app's
+  memory, and the code is the same. The other rows were run once, and have no test now.
 - The limit needs neither the main program nor the heap, but the interrupts. With those dead, the
   watchdog restarts the chip, and the camera is off.
 - Before the jump, `exec::before_leaving` switches the lamp off, stops the DMA and disconnects.
