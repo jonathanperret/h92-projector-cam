@@ -101,7 +101,9 @@ fn trial_then_the_real_mode() {
     let flash = c.m.bus.per.flash.data.clone();
     c.m.take_over(&elf("download_mode")).unwrap();
     gone(&mut c, 3.0);
-    assert_eq!(c.m.enumerated(12.0).unwrap().id(), DOWNLOAD);
+    // The link of every app comes first
+    let bootrom = |m: &Machine| m.bus.per.usb.host.device.as_ref().is_some_and(|d| d.id() == DOWNLOAD);
+    assert!(c.m.usb_until(15.0, bootrom).unwrap());
     assert!(flash_header(&mut c) == flash[..512]);
     gone(&mut c, 25.0);
     let text = c.until_said(SECOND * 5, "real mode now");

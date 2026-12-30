@@ -68,6 +68,8 @@ fn main(mut h: H92) {
     key(&mut h, LOOK);
     show(&mut h, &format!("2. Trial: 1b3f:8006 should\nbe on USB for {TRIAL} s"));
     sleep(Micros::from_millis(200));
+    // The link would answer the computer in the BootROM's place
+    h.usb.stop();
     let r = h92::usb::rehearse_download_mode(TRIAL);
     let good = r.flags & CONFIGURED != 0;
     let [sys, udccs, set0, set1, status] = r.registers;
