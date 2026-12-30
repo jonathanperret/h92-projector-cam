@@ -20,8 +20,8 @@ apart, and do not force a screw.
 ## Flat cables: the ZIF sockets
 
 The camera, the projector panel and the main screen have flat cables in ZIF sockets (*zero insertion
-force*): the cable slides in freely, and a black lid then clamps it. Never push or pull a cable while
-the lid is down.
+force*): the cable slides in freely, and a black lid then clamps it. Never push or pull a cable
+while the lid is down.
 
 ![An empty ZIF socket, and one with its cable](../photos/reassembly/zif-sockets.jpg)
 
@@ -29,14 +29,15 @@ Above, the empty socket of the projector panel; below, the main screen's with it
 
 The board prints 下接翻盖 beside each: contacts at the bottom, flip-up lid. So:
 
-1. **Open.** Lift the free edge of the black lid gently with a fingernail or a plastic tool. It turns
-   up on its hinge and stays on the socket. It is fragile: do not pull it off.
-2. **Turn the cable the right way.** Its bare contacts face **down**, to the board. It comes from the
-   lid's side, not from the side of the soldered contacts. The numbers printed on the cable match
-   those on the board: 1 beside 1, and 22 beside 22 (20 for the camera).
+1. **Open.** Lift the free edge of the black lid gently with a fingernail or a plastic tool. It
+   turns up on its hinge and stays on the socket. It is fragile: do not pull it off.
+2. **Turn the cable the right way.** Its bare contacts face **down**, to the board. It comes from
+   the lid's side, not from the side of the soldered contacts. The numbers printed on the cable
+   match those on the board: 1 beside 1, and 22 beside 22 (20 for the camera).
 3. **Insert.** Slide it in straight, without force, until it stops. The edge of the cable must be
    parallel to the socket: a slanted cable can connect the wrong contacts.
-4. **Close.** Hold the cable in place, and turn the lid down until it is flat along its whole length.
+4. **Close.** Hold the cable in place, and turn the lid down until it is flat along its whole
+   length.
 5. **Check.** A very light tug must not move the cable. If it slips or sits askew, open and start
    again.
 
@@ -62,8 +63,8 @@ The microphone's wires are soldered.
 
 ![Loudspeaker and the underside of the board](../photos/reassembly/1-speaker.jpg)
 
-The loudspeaker was never taken out of the shell: only its cable was unplugged. **Plug the cable into
-the socket 喇叭 on the underside of the board**, before the board goes in: it cannot be reached
+The loudspeaker was never taken out of the shell: only its cable was unplugged. **Plug the cable
+into the socket 喇叭 on the underside of the board**, before the board goes in: it cannot be reached
 afterwards. The board is shown from below, so its USB socket is on the left.
 
 ## 2. Board
@@ -78,8 +79,8 @@ afterwards. The board is shown from below, so its USB socket is on the left.
 4. Leave E1 to E4 empty: they are for the projector unit. The two small holes beside the wide notch
    had no screws either.
 
-**Check that the camera's flat cable is fully in and its lid is down**: the projector unit covers its
-socket. The cable leaves on the side of the battery socket.
+**Check that the camera's flat cable is fully in and its lid is down**: the projector unit covers
+its socket. The cable leaves on the side of the battery socket.
 
 ![The microphone in its holder](../photos/reassembly/2-microphone.jpg)
 
@@ -94,8 +95,8 @@ socket. The cable leaves on the side of the battery socket.
    the lens plates; move the camera's cable aside to reach E4. What look like two more screws on the
    right are reflections in the wall.
 
-In the photo the outer lens is off (it goes back in [step 8](#8-outer-lens-and-a-try-before-closing)),
-and the lamp is not plugged in yet.
+In the photo the outer lens is off (it goes back in
+[step 8](#8-outer-lens-and-a-try-before-closing)), and the lamp is not plugged in yet.
 
 ## 4. Projector panel and lamp
 
@@ -105,8 +106,8 @@ The photo shows the board alone, to make the sockets visible. Only two are used 
 for their parts, in steps 6 and 7.
 
 1. **Projector panel** (投影屏): the flat cable from the projector unit, in a
-   [ZIF socket](#flat-cables-the-zif-sockets). It folds round and enters from the rear, 1 on the left
-   and 22 on the right. It comes first, while no wires are in the way of the lid.
+   [ZIF socket](#flat-cables-the-zif-sockets). It folds round and enters from the rear, 1 on the
+   left and 22 on the right. It comes first, while no wires are in the way of the lid.
 2. **Lamp** (投影灯): the thick red and black wires from the heat sink, red at `+`. The projector unit
    partly covers this socket (picture 3). Lift the flat cable aside gently to reach it, without
    pulling on it.
@@ -131,11 +132,12 @@ B1 and B2 are the posts for the battery's strap, in the next step.
 
 ![The main screen on its cable](../photos/reassembly/6-screen.jpg)
 
-4. **Main screen** (主屏): plug in its flat cable, in the other [ZIF socket](#flat-cables-the-zif-sockets)
-   of 22 contacts. It enters from the lens side, 22 on the left and 1 on the right, then folds back
-   over the socket. The screen stands across the rear, face outwards, behind the fan and the tray.
-   Its adhesive sticks to the bottom of the blue case: plug in and check the
-   cable first, then place the screen and press on its frame, not on the glass.
+4. **Main screen** (主屏): plug in its flat cable, in the other
+   [ZIF socket](#flat-cables-the-zif-sockets) of 22 contacts. It enters from the lens side, 22 on
+   the left and 1 on the right, then folds back over the socket. The screen stands across the rear,
+   face outwards, behind the fan and the tray. Its adhesive sticks to the bottom of the blue case:
+   plug in and check the cable first, then place the screen and press on its frame, not on the
+   glass.
 5. **Button boards**: plug them on the red wires (`KEY1`) and the black wires
    (`KEY2`), if they are not there yet.
 
@@ -148,26 +150,27 @@ B1 and B2 are the posts for the battery's strap, in the next step.
    A weak adhesive holds the battery to the tray: place it right the first
    time, then press it down gently with a flat hand. To take it off again, peel it slowly, without
    bending the battery or prying with metal.
-2. **Plug in the battery** (电池). The board prints `-` and `+` beside the socket: check that the black
-   wire is at `-` and the red at `+`.
-3. Check now that the camera starts, with the power button: bottom left, seen from the rear. Leave the
-   projector off until step 8, and switch the camera off again.
+2. **Plug in the battery** (电池). The board prints `-` and `+` beside the socket: check that the
+   black wire is at `-` and the red at `+`.
+3. Check now that the camera starts, with the power button: bottom left, seen from the rear. Leave
+   the projector off until step 8, and switch the camera off again.
 
 ![The strap over the battery](../photos/reassembly/7-strap.jpg)
 
-4. Put the strap across the battery, from B1 beside the lens to B2, and screw both. The camera's cable
-   and the fan's wires stay out from under it. The strap must hold the battery without pressing into
-   it.
+4. Put the strap across the battery, from B1 beside the lens to B2, and screw both. The camera's
+   cable and the fan's wires stay out from under it. The strap must hold the battery without
+   pressing into it.
 5. Arrange the cables as in the photo, clear of the fan's blades.
 
 ## 8. Outer lens, and a try before closing
 
 ![The outer lens on the projector unit](../photos/reassembly/8-lens.jpg)
 
-If the outer lens was taken off, as in [this photo](../photos/engine-in-lower-shell.jpg), put it back
-now, before the shells close around it. It **screws in**: wipe off dust and fingerprints, set it
-straight in the front ring of the projector unit, and turn it by hand, without force. If it binds at
-once, back it out and start again. It is also the focus: turning it makes the projected picture sharp.
+If the outer lens was taken off, as in [this photo](../photos/engine-in-lower-shell.jpg), put it
+back now, before the shells close around it. It **screws in**: wipe off dust and fingerprints, set
+it straight in the front ring of the projector unit, and turn it by hand, without force. If it binds
+at once, back it out and start again. It is also the focus: turning it makes the projected picture
+sharp.
 
 Start the camera, and check the screen, the buttons, the sound and the camera's picture. Then switch
 the projector on for a few seconds only, and **check that the fan turns**. If it does not, switch
@@ -184,15 +187,16 @@ This is a view from the front, with the lens towards you.
 2. Lower the upper shell onto the other, watching the **two flat cables**. A pinch or a sharp crease
    can break them:
    - **Camera sensor**: it runs from the camera, over the battery, and down between the tray and the
-     shell on the battery side. Its slack folds in a loose loop above the battery, not across the edge
-     of the shell.
+     shell on the battery side. Its slack folds in a loose loop above the battery, not across the
+     edge of the shell.
    - **Main screen**: at the rear, it wraps round the edge of the screen on the USB side and goes in
      through the opening beside it (picture below). The two shells meet around the screen: keep the
      cable inside the opening, not between the shells or under the screen's frame.
 
-   Keep the battery's and the fan's wires out of the seam too. The button boards stay out at the rear.
-3. Press the shells together until the clips meet all round. If a gap stays, open and look for a cable:
-   do not force it. Then try the camera's picture and the main screen again.
+   Keep the battery's and the fan's wires out of the seam too. The button boards stay out at the
+   rear.
+3. Press the shells together until the clips meet all round. If a gap stays, open and look for a
+   cable: do not force it. Then try the camera's picture and the main screen again.
 
 ![The shells together, from the USB side](../photos/reassembly/9-shells.jpg)
 
@@ -200,31 +204,32 @@ This is a view from the front, with the lens towards you.
 
 ![The blue cap on the USB side, with its cover open](../photos/reassembly/9-cap.jpg)
 
-5. Put the blue cap on the end of the grip on the USB side, with its opening over the USB-C socket and
-   its hinge towards the front. Open its cover and drive in the two screws, C1 and C2. They go into the
-   two holes of the end panel, one in each shell, so they also hold the shells together (*inferred*).
-   Check the USB-C plug again, then close the cover.
+5. Put the blue cap on the end of the grip on the USB side, with its opening over the USB-C socket
+   and its hinge towards the front. Open its cover and drive in the two screws, C1 and C2. They go
+   into the two holes of the end panel, one in each shell, so they also hold the shells together
+   (*inferred*). Check the USB-C plug again, then close the cover.
 
 ![The blue cap on the memory card side, with its cover open](../photos/reassembly/9-cap-card.jpg)
 
-6. Put the other blue cap on the memory card side in the same way, with screws C3 and C4. The two caps
-   look alike: this one has a memory card symbol moulded above its lower screw, and a smaller opening.
-   Check that the card goes in, then close the cover.
+6. Put the other blue cap on the memory card side in the same way, with screws C3 and C4. The two
+   caps look alike: this one has a memory card symbol moulded above its lower screw, and a smaller
+   opening. Check that the card goes in, then close the cover.
 
 ![The rear, with the screen in its recess](../photos/reassembly/9-rear.jpg)
 
-7. At the rear, check that the main screen sits flat in its recess, with its cable free in the opening
-   on the right.
-8. Fold the wires in, and lay the button boards in their rims, buttons outwards: `KEY1` (red wires) on
-   the left, `KEY2` (black wires) on the right. The notch at the top of each board fits the peg, with
-   the tab outwards. Fix each board with one screw in its **tab**, K1 and K2.
+7. At the rear, check that the main screen sits flat in its recess, with its cable free in the
+   opening on the right.
+8. Fold the wires in, and lay the button boards in their rims, buttons outwards: `KEY1` (red wires)
+   on the left, `KEY2` (black wires) on the right. The notch at the top of each board fits the peg,
+   with the tab outwards. Fix each board with one screw in its **tab**, K1 and K2.
 
-   **On `KEY2`, do not put the screw in the hole at the bottom of the board: the microphone is behind
-   it.** That hole stays empty.
+   **On `KEY2`, do not put the screw in the hole at the bottom of the board: the microphone is
+   behind it.** That hole stays empty.
 
 ![The button boards, each held by one screw in its tab](../photos/reassembly/9-buttons.jpg)
 
-9. Fit the rear part. The slots along the edge of the shells are probably for its clips (*inferred*).
+9. Fit the rear part. The slots along the edge of the shells are probably for its clips
+   (*inferred*).
 
 ![The front ring, beside the open shells](../photos/reassembly/9-ring.jpg)
 
