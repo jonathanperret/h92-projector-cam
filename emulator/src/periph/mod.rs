@@ -125,7 +125,8 @@ impl Peripherals {
 
     /// Advance the timers to instruction number `step`.
     pub fn tick(&mut self, step: u64) {
-        let cycles = (step - self.last_step) * CYCLES_PER_INSTRUCTION;
+        let cycles =
+            step.checked_sub(self.last_step).expect("time goes back") * CYCLES_PER_INSTRUCTION;
         self.last_step = step;
         self.sys.advance(cycles);
         self.timer.advance(cycles, self.sys.cpu_hz());
