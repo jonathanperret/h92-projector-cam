@@ -59,11 +59,6 @@ test = false
 bench = false
 
 [[bin]]
-name = "card_beside_sound"
-test = false
-bench = false
-
-[[bin]]
 name = "leaves"
 test = false
 bench = false
