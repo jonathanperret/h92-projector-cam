@@ -446,7 +446,7 @@ period, a guess. Take the charger out first.
   it with the right colours; Video records and stops, the file has its pictures and its tone, and
   Album plays it; a photo of 48M; a video of 1080P with Cyclic Record on.
 - [tests/app.rs](tests/app.rs): a small [app](tests/data/app.s) of ours, started both ways: it draws
-  in the frame buffer, with and without the set-up of the panel, with the serial port on, and with
+  in the framebuffer, with and without the set-up of the panel, with the serial port on, and with
   the picture processor off. The loader for the camera,
   [load.s](../tools/ram/load.s), beside the stock firmware in its home menu: the same state as
   `take_over`. Its other half is tested by [test_run_ram.py](../tools/test_run_ram.py).
@@ -508,17 +508,17 @@ described so.
 | Cache: the invalidate commands on a line and on a way take locked lines too, as that on a range does (*seen*) | Little: the stock firmware locks nothing |
 | Interrupts masked at reset. That the highest number comes first is *seen* with three lines, and *inferred* for the others | Order of handlers |
 | Timers: a time base that runs is a square wave as source B; the slow clocks start at 0 at reset | Little: the stock firmware uses neither |
-| Flash ID `85 60 17`, from the P25D64SH data sheet; erase and program take no time | Little |
+| Flash ID `85 60 17`, from the P25D64SH datasheet; erase and program take no time | Little |
 | DMA, SPI, card and analogue conversions take no time, but for a card command that nothing answers: 112 clocks of the card | Races are hidden |
 | A DMA channel left enabled goes on with the next buffer when its count is written, the last of the three registers that the stock firmware writes | Sound |
 | One sound sample is taken every second time timer 4 overflows | Speed of the sound |
 | Card controller: status bit 9 is "no answer", as in the Generalplus SDK | Little: the stock firmware treats the three error bits alike |
 | `IOC6` switches the projector, lamp included. That its panel is on the screen's bus and shows the same picture, with both lit, is *seen* | When the projector is on |
 | The stock firmware leaves `IOC7` at 1 when it switches off on a charger (*run*), but only red is lit then on the camera (*seen*): the blue LED is out once `0xD0000064` bit 0 is cleared | Power light |
-| The red LED is lit as long as a charger or a computer is in: the emulated battery never gets full. No pin follows the charger (*run*), so its chip, marked `4056E`, should drive the LED (*inferred*). The [data sheet of the TP4056](https://dlnmh9ip6v2uc.cloudfront.net/datasheets/Prototyping/TP4056.pdf) has a red LED on its output CHRG, lit while it charges and out when it has finished | Power light |
+| The red LED is lit as long as a charger or a computer is in: the emulated battery never gets full. No pin follows the charger (*run*), so its chip, marked `4056E`, should drive the LED (*inferred*). The [datasheet of the TP4056](https://dlnmh9ip6v2uc.cloudfront.net/datasheets/Prototyping/TP4056.pdf) has a red LED on its output CHRG, lit while it charges and out when it has finished | Power light |
 | Battery value 512, full | The battery icon |
 | The rotation engine takes 2.66 ms for a whole screen in modes 2, 5 and 6, 1.94 ms in mode 4, and less in proportion for a smaller picture; it writes its result whole at the end, and nothing without bit 11 of +0x10 | Speed of an app's pictures |
-| A picture is read whole from the frame buffer when it is started | Tearing is hidden |
+| A picture is read whole from the framebuffer when it is started | Tearing is hidden |
 | Mode `0xC` sends pictures without end, sets bit 19 after each, and ends with any other write to `R_TFT2_CTRL` | Apps that use it |
 | The panel at power-on is asleep, off, not inverted and not set to 16 bits a pixel; asleep or off it is black; a command sent during a picture is lost | An app's own set-up of the panel |
 | The panel is as at power-on after `0x01` and after a reset of the chip | Colours after a restart |

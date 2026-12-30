@@ -44,7 +44,7 @@ camera).
 | Address | What |
 |---|---|
 | `0xF0000000` | BootROM, also at 0 |
-| `0xF8000000` | Internal RAM: 4 KiB, from "4KB SRAM for local data buffer" in the [data sheet](../../datasheets/GPCV2247FV10_ds.pdf) (*inferred* to be this one) |
+| `0xF8000000` | Internal RAM: 4 KiB, from "4KB SRAM for local data buffer" in the [datasheet](../../datasheets/GPCV2247FV10_ds.pdf) (*inferred* to be this one) |
 | `0xB0000000` | The flash, read as memory, with no preparation (*seen*: our dump) |
 | `0x20000000`, `0xA0000000` | Main RAM, not set up in this mode |
 | `0xC0000000`, `0xD0000000` and up | Registers |
@@ -126,7 +126,7 @@ The broker refuses the operations that change the flash unless it is started wit
 
 What the trials showed, in disk mode first (*seen*):
 
-- The chip's ID is `85 60 17`, as in its data sheet, and its status is 0: nothing is protected.
+- The chip's ID is `85 60 17`, as in its datasheet, and its status is 0: nothing is protected.
 - **The flash controller cannot fetch its data from the internal RAM**: it programmed 512 zeros,
   while the buffer held the right bytes. The stock firmware only ever gives it main RAM, which is
   not set up in the BootROM.

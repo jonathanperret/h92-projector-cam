@@ -220,9 +220,9 @@ cargo test --manifest-path sdk/Cargo.toml --target-dir sdk/target/host -p firmwa
 
 ### The processor while music plays
 
-Counted in the emulator, instruction by instruction, with the clock cycles of the ARM7TDMI's data
-sheet, for the whole firmware: decoder, card, sound output, and a new picture each second. The time
-that the main loop spends waiting is taken out.
+Counted in the emulator, instruction by instruction, with the clock cycles of the ARM7TDMI's
+datasheet, for the whole firmware: decoder, card, sound output, and a new picture each second. The
+time that the main loop spends waiting is taken out.
 
 | Song | Share of 144 MHz, all in the cache | With an estimate for the cache |
 |---|---|---|

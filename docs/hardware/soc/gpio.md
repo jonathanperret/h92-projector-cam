@@ -1,7 +1,7 @@
 # Pins
 
 Five GPIO ports of 16 pins, `0x20` apart from `0xC0000000`. Ports 0 to 3 are `IOA` to `IOD` of the
-data sheet (*inferred*: the stock firmware sends the screen's data on port 0, and `IOA0` to `IOA7`
+datasheet (*inferred*: the stock firmware sends the screen's data on port 0, and `IOA0` to `IOA7`
 are the screen's data pins there). Port 4 is not bonded out in this package. **A pin's number in the
 stock firmware is 16 * port + bit**: `IOC5` is `0x25`.
 
@@ -11,7 +11,7 @@ stock firmware is 16 * port + bit**: `IOC5` is `0x25`.
 | port * 0x20 + 0x4 | `R_IOA_O_DATA` | Sets the output level of each pin: 1 = high, 0 = low | *read*, *Generalplus SDK* |
 | port * 0x20 + 0x8 | `R_IOA_DIR` | Sets the direction of each pin: 1 = output, 0 = input | *read*; role from the *Generalplus SDK* |
 | port * 0x20 + 0xC | `R_IOA_ATT` | Attribute of each pin; its effect is described below | *read*; role from the *Generalplus SDK* |
-| port * 0x20 + 0x10 | `R_IOA_DRV` | Drive strength of each pin; the data sheet gives two currents, and which value selects which is not known | *read*; role from the *Generalplus SDK* |
+| port * 0x20 + 0x10 | `R_IOA_DRV` | Drive strength of each pin; the datasheet gives two currents, and which value selects which is not known | *read*; role from the *Generalplus SDK* |
 | 0x108, 0x10C | `R_FUNPOS0`, `R_FUNPOS1` | Pin multiplexing: fields that select the pins of each peripheral | *read*, in part; *Generalplus SDK* |
 | 0x110 | `R_KEYCH` | Related to the eight inputs of [interrupt `0x27`](interrupts.md#lines). The stock firmware has a routine that reads it, never called; nothing found writes it | *Generalplus SDK* (name); *read* |
 | 0x114 | `R_GPIOCTRL` | Role unknown; the stock firmware writes it | *Generalplus SDK* (name) |

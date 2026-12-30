@@ -48,7 +48,7 @@ The only test is a comparison of each block read back from flash with the block 
 2. If that byte is `0x5E` or `0xEF`, it erases 4 KiB sectors one at a time, as it goes. **For any
    other maker it erases the whole chip first** (`0x725d0` -> `0x64a18` -> `0x1582c`, command
    `60h`). This camera's flash is a Puya, whose manufacturer ID is `85h`
-   ([data sheet](../../datasheets/P25D64SH_ds.pdf), 10.26; the ID has not been read from the chip), so
+   ([datasheet](../../datasheets/P25D64SH_ds.pdf), 10.26; the ID has not been read from the chip), so
    **here the whole 8 MiB are erased** (*inferred* from the two).
 3. Writes and verifies `ceil(length / 0x1000)` blocks of 4 KiB: blocks 1 to the last, then block 0
    (the `SPII` header) at the very end. File offset = flash offset.
@@ -174,7 +174,7 @@ in the [open questions](../hardware/open-questions.md#camera).
 ## The check of the flash chip
 
 At start, `0x71250` checks that the flash chip was prepared by the manufacturer (*read*). The chip
-has two areas outside its 8 MiB ([data sheet](../../datasheets/P25D64SH_ds.pdf), pages 37 to 39 and
+has two areas outside its 8 MiB ([datasheet](../../datasheets/P25D64SH_ds.pdf), pages 37 to 39 and
 44): a read-only unique number of 16 bytes, and three security registers of 1024 bytes, which the
 maker of the product can write. The registers hold the unique number, encrypted:
 
@@ -375,7 +375,7 @@ shown: [display](../hardware/soc/display.md)). The picture shows on the panel, u
 ([projector.s](../../tools/ram/examples/projector.s)), the same picture is projected, upright
 (*seen* by the owner, 2026-12-30).
 
-- The frame buffer's address is in register `0xD05001E0` (*read*: `0x63ef8` writes it): `0x12CFC0`
+- The framebuffer's address is in register `0xD05001E0` (*read*: `0x63ef8` writes it): `0x12CFC0`
   in disk mode (*seen*).
 - It is 240 x 320, 16 bits a pixel, with the picture turned a quarter turn: the pixel (x, y) of the
   320 x 240 screen is at `x * 240 + 239 - y` (*seen*: read so, the stock firmware's picture is its

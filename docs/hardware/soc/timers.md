@@ -27,7 +27,7 @@ preload into the counter** (*seen*).
 
 **The counter has 16 bits** (*seen*): with a preload of `0xFFF0`, `0x1FFF0` or `0xFFFFFFF0` it
 starts at `0xFFF0`, goes up to `0xFFFF`, then overflows to `0xFFF0` and sets the flag: a period of
-16 counts. The data sheet says 32. The preload for a frequency f is 65536 − rate / f.
+16 counts. The datasheet says 32. The preload for a frequency f is 65536 − rate / f.
 
 **Source B gates source A** (*seen*): the timer counts while B is at 1. More exactly, it counts the
 rising edges of A AND B (*inferred*): with source A constantly 1, one count for each rising edge of

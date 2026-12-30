@@ -26,7 +26,7 @@ Start with [README.md](README.md), then [docs/notes/next-steps.md](docs/notes/ne
   **Check every unknown on the camera itself**: a run in the emulator proves nothing about the
   hardware. List it in [open-questions.md](docs/hardware/open-questions.md) with its test until that
   is done.
-- Name registers as existing documentation does (data sheet, the Generalplus SDK) whenever it has a
+- Name registers as existing documentation does (datasheet, the Generalplus SDK) whenever it has a
   name; [how](docs/hardware/README.md#how-things-are-written). Ours only otherwise. Write
   hexadecimal numbers with `0x`, always.
 - **One session at a time has the camera.** Before any USB contact with it, its card's disk

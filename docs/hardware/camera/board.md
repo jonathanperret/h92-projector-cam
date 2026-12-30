@@ -56,11 +56,11 @@ the camera no power ([notes](../../notes/usb-and-card.md#the-cable)).
 
 ## Pins
 
-The package's pin numbers are the data sheet's. Their registers: [gpio](../soc/gpio.md).
+The package's pin numbers are the datasheet's. Their registers: [gpio](../soc/gpio.md).
 
 | Pin | Package | Use | Known |
 |---|---|---|---|
-| `IOA0`–`IOA7` | 31–38 | Data bus of the panel | *read*, *data sheet* |
+| `IOA0`–`IOA7` | 31–38 | Data bus of the panel | *read*, *datasheet* |
 | `IOB0` | none | Read strobe of the panel | *read* as a pin that the stock firmware drives; the role is *inferred* |
 | `IOB1` | 13 | Data/command select of the panel: 0 for a command, 1 for its data | *read*; role *inferred* |
 | `IOB2` | 14 | Chip select of the panel, active low | *read*; role *inferred* |
@@ -73,7 +73,7 @@ The package's pin numbers are the data sheet's. Their registers: [gpio](../soc/g
 | `IOD10`, `IOD11`, `IOD13` | 29, 28, 26 | Memory card: `IOD10` is the command line, `IOD11` the clock, `IOD13` the data line ([sd](../soc/sd.md)) | *read*; roles *inferred* |
 | `IOD0` | 55 | Chip select of the flash, when SPI0 drives it | *read* |
 | `ADIN0` | 46 | Analog input for the [buttons and the battery voltage](keys.md) | *read* |
-| `PWR_ON0`–`2` | 63, 64, 1 | Power button | *data sheet*; which one is not known |
+| `PWR_ON0`–`2` | 63, 64, 1 | Power button | *datasheet*; which one is not known |
 
 **`IOC6` controls the lamp and its fan together** (*seen*): set to 1 for a second, with nothing else
 changed, it lights the lamp and the fan runs ([example](../examples.md#projector-lamp-and-fan)). The
@@ -99,7 +99,7 @@ Neither alone is enough, and MIPI is not needed. From then on it answers with bo
 All this is *seen*, in disk mode, Camera not opened since power-on. The stock firmware sets them
 before the home menu (*run*).
 
-No data sheet for it was found. The stock firmware supports only this one: an event "csi flip"
+No datasheet for it was found. The stock firmware supports only this one: an event "csi flip"
 (`0xA00000`) only prints a message, and the routine that would mirror the image has no caller
 (*read*).
 

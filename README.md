@@ -27,8 +27,8 @@ does not work, and the short cable that comes with the camera only charges it: i
 | | |
 |---|---|
 | Model | "H92"; firmware version `U80-H92-H63P-3030A-260730`; maker not known ([notes](docs/notes/origin.md)) |
-| Processor | Generalplus GPCV2247F ([photo](photos/processor-gpcv2247f.jpg), [data sheet](datasheets/GPCV2247FV10_ds.pdf)) |
-| Flash | Puya P25D64SH, 64 Mbit SPI NOR ([photo](photos/flash-puya-p25d64sh.jpg), [data sheet](datasheets/P25D64SH_ds.pdf)) |
+| Processor | Generalplus GPCV2247F ([photo](photos/processor-gpcv2247f.jpg), [datasheet](datasheets/GPCV2247FV10_ds.pdf)) |
+| Flash | Puya P25D64SH, 64 Mbit SPI NOR ([photo](photos/flash-puya-p25d64sh.jpg), [datasheet](datasheets/P25D64SH_ds.pdf)) |
 | Battery | 3.7 V, 2500 mAh |
 | Board | `XNO-P84-H92-MAIN 20241214` ([photo](photos/teardown-06-board-top.jpg)) |
 | Over USB | A webcam (`1b3f:2002`) without a card, the card as a disk (`1b3f:8301`) with one |
@@ -99,7 +99,7 @@ with their owners:
 
 - [dumps](dumps/README.md): the camera's stock firmware, with its pictures, sounds and games, and
   the processor's BootROM
-- [datasheets](datasheets): the data sheets of the processor (Generalplus) and of the flash (Puya)
+- [datasheets](datasheets): the datasheets of the processor (Generalplus) and of the flash (Puya)
 - [doom/shareware](doom/shareware/README.md): the data of the shareware DOOM (id Software), unmodified
 
 The emulator's web page loads the dumps and the DOOM data too. Rights holders who want something removed can open an

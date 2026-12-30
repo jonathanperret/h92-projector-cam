@@ -114,7 +114,7 @@ clock.
 1. From step 2.7, in `1b3f:8006`: `wf $O/image.bin` tells how many sectors differ, 1508 for these
    files.
 2. The broker with `--allow-flash-write`; `wf $O/image.bin --write`. It tells its progress every 64
-   sectors. By the times of the data sheet and of USB some 2 to 5 minutes (*inferred*, not
+   sectors. By the times of the datasheet and of USB some 2 to 5 minutes (*inferred*, not
    measured). It ends with `PASS`.
 3. The broker without the option.
 4. Switch off. Check mark held and the cable in, switch on: "Rescue". `rescue status` says that slot

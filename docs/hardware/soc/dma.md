@@ -64,17 +64,17 @@ The source is the small image, without gaps between lines; the destination is th
 first pixel in the large one. **With bit 7 of `R_DMA0_CTRL` set too, the source address is fixed,
 and the rectangle is filled** with one colour (*seen*).
 
-It takes 21 to 27 CPU cycles a pixel, about 80 µs for 32 x 16; the CPU is free meanwhile. The [frame
-buffer](../camera/screen.md) is rotated by 90°, with a stride of 240 pixels, and so must be the
-sprites copied into it. The stock firmware's code refers to these registers too (*read*); whether it
-copies this way is not known. Restore them after a copy.
+It takes 21 to 27 CPU cycles a pixel, about 80 µs for 32 x 16; the CPU is free meanwhile. The
+[framebuffer](../camera/screen.md) is rotated by 90°, with a stride of 240 pixels, and so must be
+the sprites copied into it. The stock firmware's code refers to these registers too (*read*);
+whether it copies this way is not known. Restore them after a copy.
 
 **Example:** [sprite](../examples.md#sprite-a-small-image-into-a-larger-one).
 
 ## More
 
 The stock firmware has code for four more channels from +0x200, and resets them at start (*read*);
-the *Generalplus SDK*'s chips have these eight, the data sheet knows four in all. On the camera
+the *Generalplus SDK*'s chips have these eight, the datasheet knows four in all. On the camera
 channel 4 does not run: no completion flag, and nothing copied (*seen*); 5 to 7 were not tried.
 
 **Sources.** Stock firmware: `0x19A40` to `0x1AA80`, with control words for the card `0x1AA80` and

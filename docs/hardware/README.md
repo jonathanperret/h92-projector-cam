@@ -6,7 +6,7 @@ pin, in which order", and says for each answer how it is known.
 The camera is a small handheld: one chip with an ARM7TDMI at up to 144 MHz, 8 MiB of RAM and 8 MiB
 of flash, a 320 x 240 screen, a second connector for the projector's panel, a lamp and a fan, six
 buttons, an image sensor, a memory card, USB, a loudspeaker and a microphone. The chip's maker
-publishes a [data sheet](../../datasheets/GPCV2247FV10_ds.pdf) with the pins and the electrical
+publishes a [datasheet](../../datasheets/GPCV2247FV10_ds.pdf) with the pins and the electrical
 values, but no description of the registers; none is known to be public.
 For related chips, the maker's software development kit, called the Generalplus SDK here, is public,
 and one of its header files names the registers. Many are the same here, but not all: see
@@ -41,7 +41,7 @@ lists what is left to test.
 | Page | Subject |
 |---|---|
 | [board](camera/board.md) | Parts, connectors, **pin table** |
-| [screen](camera/screen.md) | Panel, frame buffer, how to draw; the projector |
+| [screen](camera/screen.md) | Panel, framebuffer, how to draw; the projector |
 | [keys](camera/keys.md) | Buttons and battery voltage |
 | [flash](camera/flash.md) | The flash chip |
 
@@ -59,7 +59,7 @@ lists what is left to test.
 - `0xD0500000+0x2C0` is the register at `0xD05002C0`: the peripheral's base, then the offset. Tables
   of one peripheral give the offset alone. Registers are 32 bits wide, in memory, and little endian.
 - Bits are numbered from 0, the lowest; `14:10` is the field from bit 14 down to bit 10.
-- **Names come from existing documentation whenever there is one**, spelt as there: the data sheet,
+- **Names come from existing documentation whenever there is one**, spelt as there: the datasheet,
   the messages of the BootROM, then the [Generalplus SDK](#the-generalplus-sdk). A name is taken
   only if the use in the stock firmware fits it. Otherwise the peripheral has a name made up here,
   and the register none.
@@ -84,7 +84,7 @@ The term used in these pages, and others for the same thing.
 | Encode, decode (JPEG) | Compress, decompress |
 | FIFO | Queue |
 | Frame | One image as sent to the panel, or as output by the image sensor |
-| Frame buffer | The memory that holds the frame sent to the panel |
+| Framebuffer | The memory that holds the frame sent to the panel |
 | Image | Pixels in memory, of any size |
 | Image processor | Image signal processor, ISP; `CDSP` |
 | Interrupt line | Interrupt request, IRQ |
@@ -110,7 +110,7 @@ rest is in the
 |---|---|
 | *seen* | Observed on the camera: its memory, its behaviour, its board |
 | *read* | Read in the code of the BootROM or the stock firmware. The values and the order are what that code uses; the meaning given to them is inferred |
-| *data sheet* | Stated by the maker of the part; not checked here |
+| *datasheet* | Stated by the maker of the part; not checked here |
 | *Generalplus SDK* | The maker's name or value in the [Generalplus SDK](#the-generalplus-sdk). Not proof for this chip |
 | *run* | Observed by running the stock firmware or the BootROM away from the camera. **Not a check of the hardware** |
 | *inferred* | It fits what is known; nobody has tried it |

@@ -15,7 +15,7 @@ same offsets and bits.
 | 0x0 | | Bits 6:0 of the same register, also set by the stock firmware, which ramps bits 3:0 up to `0xF` at initialisation | *read*, role unknown; not in the *Generalplus SDK*. For each sound it sets bits 3:0 to `0xF` and clears bit 6, and the reverse after it (*read*, *run*) |
 | 0x4 | `R_DAC_CHA_DATA` | Next sample of channel A, written to its FIFO | *read*, *Generalplus SDK* |
 | 0x8 | `R_DAC_CHA_FIFO` | Control of the FIFO of channel A. Bits 7:4: interrupt threshold, 8 in the stock firmware. Bit 8: write 1 to reset the FIFO. Bit 15: 1 = the FIFO is full | *read* (bit 8), *Generalplus SDK* |
-| 0x20, 0x24, 0x28 | `R_DAC_CHB_CTRL`, `_DATA`, `_FIFO` | The same three registers for channel B. The stock firmware initialises it, but the data sheet has one output | *read*, *Generalplus SDK* |
+| 0x20, 0x24, 0x28 | `R_DAC_CHB_CTRL`, `_DATA`, `_FIFO` | The same three registers for channel B. The stock firmware initialises it, but the datasheet has one output | *read*, *Generalplus SDK* |
 | 0x2C | `R_DAC_PGA` | Output amplifier. Bits 5:0: volume, 0 to 63 (the stock firmware's Setting menu goes from 6 to 63, *run*). Bit 8: mute; the stock firmware polls it until it is 0 after a change of bit 12 of `R_DAC_CHA_CTRL`. That 1 means muted is not checked | *read*, *Generalplus SDK* |
 | 0x3C | `R_DAC_FILTER` | Filter (*inferred* from the name); not used by the stock firmware | *Generalplus SDK* |
 
@@ -33,7 +33,7 @@ same offsets and bits.
 
 The last step of the ramp stays set until the end of the first sound.
 
-The chip's DAC has a differential output, `AUDP` and `AUDN` (data sheet), to the amplifier on the
+The chip's DAC has a differential output, `AUDP` and `AUDN` (datasheet), to the amplifier on the
 [board](../camera/board.md).
 
 **To play a sound**, as the stock firmware does (*read*). These steps **give a sound from the

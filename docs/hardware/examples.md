@@ -163,8 +163,8 @@ What the cache does (`R_CACHE_CTRL` (+0x0) = 3, as the stock firmware sets it):
   gave stale data**, all 64 words. Read what DMA wrote through `0xA0000000`, or invalidate its
   cache lines first.
 
-On channel 4 the same program sees no completion and nothing copied, which agrees with the data
-sheet's four channels.
+On channel 4 the same program sees no completion and nothing copied, which agrees with the
+datasheet's four channels.
 
 ## rtc: the time of day
 
@@ -203,7 +203,7 @@ stops this copy too, and both are corrected.
 
 ## square: draw on the screen
 
-Inverts 64 x 64 pixels in the middle of the frame buffer and sends the frame; a second call restores
+Inverts 64 x 64 pixels in the middle of the framebuffer and sends the frame; a second call restores
 them. [square.s](../../tools/ram/examples/square.s), [screen](camera/screen.md),
 [display](soc/display.md)
 
@@ -542,7 +542,7 @@ projector, without synchronisation, or with a delay. [tear.s](../../tools/ram/ex
         beq     1b
 ```
 
-White squares at the bottom number the rounds. The two frame buffers are at `0x700000` and
+White squares at the bottom number the rounds. The two framebuffers are at `0x700000` and
 `0x740000`. A frame takes 0.88 ms to draw, as only the bar changes. The stock firmware's frame is
 sent again at the end.
 

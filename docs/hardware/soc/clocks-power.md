@@ -202,7 +202,7 @@ It read `0x24`, bits 5 and 2, with USB plugged in and the button not held, and `
 
 ## Cache
 
-A unified cache of 16 KiB (*data sheet*), 4-way set-associative, with 256 sets and lines of 16 bytes
+A unified cache of 16 KiB (*datasheet*), 4-way set-associative, with 256 sets and lines of 16 bytes
 (*read*: the commands take a way of 0 to 3 and bits 11:4 of the address, and the ranges are
 multiples of 16 bytes). A line is identified by bits 29:4 of its address (*read*), so an address
 from 0 and its alias from `0x20000000` are two different lines: a write to one, or invalidating it,
@@ -432,7 +432,7 @@ which buffer is whose is *inferred*). It never reads through `0xA0000000`; with 
 commands ignored, photos, videos and music fail (*run*).
 
 **Self-modifying and loaded code**: code that the CPU writes at an address from 0 can be executed
-from there at once, as the cache is unified (*data sheet*, *seen*). Code that DMA, USB or a write
+from there at once, as the cache is unified (*datasheet*, *seen*). Code that DMA, USB or a write
 through `0xA0000000` put there needs its lines invalidated first: the stale code is executed
 otherwise (*seen* for a write through `0xA0000000`).
 

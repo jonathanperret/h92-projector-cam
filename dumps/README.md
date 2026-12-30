@@ -14,7 +14,7 @@ Read over USB from the owner's camera in BootROM mode (`1b3f:8006`) on 2026-12-2
 [emulator/README.md](../emulator/README.md#what-runs-and-what-does-not).
 *Seen*: only the first 256 bytes of each register hold data, the rest is `0xFF`. Both status
 registers read 0, so the lock bits `LB1` to `LB3` are not set: the commands `44H` and `42H` can
-still erase and program them ([data sheet](../datasheets/P25D64SH_ds.pdf), pages 26, 37 and 38).
+still erase and program them ([datasheet](../datasheets/P25D64SH_ds.pdf), pages 26, 37 and 38).
 
 *Seen* in `flash.bin`: it starts with the `SPII` header; its two halves differ, so the 8 MiB are
 not a 4 MiB image seen twice; the last 4 KiB block that holds data is at `0x5EE000`; the version

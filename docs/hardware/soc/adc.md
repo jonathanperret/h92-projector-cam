@@ -1,6 +1,6 @@
 # ADC
 
-`0xC00D0000`: one 12-bit analogue-to-digital converter, six channels (data sheet). Channel 0 is the
+`0xC00D0000`: one 12-bit analogue-to-digital converter, six channels (datasheet). Channel 0 is the
 pin `ADIN0`, channels 1 to 5 are `IOC0` to `IOC4`. The *Generalplus SDK* has this peripheral at
 `0xC00C0000`, with the same offsets and bits (*read* here, meanings from the *Generalplus SDK*).
 

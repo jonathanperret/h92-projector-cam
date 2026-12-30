@@ -77,7 +77,7 @@ The image is copied by DMA, words, then started in ARM state at the entry point,
 
 ## Startup straps
 
-The chip latches some pins when reset is released (data sheet, 6). `R_SYSMONI_CTRL` (`0xC0000140`)
+The chip latches some pins when reset is released (datasheet, 6). `R_SYSMONI_CTRL` (`0xC0000140`)
 holds them, and the BootROM tests its bits `0x1D` (*read*):
 
 | Bits set | What the BootROM does |

@@ -110,7 +110,7 @@ picture, sound. The larger picture is drawn only for those that are shown.
 | Skyland 2022.1.7.0, the map | 18.1 | 2.9 | 12 | 88 % |
 | Skyland beta 2026.12.29.0, 27 MB, the title | 17.1 | 3.0 | 33 | 88 %, with stops of up to 0.16 s to read from the card |
 
-These are from a version of the emulator that counts the ARM7TDMI's cycles by its data sheet, with
+These are from a version of the emulator that counts the ARM7TDMI's cycles by its datasheet, with
 the cache and the memory's delays as in the emulator of this repository. That one counts two cycles
 for every instruction, and gives 11.0, 13.7, 14.4, 19.3 and 17.2 ms. Neither has the
 screen's own use of the memory, so expect a camera to be slower.

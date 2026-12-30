@@ -12,15 +12,15 @@ The emulator models the buttons, battery, card, flash, screen, projector and
 
 ## [Screen and projector](../docs/hardware/camera/screen.md)
 
-The projector shows the same frame as the screen while `IOC6` is 1. The frame comes from the frame
-buffer ([display](../docs/hardware/soc/display.md)). The panel accepts commands through the pins, if
-`IOA0` to `IOA7` and `IOB1` to `IOB3` are GPIO outputs and `R_TFT2_CTRL` (`0xD05002C0`) is 0:
-`0x01`, `0x10`, `0x11`, `0x20`, `0x21`, `0x28`, `0x29`, `0x2A`, `0x2B`, `0x2C`, `0x36` and `0x3A`,
-with the meanings of the NV3030B's data sheet. Frames are written to its memory only after `0x2C`,
-with 16 bits per pixel, the full window and `0x36` at 0. It shows them once it is out of sleep mode
-and on, else it is black: a program that omits the initialisation shows nothing. While the [serial
-port](../docs/hardware/soc/uart.md) is enabled, commands and frames reach it with bit 7 of each byte
-at 1.
+The projector shows the same frame as the screen while `IOC6` is 1. The frame comes from the
+framebuffer ([display](../docs/hardware/soc/display.md)). The panel accepts commands through the
+pins, if `IOA0` to `IOA7` and `IOB1` to `IOB3` are GPIO outputs and `R_TFT2_CTRL` (`0xD05002C0`) is
+0: `0x01`, `0x10`, `0x11`, `0x20`, `0x21`, `0x28`, `0x29`, `0x2A`, `0x2B`, `0x2C`, `0x36` and
+`0x3A`, with the meanings of the NV3030B's datasheet. Frames are written to its memory only after
+`0x2C`, with 16 bits per pixel, the full window and `0x36` at 0. It shows them once it is out of
+sleep mode and on, else it is black: a program that omits the initialisation shows nothing. While
+the [serial port](../docs/hardware/soc/uart.md) is enabled, commands and frames reach it with bit 7
+of each byte at 1.
 
 Sending the initialisation table again has no effect in the emulator, so the inverted colours
 described [there](../docs/hardware/camera/screen.md#the-panel) do not occur: send `0x20` after an
@@ -229,7 +229,7 @@ nothing. It takes the times of that page, in proportion to the number of pixels;
 4, 5 and 6 are *guesses*, 2.66 ms where width and height are exchanged and 1.94 ms elsewhere. The
 camera was faster for a small image: 1792 to 2048 cycles for 32 x 16 pixels, up to 2554 in the
 emulator. The whole image is written at the end, and nothing at all without bit 11 (*guesses*). The
-frame sent is read from the frame buffer at `R_TV_FBI_ADDR` (+0x1E0), whole, when the transfer is
+frame sent is read from the framebuffer at `R_TV_FBI_ADDR` (+0x1E0), whole, when the transfer is
 started in mode `0xD`, or in `0xC`, which sends frames continuously until the register is written
 again. A frame takes 16.04 ms, as on the camera. It reaches the panel only if [the panel is
 initialised](../docs/hardware/camera/screen.md#the-panel) and these are as the stock firmware leaves

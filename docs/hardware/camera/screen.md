@@ -10,13 +10,13 @@ controller](../soc/display.md) (*read*, *run*).
 The initialisation is a table of 31 commands, from `0xFD` to `0x2C` (*read*):
 
 - **The memory write is started once**, by the last command, `0x2C`; nothing found in the code sends
-  it again for each frame (*read*). By the [data sheet of the
+  it again for each frame (*read*). By the [datasheet of the
   NV3030B](https://download.kamami.pl/p1190049-NV3030B_datasheet_V0.6_20220118.pdf), a near
   relative, the write address then wraps to the start after each full frame, and any other command
   ends the write. So after another command, send `0x2C` again, between two frames (*inferred*).
 - **Colour inversion**: neither `0x20` (off) nor `0x21` (on) is in the table, nor the reset `0x01`
-  (*read*). That data sheet gives off as the state after power-on, so the normal state is `0x20`
-  (*inferred*). The table gives `0xB6` the first parameter `0x44`, where that data sheet has the
+  (*read*). That datasheet gives off as the state after power-on, so the normal state is `0x20`
+  (*inferred*). The table gives `0xB6` the first parameter `0x44`, where that datasheet has the
   start value `0x04` and a bit `rev` that inverts too; that it is this bit is *inferred*. On the
   camera `0x21` inverts the colours and `0x20` brings the normal ones back (*seen*).
 - **A panel that has had the table may show inverted colours after another initialisation**; the
@@ -29,7 +29,7 @@ The initialisation is a table of 31 commands, from `0xFD` to `0x2C` (*read*):
     least once with the [serial port](../soc/uart.md) on, so the panel had got a table with bit 7 of
     every byte at 1; whether that matters is not known.
 - `0x35` with 0 enables the TE signal, `0x3A` with `0x55` chooses 16 bits a pixel, `0x36` is 0
-  (*read*; meanings from the same data sheet).
+  (*read*; meanings from the same datasheet).
 
 **To send a command** between two frames, as the stock firmware does at start (*read*), with
 `R_TFT2_CTRL` (`0xD0500000+0x2C0`) = 0: chip select `IOB2` low, `IOB1` low, `IOB0` high, the command
@@ -37,9 +37,9 @@ on `IOA0` to `IOA7`, `IOB3` low then high, `IOB2` high. For the command's parame
 high. This works beside the running stock firmware (*seen*). `IOB0` then reads 0 though it is set to
 1; the other pins read as they are set (*seen*).
 
-**The refresh rate can be changed** with command `0xB1` (*seen*), and both panels obey. The data
-sheet above gives rate = oscillator / (divider x (240 + a + h) x (320 + b + v)), with h and v the
-first two parameters and a and b not given. The third, the divider, was left at the stock 4.
+**The refresh rate can be changed** with command `0xB1` (*seen*), and both panels obey. The
+datasheet above gives rate = oscillator / (divider x (240 + a + h) x (320 + b + v)), with h and v
+the first two parameters and a and b not given. The third, the divider, was left at the stock 4.
 
 | h, v | Screen | Projector |
 |---|---|---|
@@ -64,7 +64,7 @@ first two parameters and a and b not given. The third, the divider, was left at 
   at the next look, 6 s after the stock values, and still 50 s later (*seen*; the screen was not
   looked at).
 
-**Each panel has its own clock**, by that data sheet an RC oscillator, so the two do not stay
+**Each panel has its own clock**, by that datasheet an RC oscillator, so the two do not stay
 synchronous. **The backlight slightly lowers the screen's refresh rate** (*seen*): with it off for
 90 s its rate rose from 48.9 to 49.4 Hz, and with it on again fell back to 48.9 in 2 minutes. The
 projector's stayed within 0.1 Hz of 48.9. As the change is gradual, it is probably the heat of the
@@ -72,7 +72,7 @@ backlight (*inferred*).
 
 **Example:** [pace](../examples.md#pace-the-panels-refresh-rate).
 
-## Frame buffer
+## Framebuffer
 
 | | | Known |
 |---|---|---|

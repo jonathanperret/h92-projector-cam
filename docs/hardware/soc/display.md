@@ -2,7 +2,7 @@
 
 ## TFT controller
 
-`0xD0500000`. It reads a frame buffer in RAM and sends it to the panel over an 8-bit parallel bus.
+`0xD0500000`. It reads a framebuffer in RAM and sends it to the panel over an 8-bit parallel bus.
 It has no sprites and no text layers.
 
 The register names come from the *Generalplus SDK*, which describes a larger peripheral, `PPU`, at
@@ -22,14 +22,14 @@ switch hides them is unlikely (*inferred*).
 |---|---|---|---|
 | 0x188 | `R_PPU_IRQ_EN` | Interrupt enable: 1 in a bit enables its interrupt, 0 disables it. Bit 19: end of frame, raised when the whole frame has been sent to the panel | *read* |
 | 0x18C | `R_PPU_IRQ_STATUS` | Interrupt flags, at the same bits as in `R_PPU_IRQ_EN`: a bit reads 1 when its event has occurred; write 1 to it to clear it. Bit 19: end of frame | *read*, bit 19 *seen* |
-| 0x1E0 | `R_TV_FBI_ADDR` | Address of the frame buffer. The *Generalplus SDK* gives this register to the TV output, and `R_TFT_FBI_ADDR`, +0x33C, to the TFT controller; here it serves the TFT controller | *seen* |
-| 0x1FC | `R_PPU_ENABLE` | Bit 7: 1 enables the output of pixels (*inferred*: the stock firmware's enable routine sets it, and its disable routine writes 0 to the whole register). Bit 24: set by the stock firmware, role unknown. With `0x1000080`, the stock firmware's value, the frame buffer is sent; with 0, zeros are sent in place of the pixels (*seen*) | *Generalplus SDK*; 0 and that value *seen* |
+| 0x1E0 | `R_TV_FBI_ADDR` | Address of the framebuffer. The *Generalplus SDK* gives this register to the TV output, and `R_TFT_FBI_ADDR`, +0x33C, to the TFT controller; here it serves the TFT controller | *seen* |
+| 0x1FC | `R_PPU_ENABLE` | Bit 7: 1 enables the output of pixels (*inferred*: the stock firmware's enable routine sets it, and its disable routine writes 0 to the whole register). Bit 24: set by the stock firmware, role unknown. With `0x1000080`, the stock firmware's value, the framebuffer is sent; with 0, zeros are sent in place of the pixels (*seen*) | *Generalplus SDK*; 0 and that value *seen* |
 | 0x2C0 | `R_TFT2_CTRL` | Control. Bit 0: write 1 to start a transfer; **it reads 0 again at once, not at the end of the frame** (*seen*). Bits 3:1: clock divider; the stock firmware writes 2, and the division factor of each value is not known. Bits 7:4: mode, in the next table. Bits 8 and 9: 1 inverts the vertical (bit 8) or horizontal (bit 9) sync signal (*Generalplus SDK*). Bit 13: width of the bus, 1 for 8 bits, 0 for 16. The stock firmware writes `0x20D4` | bit 0 *seen*; the rest *read* |
 | 0x2C4, 0x2C8 | `R_TFT2_V_PERIOD`, `R_TFT2_VS_WIDTH` | Vertical period and width of the vertical sync. The stock firmware writes `0xEF` and 2 | *read*, *Generalplus SDK* |
 | 0x2CC, 0x2D0 | `R_TFT2_V_START`, `R_TFT2_V_END` | First and last line of the image in the vertical period. The stock firmware writes 1 to the first | *read*, *Generalplus SDK* |
 | 0x2D4, 0x2D8 | `R_TFT2_H_PERIOD`, `R_TFT2_HS_WIDTH` | Horizontal period and width of the horizontal sync. The stock firmware writes `0x13F` and 2 | *read*, *Generalplus SDK* |
 | 0x2DC, 0x2E0 | `R_TFT2_H_START`, `R_TFT2_H_END` | First and last pixel of the image in the horizontal period. The stock firmware writes 1 to the first | *read*, *Generalplus SDK* |
-| 0x2E4 | `R_TFT2_LINE_RGB_ORDER` | By its name, the order of the red, green and blue components in the data sent. The stock firmware writes 0, and the colours of an RGB565 frame buffer are then right (*seen*). The roles of the bits are not known | *read*; name from the *Generalplus SDK* |
+| 0x2E4 | `R_TFT2_LINE_RGB_ORDER` | By its name, the order of the red, green and blue components in the data sent. The stock firmware writes 0, and the colours of an RGB565 framebuffer are then right (*seen*). The roles of the bits are not known | *read*; name from the *Generalplus SDK* |
 | 0x2EC | | Command or parameter byte to write. The first controller of the *Generalplus SDK* has `R_TFT_MEM_BUFF_WR` at the same relative offset | *read* |
 | 0x2F0 | | Value read from the panel, 16 bits; in the first controller, `R_TFT_MEM_BUFF_RD` | *read* |
 | 0x2F4, 0x2F8, 0x2FC | | Scaling: ratios, start, source size. The *Generalplus SDK* has `R_TFT2_VS_START`, `R_TFT2_VS_END`, `R_TFT2_HS_START` there: **not the same use** | *read*; roles *inferred* |
@@ -60,7 +60,7 @@ when the controller takes the pins over: the stock firmware only writes `0x20D4`
 
 ### Send a frame
 
-1. `R_TV_FBI_ADDR` (+0x1E0) = address of the frame buffer.
+1. `R_TV_FBI_ADDR` (+0x1E0) = address of the framebuffer.
 2. `R_PPU_IRQ_STATUS` (+0x18C) = `0x80000`, to clear bit 19.
 3. Set bit 0 of `R_TFT2_CTRL` (+0x2C0).
 4. Poll `R_PPU_IRQ_STATUS` until bit 19 is 1. Bit 0 of `R_TFT2_CTRL` does not tell the end.
@@ -98,7 +98,7 @@ the temperature (*inferred*). Synchronise with the TE signal, and time a program
 
 A frame takes 16.03 ms to send, less than a refresh period.
 
-**To avoid tearing**, use double buffering: draw in one frame buffer while the other is sent, wait
+**To avoid tearing**, use double buffering: draw in one framebuffer while the other is sent, wait
 for the end of the transfer, then for the edge of the TE signal, and start the next transfer at
 once. The result with a white bar moving vertically at 300 pixels per second (*seen*):
 
@@ -133,10 +133,10 @@ bit before the next start.
 
 ## Rotation engine
 
-`0xC0240000`. It rotates or mirrors an image from one buffer in RAM to another. The name is the data
-sheet's; the *Generalplus SDK* has nothing at this address, so the registers have no names. In the
-stock firmware it is the last stage before the display. *Seen*: all seven modes, each pixel compared
-([example](../examples.md#turn-rotate-an-image)).
+`0xC0240000`. It rotates or mirrors an image from one buffer in RAM to another. The name is the
+datasheet's; the *Generalplus SDK* has nothing at this address, so the registers have no names. In
+the stock firmware it is the last stage before the display. *Seen*: all seven modes, each pixel
+compared ([example](../examples.md#turn-rotate-an-image)).
 
 | Offset | Meaning | Known |
 |---|---|---|
@@ -150,7 +150,7 @@ stock firmware it is the last stage before the display. *Seen*: all seven modes,
 
 | Mode | Result | Duration for 320 x 240 pixels |
 |---|---|---|
-| 0 | **Rotated by 90° clockwise: the orientation of the frame buffer** | 2.66 ms |
+| 0 | **Rotated by 90° clockwise: the orientation of the framebuffer** | 2.66 ms |
 | 1 | Rotated by 180° | 1.94 ms |
 | 2 | Rotated by 90° counterclockwise | |
 | 3 | Mirrored horizontally | 1.96 ms |
@@ -159,7 +159,7 @@ stock firmware it is the last stage before the display. *Seen*: all seven modes,
 | 6 | Transposed, then rotated by 180° | |
 
 With mode 0, the pixel (x, y) of a 320 x 240 image goes to index x * 240 + 239 - y, its place in the
-[frame buffer](../camera/screen.md#frame-buffer). No mode is a plain copy. The durations are for a
+[framebuffer](../camera/screen.md#framebuffer). No mode is a plain copy. The durations are for a
 CPU at 144 MHz that polls meanwhile.
 
 **To rotate an image**:

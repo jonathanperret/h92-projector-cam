@@ -75,7 +75,7 @@ camera, through the stock firmware's own routines.
   take 768 and 480 alternately: the second waits for all the words between, the third starts a new
   burst.
 
-**What it sends** (*inferred*): `0x3` is the chip's normal read (*data sheet*), and bits 7:2 of
+**What it sends** (*inferred*): `0x3` is the chip's normal read (*datasheet*), and bits 7:2 of
 `CTRL` are 0, single-bit SPI for all phases. The stock firmware requests a clock of 24 MHz, and its
 divider, twice the CPU's clock over that, less 1, goes into bits 13:9 of
 [`R_SYSTEM_PLLEN`](clocks-power.md#cpu-clock) (*read*). They hold 11 on the camera, so 24 MHz, 6 CPU
@@ -83,7 +83,7 @@ cycles per clock. A word is 32 clocks, 192 cycles, as measured. The command and 
 more; some 73 of the first word's 457 are not accounted for.
 
 Faster is not tried. The chip takes this command at up to 55 MHz, and has dual SPI reads, `0x3B` and
-`0xBB`, but no quad ones (*data sheet*).
+`0xBB`, but no quad ones (*datasheet*).
 
 ## SPI0
 

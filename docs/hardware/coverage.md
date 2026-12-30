@@ -19,7 +19,7 @@ something that a program needs is not known.
 | Random numbers | Ready: each read of a register gives one | [display](soc/display.md#tft-controller) | |
 | Run fast | Ready | [cache](soc/clocks-power.md#cache) | Nothing is missing. The on-chip RAM is slower than the cache, and more than 11 consecutive writes fill the write buffer |
 | Copy images without the CPU, sprites with a transparent colour and fills included | Ready | [dma](soc/dma.md#copy-a-sprite) | |
-| Sprites and text layers composited in hardware as the frame is sent | **Not in this chip**: they must be copied into the frame buffer | [display](soc/display.md#tft-controller) | |
+| Sprites and text layers composited in hardware as the frame is sent | **Not in this chip**: they must be copied into the framebuffer | [display](soc/display.md#tft-controller) | |
 | Rotate an image by 90° | Ready: a full screen takes 2.66 ms | [display](soc/display.md#rotation-engine) | |
 | Upscale an image | Described | [scaler](soc/scaler.md) | Upscaling has not been tested on the camera |
 | Read and write the memory card | Ready, tested with one card | [sd](soc/sd.md) | Other cards have not been tested |
