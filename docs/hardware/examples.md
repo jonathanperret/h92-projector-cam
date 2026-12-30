@@ -60,7 +60,7 @@ python3 tools/examples.py alternate    # the same; lights the lamp: keep eyes aw
 python3 tools/examples.py tone         # the same; a soft sound for half a second
 python3 tools/examples.py handler      # the same; an interrupt routine for a quarter of a second
 python3 tools/examples.py pace         # the same; slows both panels for some seconds
-python3 tools/examples.py rtcbits      # the same; stops the clock for some seconds, then corrects it
+python3 tools/examples.py rtcbits      # the same; stops the clock for some seconds, corrects it
 python3 tools/examples.py cache cost   # the same; the first opens the cache's tags
 python3 tools/examples.py replace      # the same
 python3 tools/tear.py                  # tear: 3 rounds of 8 s to watch; --projector for its panel
@@ -211,8 +211,8 @@ writes the seconds 0.3 s and 0.7 s after a new one, and times the next change wi
 
 The time is put back from the ticks since the first start, 0.1 to 0.6 s after a whole second, so the
 error does not add up from one test to the next and stays under a second. The stock firmware counts
-the time a second time, in RAM at `0xCCB50`, from the interrupt of each second: a stopped clock stops
-this copy too, and both are corrected.
+the time a second time, in RAM at `0xCCB50`, from the interrupt of each second: a stopped clock
+stops this copy too, and both are corrected.
 
 ## square: draw on the screen
 
