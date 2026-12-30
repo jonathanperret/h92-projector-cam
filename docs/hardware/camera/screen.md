@@ -65,7 +65,8 @@ looks identical in the projection (*seen*). Its own controller is not known; it 
 NV3030A's commands. The screen stays lit beside the projection (*seen*).
 
 **The lamp and the fan.** No other pin changes with the projector, so `IOC6` must switch the lamp's
-supply. The fan is either on the same supply or not controlled by the processor (*inferred*).
+supply. The fan runs while the projector is on (*seen*). It is either on the same supply, or not
+controlled by the processor and always on (*inferred*).
 
 **In the emulator**: the projector shows the screen's picture while `IOC6` is 1. The picture is not
 taken from the frame buffer ([display](../soc/display.md)).

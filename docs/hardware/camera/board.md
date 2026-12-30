@@ -72,9 +72,9 @@ The package's pin numbers are the data sheet's. How to drive a pin: [gpio](../so
 
 `IOD10` and `IOD13` are also driven at start; for what is not known (*run*).
 
-**What drives the fan is not known**; perhaps the supply that `IOC6` switches. Do not turn the lamp
-on from our own code before that is settled: the lamp has a heat sink and a fan, so it is meant to
-be cooled.
+**What drives the fan is not known**; perhaps the supply that `IOC6` switches: it runs while the
+projector is on (*seen*). Do not turn the lamp on from our own code before that is settled: the lamp
+has a heat sink and a fan, so it is meant to be cooled.
 
 ## Image sensor
 
