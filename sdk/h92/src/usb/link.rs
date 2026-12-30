@@ -1,37 +1,17 @@
-//! The link: what our own programs on the computer ask of the camera (`tools/usb_link.py`), by control requests to an
-//! interface of its own. It needs no driver, and no endpoint but 0.
-//!
-//! The interface has the class `0xFF`, subclass `0x92`, protocol [`VERSION`]: a program finds its number by these, as it
-//! may change with the other functions. A request is of the type *vendor*, for the *interface*: `bmRequestType` `0xC1`
-//! to the computer and `0x41` from it, `wIndex` the number of the interface.
-//!
-//! | `bRequest` | Way | `wValue` | Data |
-//! |---|---|---|---|
-//! | `0x00` | in | 0 | `H92`, [`VERSION`], then the most that a request can bring, 2 bytes: 4096 |
-//! | `0x01` | in | 0 | What was printed since the last time, up to the length asked for; none if there is nothing |
-//! | `0x02` | out | 0 | Text for the app ([`super::Usb::read`]) |
-//! | `0x03` | out | 1: for the loader; 2: for the BootROM's download mode | None. The app is left 0.1 s later |
-//! | `0x10` to `0x1F` | | | Kept for the loader |
-//! | `0x20` to `0x2F` | | | Kept for tests: the picture of the screen, presses of keys |
-//! | `0x30` to `0x3F` | | | Kept for pictures to show |
-//! | `0x40` to `0x4F` | | | Kept for the clock |
-//! | `0x80` to `0xFF` | | | For apps |
-//!
-//! Numbers of more than one byte have their low byte first. An answer can have up to 65535 bytes, a request 4096. A
-//! request that is refused, or that nobody knows, ends in a stall.
+//! The link in an app: who answers which requests. What they are, and their numbers, are in [`wire`].
 //!
 //! **To add requests**: a type with [`Part`], a field for it in [`Parts`], and a line with its numbers in [`Parts::of`].
-//! Then the table above, and `tools/usb_link.py`.
+//! Then the table in [`wire`], and `tools/usb_link.py`.
+pub(crate) mod wire;
+
 use super::composite::{Descriptors, Function, Kept};
 use super::{Bus, Ring};
 use alloc::vec::Vec;
 use gpcv2247f::usb::{large_data, LARGE};
 use usb_device::class_prelude::*;
-use usb_device::control::{Recipient, Request, RequestType};
+pub(crate) use wire::Leave;
+use wire::{hello, is_for, CLASS, HELLO, LEAVE, PRINTED, TEXT};
 
-/// Changes when a request does what it did not do before
-pub const VERSION: u8 = 1;
-const CLASS: [u8; 3] = [0xFF, 0x92, VERSION];
 /// What the computer has sent and the app has not read
 const RECEIVED: usize = 512;
 
@@ -55,13 +35,6 @@ impl Parts {
     }
 }
 
-/// Where to go from the app
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Leave {
-    Loader,
-    DownloadMode,
-}
-
 /// Requests `0x00` to `0x0F`
 struct Basics {
     printed: Ring,
@@ -72,8 +45,8 @@ struct Basics {
 impl Part for Basics {
     fn give(&mut self, request: u8, _: u16, most: usize) -> Option<Vec<u8>> {
         match request {
-            0x00 => Some([&b"H92"[..], &[VERSION], &(LARGE as u16).to_le_bytes()].concat()),
-            0x01 => {
+            HELLO => Some(hello(LARGE as u16).into()),
+            PRINTED => {
                 let mut text = alloc::vec![0; self.printed.len.min(most)];
                 self.printed.take(&mut text);
                 Some(text)
@@ -84,21 +57,18 @@ impl Part for Basics {
     fn take(&mut self, request: u8, value: u16, data: &[u8]) -> bool {
         match (request, value) {
             // All of it or nothing: the computer tries again
-            (0x02, _) if data.len() <= self.received.room() => data.iter().for_each(|b| self.received.push(*b)),
-            (0x03, 1) => self.leave_for(Leave::Loader),
-            (0x03, 2) => self.leave_for(Leave::DownloadMode),
+            (TEXT, _) if data.len() <= self.received.room() => data.iter().for_each(|b| self.received.push(*b)),
+            (LEAVE, _) => {
+                let to = Leave::of(value);
+                // The computer has its answer by then
+                self.leave = to.map(|to| (to, 10)).or(self.leave);
+                return to.is_some();
+            }
             _ => return false,
         }
         true
     }
 }
-impl Basics {
-    fn leave_for(&mut self, to: Leave) {
-        // The computer has its answer by then
-        self.leave = Some((to, 10));
-    }
-}
-
 pub(crate) struct Link {
     interface: u8,
     parts: Parts,
@@ -131,14 +101,11 @@ impl Link {
         *calls = calls.saturating_sub(1);
         (*calls == 0).then_some(*to)
     }
-    fn is_for_us(&self, r: &Request) -> bool {
-        (r.request_type, r.recipient) == (RequestType::Vendor, Recipient::Interface) && r.index == self.interface as u16
-    }
 }
 impl UsbClass<Bus> for Link {
     fn control_in(&mut self, x: ControlIn<Bus>) {
         let r = *x.request();
-        if !self.is_for_us(&r) {
+        if !is_for(&r, self.interface) {
             return;
         }
         let part = self.parts.of(r.request);
@@ -149,7 +116,7 @@ impl UsbClass<Bus> for Link {
     }
     fn control_out(&mut self, x: ControlOut<Bus>) {
         let r = *x.request();
-        if !self.is_for_us(&r) {
+        if !is_for(&r, self.interface) {
             return;
         }
         let taken = self.parts.of(r.request).is_some_and(|p| {

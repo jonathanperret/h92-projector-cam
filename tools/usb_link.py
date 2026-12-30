@@ -1,4 +1,4 @@
-"""Talks to an app of our SDK that has called h.usb.connect(). The requests: sdk/h92/src/usb/link.rs.
+"""Talks to an app of our SDK that has called h.usb.connect(). The requests: sdk/h92/src/usb/link/wire.rs.
     .venv/bin/python tools/usb_link.py                what the app prints, until control-C
     .venv/bin/python tools/usb_link.py send TEXT      text for the app
     .venv/bin/python tools/usb_link.py leave          the app ends; the loader for the next app comes
