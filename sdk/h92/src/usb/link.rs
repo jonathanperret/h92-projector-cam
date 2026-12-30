@@ -12,9 +12,9 @@
 //! | `0x02` | out | 0 | Text for the app ([`super::Usb::read`]) |
 //! | `0x03` | out | 1: for the loader; 2: for the BootROM's download mode | None. The app is left 0.1 s later |
 //! | `0x10` to `0x1F` | | | Kept for the loader |
-//! | `0x20` to `0x2F` | | | Kept for tests: the picture of the screen, presses of keys |
-//! | `0x30` to `0x3F` | | | Kept for pictures to show |
-//! | `0x40` to `0x4F` | | | Kept for the clock |
+//! | `0x20` to `0x2F` | | | The picture of the screen, presses of keys: [`crate::remote`] |
+//! | `0x30` to `0x3F` | | | Pictures to show, and the lamp: the same |
+//! | `0x40` to `0x4F` | | | The clock: the same |
 //! | `0x80` to `0xFF` | | | For apps |
 //!
 //! Numbers of more than one byte have their low byte first. An answer can have up to 65535 bytes, a request 4096. A
@@ -24,6 +24,7 @@
 //! Then the table above, and `tools/usb_link.py`.
 use super::composite::{Descriptors, Function, Kept};
 use super::{Bus, Ring};
+use crate::remote;
 use alloc::vec::Vec;
 use gpcv2247f::usb::{large_data, LARGE};
 use usb_device::class_prelude::*;
@@ -44,12 +45,14 @@ pub(crate) trait Part {
 }
 struct Parts {
     basics: Basics,
+    remote: Remote,
 }
 impl Parts {
     /// Who answers this request number
     fn of(&mut self, request: u8) -> Option<&mut dyn Part> {
         match request {
             0x00..=0x0F => Some(&mut self.basics),
+            0x20..=0x4F => Some(&mut self.remote),
             _ => None,
         }
     }
@@ -99,6 +102,17 @@ impl Basics {
     }
 }
 
+/// Requests `0x20` to `0x4F`. Its state is not here, since the drivers of the screen and of the keys need it too
+struct Remote;
+impl Part for Remote {
+    fn give(&mut self, request: u8, value: u16, most: usize) -> Option<Vec<u8>> {
+        remote::give(request, value, most)
+    }
+    fn take(&mut self, request: u8, value: u16, data: &[u8]) -> bool {
+        remote::take(request, value, data)
+    }
+}
+
 pub(crate) struct Link {
     interface: u8,
     parts: Parts,
@@ -111,9 +125,10 @@ impl Link {
             received: Ring::new(RECEIVED),
             leave: None,
         };
+        remote::open();
         Link {
             interface: 0,
-            parts: Parts { basics },
+            parts: Parts { basics, remote: Remote },
             kept: Kept::default(),
         }
     }

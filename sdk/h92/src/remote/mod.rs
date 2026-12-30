@@ -36,22 +36,22 @@ use critical_section::Mutex;
 use fingers::Fingers;
 use gpcv2247f::{display, Peripherals};
 
-pub const STATUS: u8 = 0x20;
-pub const PICTURE: u8 = 0x21;
-pub const TAKE: u8 = 0x22;
-pub const KEYS: u8 = 0x23;
-pub const FILE: u8 = 0x30;
-pub const DATA: u8 = 0x31;
-pub const SHOW: u8 = 0x32;
-pub const LAMP: u8 = 0x33;
-pub const ASK_TIME: u8 = 0x40;
-pub const TIME: u8 = 0x41;
-pub const SET_TIME: u8 = 0x42;
+const STATUS: u8 = 0x20;
+const PICTURE: u8 = 0x21;
+const TAKE: u8 = 0x22;
+const KEYS: u8 = 0x23;
+const FILE: u8 = 0x30;
+const DATA: u8 = 0x31;
+const SHOW: u8 = 0x32;
+const LAMP: u8 = 0x33;
+const ASK_TIME: u8 = 0x40;
+const TIME: u8 = 0x41;
+const SET_TIME: u8 = 0x42;
 
 /// The longest answer
-pub const ANSWER: usize = 4096;
+const ANSWER: usize = 4096;
 /// Without a word from the computer for so long, it is gone
-pub const QUIET: Micros = Micros::from_secs(3);
+const QUIET: Micros = Micros::from_secs(3);
 /// The longest time for a key, and the longest file: places in it have 16 bits
 const LONGEST_PRESS: u16 = 10_000;
 const LONGEST_FILE: usize = 0x1_0000;
@@ -88,6 +88,8 @@ enum Trouble {
 struct State {
     /// The last word from the computer; `None` once it has gone
     asked: Option<Instant>,
+    /// The same, kept
+    last: Option<Instant>,
     fingers: Fingers,
     /// The key that the app sees held; key events that it has had
     app_key: Option<Key>,
@@ -126,7 +128,7 @@ fn with<T>(f: impl FnOnce(&mut State) -> T) -> Option<T> {
 }
 
 /// Before the first request: whoever puts the link on USB calls it. The second time it does nothing.
-pub fn open() {
+pub(crate) fn open() {
     if with(|_| ()).is_none() {
         let state = Box::new(State::new());
         critical_section::with(|cs| {
@@ -137,32 +139,33 @@ pub fn open() {
 }
 
 /// Answers a request of the computer, with up to `most` bytes. `None` if it is refused. This and [`take`] never wait.
-pub fn give(request: u8, value: u16, most: usize) -> Option<Vec<u8>> {
+pub(crate) fn give(request: u8, value: u16, most: usize) -> Option<Vec<u8>> {
     let now = Instant::now();
     with(|s| {
-        s.asked = Some(now);
+        (s.asked, s.last) = (Some(now), Some(now));
         s.give(request, value, most.min(ANSWER), now)
     })?
 }
 
 /// Takes a request with what the computer sends; whether it was done, or will be.
-pub fn take(request: u8, value: u16, data: &[u8]) -> bool {
+pub(crate) fn take(request: u8, value: u16, data: &[u8]) -> bool {
     let now = Instant::now();
     with(|s| {
-        s.asked = Some(now);
+        (s.asked, s.last) = (Some(now), Some(now));
         s.take(request, value, data, now)
     }) == Some(true)
 }
 
-/// The computer has gone: after a reset of the bus, for example.
-pub fn gone() {
-    with(State::gone);
+/// When the computer last asked for something of this module, if it ever has.
+pub fn last_request() -> Option<Instant> {
+    with(|s| s.last).flatten()
 }
 
 impl State {
     fn new() -> State {
         State {
             asked: None,
+            last: None,
             fingers: Fingers::default(),
             app_key: None,
             events: 0,

@@ -236,6 +236,44 @@ python3 h92-c/build.py h92-c/examples/hello.c --run --camera  # or on the camera
 It needs clang beside rustup; on a Mac, the one of Xcode's command line tools will do. Its
 [README](h92-c/README.md) says more. A large program in C is [DOOM](../doom).
 
+## The computer looks and presses keys
+
+An app that calls `h.usb.connect()` once can be driven from the computer, without any more code: its
+screen, its keys, its printed text. So an app can be tested with nobody at the camera.
+[remote.py](../tools/remote.py) needs pyusb, and Pillow to show pictures, but no root:
+
+```sh
+uv pip install --python .venv/bin/python pyusb pillow
+.venv/bin/python tools/remote.py tap right tap ok still 0.5 shot album.png text
+.venv/bin/python tools/remote.py show slides 5          # a folder, 5 s for each picture
+.venv/bin/python tools/remote.py set-time time          # the camera's clock, by this computer's
+```
+
+Without a command it lists them all. In a test in Python:
+
+```python
+import remote
+camera = remote.Camera()
+camera.tap('ok'); camera.still()                # until the screen has rested for half a second
+picture = camera.picture(); picture.save('a.png'); print(picture.pixel(10, 20), camera.text())
+with camera.holding('power+left'): ...
+```
+
+- **Keys** take the way of the real ones, `h.keys`, which go on working and come first. The time of a
+  press counts from when the app has seen it. Of the five keys other than the power key, one can be
+  held at a time. The power key held for 3 seconds ends the app.
+- **The screen** is always one whole picture, the last that the app has sent. If the app has left no
+  memory for a copy, it waits while the picture is read, a second at most.
+- **Pictures** cover the app's screen, in the projection too; the app goes on behind them.
+- **The lamp** is only lit by the command `lamp on`. **Make sure that nobody looks into the lens.**
+- Pictures and the clock wait until the app looks at its keys.
+- 3 seconds after the last request, or when the cable goes, the keys are let go, the app's screen is
+  back, and the lamp that the computer had lit is off.
+
+Any program on the computer can do all this while the camera is connected to it. The requests are
+those of [remote](h92/src/remote/mod.rs); none gives access to files or to the flash.
+[remote.rs](h92/examples/remote.rs) is an app to try them on.
+
 ## A serial port on the computer
 
 ```rust
