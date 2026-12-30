@@ -230,9 +230,9 @@ function draw(s) {
   $('heavy').hidden = !s.builds;
   if (s.builds) {
     const row = (name, cls, ...what) => { const l = el('li'), d = el('div', '', 'job ' + cls), t = el('div'); t.append(...what); d.append(icon(name), t); l.append(d); return l };
-    const job = (e, name, cls, how) => row(name, cls, el('code', e.command), el('div', `${e.where}, ${how} ${minutes(s.now - e.since)}`, 'soft'));
-    $('slots').replaceChildren(...s.builds.slots.map(e => e ? job(e, 'run', 'run', 'running for') : row('free', '', el('div', 'Free slot', 'soft'))),
-      ...s.builds.waiting.map(e => job(e, 'wait', '', 'waiting for')));
+    const job = (e, name, cls, how) => row(name, cls, el('div', e.session || e.where, 'who'), ...(e.agent ? [el('div', e.agent)] : []), el('code', e.command), el('div', `${how} ${minutes(s.now - e.since)}`, 'soft'));
+    $('slots').replaceChildren(...s.builds.slots.map(e => e ? job(e, 'run', 'run', 'Running for') : row('free', '', el('div', 'Free slot', 'soft'))),
+      ...s.builds.waiting.map(e => job(e, 'wait', '', 'Waiting for')));
     const part = s.builds.load / s.builds.cores;
     $('load').firstElementChild.textContent = `Load of the Mac: ${s.builds.load.toFixed(1)}, for ${s.builds.cores} cores`;
     $('bar').className = part > 1 ? 'full' : ''; $('bar').firstElementChild.style.width = Math.min(100, 100 * part) + '%';

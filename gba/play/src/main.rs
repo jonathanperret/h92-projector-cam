@@ -219,9 +219,9 @@ fn play() -> Result<(), String> {
         return Err(USAGE.into());
     };
     let elf = read(elf)?;
-    let mut files = vec![("APPS/game.gba".to_string(), read(game)?)];
+    let mut files = vec![("ROMS/GBA/game.gba".to_string(), read(game)?)];
     if let Some(file) = sav {
-        files.push(("APPS/game.sav".into(), read(&file)?));
+        files.push(("ROMS/GBA/game.sav".into(), read(&file)?));
     }
     let mut machine = Machine::app(vec![0; ROM_SIZE], vec![0xFF; FLASH_SIZE], &elf)?;
     machine.power_key(false);
@@ -251,7 +251,7 @@ fn play() -> Result<(), String> {
     player.show(true);
     player.print_profile();
     for (name, data) in player.machine.card_files()? {
-        if name.eq_ignore_ascii_case("APPS/game.sav") {
+        if name.eq_ignore_ascii_case("ROMS/GBA/game.sav") {
             write(&format!("{prefix}.sav"), &data)?;
             println!("{prefix}.sav: {} bytes", data.len());
         }

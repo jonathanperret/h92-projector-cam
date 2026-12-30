@@ -9,7 +9,7 @@
 
 #include "plat.h"
 
-#define FOLDER "APPS"
+#define FOLDER "ROMS/GBA"
 enum { MOST_GAMES = 200, LONGEST = 200 };
 
 static char *games[MOST_GAMES];
@@ -58,14 +58,14 @@ int plat_find_games(void) {
 const char *plat_game_name(int game) { return games[game]; }
 
 const char *plat_game_path(int game) {
-    static char path[LONGEST + 8];
+    static char path[sizeof FOLDER "/" + LONGEST];
     snprintf(path, sizeof path, FOLDER "/%s", games[game]);
     return path;
 }
 
 /* ---- Saved data */
 
-static char save_path[LONGEST + 8];
+static char save_path[sizeof FOLDER "/" + LONGEST];
 static u32 changes;     /* the last that was written */
 static u32 last_seen;
 static int quiet;       /* pictures since the last change */

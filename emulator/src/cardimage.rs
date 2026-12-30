@@ -1,5 +1,5 @@
 //! A freshly formatted card in memory: a partition table and one FAT16 volume, with files in its root folder
-//! or in folders one level down (`PHOTO/PHO00001.JPG`). Laid out after Microsoft's FAT specification; nothing here
+//! or in others (`PHOTO/PHO00001.JPG`). Laid out after Microsoft's FAT specification; nothing here
 //! comes from the camera. Only the part of the card in use is made: `Card` holds the rest as zeros.
 
 use std::cell::RefCell;
@@ -116,8 +116,33 @@ impl Clusters {
     }
 }
 
-/// Puts photos and videos where Album looks for them, and MP3 files where My music does; ELF, WAD, GBA and SAV files go to
-/// `APPS`, where the SDK's launcher and the apps with games look. Album takes only names like `PHO00001.JPG` and
+/// A folder to be made: the records of its files, and the folders in it
+#[derive(Default)]
+struct Folder {
+    records: Vec<u8>,
+    inner: BTreeMap<[u8; 11], Folder>,
+}
+
+impl Folder {
+    /// Stores it with all that is in it, and gives its first cluster. `parent` is that of the folder around it, 0 for
+    /// the root folder.
+    fn store(&self, store: &mut Clusters, parent: usize) -> Result<usize, String> {
+        // Its clusters come first, since the folders in it name them. It ends with an empty record
+        let len = (3 + self.inner.len()) * 32 + self.records.len();
+        let own = store.add(&vec![0; len.next_multiple_of(CLUSTER)])?;
+        let mut d = record(b".          ", FOLDER, own, 0).to_vec();
+        d.extend(record(b"..         ", FOLDER, parent, 0));
+        d.extend(&self.records);
+        for (name, folder) in &self.inner {
+            d.extend(record(name, FOLDER, folder.store(store, own)?, 0));
+        }
+        store.contents[(own - 2) * CLUSTER..][..d.len()].copy_from_slice(&d);
+        Ok(own)
+    }
+}
+
+/// Puts photos and videos where Album looks for them, and MP3 files where My music does; ELF and WAD files and
+/// DOOM's saved game go to `APPS`, where the SDK's launcher looks, GBA files and other saved games to `ROMS/GBA`. Album takes only names like `PHO00001.JPG` and
 /// `MOV00001.AVI` (read, 0x43D34), so files with other names get the first free number. Other kinds stay in the root
 /// folder.
 pub fn placed(files: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
@@ -149,7 +174,9 @@ pub fn placed_among(
         let ending = name.rsplit_once('.')?.1.to_ascii_uppercase();
         let folder = match &*ending {
             "MP3" => "MP3",
-            "ELF" | "WAD" | "GBA" | "SAV" => "APPS",
+            "ELF" | "WAD" => "APPS",
+            "SAV" if name.eq_ignore_ascii_case("doom.sav") => "APPS",
+            "GBA" | "SAV" => "ROMS/GBA",
             _ => return None,
         };
         Some(format!("{folder}/{name}"))
@@ -207,29 +234,24 @@ pub fn with_files(files: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> {
         fat: vec![0xfff8, 0xffff],
         contents: vec![],
     };
-    let mut root = vec![];
-    let mut folders: BTreeMap<[u8; 11], Vec<u8>> = BTreeMap::new();
+    let mut root = Folder::default();
     for (i, (path, d)) in files.iter().enumerate() {
-        let (folder, name) = match path.split_once('/') {
-            None => (&mut root, path.as_str()),
-            Some((folder, name)) => {
-                let short = short_name(folder).filter(|_| !name.contains('/'));
-                let short = short.ok_or(format!("{path}: no such folder can be made"))?;
-                (folders.entry(short).or_default(), name)
-            }
-        };
+        let (folders, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let mut folder = &mut root;
+        for name in folders.split('/').filter(|_| !folders.is_empty()) {
+            let short = short_name(name).ok_or(format!("{path}: no such folder can be made"))?;
+            folder = folder.inner.entry(short).or_default();
+        }
         let cluster = store.add(d).map_err(|e| format!("{path}: {e}"))?;
-        folder.extend(records(name, i + 1, cluster, d.len()));
+        folder
+            .records
+            .extend(records(name, i + 1, cluster, d.len()));
     }
-    for (name, files) in &folders {
-        let own = store.fat.len();
-        let mut d = record(b".          ", FOLDER, own, 0).to_vec();
-        d.extend(record(b"..         ", FOLDER, 0, 0));
-        d.extend(files);
-        // Ends with an empty record
-        d.resize((d.len() + 32).next_multiple_of(CLUSTER), 0);
-        root.extend(record(name, FOLDER, store.add(&d)?, 0));
+    let mut inner = vec![];
+    for (name, folder) in &root.inner {
+        inner.extend(record(name, FOLDER, folder.store(&mut store, 0)?, 0));
     }
+    let root = [root.records, inner].concat();
     if root.len() > ROOT_ENTRIES * 32 {
         return Err("too many files for the root folder".into());
     }
@@ -544,6 +566,29 @@ mod tests {
     }
 
     #[test]
+    fn folders_in_folders() {
+        let paths = [
+            "A.TXT",
+            "ROMS/b.txt",
+            "ROMS/GBA/A long name.gba",
+            "ROMS/GBA/C.TXT",
+            "ROMS/NES/D.TXT",
+        ];
+        let mut files: Vec<(String, Vec<u8>)> = paths.map(|p| (p.into(), p.into())).into();
+        let card = with_files(&files).unwrap();
+        let get = |at: usize, n: usize| {
+            let mut d = card.get(at..).unwrap_or(&[]).to_vec();
+            d.resize(n, 0);
+            d
+        };
+        assert_eq!(super::check(TOTAL * SECTOR, &get), Ok(()));
+        let mut there = super::files(&card).unwrap();
+        there.sort();
+        files.sort();
+        assert_eq!(there, files);
+    }
+
+    #[test]
     fn each_kind_in_its_folder() {
         let names = [
             "a.jpeg",
@@ -554,6 +599,8 @@ mod tests {
             "My song.mp3",
             "doom1.wad",
             "game.gba",
+            "game.sav",
+            "DOOM.SAV",
         ];
         let placed = placed(names.iter().map(|n| (n.to_string(), vec![])).collect());
         let placed: Vec<String> = placed.into_iter().map(|f| f.0).collect();
@@ -565,12 +612,18 @@ mod tests {
             "xno_upgrade.bin",
             "MP3/My song.mp3",
             "APPS/doom1.wad",
-            "APPS/game.gba",
+            "ROMS/GBA/game.gba",
+            "ROMS/GBA/game.sav",
+            "APPS/DOOM.SAV",
         ];
         assert_eq!(placed, expected);
 
         // On a card with photos
-        let there = ["PHOTO/PHO00000.JPG", "photo/pho00002.jpg", "APPS/game.gba"];
+        let there = [
+            "PHOTO/PHO00000.JPG",
+            "photo/pho00002.jpg",
+            "ROMS/GBA/game.gba",
+        ];
         let there = there.map(String::from);
         let files = ["a.jpg", "b.jpg", "PHO00000.JPG", "game.gba"];
         let files = files.map(|n| (n.to_string(), n.into())).into();
@@ -582,7 +635,7 @@ mod tests {
             "PHOTO/PHO00001.JPG",
             "PHOTO/PHO00002.JPG",
             "PHOTO/PHO00000.JPG",
-            "APPS/game.gba",
+            "ROMS/GBA/game.gba",
         ];
         assert_eq!(placed, expected);
     }

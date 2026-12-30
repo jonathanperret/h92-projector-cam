@@ -212,8 +212,8 @@ fn same(volume: &mut Volume<Blocks>, path: &str, d: &[u8]) -> Result<bool, fat::
 }
 
 fn put(volume: &mut Volume<Blocks>, path: &str, d: &[u8]) -> Result<(), fat::Error> {
-    if let Some((folder, _)) = path.split_once('/') {
-        match volume.create_dir(&format!("/{folder}")) {
+    for (end, _) in path.match_indices('/') {
+        match volume.create_dir(&format!("/{}", &path[..end])) {
             Ok(()) | Err(fat::Error::Exists) => {}
             Err(e) => return Err(e),
         }
@@ -345,13 +345,13 @@ mod tests {
         assert_eq!(std::fs::metadata(t.image()).unwrap().len(), 1 << 31);
         kept.put(vec![game.clone(), file("note.txt", 3, 2)])
             .unwrap();
-        save(&kept, "/APPS/A game with a long name.sav", &[9; 40_000]);
+        save(&kept, "/ROMS/GBA/A game with a long name.sav", &[9; 40_000]);
         drop(kept);
 
         let expected = |game: (String, Vec<u8>)| {
             vec![
-                (format!("APPS/{}", game.0), game.1),
-                file("APPS/A game with a long name.sav", 40_000, 9),
+                (format!("ROMS/GBA/{}", game.0), game.1),
+                file("ROMS/GBA/A game with a long name.sav", 40_000, 9),
                 file("note.txt", 3, 2),
             ]
         };

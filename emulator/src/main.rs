@@ -34,8 +34,8 @@ is no display.
                      window a card of 2 GiB that is kept from run to run, in a file that the start names; without
                      a window none)
   --card-file FILE   put FILE on that card, in place of one with its name, or without a window on a new one; may be
-                     repeated. JPEG, AVI and MP3 files go where Album and My music look for them, ELF, WAD, GBA and
-                     SAV files in APPS, others in the root folder
+                     repeated. JPEG, AVI and MP3 files go where Album and My music look for them, ELF and WAD
+                     files in APPS, GBA and SAV files in ROMS/GBA, others in the root folder
   --scene FILE       what the image sensor sees: a picture, binary PPM (default: a moving test picture)
 * --limit N          stop after N instructions (default 200M, with --app 360M; 0 = none); k and M suffixes work
 * --break ADDR       stop when the program counter reaches ADDR (hexadecimal); may be repeated
