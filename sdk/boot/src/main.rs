@@ -16,8 +16,7 @@ mod stage {
     use core::arch::{asm, global_asm};
     use core::ptr::addr_of;
     use gpcv2247f::regs::adc::*;
-    use gpcv2247f::regs::system::{KEY0, KEY1, R_SYSTEM_WATCHDOG_CTRL};
-    use gpcv2247f::{cache, clock, regs, system};
+    use gpcv2247f::{bootrom, cache, clock, regs, system};
 
     global_asm!(
         r#"
@@ -203,35 +202,6 @@ _start:
         unsafe { asm!("bx {}", in(reg) 0, options(noreturn)) }
     }
 
-    /// The BootROM's USB mode, as its own start comes to it when the straps ask for it (`0x3A54`): with r1 not 0 it never looks at the
-    /// flash again, where it would find this first stage. Its memory is untouched. The
-    /// watchdog, which the header has started, must be off: nothing feeds it there.
-    fn usb() -> ! {
-        // At the start from the flash the controller is as at power-on. In a rehearsal it was in use, and `run_app.py` has left the bus
-        #[cfg(feature = "rehearse")]
-        gpcv2247f::usb::leave_to_bootrom();
-        KEY0.write(0xA12B);
-        KEY1.write(0x2495);
-        R_SYSTEM_WATCHDOG_CTRL.write(5);
-        cache_off();
-        // SAFETY: the BootROM's own calls: its timer, then the mode; its stack is empty again
-        unsafe {
-            asm!(
-                "ldr sp, =0xf8000f84",
-                "ldr r0, =0xf00024c1",
-                "mov lr, pc",
-                "bx r0",
-                "mov r0, #0x11",
-                "mov r1, #1",
-                "ldr r2, =0xf00037e7",
-                "mov lr, pc",
-                "bx r2",
-                "2: b 2b",
-                options(noreturn)
-            )
-        }
-    }
-
     extern "C" fn main() -> ! {
         system::feed_watchdog();
         cache::enable();
@@ -260,12 +230,12 @@ _start:
         if record(crc, 2, RESCUE).is_some_and(|r| load(crc, &r)) {
             start()
         }
-        usb()
+        bootrom::usb_mode()
     }
 
     #[panic_handler]
     fn panic(_: &core::panic::PanicInfo) -> ! {
-        usb()
+        bootrom::usb_mode()
     }
 }
 

@@ -252,7 +252,8 @@ Two more changes in the copy, both tried in the emulator (*run*):
   at `0x245CC` changes too: the task that watches the card (`0x245BC`) then leaves it alone while
   USB is in use, or it would mount a card that comes late, and make folders on it, while the
   computer uses it (*run*). Without the start-up sound the disk comes 1 to 2 s after the jump with a
-  card in, and after 8 s without one (*run*); the sound adds up to 4 s.
+  card in, and after 8 s without one (*run*); the sound adds up to 4 s. On the camera, with a card
+  in: four times of four, after 4.0, 4.4 and 5.1 s without the sound, 5.7 s with it (*seen*).
 - **No start-up sound**: `0xE3A00000`, `0xEA000021` from `0x65B0C` on. The player of
   sounds (`0x65AF0`) then returns 0 without playing, as it does by itself for a sound left out.
   Music does not play either; [four more changes](audio.md#output) are for what does not use this
@@ -275,10 +276,10 @@ Without the stock firmware in the flash there is nothing to copy: the
 ## Download mode from a program
 
 A program can go to the [BootROM's download mode](boot.md#download-mode-from-a-program),
-`1b3f:8006`. The BootROM's set-up of the controller takes two switches for granted, as they are at
-power-on: bit 15 of `rSYS_CTRL_NEW` (it clears bit 8 only) and bit 2 of `rUDLC_SET1` must be 0, or
-the computer sees nothing (*read*, `0x314A`; *run*). A program that has disconnected must clear
-both first.
+`1b3f:8006`, but has more to do first than what follows. The BootROM's set-up of the controller
+takes two switches for granted, as they are at power-on: bit 15 of `rSYS_CTRL_NEW` (it clears bit 8
+only) and bit 2 of `rUDLC_SET1` must be 0, or the computer sees nothing (*read*, `0x314A`; *run*). A
+program that has disconnected must clear both first.
 
 **In the emulator**: control, bulk and interrupt pipes, their DMA, and a computer that enumerates
 the device and does transfers. The disk and the webcam of the stock firmware enumerate, and so

@@ -73,7 +73,7 @@ fn the_newest_starts() {
     assert_eq!((runs(&m, "ours"), m.bus.per.flash.erases), (Runs::Ours, 0));
     // With one program only, the key changes nothing
     let one = made_as("image-one", "image", &["--one"], Some(firmware()));
-    assert!(one[SLOTS[1]..STAGE].iter().all(|b| *b == 0xFF));
+    assert!(one[SLOTS[1]..RESCUE].iter().all(|b| *b == 0xFF));
     let m = switch_on(one, Some(PROJECTOR));
     assert_eq!(runs(&m, "one-key"), Runs::Ours);
     second(&mut flash, 0);
@@ -335,12 +335,10 @@ fn a_rehearsal_of_the_repair() {
     }
 }
 
-/// With a valid header in the flash: held for a moment or for long, the mode stays, for half a minute after. The first stage
-/// leaves the BootROM's variables alone before it goes there.
+/// With a valid header in the flash: held for a moment or for long, the mode stays, for half a minute after.
 #[test]
 fn the_usb_mode_stays() {
     const FIRST_STAGE: u32 = 0x30_0000;
-    const VARIABLES: usize = 0xA04;
     for held in [0.0, 10.0] {
         let mut m = Machine::from_reset(dump("bootrom.bin"), without_rescue(image()));
         m.bus.per.uart.echo = false;
@@ -351,11 +349,8 @@ fn the_usb_mode_stays() {
             m.run(400_000_000, &[FIRST_STAGE], |_| {}),
             Stop::Breakpoint(FIRST_STAGE)
         );
-        let before = m.bus.sram[..VARIABLES].to_vec();
-        // The BootROM's timer, the first of its functions that the first stage calls
-        const TIMER: u32 = 0xF000_24C0;
-        assert_eq!(m.run(400_000_000, &[TIMER], |_| {}), Stop::Breakpoint(TIMER));
-        assert!(m.bus.sram[..VARIABLES] == before);
+        // Whatever the first stage finds in the internal RAM, the mode works
+        m.bus.sram.fill(0xA5);
         assert_eq!(m.run(400_000_000, &[USB_LOOP], |_| {}), Stop::Breakpoint(USB_LOOP));
         m.run_for(held);
         m.hold(None);

@@ -173,6 +173,10 @@ pub struct Usb {
     set0: Option<u32>,
     set1: u32,
     transceiver_off: bool,
+    /// CPU clock cycles after the transceiver is switched on during which the controller has no clock: what is written is lost, a
+    /// reset too, and all reads 0. 0 unless a test sets it: a GUESS, from the 10 ms that the stock firmware waits there.
+    pub transceiver_start: u64,
+    starting: u64,
     started: bool,
     high_speed: bool,
     address: u8,
@@ -375,6 +379,7 @@ impl Usb {
 
 impl Usb {
     pub fn advance(&mut self, cycles: u64, hz: u64) {
+        self.starting = self.starting.saturating_sub(cycles);
         if self.computer {
             let mut host = std::mem::take(&mut self.host);
             host.advance(self, cycles, hz);
@@ -386,7 +391,13 @@ impl Usb {
     }
     /// 0xD0000000+0x8 was written: bits 8 and 15 switch the transceiver off.
     pub fn transceiver(&mut self, v: u32) {
-        self.transceiver_off = v & 0x8100 != 0;
+        let off = v & 0x8100 != 0;
+        if self.transceiver_off && !off {
+            self.starting = self.transceiver_start;
+        }
+        // Without its clock the controller must be reset again
+        self.started &= !off || self.transceiver_start == 0;
+        self.transceiver_off = off;
     }
     /// What the DMA has to do now
     pub fn transfer(&mut self) -> Option<Copy> {
@@ -426,6 +437,7 @@ impl Usb {
             computer,
             host,
             transceiver_off: off,
+            transceiver_start: self.transceiver_start,
             started: true,
             phy: std::mem::take(&mut self.phy),
             ..Default::default()
@@ -433,6 +445,9 @@ impl Usb {
     }
 
     pub fn read(&mut self, o: u32, old: u32) -> Option<(u32, Model)> {
+        if self.starting > 0 {
+            return Some((0, Model::Modelled));
+        }
         if let Some(i) = FLAGS.iter().position(|r| r.0 == o || r.1 == o) {
             let set = if FLAGS[i].0 == o {
                 &self.flags
@@ -482,6 +497,9 @@ impl Usb {
         Some((v, Model::Modelled))
     }
     pub fn write(&mut self, o: u32, v: u32) -> Model {
+        if self.starting > 0 {
+            return Model::Modelled;
+        }
         if let Some(i) = FLAGS.iter().position(|r| r.0 == o || r.1 == o) {
             if FLAGS[i].0 == o {
                 self.flags[i] &= !v;

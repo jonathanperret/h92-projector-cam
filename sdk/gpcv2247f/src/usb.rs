@@ -156,6 +156,13 @@ pub fn disconnect() {
     if R_SYSTEM_MIPI_CTRL.read() & TRANSCEIVER_OFF == TRANSCEIVER_OFF {
         return;
     }
+    let_go();
+    let now = Instant::now().as_micros();
+    critical_section::with(|cs| UNPLUGGED_AT.borrow(cs).set(now));
+}
+
+/// What [`disconnect`] does, whatever the state, and without the time.
+pub(crate) fn let_go() {
     RUDLC_SET1.set(DISCONNECT_TOO);
     RUDLC_SET0.set(SOFT_DISCONNECT);
     RUDCCS_UDC.set(DISCONNECT);
@@ -170,13 +177,12 @@ pub fn disconnect() {
     let _ = reset_controller();
     RUDLC_SET0.set(SOFT_DISCONNECT);
     R_SYSTEM_MIPI_CTRL.set(TRANSCEIVER_OFF);
-    let now = Instant::now().as_micros();
-    critical_section::with(|cs| UNPLUGGED_AT.borrow(cs).set(now));
 }
 
 /// After [`disconnect`], for the BootROM: it takes for granted that two switches are as at power-on. The computer still sees
 /// nothing.
-pub fn leave_to_bootrom() {
+#[cfg_attr(not(target_os = "none"), allow(dead_code))]
+pub(crate) fn leave_to_bootrom() {
     RUDLC_SET1.clear(DISCONNECT_TOO | FULL_SPEED_ONLY);
     R_SYSTEM_MIPI_CTRL.clear(TRANSCEIVER_OFF);
 }

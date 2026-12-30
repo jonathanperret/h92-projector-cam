@@ -319,7 +319,7 @@ How far each way is known to work:
 | The first stage starts from the flash, checks, and passes over a damaged version | Not tried |
 | The first stage reads the keys and the cable | Not tried |
 | The rescue program writes a version | Not tried |
-| A program calls the BootROM's USB mode, as the first stage and our firmware do | **Tried once, failed**: the computer saw no `1b3f:8006` |
+| A program calls the BootROM's USB mode, as the first stage and our firmware do | An earlier way **failed twice**: the computer saw no `1b3f:8006`. The present one, which sets everything up anew: not tried |
 | Our firmware writes the flash, for an update or for the settings | Not tried |
 
 All of them work in the emulator. The [tests of the start](../tests/tests/boot.rs) go through the
