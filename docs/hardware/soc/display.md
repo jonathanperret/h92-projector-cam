@@ -3,7 +3,16 @@
 ## Display controller
 
 `0xD0500000`. It reads a picture in RAM and sends it to the panel on an 8-bit bus. It has
-no sprites and no text layers: a program draws with the CPU and the [DMA](dma.md).
+no sprites and no text layers: the whole picture must be made in RAM first. Besides the CPU, these
+blocks can write there:
+
+- the [DMA](dma.md#copy-a-sprite): copies, sprites with a transparent colour, filled rectangles;
+- the [image converter](#image-converter): turns and mirrors a picture;
+- the [scalers](scaler.md): change the size of a picture, from RAM or from the camera;
+- the [JPEG codecs](jpeg.md): decompress a picture.
+
+The [image processor](camera-input.md#image-processor) treats the sensor's pictures, which reach RAM
+through a scaler; no use of it to draw is known.
 
 The register names come from the *Generalplus SDK*, which describes a larger block, `PPU`, at this
 address. This chip has the second of its two screen controllers and some of the registers around
