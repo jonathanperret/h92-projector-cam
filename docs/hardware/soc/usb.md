@@ -217,14 +217,38 @@ eye its background is black, as in the emulator; the blue in the photo comes fro
 Switched off again, the screen goes dark and the red LED stays on: the
 [charger](../camera/board.md#connectors) drives it, not the processor (*inferred*).
 
+## Webcam or disk
+
+The stock firmware chooses when its USB screen opens, by the state of the card, the byte at
+`0xBCED3`: 0 none, 1 being prepared, 2 ready, 3 error. Only 2 gives the disk; anything else gives
+the webcam, which then stays, even if the card becomes ready later (*read*, `0x2A7E4` to
+`0x2A8CC`). The webcam has no bulk endpoint, so none of the vendor commands: tools that
+need them find nothing to talk to.
+
+When the camera starts with a cable and a card in, the two are in a race. In the emulator the card
+is ready some 0.7 s after the start, and the USB screen opens after the start-up sound, at 4.3 s:
+the disk comes. If the sound is left out, the screen opens at 0.68 s, just too early: the webcam
+comes (*run*). The sound is left out only if the numbers of the flash chip are refused, and then
+one time in four, at random ([firmware.md](../../notes/firmware.md#the-check-of-the-flash-chip)).
+So a camera with its own flash chip should give the disk, unless its card takes more than some 4 s
+to be ready (*inferred*); on the camera, how long that takes was not measured.
+
 ## Restart with a computer on the cable
 
-After a reset, with a cable in and the power key up, the stock firmware switches itself off (*run*;
-*read*, `0x20298` to `0x202C8`): it stays on only if the key is held, or for an alarm. So a program
-that restarts the chip does not bring the disk back by itself. The branch at `0x202B0` is the test
-of the key. A program can copy the stock firmware's image from the flash's window to address 0
-itself, as the BootROM does, write `0xEA000005` ("always") there in the copy, and jump to 0: the
-disk comes back with nobody at the camera (*run*).
+After a reset, with a cable in and the power key up, the stock firmware switches itself off
+(*run*; *read*, `0x20298` to `0x202C8`): it stays on only if the key is held, or for an alarm. So
+a program that restarts the chip does not bring the disk back by itself. The branch at `0x202B0`
+is the test of the key. A program can copy the stock firmware's image from the flash's window to
+address 0 itself, as the BootROM does, write `0xEA000005` ("always") there in the copy, and jump
+to 0: the disk comes back with nobody at the camera (*run*).
+
+Two more changes in the copy, both tried in the emulator (*run*):
+
+- **The disk whatever the timing**: `0xE3500001`, `0xE2404002`, `0xEA000017` from `0x2A7E8` on.
+  The USB screen then waits as long as the card is being prepared (state 1), and chooses after
+  that. With no card in, the webcam still comes.
+- **No start-up sound**: `0xE3A00000`, `0xEA000021` from `0x65B0C` on. The player of the menus'
+  sounds (`0x65AF0`) then returns 0 without playing, as it does by itself for a sound left out.
 
 **In the emulator**: control, bulk and interrupt pipes, their DMA, and a computer that enumerates
 the device and does transfers. The disk and the webcam of the stock firmware enumerate, and so

@@ -50,6 +50,13 @@ pub fn elf(example: &str, mute: bool) -> Vec<u8> {
 pub(crate) fn dump(name: &str) -> Vec<u8> {
     std::fs::read(sdk().join("../dumps").join(name)).unwrap()
 }
+/// The camera, reset, with the stock firmware. Without its flash chip's own numbers the firmware takes itself for a copy,
+/// and leaves out one sound in four, by a random number: the start-up sound too, and so its start is shorter.
+pub fn stock_firmware() -> Machine {
+    let mut m = Machine::from_reset(dump("bootrom.bin"), dump("flash.bin"));
+    m.bus.per.flash.set_identity(&dump("flash-identity.bin")).unwrap();
+    m
+}
 
 pub struct App {
     pub m: Machine,
@@ -74,7 +81,7 @@ impl App {
     /// The example in the place of the stock firmware, once that has started and played its first sound.
     pub fn after_stock_firmware(example: &str, mute: bool) -> App {
         let elf = elf(example, mute);
-        let mut m = Machine::from_reset(dump("bootrom.bin"), dump("flash.bin"));
+        let mut m = stock_firmware();
         m.power_key(true);
         assert_eq!(m.run_for(1.5), Stop::Limit);
         m.power_key(false);
