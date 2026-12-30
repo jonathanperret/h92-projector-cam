@@ -6,11 +6,12 @@
 //! data of its own when something else changes the memory under it, or in write-back mode.
 //!
 //! Seen with cache.s: no write-allocate; 0x20000000 + address is another line than the same address from 0; code and
-//! data share the lines. Inferred, as nothing simpler gives what cache.s and invalidate.s found on the camera: a line
-//! fill replaces the way after the one that the CPU last used in the set, by a line fill, a read or a write that hits, and the fetches of the
-//! two instructions ahead count (docs/hardware/soc/clocks-power.md).
+//! data share the lines. Seen with replace.s: an invalid way is filled first, the fetches of the two instructions ahead
+//! bring lines in. Inferred from both and from invalidate.s: a line fill replaces the way after the one last used in the
+//! set. A read, a write or a fetch that hits is a use; so is the line fill of a fetch, but not that of a read
+//! (docs/hardware/soc/clocks-power.md).
 //!
-//! GUESSES: an invalid way is filled first, the lowest one; write-allocate in write-back mode; only addresses below
+//! GUESSES: of several invalid ways the lowest is filled; write-allocate in write-back mode; only addresses below
 //! 0x80000000 are cached; an invalidate command also takes locked lines; the lockdown command does a line fill; the
 //! write buffer is always empty.
 use std::collections::BTreeMap;
@@ -142,7 +143,7 @@ impl Cache {
         self.last[i / WAYS] = (i % WAYS) as u8;
         self.hint[i / WAYS] = if l & OWN == 0 { l & ADDRESS } else { NONE };
     }
-    /// The CPU fetches at `a`, but the instruction is not needed yet. False if it misses.
+    /// The CPU fetches at `a`: a use of the line, if it is there. False if it misses.
     pub fn hit(&mut self, a: u32) -> bool {
         self.find(a).map(|i| self.touch(i)).is_some()
     }
@@ -222,6 +223,13 @@ impl Cache {
     pub fn read(&mut self, a: u32, n: usize, pc: u32, sdram: &[u8]) -> Option<u32> {
         let i = self.find(a)?;
         self.touch(i);
+        self.value(i, a, n, pc, sdram)
+    }
+    /// The same after a line fill, which is not a use
+    pub fn filled(&mut self, a: u32, n: usize, pc: u32, sdram: &[u8]) -> Option<u32> {
+        self.value(self.find(a)?, a, n, pc, sdram)
+    }
+    fn value(&mut self, i: usize, a: u32, n: usize, pc: u32, sdram: &[u8]) -> Option<u32> {
         let l = self.lines[i];
         let at = a as usize % LINE;
         let o = in_sdram(l & ADDRESS, sdram.len());
@@ -251,7 +259,6 @@ impl Cache {
         let Some(w) = free.or(turn) else {
             return false;
         };
-        self.last[s] = w as u8;
         self.drain(s * WAYS + w, sdram);
         self.put(s * WAYS + w, a, d, sdram.len());
         true
@@ -428,7 +435,10 @@ mod tests {
                     b.write32(CTRL + 0x20, INVALIDATE | A);
                 }
                 // Other lines take its place
-                3 => (1..5).for_each(|k| _ = b.read32(A + k * WAY)),
+                3 => (1..5).for_each(|k| {
+                    b.read32(A + k * WAY);
+                    b.read32(A + k * WAY);
+                }),
                 _ => b.write32(CTRL, 0),
             }
             assert_eq!(b.read32(A), 2);
@@ -507,7 +517,10 @@ mod tests {
         assert_eq!(b.read32(A), 1);
         // Written when others take its place
         b.write32(A, 3);
-        (1..5).for_each(|k| _ = b.read32(A + k * WAY));
+        (1..5).for_each(|k| {
+            b.read32(A + k * WAY);
+            b.read32(A + k * WAY);
+        });
         assert_eq!(b.read32(UNCACHED | A), 3);
         assert!(b.cache.stale.is_empty());
     }
@@ -523,7 +536,7 @@ mod tests {
         assert_eq!(b.read32(tag + (2 << 20)), A >> 12 | 3 << 18);
         assert_eq!(b.read32(tag), 0);
         master(&mut b, 2);
-        (1..20).for_each(|k| _ = b.read32(A + k * WAY));
+        (2..40).for_each(|k| _ = b.read32(A + k / 2 * WAY)); // each twice, to go through the ways
         assert_eq!(b.read32(A), 0);
         // With all four ways locked, the others are read without the cache
         for w in 0..4 {
@@ -535,7 +548,7 @@ mod tests {
         assert_eq!(b.read32(A + 9 * WAY), 6);
     }
 
-    /// As cache.s and invalidate.s found on the camera
+    /// As cache.s, replace.s and invalidate.s found on the camera
     #[test]
     fn the_way_after_the_last_used() {
         let line = |k: u32| A + k * WAY;
@@ -552,6 +565,14 @@ mod tests {
             for k in 0..5 {
                 let there = b.cache.find(line(k)).is_some();
                 assert_eq!(there, k != gone, "{how}: line {k}");
+            }
+            // The line fill of a read is no use of the way, that of a fetch is
+            for (fetch, gone) in [(false, 4), (true, 5), (false, (gone + 1) % 4)] {
+                match fetch {
+                    true => _ = b.fetch32(line(6) - 8),
+                    false => _ = b.read32(line(5)),
+                }
+                assert!(b.cache.find(line(gone)).is_none(), "{how}: line {gone}");
             }
         }
     }
@@ -592,7 +613,6 @@ mod tests {
             }
             let free = (0..WAYS).find(|w| self.lines[s * WAYS + w].is_none());
             let w = free.unwrap_or((self.last[s] + 1) % WAYS);
-            self.last[s] = w;
             let i = s * WAYS + w;
             self.drain(i, m);
             let o = a as usize & 0x7f_fff0;

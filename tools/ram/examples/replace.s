@@ -1,4 +1,4 @@
-@ Which way does a line fill replace? What cache.s leaves open, on the same 16 sets. Not yet run on the camera.
+@ Which way does a line fill replace? What cache.s leaves open, on the same 16 sets.
 @ In each set, lines A, B, C, D are read with the cache invalidated before. Result of arguments 0 to 2: of 16 sets, those where A, B, C, D
 @   are still there at the end, asked in this order.
 @ Argument 0: A is read again, C invalidated by its address, then E is read. 16 16 0 16 an invalid way is filled first; 16 0 0 16 the way
@@ -7,6 +7,7 @@
 @ Argument 2: A is read again, then E and F. 16 0 0 16 a line fill is a use of the way; 16 0 16 16 only a hit is.
 @ Argument 3: of 8 lines, those that come into the cache when the last instruction of the line before, a return, is run; the same when the
 @   return is the first instruction of the line before. 8 0: the CPU's fetches of the two instructions ahead bring lines in.
+@ The camera gives 16 16 0 16; 16 0 16 16; 16 0 16 16; 8 0.
 @ Result: 1 when done, 0x10 unknown argument, 0x11 the cache is not as the stock firmware sets it (R_CACHE_CTRL = 3); then the values.
 @ Uses 6 x 256 bytes from 0x5400 below the program's page, in the free part of the heap that tools/run_ram.py checks, and puts them back.
         .include "example.inc"

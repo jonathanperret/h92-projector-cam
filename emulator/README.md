@@ -367,7 +367,7 @@ described so.
 | Fuses, startup straps and every stored register read 0 at first | See the end-of-run table |
 | 2 clock cycles per instruction, whatever it is, and more for [slow accesses](../docs/hardware/soc/clocks-power.md#cache). The camera takes 1 to 5 (*seen*) | All delays, and the speed that the page calls the camera's |
 | A read of any peripheral costs 5 cycles more, as that of a timer (*seen*); a write to one, or to the internal RAM, no more than usual | Waits that count their turns |
-| Cache: a line fill takes an invalid way first. That it otherwise replaces the way after the last used one is *inferred* from [what the camera did](../docs/hardware/soc/clocks-power.md#cache) | Which stale data is still seen |
+| Cache: of several invalid ways the lowest is filled. That a line fill otherwise replaces the way after the last used one, and that the line fill of a fetch is a use, is *inferred* from [what the camera did](../docs/hardware/soc/clocks-power.md#cache) | Which stale data is still seen |
 | Cache: write-allocate with write back | The same |
 | Cache: addresses below `0x80000000` are cached, the flash at `0x30000000` too | Little: the stock firmware does not read there |
 | Cache: the lockdown command does a line fill; an invalidate command takes locked lines too; the write buffer is always empty | Little: the stock firmware locks nothing |

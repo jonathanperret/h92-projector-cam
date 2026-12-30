@@ -24,9 +24,10 @@ def place(c,n):
     assert a+0x10000<=at and at+n<=min(b,CODE.stop),f'the code does not fit in the largest gap, {a:#x} to {b:#x}'
     print(f'largest free gap {a:#x} to {b:#x}; code at {at:#x}'); return at
 def flush(c,at,n):
-    """Reads other addresses that use the same cache lines, so that the code is in RAM and not only in the cache."""
+    """Reads other addresses that use the same cache lines, so that the code is in RAM and not only in the cache.
+    Each twice in a row: a line filled by a read is replaced by the next fill, until a second read hits it."""
     for a in range(at&~15,at+n,16):
-        for k in range(1,9): c.read(a-k*CACHE,4)
+        for k in range(1,9): c.read(a-k*CACHE,4); c.read(a-k*CACHE,4)
 def write(c,a,b):
     for i in range(0,len(b),4): c.write_word(a+i,b[i:i+4])
 def call(c,x):

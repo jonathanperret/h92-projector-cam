@@ -216,7 +216,7 @@ fn cache() {
     assert_eq!(e.ask(0)[0], 0x11);
 }
 
-/// What the emulator takes replace.s to find: the camera has not been asked yet.
+/// As the camera gave it, twice
 #[test]
 fn replace() {
     let mut e = Example::new("replace");
@@ -225,7 +225,7 @@ fn replace() {
     let expected = [
         [16, 16, 0, 16],
         [16, 0, 16, 16],
-        [16, 0, 0, 16],
+        [16, 0, 16, 16],
         [8, 0, 0, 0],
     ];
     for (arg, want) in expected.iter().enumerate() {
@@ -272,7 +272,8 @@ fn cost() {
 }
 
 /// A program put in memory by something else than the CPU at its own address runs as it was before, if that was in the
-/// cache: `flush` in ../tools/run_ram.py is there for this.
+/// cache. Reads of other addresses in the same set help only if each hits too: the line fills of single reads all replace
+/// the same way. `flush` in ../tools/run_ram.py reads each address twice for this.
 #[test]
 fn stale_code() {
     const F: u32 = 0x70_0000;
@@ -299,11 +300,12 @@ fn stale_code() {
     assert_eq!(call(&mut m), 2);
     m.bus.write32(0xa000_0000 | F, gives(4)[0]);
     assert_eq!(call(&mut m), 2);
-    // `flush`: reads of other addresses that use the same line
-    for k in 1..9 {
-        m.bus.read32(F - k * 0x1000);
+    for (times, result) in [(1, 2), (2, 4)] {
+        for k in 1..9 {
+            (0..times).for_each(|_| _ = m.bus.read32(F - k * 0x1000));
+        }
+        assert_eq!(call(&mut m), result);
     }
-    assert_eq!(call(&mut m), 4);
 }
 
 /// The stock firmware in its home menu, switched on at 01:11:41

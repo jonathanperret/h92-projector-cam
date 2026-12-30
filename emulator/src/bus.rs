@@ -238,7 +238,7 @@ impl Bus {
         }
         // Read again after it: the line that had to go may have been written to this same memory
         if self.fill(a) {
-            if let Some(v) = self.cache.read(a, n, self.pc, &self.sdram[..]) {
+            if let Some(v) = self.cache.filled(a, n, self.pc, &self.sdram[..]) {
                 return v;
             }
         }
@@ -310,14 +310,14 @@ impl Bus {
         // The CPU fetches two instructions ahead: in the next line, when this is one of the last two of its line
         let ahead = a.wrapping_add(2 * n as u32);
         if a as usize & 15 >= 16 - 2 * n && !self.cache.reads_through(ahead) {
-            self.fetch_ahead(ahead);
+            self.fetch_line(ahead);
         }
         v
     }
     #[inline(never)]
-    fn fetch_ahead(&mut self, a: u32) {
-        if self.cache.caches(a) && !self.cache.hit(a) {
-            self.fill(a);
+    fn fetch_line(&mut self, a: u32) {
+        if self.cache.caches(a) && !self.cache.hit(a) && self.fill(a) {
+            self.cache.hit(a);
         }
     }
     #[inline(never)]
@@ -329,6 +329,7 @@ impl Bus {
             }
             self.next_fetch = a.wrapping_add(n as u32);
         }
+        self.fetch_line(a);
         self.read(a, n)
     }
 

@@ -249,29 +249,39 @@ The address is the normal one, from 0. While bit 2 of +0x0 is 0, invalidating lo
 the memory. A write through `0xA0000000` changes the memory only, and the line is then stale
 (*seen*).
 
-**Which line a line fill replaces**: *seen* on 16 sets with
-[cache](../examples.md#cache-how-it-works): after reads of lines A, B, C, D, A and E of a set, B is
-gone; and when B is then read again, C and D stay. *Inferred*: **the way after the one last used in
-the set**, in turn, whether the last use was a line fill, a read or a write that hits, or a fetch of
-the two instructions ahead of the one that runs. Of the rules tried in the emulator with the same
-programs, only this one also gives what [invalidate](../examples.md#invalidate-see-what-dma-wrote)
-found:
+**Which line a line fill replaces**: an invalid way if there is one (*seen*); otherwise **the way
+after the one last used in the set** (*inferred*). *Seen* on 16 sets, with
+[cache](../examples.md#cache-how-it-works) and
+[replace](../examples.md#replace-which-way-a-line-fill-replaces), after reads of lines A, B, C, D:
 
-| Rule | cache, argument 0 | Stale words of 4096 | Of 1024 |
+- A read or written again, then E read: B is gone, C and D stay. So a read or a write that hits is a
+  use of the way.
+- A read again, then E and F read: B is gone, C and D stay. F took the way of E: **the line
+  fill of a data read is no use of the way**, only a later hit is.
+- Running the last instruction of a line brings the next line in: the CPU fetches two instructions
+  ahead.
+
+**The line fill of a fetch is a use** (*inferred*): the rule above then gives what
+[invalidate](../examples.md#invalidate-see-what-dma-wrote) found, and otherwise 24 words more, all in
+two sets where the program fetches one instruction ahead of a line and no more. The rules tried in
+the emulator with the same programs:
+
+| Rule | replace, argument 2 | Stale words of 4096 | Of 1024 |
 |---|---|---|---|
 | **Camera** (*seen*) | 16 0 16 16 | 3728 | 996 |
-| The way after the last used one | 16 0 16 16 | 3728 | 992 to 1024 |
-| The same, without the fetches ahead | 16 0 16 16 | 3744 | 992 to 1024 |
-| The same, but a write that hits is no use | 16 0 16 16 | 3728 | 1024 |
-| The way after the last that was hit; the longest without a hit | 16 0 16 16 | 3752 | 996 to 1024 |
-| The lowest way without a recent hit | 16 0 16 16 | 1392 to 2800 | 1024 |
-| The way after the last used one of all sets | 16 0 16 16 | 960 to 1750 | 1020 to 1024 |
-| In turn; the one not used for longest; a tree; at random | Others | | |
+| **The way after the last used one**; hits and the line fills of fetches are uses | The same | 3728 | 992 to 1024 |
+| The same, but no line fill is a use | The same | 3752 | 996 to 1024 |
+| The same, but every line fill is a use | 16 0 0 16 | 3728 | 992 to 1024 |
+| The way without a use for longest, or a tree that pairs ways 0 and 2; only if their order starts anew at an invalidation or a line fill of an invalid way | The same | 3728 | 1024 |
+| The lowest way without a recent use | The same | 1384 to 2728 | 1024 |
+| The way after the last used one of all sets | The same | 876 to 980 | 1012 to 1024 |
 
 The range for 1024 words depends on what other code left in the cache before, which on the camera is
-not known: 996 is within it, but not predicted. **Not determined**: whether an invalid way is filled
-first, or the way after the last used one even then. Both give all the above. The test is
-[replace](../examples.md#replace-which-way-a-line-fill-replaces), not run on the camera yet.
+not known: 996 is within it, but not predicted. A test of a single fetch is
+[open](../open-questions.md#chip).
+
+So single reads of other addresses may not evict a line, as they all replace the same way
+(*inferred*). Invalidate the line instead.
 
 **What the stock firmware does**: it starts with the cache off, invalidates all four ways and sets
 +0x0 to 3 (`0x18158`). `0x17FEC` invalidates a range, `0x17F5C` writes one back to memory, which
@@ -306,10 +316,10 @@ are set (*guess*). The watchdog is modelled, with a period that doubles at each 
 
 The cache is modelled for its contents: DMA, codecs, scalers, microphone and USB write the memory
 only, so what was *seen* around DMA happens there too, and `h92emu` lists at its end the
-instructions that read stale data. A line fill replaces the way after the last used one. *Guesses*:
-an invalid way is filled first; with write back, a write that misses does a line fill; an invalidate
-command takes locked lines too; the lockdown command does a line fill; the write buffer is always
-empty. The two counters are not modelled, and the tag of an invalid line reads 0.
+instructions that read stale data. Its line fills replace as described above. *Guesses*: of several
+invalid ways the lowest is filled; with write back, a write that misses does a line fill; an
+invalidate command takes locked lines too; the lockdown command does a line fill; the write buffer
+is always empty. The two counters are not modelled, and the tag of an invalid line reads 0.
 
 The table's last column is added to the 2 cycles of the instruction: 17.6 for a line fill, 16.2 for
 a read or a fetch through `0xA0000000`, 6 for a write there, 5 for a read of the internal RAM or of
