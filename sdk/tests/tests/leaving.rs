@@ -116,7 +116,9 @@ fn to_the_stock_firmware_over_usb() {
     let flash = dump("flash.bin");
     let image = &flash[0x200..0x200 + 0xB_5400];
     // Between the words that differ
-    let changed = [0x2_02B0, 0x2_A7E8, 0x2_A7EC, 0x2_A7F0, 0x6_5B0C, 0x6_5B10];
+    let changed = [
+        0x1_9320, 0x1_9474, 0x1_9494, 0x1_97DC, 0x2_02B0, 0x2_A7E8, 0x2_A7EC, 0x2_A7F0, 0x6_5B0C, 0x6_5B10,
+    ];
     let mut from = 0;
     let mut parts = vec![];
     for end in changed.into_iter().chain([image.len()]) {

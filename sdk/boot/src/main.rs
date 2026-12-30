@@ -7,8 +7,15 @@
 #![cfg_attr(target_os = "none", no_std)]
 #![cfg_attr(target_os = "none", no_main)]
 
+/// The same list as in the crate `h92`, which this program does not depend on
+#[cfg(all(target_os = "none", feature = "rehearse"))]
+#[path = "../../h92/src/silent.rs"]
+mod silent;
+
 #[cfg(target_os = "none")]
 mod stage {
+    #[cfg(feature = "rehearse")]
+    use crate::silent::SILENT;
     use core::arch::{asm, global_asm};
     use core::ptr::addr_of;
     use gpcv2247f::regs::adc::*;
@@ -124,24 +131,12 @@ _start:
     /// than the one known.
     #[cfg(feature = "rehearse")]
     fn silence() -> bool {
-        /// Its place in the program, the word there, the new one (`soc/audio.md`, "To silence the stock firmware")
-        const CHANGES: [(u32, u32, u32); 6] = [
-            // The player of the keys' sounds, the music and the voices returns 0 without playing
-            (0x6_5B0C, 0xE59F_0328, 0xE3A0_0000),
-            (0x6_5B10, 0xEB00_0745, 0xEA00_0021),
-            // The volume: 0 at the set-up, and 0 whatever is asked for
-            (0x1_9320, 0xE3A0_1010, 0xE3A0_1000),
-            (0x1_97DC, 0xE182_0000, 0xE1A0_0002),
-            // The last stage is switched on neither at the set-up nor for a sound
-            (0x1_9494, 0xE52D_E004, 0xE1A0_F00E),
-            (0x1_9474, 0x1381_100F, 0xE1A0_0000),
-        ];
-        if CHANGES.iter().any(|c| word(RAM + c.0) != c.1) {
+        if SILENT.iter().any(|c| word(RAM + c.0 as u32) != c.1) {
             return false;
         }
-        for (at, _, new) in CHANGES {
+        for c in SILENT {
             // SAFETY: in the copy that `load` has just made
-            unsafe { ((RAM + at) as *mut u32).write_volatile(new) }
+            unsafe { ((RAM + c.0 as u32) as *mut u32).write_volatile(c.2) }
         }
         true
     }

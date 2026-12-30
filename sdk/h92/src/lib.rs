@@ -36,6 +36,8 @@ mod rt;
 pub mod screen;
 pub mod sensor;
 pub mod serial;
+#[cfg(target_os = "none")]
+mod silent;
 pub mod sound;
 pub mod usb;
 
