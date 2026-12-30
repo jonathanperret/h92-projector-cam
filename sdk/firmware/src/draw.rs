@@ -118,6 +118,18 @@ impl Canvas<'_> {
             self.column(x, a.y, a.y + a.h, colour);
         }
     }
+    /// Darkens what is there, so that words on it can be read.
+    pub fn shade(&mut self, a: Area) {
+        for x in a.x.max(0)..(a.x + a.w).min(W) {
+            for y in a.y.max(0)..(a.y + a.h).min(H) {
+                if let Some(i) = Frame::index(x, y) {
+                    let p = &mut self.0 .0[i];
+                    // A quarter of each colour
+                    *p = *p >> 2 & 0x39E7;
+                }
+            }
+        }
+    }
     /// A rectangle with round corners.
     pub fn round(&mut self, a: Area, radius: i32, colour: Colour) {
         let r = radius.min(a.w / 2).min(a.h / 2).max(0);

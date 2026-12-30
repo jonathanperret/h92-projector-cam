@@ -1,5 +1,5 @@
 //! Our firmware in the emulator. Each test leaves its pictures in `sdk/target/pictures`, to be looked at.
-use h92_app_tests::{Camera, SECOND, built, empty_card, files, fill, read};
+use h92_app_tests::{Camera, SECOND, built, close, empty_card, files, fill, read};
 use h92emu::machine::Stop;
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -88,6 +88,12 @@ impl Firmware {
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join(format!("{name}.ppm")), self.0.m.bus.screen.ppm()).unwrap();
         self.0.m.bus.screen.rgb()
+    }
+    /// Pictures on the screen in a second
+    fn rate(&mut self) -> u64 {
+        let before = self.0.m.bus.screen.count;
+        self.run(1000);
+        self.0.m.bus.screen.count - before
     }
     fn projects(&self) -> bool {
         self.0.m.bus.projection().is_some()
@@ -362,6 +368,141 @@ fn the_card_for_a_computer() {
     f.press(&[OK]);
     f.run(500);
     f.picture("computer-again");
+}
+
+/// The test picture, in an area of the screen.
+fn shows_the_scene(f: &Firmware, (left, top): (usize, usize), (width, height): (usize, usize)) {
+    for (x, y, colour) in [
+        (60, 90, [255, 255, 0]),
+        (100, 90, [0, 255, 255]),
+        (140, 90, [0, 255, 0]),
+        (180, 90, [255, 0, 255]),
+        (220, 90, [255, 0, 0]),
+        (260, 90, [0, 0, 255]),
+        (160, 140, [40, 70, 110]),
+    ] {
+        let p = f.0.m.bus.screen.pixel(left + x * width / 320, top + y * height / 240);
+        assert!(close(p, colour, 24), "({x}, {y}) is {p:?}, not {colour:?}");
+    }
+}
+/// Width and height in a JPEG file's header
+fn jpeg_size(d: &[u8]) -> (usize, usize) {
+    let at = d.windows(2).position(|w| w == [0xFF, 0xC0]).unwrap();
+    let side = |at: usize| (d[at] as usize) << 8 | d[at + 1] as usize;
+    (side(at + 7), side(at + 5))
+}
+
+#[test]
+fn photos() {
+    let mut f = Firmware::with(Some(card(&[("PHOTO/PHO00041.JPG", b"another")])), false, 0);
+    f.run(700);
+    f.press(&[SHUTTER]);
+    f.run(1500);
+    f.picture("camera-live");
+    shows_the_scene(&f, (0, 0), (320, 240));
+    let plain = f.rate();
+    f.press(&[SHUTTER]);
+    f.run(400);
+    f.picture("camera-photo");
+    shows_the_scene(&f, (0, 0), (320, 240));
+    f.run(1500);
+    // Grey, twice as large
+    f.press(&[RIGHT]);
+    f.run(300);
+    f.picture("camera-grey");
+    f.hold(RIGHT, 1200);
+    f.run(300);
+    f.picture("camera-zoom");
+    let changed = f.rate();
+    println!("{plain} live pictures in a second, {changed} with zoom and effect");
+    assert!(plain >= 25 && changed >= 15);
+    f.press(&[SHUTTER]);
+    f.run(3000);
+    f.press(&[LEFT, OK]);
+    f.run(300);
+    f.picture("camera-timer");
+    f.press(&[SHUTTER]);
+    f.run(1000);
+    f.picture("camera-counts");
+    f.run(4500);
+    f.press(&[OK, OK, OK]);
+    f.picture("camera-burst");
+    f.press(&[SHUTTER]);
+    f.run(4000);
+    let said = f.0.said();
+    f.power(200);
+    f.run(300);
+    f.picture("camera-left");
+    // Of the card, only that it has no settings yet
+    assert!(!said.contains("photo:") && said.matches("card:").count() == 1, "{said}");
+    // The sensor is off
+    let lines = |f: &Firmware| f.0.m.bus.per.scaler[1].last_camera_line;
+    let last = lines(&f);
+    f.run(300);
+    assert_eq!(lines(&f), last);
+
+    let mut after = f.0.card().to_vec();
+    let card = files(&mut after);
+    assert_eq!(read(&card, "PHOTO/PHO00041.JPG"), b"another");
+    let folder = card.root_dir().open_dir("PHOTO").unwrap();
+    let sizes: Vec<_> = folder
+        .iter()
+        .map(|e| e.unwrap())
+        .filter(|e| e.is_file() && e.file_name() != "PHO00041.JPG")
+        .map(|e| {
+            let d = read(&card, &format!("PHOTO/{}", e.file_name()));
+            let out = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../target/pictures");
+            std::fs::write(out.join(e.file_name()), &d).unwrap();
+            (e.file_name(), jpeg_size(&d))
+        })
+        .collect();
+    let zoomed = [(480, 360); 5];
+    let expected = std::iter::once((960, 720)).chain(zoomed);
+    let expected: Vec<_> = (42..).map(|n| format!("PHO{n:05}.JPG")).zip(expected).collect();
+    assert_eq!(sizes, expected);
+    drop(folder);
+    drop(card);
+
+    // The stock firmware's Album shows the last one
+    let mut m = h92_app_tests::stock_firmware();
+    m.bus.per.sdc.card = Some(h92emu::periph::sdc::Card::new(after));
+    m.power_key(true);
+    m.run_for(1.2);
+    m.power_key(false);
+    m.run_for(4.0);
+    for key in [RIGHT, RIGHT, OK, OK] {
+        m.hold(Some(key));
+        m.run_for(0.15);
+        m.hold(None);
+        m.run_for(1.5);
+    }
+    let f = Firmware(Camera { m });
+    f.picture("camera-in-the-stock-album");
+}
+
+/// What stops a photo: no card, and a card that is full. The live picture goes on.
+#[test]
+fn photos_that_cannot_be_kept() {
+    let mut f = Firmware::app();
+    f.press(&[SHUTTER]);
+    f.run(1500);
+    f.press(&[SHUTTER]);
+    f.run(500);
+    f.picture("camera-no-card");
+    shows_the_scene(&f, (0, 0), (320, 240));
+    let mut full = empty_card(40, fatfs::FatType::Fat32);
+    let free = files(&mut full).stats().unwrap().free_clusters() as usize * 512;
+    // Room for the folder and less than a photo
+    fill(&mut full, &[("big", &vec![0; free - 8 * 512])]);
+    f.0.m.bus.per.sdc.card = Some(h92emu::periph::sdc::Card::new(full));
+    f.run(3000);
+    f.press(&[SHUTTER]);
+    f.run(1500);
+    f.picture("camera-full");
+    let mut after = f.0.card().to_vec();
+    let on_it = files(&mut after);
+    let folder = on_it.root_dir().open_dir("PHOTO").unwrap();
+    assert_eq!(folder.iter().filter(|e| e.as_ref().unwrap().is_file()).count(), 0);
 }
 
 #[test]

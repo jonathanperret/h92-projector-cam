@@ -4,14 +4,19 @@
 
 #[cfg(target_os = "none")]
 mod camera {
+    use core::cell::Cell;
+    use critical_section::Mutex;
     use firmware::app::{App, State};
-    use firmware::board::{AppFile, Board, Cable, FileError, Files};
+    use firmware::board::{AppFile, Board, Cable, FileError, Files, Lens};
+    use firmware::photo::{self, Effect, ZOOMS};
     use h92::card;
     use h92::chip::system;
     use h92::exec;
+    use h92::image::{self, fit, jpeg_size};
     use h92::keys::Event;
     use h92::prelude::*;
-    use h92::screen::Frame;
+    use h92::screen::{Frame, HEIGHT, WIDTH};
+    use h92::sensor::Size as SensorSize;
     use h92::usb::DiskEnd;
 
     // The apps come back to it
@@ -33,11 +38,118 @@ mod camera {
     const FAREWELL: Micros = Micros::from_millis(700);
     const FAREWELL_EMPTY: Micros = Micros::from_millis(2500);
 
+    type Table = Option<(Effect, Vec<u16>)>;
+    /// Changes the colours, by a table that is made once for each effect.
+    fn change(table: &mut Table, effect: Effect, pixels: &mut [u16]) {
+        if effect == Effect::None {
+            return;
+        }
+        if table.as_ref().is_none_or(|(e, _)| *e != effect) {
+            *table = Some((effect, (0..=u16::MAX).map(|p| effect.pixel(p)).collect()));
+        }
+        if let Some((_, new)) = table {
+            for p in pixels {
+                *p = new[*p as usize];
+            }
+        }
+    }
+
     struct Camera {
         h: H92,
         /// The clock's last answer, and when: it takes a while to ask
         date: Option<DateTime>,
         asked: Option<Instant>,
+        /// An effect, and the new pixel for each old one
+        effect: Table,
+    }
+    /// The date for new files
+    static FILE_TIME: Mutex<Cell<card::Time>> = Mutex::new(Cell::new(card::Time::DEFAULT));
+
+    impl Camera {
+        fn card(&mut self) -> Result<card::Fs, FileError> {
+            let fs = self.h.card.mount().map_err(told)?;
+            if let Some(d) = self.date() {
+                let time = card::Time {
+                    year: d.year,
+                    month: d.month,
+                    day: d.day,
+                    hour: d.hour,
+                    minute: d.minute,
+                    second: d.second,
+                };
+                critical_section::with(|cs| FILE_TIME.borrow(cs).set(time));
+            }
+            fs.set_clock(|| critical_section::with(|cs| FILE_TIME.borrow(cs).get()));
+            Ok(fs)
+        }
+        fn next_live(&mut self, zoom: usize, effect: Effect) -> Result<(), image::Error> {
+            let H92 {
+                sensor,
+                i2c,
+                images,
+                screen,
+                ..
+            } = &mut self.h;
+            let rows = sensor.next_frame(i2c)?;
+            if zoom > 0 {
+                let part = photo::middle(&rows.0, WIDTH, ZOOMS[zoom].live)?;
+                rows.0.copy_from_slice(images.scale(&part, WIDTH, HEIGHT)?.pixels());
+            }
+            change(&mut self.effect, effect, &mut rows.0);
+            Ok(screen.draw_rows(rows)?)
+        }
+        fn photo(&mut self, zoom: usize, effect: Effect) -> Result<Vec<u8>, image::Error> {
+            const QUALITY: u8 = 90;
+            let file = self.h.sensor.take_photo(QUALITY)?;
+            if zoom == 0 && effect == Effect::None {
+                return Ok(file);
+            }
+            let mut picture = self.h.images.decode_jpeg(&file)?;
+            drop(file);
+            if zoom > 0 {
+                picture = photo::middle(picture.pixels(), picture.width(), ZOOMS[zoom].photo)?;
+            }
+            change(&mut self.effect, effect, picture.pixels_mut());
+            self.h.images.encode_jpeg(&picture, QUALITY)
+        }
+        fn show_photo(&mut self, file: &[u8]) -> Result<(), image::Error> {
+            let (w, h) = jpeg_size(file)?;
+            let (w, h) = fit(w, h, WIDTH, HEIGHT);
+            let picture = self.h.images.decode_jpeg_to(file, w, h)?;
+            self.h.screen.frame().fill(0);
+            let area = picture.fit(self.h.screen.bounding_box());
+            self.h.screen.draw_image(&picture, area);
+            Ok(())
+        }
+    }
+    fn worked<E: core::fmt::Debug>(what: &str, r: Result<(), E>) -> bool {
+        if let Err(e) = &r {
+            println!("{what}: {e:?}");
+        }
+        r.is_ok()
+    }
+
+    impl Lens for Camera {
+        fn open(&mut self) -> bool {
+            let on = self.h.sensor.start(&mut self.h.i2c, SensorSize::Middle);
+            worked("sensor", on)
+        }
+        fn close(&mut self) {
+            self.h.sensor.stop(&mut self.h.i2c);
+            self.effect = None;
+        }
+        fn live(&mut self, zoom: usize, effect: Effect) -> bool {
+            let done = self.next_live(zoom, effect);
+            // A photo that failed has switched it off
+            worked("live picture", done) || self.open() && worked("live picture", self.next_live(zoom, effect))
+        }
+        fn shoot(&mut self, zoom: usize, effect: Effect) -> Option<Vec<u8>> {
+            let photo = self.photo(zoom, effect);
+            photo.inspect_err(|e| println!("photo: {e:?}")).ok()
+        }
+        fn view(&mut self, file: &[u8]) -> bool {
+            worked("photo on the screen", self.show_photo(file))
+        }
     }
     const ASK_CLOCK: Micros = Micros::from_millis(250);
     /// How long the card is lent without a cable in the socket
@@ -48,7 +160,8 @@ mod camera {
             Micros(Instant::now().as_micros())
         }
         fn key(&mut self) -> Option<Event> {
-            self.h.keys.poll()
+            // The camera's live picture leaves few turns in a second
+            self.h.keys.poll_settled()
         }
         fn battery(&self) -> u16 {
             self.h.keys.battery_raw()
@@ -89,6 +202,9 @@ mod camera {
             self.h.sound.set_volume(volume)
         }
         fn files(&mut self) -> &mut dyn Files {
+            self
+        }
+        fn lens(&mut self) -> &mut dyn Lens {
             self
         }
         fn start_app(&mut self, path: &str, state: u32) {
@@ -132,7 +248,7 @@ mod camera {
 
     impl Files for Camera {
         fn read(&mut self, path: &str) -> Result<Vec<u8>, FileError> {
-            self.h.card.mount().and_then(|fs| fs.read(path)).map_err(told)
+            self.card()?.read(path).map_err(told)
         }
         fn write(&mut self, path: &str, content: &[u8]) -> Result<(), FileError> {
             let write = |fs: card::Fs| {
@@ -143,7 +259,24 @@ mod camera {
                 }
                 fs.write(path, content)
             };
-            self.h.card.mount().and_then(write).map_err(told)
+            write(self.card()?).map_err(told)
+        }
+        fn add(&mut self, path: &str, content: &[u8]) -> Result<(), FileError> {
+            let fs = self.card()?;
+            if fs.exists(path) {
+                return Err(FileError::Exists);
+            }
+            let done = self.write(path, content);
+            if done.is_err() {
+                // What there is of it
+                let _ = fs.delete(path);
+            }
+            done
+        }
+        fn list(&mut self, folder: &str) -> Result<Vec<String>, FileError> {
+            let all = self.card()?.list(folder).map_err(told)?;
+            let files = all.into_iter().filter(|e| !e.is_folder && !e.is_hidden);
+            Ok(files.map(|e| e.name).collect())
         }
         fn present(&mut self) -> bool {
             self.h.card.is_present() || self.h.card.start().is_ok()
@@ -184,6 +317,7 @@ mod camera {
             h,
             date: None,
             asked: None,
+            effect: None,
         };
         let mut app = App::new(&mut camera);
         while app.step(&mut camera) == State::Running {}

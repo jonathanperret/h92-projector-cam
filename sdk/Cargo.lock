@@ -113,6 +113,7 @@ version = "0.1.0"
 name = "firmware"
 version = "0.1.0"
 dependencies = [
+ "critical-section",
  "h92",
  "launcher",
 ]

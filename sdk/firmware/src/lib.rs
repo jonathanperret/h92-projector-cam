@@ -12,6 +12,7 @@ pub mod board;
 pub mod draw;
 pub mod idle;
 pub mod input;
+pub mod photo;
 pub mod screens;
 pub mod settings;
 pub mod text;

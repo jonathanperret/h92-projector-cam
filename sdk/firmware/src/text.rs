@@ -111,6 +111,16 @@ texts! {
     no: "No", "Non";
     done: "Done", "C'est fait";
     not_saved: "Not saved: no card", "Pas enregistré : pas de carte";
+    // Camera
+    grey: "Grey", "Gris";
+    sepia: "Sepia", "Sépia";
+    negative: "Negative", "Négatif";
+    strong: "Vivid", "Vif";
+    warm: "Warm", "Chaud";
+    cold: "Cold", "Froid";
+    card_full: "The card is full", "La carte est pleine";
+    photo_fails: "No photo was taken", "La photo a échoué";
+    lens_fails: "The camera does not work", "L'appareil ne marche pas";
     // Apps
     no_card: "No memory card", "Pas de carte mémoire";
     no_apps: "No apps on the card", "Pas d'applis sur la carte";

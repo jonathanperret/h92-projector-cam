@@ -29,6 +29,20 @@ listens to the silent build.
 
 When the screen is dark, the first key only lights it.
 
+In Camera:
+
+| Key | |
+|---|---|
+| Camera | Takes a photo, or starts the self-timer or the burst |
+| Check mark | One photo; after 3, 5 or 10 s; 3 or 5 photos in a row |
+| Left, Right | The colours: as they are, grey, sepia, negative, vivid, warm, cold |
+| Left, Right held | Zoom: 1, 1.5, 2 and 3 times |
+| Any key | Stops the self-timer |
+
+A photo is what the image sensor gives: 960 x 720 pixels, or the part that the zoom leaves of it,
+not enlarged. Without a memory card none is taken. The number of a new photo follows the highest one
+on the card, and no file is written over.
+
 ## Features
 
 What the stock firmware does was tried in the [emulator](../../emulator/README.md) and read in its
@@ -46,7 +60,7 @@ code ([notes](../../docs/notes/firmware.md)). *Waits for*: the driver that must 
 | Switching off | Power key, time-out (off, 1, 3 or 5 minutes), empty battery. The projector always goes out first | Done | |
 | Battery, charger screen | Battery steps of the stock firmware; "Charging" when switched on with the charger in | Done | USB, to tell a charger from a computer |
 | Settings | Date and time, volume, photo size, video size, loop recording, time-outs, language, defaults, version, format | Done, but for formatting | Formatting a card in the SDK's interface |
-| Photos | `PHOTO/PHOnnnnn.JPG`, 1M to 48M, burst of 3 and 5, self-timer of 3, 5 and 10 s, zoom, colour effects | | Image sensor, scaler, JPEG, card |
+| Photos | `PHOTO/PHOnnnnn.JPG`, burst of 3 and 5, self-timer of 3, 5 and 10 s, zoom, colour effects of our own. The stock firmware's Album shows them | Done, but for the sizes: the setting 1M to 48M has no effect yet | An encoder in the SDK that takes a photo in parts: one of 48M does not fit in the memory |
 | Video | `VIDEO/MOVnnnnn.AVI`, Motion JPEG with sound, 720P and 1080P, loop recording | | The same, and microphone |
 | Album | Photos, videos, favourites (`SYSTEM/forva.bat`, same format), deletion, slide show after 20 s | | JPEG, card, sound |
 | Music | MP3 files of `MP3` | | Sound, card; an MP3 decoder fast enough for 144 MHz |
