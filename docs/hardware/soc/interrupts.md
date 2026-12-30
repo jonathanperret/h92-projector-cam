@@ -66,7 +66,9 @@ a line that is switched off (*read*, *run*).
 **Examples:** [lines](../examples.md#lines-the-external-interrupt-lines),
 [handler](../examples.md#handler-an-interrupt-at-each-projector-refresh).
 
-**In the emulator**: line 0 only; lines 1 and 2 never get an edge.
+**In the emulator**: lines 0 and 1 follow `IOC12` and `IOC13`, each with the edge asked for, with the
+interrupt masked too; line 2 never gets an edge. *Guesses*: the edge bit of line 0 works like that
+of line 1, and a flag comes also while its line's enable bit is 0.
 
 ## Emulator and sources
 

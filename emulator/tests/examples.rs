@@ -373,7 +373,8 @@ fn ask_beside_firmware(m: &mut Machine, name: &str, arg: u32) -> [u32; 7] {
 
 /// ../tools/ram/invert.bin beside the stock firmware: it finds the pins and the controller as the stock firmware's own
 /// set-up leaves them, puts
-/// them back, and pictures go on, in inverted colours. The levels read on the pins are not modelled.
+/// them back, and pictures go on, in inverted colours. The levels on the pins are the command's, and IOB0 reads 0, as on
+/// the camera.
 #[test]
 fn invert() {
     // The stock firmware's: not 0 while its picture is on its way
@@ -401,8 +402,12 @@ fn invert() {
         let before = regs(&mut m);
         let r = ask_beside_firmware(&mut m, "invert", command);
         println!("invert, {command:#x}: {r:x?}, registers {before:x?}");
-        let result = if sending { 2 } else { 1 };
-        assert_eq!(r[..5], [result, 0, 0, 0x20d4, 0x20d4]);
+        let want = if sending {
+            [2, 0, 0]
+        } else {
+            [1, command, 0x2c]
+        };
+        assert_eq!((&r[..3], &r[3..5]), (&want[..], &[0x20d4; 2][..]));
         assert_eq!(regs(&mut m), before);
         assert_eq!(
             m.bus.per.panel.shows(),
@@ -493,7 +498,7 @@ fn sensor() {
         let ctrl = if clock { 0x2902 } else { 0x0802 };
         let source = if input { 0x8119 } else { 0x8102 };
         let tg = if clock { 0x4880 } else { 0x4080 };
-        assert_eq!(r[3..], [0x800e, ctrl, source, tg]);
+        assert_eq!(r[3..], [0x800f, ctrl, source, tg]);
         assert_eq!(SENSOR_REGS.map(|(a, _)| (a, e.reg(a))), SENSOR_REGS);
         // Each value that differs from the one before is put back, and nothing else is written
         let on_and_off = |on, a, v, old| {
@@ -626,7 +631,7 @@ fn sensor_beside_queue() {
         let r = e.ask(0);
         println!("sensor beside the queue: {r:x?}");
         assert_eq!(r[..3], read);
-        assert_eq!(r[3], 0x810e);
+        assert_eq!(r[3], 0x810f);
         let left = state(&mut e);
         assert_eq!(left, [0x02, 0x90, 0x10, 0xcf, 0x01]);
         assert!(!e.m.bus.per.i2c.pending());
@@ -643,6 +648,8 @@ fn sensor_beside_queue() {
 
 const PORT_C: u32 = 0xc000_0040;
 const PORT_C_OUTPUT: u32 = PORT_C + 4;
+/// IOC12 and IOC13 in the level of port C
+const REFRESHES: u32 = 3 << 12;
 /// As the stock firmware leaves the port in disk mode: output, direction, attribute
 const PORT_C_USUAL: [u32; 3] = [0xb0, 0xf1, 0xf1];
 const TIMERD_CTRL: u32 = 0xc002_0060;
@@ -702,8 +709,8 @@ fn projector() {
         println!("projector, argument {arg}: {r:x?}, {on:.4} s");
         assert!((on / seconds - 1.0).abs() < 0.001);
         assert_eq!((r[0], &r[1..4]), (1, &PORT_C_USUAL[..]));
-        // The emulator has no input level for a pin that is an output
-        assert_eq!(r[4..6], [0xf0 << 16, 0xb0 << 16]);
+        // Output and input: the pin is at the level that it is given
+        assert_eq!([r[4], r[5]].map(|v| v & !REFRESHES), [0xf0_00f0, 0xb0_00b0]);
         assert!(((r[6] * 256) as f64 / 144e6 / on - 1.0).abs() < 0.001);
         // Nothing but that bit, once each way
         let port: Vec<_> = written(&e.m);
@@ -898,7 +905,8 @@ fn projector_beside_firmware() {
              meanwhile, {ms} ms apart at most",
             r[6] >> 24
         );
-        assert_eq!((r[0], r[4], r[5]), (1, 0xf0 << 16, 0xb0 << 16));
+        let levels = [r[4], r[5]].map(|v| v & !REFRESHES);
+        assert_eq!((r[0], levels), (1, [0xf0_00f0, 0xb0_00b0]));
         assert!((on / seconds - 1.0).abs() < 0.01);
         assert!((r[6] >> 24).abs_diff((seconds * 100.0) as u32) <= 1);
         assert!(ms <= 70 && feeds >= (seconds * 15.0) as u32);
@@ -1016,18 +1024,10 @@ fn tear_refresh() {
 fn tear_free() {
     tear(3, 25);
 }
-/// The projector's signal is not modelled: the program gives up, and puts all back
+/// At the projector's refresh, 49.26 a second here
 #[test]
 fn tear_projector() {
-    let mut c = disk_mode("tear");
-    let m = &mut c.m;
-    let regs = |m: &mut Machine| {
-        [KECON, IRQMASK, TFT2_CTRL, 0xd050_01e0].map(|a| m.bus.per.read(a, m.cpu.steps).0)
-    };
-    let before = regs(m);
-    let r = ask_over_usb(m, 5, |_| ());
-    assert_eq!(r[..2], [2, 0]);
-    assert_eq!(regs(m), before);
+    tear(5, 20);
 }
 #[test]
 fn tear_late() {
@@ -1211,8 +1211,8 @@ fn refresh_limits() {
     }
 }
 
-/// Lines 1 and 2 get no edge in the emulator: here the test makes a projector's signal, 100 Hz, and lets one of them
-/// follow its rises or its falls. Shows that the program tells these apart, and puts everything back.
+/// Line 1 follows the projector's refresh, IOC13, at the edge that the program asks for, and line 2 nothing, as on the
+/// camera: there, 13 flags for 13 rises and 12 for 12 falls.
 #[test]
 fn lines() {
     let mut c = disk_mode("lines");
@@ -1221,40 +1221,26 @@ fn lines() {
         [KECON, IRQMASK, 0xd010_0054].map(|a| m.bus.per.read(a, m.cpu.steps).0 & !0x1c0)
     };
     let before = regs(m);
-    for (arg, line, falls) in [(1, 1, false), (2, 2, true), (1, 0, false)] {
+    for (arg, fall) in [(1, 0), (2, 1)] {
         m.bus.log.entries.clear();
-        let (mut last, start) = (0, m.cpu.steps);
-        let r = ask_over_usb(m, arg, |m| {
-            let level = ((m.cpu.steps - start) * CYCLES_PER_INSTRUCTION / 144_000 % 10 < 2) as u32;
-            if level != last {
-                last = level;
-                m.bus.per.write(PORT_C, level << 13, 1 << 13, m.cpu.steps);
-                if line != 0 && (level == 0) == falls {
-                    m.bus.per.intc.edge(line);
-                }
-            }
-        });
+        let r = ask_over_usb(m, arg, |_| ());
         println!("lines, argument {arg}: {r:x?}");
         let bytes = |i: usize| r[i].to_le_bytes();
-        let on = if arg == 1 { 0x3f } else { 0x0f };
-        assert_eq!((r[0], bytes(1)[3]), (1, on));
-        assert!(
-            (11..=13).contains(&bytes(1)[0]),
-            "line 0, 49.76 Hz for 0.25 s"
-        );
-        assert!((24..=26).contains(&bytes(2)[2]) && (24..=26).contains(&bytes(2)[3]));
-        for l in 1..=2 {
-            let (n, with) = (bytes(1)[l as usize], bytes(l as usize + 2));
-            if l == line {
-                assert!((24..=26).contains(&n));
-                // The first may have come just before the first look at the pin
-                let seen = with[2 + falls as usize];
-                assert!(seen == n || seen + 1 == n);
-                assert_eq!(with.iter().map(|&w| w as u32).sum::<u32>(), seen as u32);
-            } else {
-                assert_eq!((n, with), (0, [0; 4]));
-            }
-        }
+        let [line_0, line_1, line_2, kecon] = bytes(1);
+        assert_eq!((r[0], kecon), (1, if arg == 1 { 0x3f } else { 0x0f }));
+        assert!((11..=13).contains(&line_0) && (11..=13).contains(&line_1));
+        assert_eq!(line_2, 0);
+        // Rises and falls of IOC12, then of IOC13
+        let changes = bytes(2);
+        assert!(changes.iter().all(|n| (11..=13).contains(n)));
+        // Line 1 with each of these: with its own edge of IOC13, though one of IOC12 may come in the same look. The
+        // first flag may have come just before the first look at the pin
+        let with = bytes(3);
+        assert!(line_1 - with[2 + fall] <= 1 && with[3 - fall] == 0);
+        assert!(with[0] <= 1 && with[1] <= 1);
+        // Line 0 with the rises of IOC12, whatever the argument
+        assert!(line_0 - bytes(6)[0] <= 1);
+        assert_eq!(r[4], 0);
         assert_eq!(regs(m), before);
         assert_eq!(written_by_program(m), [KECON, IRQMASK]);
     }
@@ -1286,7 +1272,7 @@ fn lines_limits() {
     assert_eq!((e.reg(KECON) & 0x3f, e.reg(IRQMASK)), (9, 0xdaec_6650));
 }
 
-/// The test makes the projector's signal, 100 Hz, as in `lines`
+/// One interrupt for each refresh of the projector, with the pin still at 1, as on the camera.
 #[test]
 fn handler() {
     let mut c = disk_mode("handler");
@@ -1297,28 +1283,25 @@ fn handler() {
     };
     let before = state(m);
     assert_eq!((before.1, before.2), (0, 0));
-    // A signal at the usual pace, then one far too fast: the routine switches the line off. The stock
-    // firmware's handler still calls it with line 0's interrupts, as it looks at the flags only: up to 16 more
-    for (half, calls) in [(720_000, 24..=26), (36_000, 100..=117)] {
-        let (mut last, start) = (0, m.cpu.steps);
-        let r = ask_over_usb(m, 1, |m| {
-            let level = ((m.cpu.steps - start) * CYCLES_PER_INSTRUCTION / half % 2) as u32;
-            if level != last {
-                last = level;
-                m.bus.per.write(PORT_C, level << 13, 1 << 13, m.cpu.steps);
-                if level == 1 {
-                    m.bus.per.intc.edge(1);
-                }
-            }
-        });
-        println!("handler: {r:x?}");
-        assert_eq!((r[0], r[4]), (1, 0));
-        assert!(calls.contains(&r[1]));
-        if r[1] < 100 {
-            assert!(r[2] == r[1] && r[3].abs_diff(r[1]) <= 1);
+    let r = ask_over_usb(m, 1, |_| ());
+    println!("handler: {r:x?}");
+    assert_eq!((r[0], r[4]), (1, 0));
+    assert!((12..=13).contains(&r[1]) && r[2] == r[1] && r[3].abs_diff(r[1]) <= 1);
+    assert_eq!(state(m), before);
+    // Edges far too fast, which the test adds: the routine switches the line off. The stock firmware's handler still
+    // calls it with line 0's interrupts, as it looks at the flags only: up to 16 more
+    let (mut last, start) = (0, m.cpu.steps);
+    let r = ask_over_usb(m, 1, |m| {
+        let n = (m.cpu.steps - start) * CYCLES_PER_INSTRUCTION / 72_000;
+        if n != last {
+            last = n;
+            m.bus.per.intc.edge(1);
         }
-        assert_eq!(state(m), before);
-    }
+    });
+    println!("handler, too fast: {r:x?}");
+    assert_eq!((r[0], r[4]), (1, 0));
+    assert!((100..=117).contains(&r[1]));
+    assert_eq!(state(m), before);
 }
 
 #[test]

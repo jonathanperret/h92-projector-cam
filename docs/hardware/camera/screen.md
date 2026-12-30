@@ -20,7 +20,7 @@ The set-up is a table of 31 commands at `0xB1FB2`, from `0xFD` to `0x2C` (*read*
   start value `0x04` and a bit `rev` that inverts too; that it is this bit is *inferred*. On the
   camera `0x21` inverts the colours and `0x20` brings the normal ones back (*seen*).
 - **The table sent again** to a panel that is set up already leaves its colours inverted; `0x20`, then
-  `0x2C`, brings the normal ones back (*seen*).
+  `0x2C`, brings the normal ones back (*seen*). Which of its commands does it is not known.
 - `0x35` with 0 switches the tearing effect output on, `0x3A` with `0x55` chooses 16 bits a pixel,
   `0x36` is 0 (*read*; meanings from the same data sheet).
 
@@ -111,10 +111,17 @@ from the frame buffer ([display](../soc/display.md)). The panel takes commands t
 `0x11`, `0x20`, `0x21`, `0x28`, `0x29`, `0x2A`, `0x2B`, `0x2C`, `0x36` and `0x3A`, with the meanings
 of the NV3030B's data sheet. Pictures get into its memory only after `0x2C`, with 16 bits a pixel,
 the whole window and `0x36` at 0. It shows them once it is awake and on, else it is black: a program
-that leaves the set-up out shows nothing. *Guesses*: its state at power-on (asleep, off, colours
-not inverted), black while it is off, and that a command sent during a picture is lost. The other
-commands (voltages, gamma curves) and the waits after `0x11` and `0x29` do nothing there, so a
-set-up without them works there and may fail on the camera.
+that leaves the set-up out shows nothing. While the [serial port](../soc/uart.md) is on, commands
+and pictures get there with bit 7 of each byte at 1.
+
+The set-up table sent again leaves the colours inverted, until `0x20`. Only the whole table does,
+known by its 31 commands in their order, whatever their data: another set-up sent twice, or sent
+after the stock firmware's, may invert them on the camera and not there.
+
+*Guesses*: the panel's state at power-on (asleep, off, colours not inverted), and that `0x01` and a
+reset of the chip bring that state back; black while it is off; that a command sent during a picture
+is lost. The other commands (voltages, gamma curves) and the waits after `0x11` and `0x29` do
+nothing there, so a set-up without them works there and may fail on the camera.
 
 **Sources.** Stock firmware: `0xB219C` (name of the panel), `0x63EF8`, `0x15F4C`, `0x76FFC`;
 set-up of the panel `0x35608`; pin of the projector `0x20670`, `0x206A0`.

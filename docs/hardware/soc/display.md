@@ -16,7 +16,7 @@ first screen controller, +0x140 to +0x174. A program draws with the CPU and the 
 | 0x188 | `R_PPU_IRQ_EN` | Interrupt enable; bit 19 picture sent | *read* |
 | 0x18C | `R_PPU_IRQ_STATUS` | Interrupt status; write 1 to clear. **Bit 19: the picture has been sent** | *read*, bit 19 *seen* |
 | 0x1E0 | `R_TV_FBI_ADDR` | Address of the picture. The *SDK* gives this one to the TV output, and `R_TFT_FBI_ADDR`, +0x33C, to the screen; here it serves the screen | *seen*: our program drew there |
-| 0x1FC | `R_PPU_ENABLE` | Picture processor on and off. The stock firmware has `0x1000080` here; with 0 the controller sends zeros in place of the picture (*seen*), which the emulator does not imitate | *SDK* |
+| 0x1FC | `R_PPU_ENABLE` | Picture processor on and off. The stock firmware has `0x1000080` here; with 0 the controller sends zeros in place of the picture (*seen*). Which bit matters is not known | *SDK*; 0 and that value *seen* |
 | 0x2C0 | `R_TFT2_CTRL` | 0 start; **0 again at once, not when the picture is sent** (*seen*); 3:1 speed; 7:4 mode, below; 8 and 9 polarity of the sync signals (*SDK*) | bit 0 *seen*; the rest *read* |
 | 0x2C4, 0x2C8 | `R_TFT2_V_PERIOD`, `R_TFT2_VS_WIDTH` | Vertical period and sync width: `0xEF`, 2 | *read*, *SDK* |
 | 0x2CC, 0x2D0 | `R_TFT2_V_START`, `R_TFT2_V_END` | Vertical start, 1, and end | *read*, *SDK* |
@@ -164,12 +164,17 @@ from the frame buffer at +0x1E0, whole, when it is started in mode `0xD`, or in 
 one after the other until the register is written again. A picture takes 16.04 ms, as on the camera.
 It gets to the panel only if [the panel is set up](../camera/screen.md#the-panel) and these are as
 the stock firmware leaves them: `R_TFT2_V_PERIOD` `0xEF`, `R_TFT2_H_PERIOD` `0x13F`,
-`R_TFT2_LINE_RGB_ORDER` 0 and bit 13 of `R_TFT2_CTRL` 1. The registers of the sync widths and starts
-and `R_PPU_ENABLE`, which the stock firmware also writes, are not looked at, nor the speed: a
-program that leaves them out works there and may fail on the camera. Modes `0x8` and `0xA` do
-nothing.
+`R_TFT2_LINE_RGB_ORDER` 0 and bit 13 of `R_TFT2_CTRL` 1. The registers of the sync widths and
+starts, which the stock firmware also writes, are not looked at, nor the speed: a program that
+leaves them out works there and may fail on the camera. Modes `0x8` and `0xA` do nothing.
 
-The panel refreshes 49.76 times a second, one of the paces measured, without its drift. A start
+With `R_PPU_ENABLE` at 0, as at power-on (a *guess*), zeros are sent, and bit 19 of
+`R_PPU_IRQ_STATUS` comes as usual. Any other value sends the picture: one that is not the stock
+firmware's `0x1000080` may not do so on the camera.
+
+The screen refreshes 49.76 times a second, one of the paces measured, without its drift, and the
+projector's panel 49.26 times, a *guess*; `IOC12` and `IOC13` are at 1 for 1.9 ms after each, also
+with a panel that is not set up. Tearing is not modelled. A start
 during a picture is ignored, the random numbers have 15 bits, and an address without a register
 gives the value read just before, all as on the camera.
 

@@ -25,8 +25,8 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [square](#square-draw-on-the-screen) | The same, corrected after the camera | The square blinks in the middle of the screen, inverting the USB logo behind it; a picture takes 16.0 ms to send |
 | [turn](#turn-a-picture-turned) | The same, corrected after the camera; 1792 to 2560 cycles | All seven modes right, each pixel compared; 1792 to 2048 cycles for 32 x 16 pixels |
 | [refresh](#refresh-the-panels-pace) | 49.76 Hz, corrected after the camera; a second start is ignored | **49.76 Hz** one time, 48.84 Hz another; a second start 4.98 ms after the first is ignored, the picture takes 16.03 ms |
-| [lines](#lines-the-external-interrupt-lines) | Line 0 only; the test makes the edges of the others itself | **Line 1 follows `IOC13`**, 13 flags for 13 rises, or 12 for 12 falls; line 0 follows `IOC12`; line 2 stays silent |
-| [handler](#handler-an-interrupt-at-each-projector-refresh) | 25 interrupts for the 25 rises that the test makes | **13 interrupts for 13 rises of `IOC13`**, then 12 for 12, each with the pin at 1 |
+| [lines](#lines-the-external-interrupt-lines) | The same, corrected after the camera | **Line 1 follows `IOC13`**, 13 flags for 13 rises, or 12 for 12 falls; line 0 follows `IOC12`; line 2 stays silent |
+| [handler](#handler-an-interrupt-at-each-projector-refresh) | 12 or 13 interrupts, one for each rise, the pin at 1 | **13 interrupts for 13 rises of `IOC13`**, then 12 for 12, each with the pin at 1 |
 | [tear](#tear-a-moving-bar) | The sequence only: tearing is not modelled | **The bar is whole on the panel whose refresh the pictures follow**, screen or projector, and broken otherwise |
 | [tone](#tone-a-sound) | 8000 samples, each as computed, at 16000 a second | 16000.1 samples a second; everything put back. **The tone is heard**, softly |
 | [sprite](#sprite-a-small-picture-into-a-larger-one) | Its sequence only: rectangles are not modelled yet | **Rectangle, transparent colour and fill all right**, each of 864 pixels compared; 10752 to 13568 cycles for 512 pixels |

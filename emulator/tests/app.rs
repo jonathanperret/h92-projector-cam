@@ -9,6 +9,8 @@ mod camera;
 
 const SET_UP: u32 = 1;
 const ENDLESS: u32 = 2;
+const NO_PROCESSOR: u32 = 4;
+const PORT_ON: u32 = 8;
 const RED: [u8; 3] = [255, 0, 0];
 const GREEN: [u8; 3] = [0, 255, 0];
 const BLUE: [u8; 3] = [0, 0, 255];
@@ -77,6 +79,84 @@ fn takes_the_place_of_the_stock_firmware() {
     assert_eq!(corners(&m), [RED, RED, GREEN, GREEN, BLUE]);
     assert_eq!(m.bus.screen.count, pictures + 1);
     assert!(m.bus.per.flash.data == flash);
+}
+
+/// The serial port's output holds the data line IOA7 at 1: bit 7 of each byte, with no error for the program. It stays on
+/// for the program that comes next, and ends with a reset.
+#[test]
+fn serial_port_holds_a_data_line() {
+    const IOA: u32 = 0xc000_0000;
+    const HELD: [[u8; 3]; 5] = [
+        [255, 16, 0],
+        [255, 16, 0],
+        [131, 255, 0],
+        [131, 255, 0],
+        [131, 16, 255],
+    ];
+    let mut m = home_menu();
+    assert_eq!(m.bus.spoilt, None);
+    for (flags, shown) in [(PORT_ON, true), (0, true), (SET_UP, false)] {
+        let (pictures, text) = (m.bus.screen.count, m.serial());
+        m.take_over(&app(flags)).unwrap();
+        assert_eq!(m.run_for(0.2), Stop::Limit);
+        assert_eq!(m.serial(), text + "app\nsent\n");
+        assert_eq!(corners(&m), HELD);
+        // The set-up's commands are wrong ones
+        assert_eq!(m.bus.refused.is_none(), shown);
+        assert_eq!(m.bus.screen.count, pictures + shown as u64);
+        assert!(m.bus.spoilt.unwrap().contains("IOA7"));
+    }
+    let output = m.bus.read32(IOA + 4) & 0xff;
+    assert_eq!((output, m.bus.read32(IOA) & 0xff), (0x2c, 0xac));
+    m.bus.write32(0xc007_0008, 0);
+    assert_eq!(m.bus.read32(IOA) & 0xff, 0x2c);
+    m.take_over(&app(SET_UP)).unwrap();
+    assert_eq!(m.run_for(0.2), Stop::Limit);
+    assert_eq!((m.bus.refused, m.bus.spoilt), (None, None));
+    assert_eq!(corners(&m), [RED, RED, GREEN, GREEN, BLUE]);
+
+    let mut m = started(SET_UP | PORT_ON);
+    assert_eq!(m.run_for(0.5), Stop::Limit);
+    assert_eq!(
+        (m.serial().as_str(), m.bus.screen.count),
+        ("app\nsent\n", 0)
+    );
+    m.restart();
+    m.start_app(&app(SET_UP)).unwrap();
+    assert_eq!(m.run_for(0.5), Stop::Limit);
+    assert_eq!(corners(&m), [RED, RED, GREEN, GREEN, BLUE]);
+}
+
+/// With R_PPU_ENABLE at 0 the controller sends zeros, and says as usual that the picture is sent.
+#[test]
+fn zeros_without_the_picture_processor() {
+    let mut m = home_menu();
+    m.take_over(&app(NO_PROCESSOR)).unwrap();
+    let pictures = m.bus.screen.count;
+    assert_eq!(m.run_for(0.2), Stop::Limit);
+    assert!(m.serial().ends_with("sent\n"));
+    assert_eq!(corners(&m), [BLACK; 5]);
+    assert_eq!((m.bus.screen.count, m.bus.refused), (pictures + 1, None));
+    assert!(m.bus.spoilt.unwrap().contains("R_PPU_ENABLE"));
+}
+
+/// The stock firmware started again without a reset sends its table to a panel that has had it.
+#[test]
+fn panel_set_up_twice_is_inverted() {
+    let mut m = home_menu();
+    assert_eq!(m.bus.per.panel.shows(), Some(false));
+    let copy = m.bus.per.flash.data[image::FW_OFFSET..][..image::FW_SIZE].to_vec();
+    m.bus.poke(0, &copy);
+    m.cpu.set_cpsr(0xd3);
+    m.cpu.set_pc_bx(0);
+    m.power_key(true);
+    let pictures = m.bus.screen.count;
+    assert_eq!(m.run_for(3.0), Stop::Limit);
+    assert!(m.bus.screen.count > pictures && m.bus.refused.is_none());
+    assert_eq!(m.bus.per.panel.shows(), Some(true));
+    m.restart();
+    assert_eq!(m.run_for(3.0), Stop::Limit);
+    assert_eq!(m.bus.per.panel.shows(), Some(false));
 }
 
 fn home_menu() -> Machine {

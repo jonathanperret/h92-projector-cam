@@ -385,6 +385,9 @@ fn main() {
     if let Some(why) = m.bus.refused {
         eprintln!("the last picture sent was not shown: {why}");
     }
+    if let Some(why) = m.bus.spoilt {
+        eprintln!("the last picture sent was not the one in the memory: {why}");
+    }
     if let Some(p) = screen {
         save_copy(&p, None, &m.bus.screen.ppm());
     }

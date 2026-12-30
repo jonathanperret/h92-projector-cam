@@ -42,6 +42,8 @@ pub struct Bus {
     pub screen: Screen,
     /// Why the last picture that was sent did not get to the panel, if so
     pub refused: Option<&'static str>,
+    /// Why what was sent last is not the picture in the memory, if so
+    pub spoilt: Option<&'static str>,
     /// What the camera looks at
     pub scene: Scene,
     /// Set by the machine before each instruction, for the log
@@ -150,6 +152,7 @@ impl Bus {
             log: AccessLog::default(),
             screen: Screen::default(),
             refused: None,
+            spoilt: None,
             scene: Scene::default(),
             pc: 0,
             step: 0,
@@ -434,6 +437,13 @@ impl Bus {
     /// GUESS: the whole picture is read at that moment.
     fn send_picture(&mut self) -> bool {
         self.per.display.begun = false;
+        let zeros = self.per.display.sends_zeros();
+        let held = self.per.uart.holds_ioa7();
+        self.spoilt = if held {
+            Some("the serial port is on (bit 12 of 0xC0070008) and holds the screen's data line IOA7 at 1")
+        } else {
+            zeros.then_some("R_PPU_ENABLE is 0, so zeros are sent")
+        };
         let at = self.per.display.source;
         let len = 2 * SCREEN_WIDTH * SCREEN_HEIGHT;
         let in_ram = matches!(self.place(at), Place::Sdram(o) if o + len <= SDRAM_SIZE);
@@ -446,7 +456,15 @@ impl Bus {
         if self.refused.is_some() {
             return false;
         }
-        self.screen.memory = upright(&self.peek(at, len), SCREEN_WIDTH, SCREEN_HEIGHT);
+        let mut sent = if zeros {
+            vec![0; len]
+        } else {
+            self.peek(at, len)
+        };
+        if held {
+            sent.iter_mut().for_each(|b| *b |= 0x80);
+        }
+        self.screen.memory = upright(&sent, SCREEN_WIDTH, SCREEN_HEIGHT);
         self.screen.count += 1;
         self.show();
         true

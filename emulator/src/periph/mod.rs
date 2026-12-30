@@ -135,8 +135,9 @@ impl Peripherals {
         self.usb.advance(cycles, self.sys.cpu_hz());
         self.sdc.advance(cycles);
         self.flash.advance(cycles, self.sys.cpu_hz());
-        if self.display.advance(cycles, self.sys.cpu_hz()) {
-            self.intc.edge(0);
+        self.display.advance(cycles, self.sys.cpu_hz());
+        for (line, high) in self.display.refreshes().into_iter().enumerate() {
+            self.intc.level(line as u32, high);
         }
         self.memory_work |= (self.display.begun as u32) << 6;
         self.memory_work |= (self.conv.advance(cycles) as u32) << 7;
@@ -168,7 +169,7 @@ impl Peripherals {
             }
             0xd020 => sysctl::sdram_read(o, old),
             0xd030 => self.dma.read(o, old),
-            0xc000 => sysctl::gpio_read(o, old),
+            0xc000 => sysctl::gpio_read(o, old).or_else(|| self.input(o, old)),
             0xc001 => self.spifc.read(o, old),
             0xc002 => self.timer.read(o),
             0xc004 => self.rtc.read(o),
@@ -228,12 +229,8 @@ impl Peripherals {
                 self.spi0
                     .chip_select(&mut self.flash, &self.latch, a, old, v);
                 if o < 0x40 {
-                    let [a, b] = [0, 0x20].map(|port| {
-                        [pins::OUTPUT, pins::DIRECTION, pins::ATTRIBUTE]
-                            .map(|r| self.latched(r + port))
-                    });
-                    self.panel
-                        .pins(panel::Pins::new(a, b), self.display.leaves_the_pins());
+                    let pins = panel::Pins::new(self.port(0), self.port(1));
+                    self.panel.pins(pins, self.display.leaves_the_pins());
                 }
                 Model::Unmodelled
             }

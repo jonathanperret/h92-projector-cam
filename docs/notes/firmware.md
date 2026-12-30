@@ -380,7 +380,7 @@ three times and came back to normal, so they share them. With the projector on, 
 - After each command it sends `0x2C`, or the panel would ignore the next pictures
   ([the panel](../hardware/camera/screen.md#the-panel)).
 - The answer gives the levels read on the pins during the write strobe: `0x21` then `0x2C` on the
-  camera, `0x121` then `0x12C` in the emulators. Bit 8 is `IOB0`, which reads 0 on the camera though
+  camera, and in the emulator since it has levels on the pins. Bit 8 is `IOB0`, which reads 0 though
   it is set to 1; why is not known. The tool says so when the other pins differ.
 
 ## What the stock firmware does with the hardware
