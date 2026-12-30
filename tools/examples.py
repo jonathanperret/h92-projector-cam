@@ -1,6 +1,6 @@
 """Runs the examples of docs/hardware/examples.md (ram/examples/) from the camera's RAM and prints what they find. Disk mode, patched firmware, broker running.
     python3 tools/examples.py [NAME ...]     clock timer loop adc dma rtc square; all of them if none is named
-                                             sensor and projector run only if named
+                                             sensor, projector and backlight run only if named
     python3 tools/examples.py --look         only reads: the state of the camera and where the code would go
 The code and the pointer are put back (see run_ram.py). Does not touch the flash."""
 import struct,sys,time
@@ -88,8 +88,21 @@ def projector(c,at):
             assert r[4]>>22&1 and not r[5]>>6&1,'IOC6 did not follow'
             assert r[0]==1 and abs(t/s-1)<0.05,'the time is not as expected'
     except BaseException: print('if the lamp is on, switch the camera off now'); raise
+def backlight(c,at):
+    def light(on):
+        r=ask(c,1+on); assert r[0]==1,'nothing done: '+{0x10:'unknown argument',0x11:'IOC5 is not a plain output'}.get(r[0],hex(r[0]))
+        print(f'IOC5 = {on}: output {r[1]:#x} before, {r[4]:#x} after; the pin reads {r[5]>>5&1}'); assert r[4]>>5&1==on,'IOC5 did not follow'
+        return r
+    assert run_ram.word(c,PORT_C[0])>>5&1,'the screen is dark already: press a key first'
+    print('watch the screen: dark for 2 s, three times')
+    try:
+        for i in range(3):
+            if i: time.sleep(2)
+            light(0); time.sleep(2); light(1)
+    finally:
+        light(1)
 ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square)
-NAMED=dict(sensor=sensor,projector=projector)    # only when asked for: they switch on the sensor's clock, the lamp, for a moment
+NAMED=dict(sensor=sensor,projector=projector,backlight=backlight)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment
 def run(c,names,wait=1,look=False):
     failed=[]
     for n in names:

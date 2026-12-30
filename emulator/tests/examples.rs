@@ -500,8 +500,8 @@ impl Edges {
 }
 
 /// The program alone, with what it needs of the stock firmware: port C, timer D and the ticks.
-fn projector_alone() -> Example {
-    let mut e = Example::new("projector");
+fn beside_port_c(name: &str) -> Example {
+    let mut e = Example::new(name);
     let cpsr = e.m.cpu.cpsr();
     e.m.cpu.set_cpsr(cpsr & !0xc0);
     for (i, v) in PORT_C_USUAL.into_iter().enumerate() {
@@ -521,7 +521,7 @@ fn written(m: &Machine) -> Vec<(u32, Vec<u32>)> {
 
 #[test]
 fn projector() {
-    let mut e = projector_alone();
+    let mut e = beside_port_c("projector");
     for (arg, seconds) in [(1, 0.2), (2, 1.0)] {
         e.m.bus.log.entries.clear();
         let mut pin = Edges::default();
@@ -542,6 +542,27 @@ fn projector() {
     }
 }
 
+#[test]
+fn backlight() {
+    let mut e = beside_port_c("backlight");
+    for (arg, before, after) in [(1, 0xb0, 0x90), (2, 0x90, 0xb0)] {
+        e.m.bus.log.entries.clear();
+        let r = e.ask(arg);
+        assert_eq!((r[0], r[1], r[4]), (1, before, after));
+        assert_eq!(e.m.bus.per.drives(pins::BACKLIGHT), arg == 2);
+        assert_eq!(written(&e.m), [(PORT_C_OUTPUT, vec![after])]);
+    }
+    e.m.bus.log.entries.clear();
+    for arg in [0, 3] {
+        assert_eq!(e.ask(arg)[0], 0x10);
+    }
+    let input = 0xf1 & !0x20;
+    e.m.bus.per.write(PORT_C + 8, input, !0, e.m.cpu.steps);
+    e.m.bus.log.entries.clear();
+    assert_eq!(e.ask(1)[0], 0x11);
+    assert_eq!(written(&e.m), []);
+}
+
 /// Timer D stops while the projector is on: the ticks end it, or the number of turns if they stand still too.
 #[test]
 fn projector_other_limits() {
@@ -551,7 +572,7 @@ fn projector_other_limits() {
         (1, false, 3, 0.226),
         (2, false, 3, 1.13),
     ] {
-        let mut e = projector_alone();
+        let mut e = beside_port_c("projector");
         let mut pin = Edges::default();
         let r = e.ask_and(arg, |m| {
             pin.look(m);
@@ -573,7 +594,7 @@ fn projector_other_limits() {
 #[test]
 fn projector_refusals() {
     fn refuses(what: &str, arg: u32, result: u32, change: impl Fn(&mut Machine)) {
-        let mut e = projector_alone();
+        let mut e = beside_port_c("projector");
         change(&mut e.m);
         e.m.bus.log.entries.clear();
         let r = e.ask(arg);
