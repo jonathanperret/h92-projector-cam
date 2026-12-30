@@ -3,11 +3,19 @@ const worker = new Worker("worker.js", { type: "module" });
 const panels = ["screen", "projection"].map((id) => $(id).getContext("2d"));   // both get the same pictures
 let on = false, audio = null, playAt = 0;
 
-const say = (text) => { $("state").textContent = text; };
+// A screen reader says the messages, but not the time that passes
+const say = (text, live = "polite") => { $("state").ariaLive = live; $("state").textContent = text; };
+// The messages follow the last one, also when their box changes size, unless they have been scrolled back
+let follow = true;
+const toLast = () => { if (follow) $("log").scrollTop = $("log").scrollHeight; };
+$("log").onscroll = ({ target: e }) => { follow = e.scrollTop + e.clientHeight > e.scrollHeight - 20; };
+new ResizeObserver(toLast).observe($("log"));
+
 const show = {
   error: (m) => say(m.error),
   on(m) {
     on = m.on;
+    $("stage").classList.toggle("off", !on);
     show.lights({ lights: 0 });
     $("power").textContent = on ? "Switch off" : "Switch on";
     if (on) {
@@ -23,6 +31,7 @@ const show = {
     for (const p of panels) p.putImageData(d, 0, 0);
   },
   lights({ lights }) {
+    $("stage").classList.toggle("projecting", (lights & 2) !== 0);
     ["screen", "projection"].forEach((id, i) => {
       const lit = (lights >> i & 1) !== 0;
       $(id).classList.toggle("unlit", !lit);
@@ -33,11 +42,10 @@ const show = {
     $("led-state").textContent = ["dark", "blue (on)", "red (charging)", "purple (on, charging)"][led];
   },
   log(m) {
-    const e = $("log"), follow = e.scrollTop + e.clientHeight > e.scrollHeight - 20;
-    e.textContent = (e.textContent + m.log.replaceAll("\r", "")).slice(-60000);
-    if (follow) e.scrollTop = e.scrollHeight;
+    $("log").textContent = ($("log").textContent + m.log.replaceAll("\r", "")).slice(-60000);
+    toLast();
   },
-  seconds: (m) => say(`On for ${m.seconds.toFixed(1)} s · ${Math.round(m.speed * 100)}% of the camera's speed`),
+  seconds: (m) => say(`On for ${m.seconds.toFixed(1)} s · ${Math.round(m.speed * 100)}% of the camera's speed`, "off"),
   sound(m) {
     if (!sounding()) return;   // dropped, so that the sound does not lag later
     const rate = Math.min(Math.max(m.rate, 8000), 96000);   // what every browser takes
@@ -82,9 +90,9 @@ for (const b of document.querySelectorAll("[data-code]")) {
 const keyOf = (e) => KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
 addEventListener("keydown", (e) => {
   const code = keyOf(e);
-  // Enter on one of the page's own controls works that control
-  if (!code || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.key === "Enter" && e.target.closest?.("button:not([data-code]), input")) return;
+  // The page's own controls keep the keys that work them
+  if (!code || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("select")) return;
+  if (e.key === "Enter" && e.target.closest?.("button:not([data-code]), input, summary")) return;
   e.preventDefault();
   button(code, true);
 });
