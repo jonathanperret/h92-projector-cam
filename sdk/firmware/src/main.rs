@@ -105,6 +105,8 @@ mod camera {
         asked: Option<Instant>,
         /// An effect, and the new pixel for each old one
         effect: Table,
+        /// Since when the cable is in, and whether a computer has been seen on it
+        cable: Cell<(Option<Instant>, bool)>,
     }
     /// The date for new files
     static FILE_TIME: Mutex<Cell<card::Time>> = Mutex::new(Cell::new(card::Time::DEFAULT));
@@ -268,11 +270,21 @@ mod camera {
             self.h.keys.battery_raw()
         }
         fn cable(&self) -> Cable {
-            // To tell them apart needs the USB driver. A program in RAM came from a computer, most likely.
-            match (h92::external_power(), from_flash()) {
-                (false, _) => Cable::None,
-                (true, true) => Cable::Charger,
-                (true, false) => Cable::Computer,
+            /// A computer sets the camera up well before that
+            const CHARGER_AFTER: Micros = Micros::from_millis(3000);
+            if !h92::external_power() {
+                self.cable.set((None, false));
+                return Cable::None;
+            }
+            let (since, computer) = self.cable.get();
+            let since = since.unwrap_or_else(Instant::now);
+            // A program in RAM came from a computer, most likely
+            let computer = computer || !from_flash() || h92::usb::is_connected();
+            self.cable.set((Some(since), computer));
+            if computer || since.elapsed() < CHARGER_AFTER {
+                Cable::Computer
+            } else {
+                Cable::Charger
             }
         }
         fn frame(&mut self) -> &mut Frame {
@@ -565,6 +577,7 @@ mod camera {
             date: None,
             asked: None,
             effect: None,
+            cable: Cell::new((None, false)),
         };
         let mut app = App::new(&mut camera);
         while app.step(&mut camera) == State::Running {}

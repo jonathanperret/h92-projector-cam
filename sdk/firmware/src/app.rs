@@ -54,6 +54,10 @@ pub struct App {
     words: Option<(&'static str, Micros)>,
     minute: Option<u8>,
     draw: bool,
+    /// Started with a cable in, and no key since: what a charger shows may come
+    untouched: bool,
+    /// [`Charging`] lies on the home menu
+    charging: bool,
 }
 
 impl App {
@@ -63,10 +67,9 @@ impl App {
         board.set_volume(settings.get(Item::Volume));
         let cable = board.cable();
         let mut screens: Vec<Box<dyn Screen>> = vec![Box::new(Home::default())];
-        if let Some(app) = board.returned() {
+        let returned = board.returned();
+        if let Some(app) = returned {
             screens.push(Box::new(Apps::new(Apps::LOOK, app as usize)));
-        } else if cable == Cable::Charger {
-            screens.push(Box::new(Charging::new()));
         }
         App {
             settings,
@@ -86,6 +89,8 @@ impl App {
             words: None,
             minute: None,
             draw: true,
+            untouched: cable != Cable::None && returned.is_none(),
+            charging: false,
         }
     }
 
@@ -99,6 +104,7 @@ impl App {
             }
         }
         self.watch_power(board, now);
+        self.show_charging();
         if now - self.looked >= LOOK {
             self.looked = now;
             self.watch_card(board);
@@ -132,6 +138,7 @@ impl App {
     fn key(&mut self, input: Input, board: &mut dyn Board) -> State {
         let now = board.now();
         self.active = now;
+        self.untouched = false;
         if self.dark {
             self.dark = false;
             self.woke = true;
@@ -241,6 +248,18 @@ impl App {
         self.say(words, board.now());
     }
 
+    /// The page for a charger, until a key or until a computer is found on the cable
+    fn show_charging(&mut self) {
+        self.untouched &= self.cable != Cable::None;
+        self.charging &= self.screens.len() == 2;
+        if self.cable == Cable::Charger && core::mem::take(&mut self.untouched) {
+            self.screens.push(Box::new(Charging::new()));
+            (self.charging, self.draw) = (true, true);
+        } else if self.cable == Cable::Computer && core::mem::take(&mut self.charging) {
+            self.screens.pop();
+            self.draw = true;
+        }
+    }
     fn watch_power(&mut self, board: &mut dyn Board, now: Micros) {
         let cable = board.cable();
         if cable != self.cable {

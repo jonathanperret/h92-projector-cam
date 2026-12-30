@@ -548,6 +548,25 @@ fn a_charger_at_the_start() {
     assert_eq!(t.depth(), 1);
 }
 #[test]
+fn a_computer_at_the_start() {
+    let mut t = Test::with(Cable::Computer, true, BTreeMap::new());
+    t.run(2000);
+    assert_eq!(t.depth(), 1);
+    // Taken for a charger until it answers, late
+    t.b.cable = Cable::Charger;
+    t.run(100);
+    assert_eq!(t.depth(), 2);
+    t.b.cable = Cable::Computer;
+    t.run(100);
+    assert_eq!(t.depth(), 1);
+    // Not after a key
+    let mut t = Test::with(Cable::Computer, true, BTreeMap::new());
+    t.press(&[Left]);
+    t.b.cable = Cable::Charger;
+    t.run(100);
+    assert_eq!(t.depth(), 1);
+}
+#[test]
 fn a_key_clicks_at_the_volume_chosen() {
     let mut t = Test::new();
     assert_eq!(t.b.volume, 5);
