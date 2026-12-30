@@ -1,7 +1,8 @@
 # Examples
 
 Small programs for the camera's chip, in ARM assembly. Each was run in the
-[emulator](../../emulator/README.md) **and on the camera**, from the same file. They run in RAM beside
+[emulator](../../emulator/README.md) **and on the camera**, from the same file, but for the two that
+the table says have not. They run in RAM beside
 the stock firmware, put back what they change, and end by themselves. None touches the flash.
 
 The code below is the part that matters; the whole is in
@@ -17,16 +18,18 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 |---|---|---|
 | [clock](#clock-how-fast-is-the-cpu) | 144 MHz | 144 MHz, against three slow clocks: 32757, 8191 and 4096 Hz found |
 | [timer](#timer-preload-and-count) | The same, corrected after the camera | A start loads the preload; writing the count has no effect; the preload keeps 32 bits |
-| [loop](#loop-with-the-cache-and-without) | 4010 cycles both ways: it has no cache | **4014 cycles with the cache, 68948 without** |
+| [loop](#loop-with-the-cache-and-without) | 4010 cycles with the cache, 68906 without: the second set by the camera | **4014 cycles with the cache, 68948 without** |
 | [adc](#adc-buttons-and-battery) | 512, a guess | 508 to 521 with no button held, in forty readings; each key's value is in [keys](camera/keys.md) |
-| [dma](#dma-a-copy-and-the-cache) | Copy right; nothing stale: it has no cache | Copy right; **all 64 words read wrong through the cache**. Channel 4 does not run |
+| [dma](#dma-a-copy-and-the-cache) | The same | Copy right; **all 64 words read wrong through the cache**. Channel 4 does not run |
 | [rtc](#rtc-the-time-of-day) | Beside the stock firmware, switched on at 01:11:41: 01:11:43, then 01:11:48 after 5.0 s | 01:11:41, then 01:11:46 after 5.0 s |
 | [square](#square-draw-on-the-screen) | The same, corrected after the camera | The square blinks in the middle of the screen, inverting the USB logo behind it; a picture takes 16.0 ms to send |
 | [turn](#turn-a-picture-turned) | The same, corrected after the camera; 1792 to 2560 cycles | All seven modes right, each pixel compared; 1792 to 2048 cycles for 32 x 16 pixels |
 | [refresh](#refresh-the-panels-pace) | The same, corrected after the camera | **49.76 Hz**, every 20.10 ms; a second start 4.98 ms after the first is ignored, the picture takes 16.03 ms |
 | [tone](#tone-a-sound) | 8000 samples, each as computed, at 16000 a second | 16000.1 samples a second; everything put back. **Not listened to yet** |
 | [sprite](#sprite-a-small-picture-into-a-larger-one) | Its sequence only: rectangles are not modelled yet | **Rectangle, transparent colour and fill all right**, each of 864 pixels compared; 10752 to 13568 cycles for 512 pixels |
-| [forget](#forget-see-what-dma-wrote) | Nothing stale: it has no cache | With nothing done, 64 words of 64 read wrong, 996 of 1024, 3728 of 4096; **none after each of the three commands** |
+| [forget](#forget-see-what-dma-wrote) | The same, but 1024 of 1024 and 3744 of 4096 | With nothing done, 64 words of 64 read wrong, 996 of 1024, 3728 of 4096; **none after each of the three commands** |
+| [cache](#cache-how-it-works) | What the [emulator's guesses](../../emulator/README.md#guesses) say | **Not run yet** |
+| [cost](#cost-of-an-access) | 2 cycles for each instruction, 16 more for a read past the cache | **Not run yet** |
 | [sensor](#sensor-which-image-sensor-is-it) | The same, corrected after the camera | Registers `0x09` to `0x0B`: `0x01`, `0x08`, `0x48`, a JX-H63P |
 | [projector](#projector-lamp-and-fan) | `IOC6` at 1 for 0.2000 s, then 1.0000 s | The same times; **the lamp lights, the fan turns, and the USB logo is projected** |
 | [backlight](#backlight-the-screens-light) | `IOC5` at 0, then at 1 again | The same, the pin reads as it is set; **the screen goes dark and comes back, the projection stays** |
@@ -49,6 +52,7 @@ python3 tools/examples.py projector    # the same; lights the lamp: keep eyes aw
 python3 tools/examples.py backlight    # the same; the screen goes dark for 2 s, three times
 python3 tools/examples.py alternate    # the same; lights the lamp: keep eyes away from the lens
 python3 tools/examples.py tone         # the same; a soft sound for half a second
+python3 tools/examples.py cache cost   # the same; not run on the camera yet
 python3 tools/ram/build.py             # after a change in a .s file
 ```
 
@@ -382,3 +386,35 @@ range:  ldr     r0, words
 ```
 
 The copy also starts right after the last write of its source, and is right.
+
+## cache: how it works
+
+**Not run on the camera yet.** Which line a new one replaces, whether a write brings its line in,
+whether 0 and `0x20000000` are two addresses to the cache, whether code and data share it, and what
+its tags hold. [cache.s](../../tools/ram/examples/cache.s), [cache](soc/clocks-power.md#cache)
+
+```asm
+        ldr     r1, [r0]                        @ A
+        ldr     r1, [r0, r12]!
+        ldr     r1, [r0, r12]!
+        ldr     r1, [r0, r12]!                  @ D
+        ldr     r1, [r4, r7]                    @ A
+        ldr     r1, [r0, r12]!                  @ the fifth
+```
+
+A line is still in the cache if a normal read gives its old contents after a write through
+`0xA0000000`. The program uses 16 sets that its own code is not in, with interrupts off, and puts
+the memory back.
+
+## cost of an access
+
+**Not run on the camera yet.** 64 times the same access, in a loop that runs from the cache: reads
+and writes that hit, that miss, and past the cache; internal RAM; registers.
+[cost.s](../../tools/ram/examples/cost.s), [cache](soc/clocks-power.md#cache)
+
+```asm
+1:      \access
+        add     r3, r3, r8
+        subs    r2, r2, #1
+        bne     1b
+```

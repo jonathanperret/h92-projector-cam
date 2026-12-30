@@ -233,7 +233,9 @@ right results, and put the pointer and the memory back.
   at `0xB52AC`. In disk mode the largest gap was `0x2B0710` to `0x7FFFF8` (*seen*).
 - Cache control `0xFF000000` reads 3 (*seen*). The tool reads other addresses that
   share the code's cache lines before it runs it, so that the code is in RAM and not only in the
-  [cache](../hardware/soc/clocks-power.md#cache); whether that is needed is not known.
+  [cache](../hardware/soc/clocks-power.md#cache); it should not be needed, as the stock
+  firmware's `FD2A` writes with the CPU at the code's own address, and the cache holds code and data
+  together and writes through (*inferred*).
 - The broker passes `FD2A` only for `0x14`, the pointer (two values) and the 4 KiB at `0x7FE000`.
 
 [tools/test_run_ram.py](../../tools/test_run_ram.py) tests the loader, the screen program, the

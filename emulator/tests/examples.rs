@@ -2,13 +2,13 @@
 //! ../tools/examples.py
 //! runs on the camera; and ../tools/ram/invert.bin, which is loaded in the same way. Reads the flash dump from
 //! ../dumps. The stock firmware's routine that sends the answer over USB is replaced.
-use h92emu::cpu::Event;
+use h92emu::cpu::{Event, Memory};
 use h92emu::machine::{Machine, Stop};
 use h92emu::periph::i2c::WAKE;
 use h92emu::periph::rtc::{counter_seconds, parse_date};
 use h92emu::periph::usb_host::Transfer;
 use h92emu::periph::{pins, CYCLES_PER_INSTRUCTION};
-use h92emu::{debug, image};
+use h92emu::{bus::UNCACHED_READ, debug, image};
 #[path = "common/camera.rs"]
 mod camera;
 
@@ -16,6 +16,8 @@ const ST: u32 = 0xbbb6c;
 const CODE: u32 = 0x7f_e000;
 const END: u32 = 0x3f_0000;
 const SEND: u32 = 0x5_cfd0;
+
+const R_CACHE_CTRL: u32 = 0xff00_0000;
 
 struct Example {
     m: Machine,
@@ -33,6 +35,8 @@ impl Example {
         m.bus.poke(CODE, &image::load(&path).unwrap());
         // The stock firmware's clock setting
         m.bus.per.write(0xd000_005c, 0x171d, !0, 0);
+        // Its cache: on, with the write buffer, writing through
+        m.bus.write32(R_CACHE_CTRL, 3);
         Example {
             m,
             head: b"H92E",
@@ -118,8 +122,9 @@ fn run_loop() {
     let r = Example::new("loop").ask(1000);
     println!("loop: {r:?}");
     assert_eq!(r[0], 1);
-    // 2 cycles for each instruction, and no cache
-    assert!(r[1].abs_diff(4000) < 200 && r[2].abs_diff(4000) < 200);
+    // On the camera: 4014 and 68948
+    assert!(r[1].abs_diff(4014) < 20 && r[2].abs_diff(68_948) < 200);
+    assert_eq!(r[3], 3);
 }
 
 #[test]
@@ -137,7 +142,8 @@ fn dma() {
     let mut e = Example::new("dma");
     let r = e.ask(3);
     println!("dma: {r:x?}");
-    assert_eq!(r[..4], [1, 64, 0, 0]);
+    // As on the camera: all 64 words read wrong through the cache
+    assert_eq!(r[..4], [1, 64, 0, 64]);
     // The emulator has channels 0 to 3
     assert_eq!(e.ask(4)[0], 2);
     // Taken in the stock firmware's table
@@ -163,11 +169,14 @@ fn sprite() {
 #[test]
 fn forget() {
     let mut e = Example::new("forget");
-    for words in [64, 4096] {
+    // Words that read wrong without a command. On the camera 64, 996 and 3728: the difference is not explained
+    for (words, stale) in [(64, 64), (1024, 1024), (4096, 3744)] {
         for arg in 0..4 {
             let r = e.ask(words << 8 | arg);
-            println!("forget {words} {arg}: {r:x?}");
-            assert_eq!(r[..4], [1, words, 0, 0]);
+            println!("forget {words} {arg}: {r:?}");
+            // None after each of the three commands, as on the camera
+            let stale = if arg == 0 { stale } else { 0 };
+            assert_eq!(r[..4], [1, words, stale, 0]);
         }
     }
     // No words, too many, an unknown command
@@ -175,6 +184,84 @@ fn forget() {
         [0, 4097 << 8, 64 << 8 | 4].map(|arg| e.ask(arg)[0]),
         [0x10; 3]
     );
+}
+
+/// What the emulator takes the cache to do: the camera has not been asked yet.
+#[test]
+fn cache() {
+    let mut e = Example::new("cache");
+    let heap: Vec<u8> = (0..0x6000u32).map(|i| (i / 5) as u8).collect();
+    e.m.bus.poke(CODE - 0x6000, &heap);
+    let expected = [
+        [0, 0, 0, 0, 0, 0],
+        [0, 16, 16, 16, 0, 0],
+        [1, 3, 3, 4, 0, 0],
+        [0x8_07f8, 0, 0, 0, 0, 0],
+    ];
+    for (arg, want) in expected.iter().enumerate() {
+        let r = e.ask(arg as u32);
+        println!("cache {arg}: {r:x?}");
+        assert_eq!((r[0], &r[1..]), (1, &want[..]));
+        assert!(e.m.bus.peek(CODE - 0x6000, heap.len()) == heap);
+    }
+    assert_eq!(e.ask(4)[0], 0x10);
+    e.m.bus.write32(R_CACHE_CTRL, 1);
+    assert_eq!(e.ask(0)[0], 0x11);
+}
+
+/// Only what is modelled of the times: 2 cycles for each instruction, and more for reads through 0xA0000000.
+#[test]
+fn cost() {
+    let mut e = Example::new("cost");
+    let base = e.ask(0);
+    for arg in 0..11 {
+        let r = e.ask(arg);
+        println!("cost {arg}: {r:?}");
+        let each = [1, 2].map(|i| (r[i] as f64 - base[i] as f64) / 64.);
+        let want = match arg {
+            0 => 0.,
+            3 => 2. + UNCACHED_READ as f64 / 100.,
+            _ => 2.,
+        };
+        assert_eq!(r[0], 1);
+        assert!(each.iter().all(|c| (c - want).abs() < 0.1), "{each:?}");
+    }
+    assert_eq!(e.ask(11)[0], 0x10);
+}
+
+/// A program put in memory by something else than the CPU at its own address runs as it was before, if that was in the
+/// cache: `flush` in ../tools/run_ram.py is there for this.
+#[test]
+fn stale_code() {
+    const F: u32 = 0x70_0000;
+    let mut m = Machine::direct(vec![0; image::ROM_SIZE], vec![0xff; image::FLASH_SIZE]);
+    m.bus.write32(R_CACHE_CTRL, 3);
+    let call = |m: &mut Machine| {
+        m.cpu.set_reg(14, END);
+        m.cpu.set_pc_bx(F);
+        while m.cpu.pc() != END {
+            assert_eq!(m.step(), Event::None);
+        }
+        m.cpu.reg(0)
+    };
+    let gives = |n: u32| [0xe3a0_0000 | n, 0xe12f_ff1e]; // mov r0, #n; bx lr
+    m.bus.poke32(F, gives(1)[0]);
+    m.bus.poke32(F + 4, gives(1)[1]);
+    assert_eq!(call(&mut m), 1);
+    // Written at its own address, as the stock firmware's USB commands do
+    m.bus.write32(F, gives(2)[0]);
+    assert_eq!(call(&mut m), 2);
+    // By a bus master, or without the cache
+    m.bus
+        .master_write(0x2000_0000 | F, &gives(3)[0].to_le_bytes());
+    assert_eq!(call(&mut m), 2);
+    m.bus.write32(0xa000_0000 | F, gives(4)[0]);
+    assert_eq!(call(&mut m), 2);
+    // `flush`: reads of other addresses that use the same line
+    for k in 1..9 {
+        m.bus.read32(F - k * 0x1000);
+    }
+    assert_eq!(call(&mut m), 4);
 }
 
 /// The stock firmware in its home menu, switched on at 01:11:41

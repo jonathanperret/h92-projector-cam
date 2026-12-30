@@ -282,7 +282,9 @@ time). The games come from vision-print-cam, a similar project for another camer
   driver's own error.
 - **DMA and the cache.** DMA wants `mem::bus_address`. Call `cache::drain` before it reads, and
   `cache::invalidate` after it has written; buffers it writes are aligned to 16 bytes, in address and
-  in length. The emulator has no cache, so it does not show a mistake here.
+  in length. Read a buffer at its address from 0 only: the same memory at `0x20000000` has cache lines
+  of its own, which `invalidate` leaves. The emulator models the cache, and `h92emu` names the
+  instructions that read old contents, in lines that begin with `stale:`.
 - Interrupt handlers are plain functions, given to `interrupt::listen`. State shared with them is in
   a `critical_section::Mutex`: this processor has no atomic instructions.
 - What does not touch registers has unit tests. They run on the computer, from the repository's main
