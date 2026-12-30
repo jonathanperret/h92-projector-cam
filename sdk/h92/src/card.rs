@@ -158,6 +158,16 @@ impl Card {
         self.fs = Some(fs.clone());
         Ok(fs)
     }
+    /// Makes the card empty: one partition with FAT32, or FAT16 or FAT12 up to 2 GB. **All that it holds is lost**, whatever
+    /// that was; files that are open are closed. If it fails under way, the card has no file system until the next try.
+    pub fn format(&mut self) -> Result<Fs, Error> {
+        self.start()?;
+        match self.fs.take() {
+            Some(fs) => fs.volume.borrow_mut().format()?,
+            None => Mounted::new(Blocks(self.sdc.clone())).format()?,
+        }
+        self.mount()
+    }
     /// Whether the card of the last [`Card::mount`] or [`Card::start`] is still in the slot. Asks it: fast enough for
     /// every picture.
     pub fn is_present(&mut self) -> bool {

@@ -444,6 +444,9 @@ mod camera {
             let files = all.into_iter().filter(|e| !e.is_folder && !e.is_hidden);
             Ok(files.map(|e| e.name).collect())
         }
+        fn format(&mut self) -> Result<(), FileError> {
+            self.h.card.format().map(|_| ()).map_err(told)
+        }
         fn present(&mut self) -> bool {
             self.h.card.is_present() || self.h.card.start().is_ok()
         }

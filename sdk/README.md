@@ -125,6 +125,7 @@ let n = film.read(&mut buffer)?;
 - Large pieces are fast, small ones are not: read a file whole, or 32 KiB and more at a time.
 - **Never write to `xno_upgrade.bin` in the root folder**: the stock firmware takes that file for an
   update.
+- `h.card.format()` makes the card empty, without asking: **all that it holds is lost**.
 - `h.card.read_blocks` and `write_blocks` move blocks of 512 bytes without the file system.
 
 ## The launcher

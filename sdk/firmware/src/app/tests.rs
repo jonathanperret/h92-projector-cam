@@ -64,6 +64,16 @@ impl Files for Memory {
             _ => Ok(names),
         }
     }
+    fn format(&mut self) -> Result<(), FileError> {
+        if !self.card {
+            return Err(FileError::NoCard);
+        }
+        if self.full {
+            return Err(FileError::Failed);
+        }
+        self.files.clear();
+        Ok(())
+    }
     fn present(&mut self) -> bool {
         self.card
     }
@@ -379,6 +389,55 @@ fn defaults_ask_first() {
     t.press(&[Key::Ok, Left, Key::Ok]);
     assert_eq!((t.get(Item::PhotoSize), t.get(Item::Language)), (0, 1));
 }
+/// Settings, then to the question
+const TO_FORMAT: [Key; 7] = [Left, Left, Key::Ok, Left, Left, Left, Key::Ok];
+fn with_a_photo() -> Test {
+    let mut t = Test::with(Cable::None, true, [("PHOTO/PHO00000.JPG".to_string(), vec![1])].into());
+    t.app.settings.set(Item::Volume, 3);
+    t.press(&TO_FORMAT);
+    assert_eq!(t.depth(), 3);
+    t
+}
+#[test]
+fn formatting_asks_and_begins_on_no() {
+    let photo = |t: &Test| t.b.files.files.contains_key("PHOTO/PHO00000.JPG");
+    let mut t = with_a_photo();
+    t.press(&[Key::Ok]);
+    assert_eq!((t.depth(), photo(&t)), (2, true));
+    // Not by the keys beside, nor by going back
+    t.press(&[Key::Ok, Left, Key::Shutter, Projector, Power]);
+    assert_eq!((t.depth(), photo(&t)), (2, true));
+    t.press(&[Key::Ok, Left, Right, Key::Ok]);
+    assert_eq!((t.depth(), photo(&t)), (2, true));
+    // Another card: the answer was not for it
+    t.press(&[Key::Ok, Left]);
+    t.b.files.card = false;
+    t.run(1500);
+    assert_eq!(t.depth(), 2);
+    t.b.files.card = true;
+    t.run(1500);
+    assert!(photo(&t));
+    // Yes: only the settings are on it then
+    t.press(&[Key::Ok, Left, Key::Ok]);
+    t.run(100);
+    let words = t.app.words.map(|w| w.0);
+    assert_eq!((t.depth(), words), (2, Some(Settings::default().texts().done)));
+    assert_eq!(t.b.files.files.len(), 1);
+    assert!(t.b.files.files[settings::FILE].starts_with(b"volume="));
+}
+#[test]
+fn formatting_that_fails() {
+    let mut t = with_a_photo();
+    t.b.files.full = true;
+    t.press(&[Left, Key::Ok]);
+    t.run(100);
+    let texts = Settings::default().texts();
+    assert_eq!((t.depth(), t.app.words.map(|w| w.0)), (2, Some(texts.format_fails)));
+    t.b.files.card = false;
+    t.press(&[Key::Ok, Left, Key::Ok]);
+    t.run(100);
+    assert_eq!((t.depth(), t.app.words.map(|w| w.0)), (2, Some(texts.no_card)));
+}
 #[test]
 fn the_projector_key() {
     let mut t = Test::new();
@@ -523,7 +582,7 @@ fn the_date() {
     t.b.date = DateTime::new(2028, 2, 1, 9, 5, 0);
     t.press(&TO_SETTINGS);
     // The 31st of February is refused, the 29th is there in 2028
-    t.press(&[Left, Left, Left, Key::Ok, Key::Shutter, Key::Ok]);
+    t.press(&[Left, Left, Left, Left, Key::Ok, Key::Shutter, Key::Ok]);
     assert!(t.depth() == 3 && t.app.words.is_some());
     t.press(&[Key::Shutter, Key::Shutter, Right, Right, Right, Projector, Key::Ok]);
     assert_eq!((t.depth(), t.b.date), (2, DateTime::new(2028, 2, 29, 10, 5, 0)));

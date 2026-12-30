@@ -105,6 +105,11 @@ texts! {
     about: "About", "À propos";
     off: "Never", "Jamais";
     ask_defaults: "Put all settings back?", "Remettre tous les réglages ?";
+    format: "Format the card", "Formater la carte";
+    ask_format: "Erase the whole card?", "Effacer toute la carte ?";
+    all_lost: "Everything on it will be lost", "Tout son contenu sera perdu";
+    leave_card: "Leave the card in", "Laisse la carte en place";
+    format_fails: "The card cannot be formatted", "Formatage impossible";
     made_1: "Free software in Rust,", "Logiciel libre en Rust,";
     made_2: "made for this camera", "fait pour cet appareil";
     yes: "Yes", "Oui";
