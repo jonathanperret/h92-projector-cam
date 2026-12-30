@@ -474,40 +474,24 @@ mod tests {
         s.write(0xc, arg);
         s.write(8, 1 << 12 | 0x80 | n);
     }
-
-    /// Two blocks are written after a read or a write, with the DMA so many card clocks after the command.
-    fn written(before: u32, clocks: u64) -> (Vec<u32>, Vec<u32>) {
-        let mut s = Sdc {
-            card: Some(Card::new(vec![0xff; 0x8_0000])),
-            ..Default::default()
-        };
-        send(&mut s, before, 9);
-        s.advance(10_000);
-        s.write(0x14, 0xffff);
-        send(&mut s, 25, 3);
-        s.advance(clocks * s.divisor());
-        let over = s.read(0x14).unwrap().0 & COMMAND_OVER != 0;
-        assert_eq!(over, clocks >= WRITE_COMMAND);
-        let words: Vec<u32> = (1..=256).collect();
-        let d: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
-        s.give(&d);
-        let on_card = &s.card.unwrap().data[3 * BLOCK..5 * BLOCK];
-        let got = on_card
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|b| u32::from_le_bytes(*b));
-        (words, got.collect())
-    }
     #[test]
-    fn early_data_after_a_read() {
-        for (before, clocks) in [(17, WRITE_COMMAND), (24, 0), (25, WRITE_COMMAND - 1)] {
-            let (sent, got) = written(before, clocks);
-            assert!(sent == got, "{before} {clocks}");
-        }
-        for before in [17, 18] {
-            let (sent, got) = written(before, WRITE_COMMAND - 1);
-            assert!(got[..8] == [0; 8] && got[8..] == sent[7..255], "{before}");
+    fn a_transfer_begun_for_a_read() {
+        let sent: Vec<u8> = (1..=255u32).flat_map(u32::to_le_bytes).collect();
+        for late in [false, true] {
+            let mut s = Sdc {
+                card: Some(Card::new(vec![0; 0x8_0000])),
+                late,
+                ..Default::default()
+            };
+            send(&mut s, 25, 0);
+            s.give(&sent);
+            let got = s.card.as_ref().unwrap().data[..sent.len()].to_vec();
+            if late {
+                assert!(got[..32] == [0; 32] && got[32..] == sent[28..sent.len() - 4]);
+            } else {
+                assert!(got == sent);
+            }
+            assert!(!s.late);
         }
     }
 

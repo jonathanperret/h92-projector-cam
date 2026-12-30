@@ -160,3 +160,40 @@ impl DmaCtl {
         self.status & 15 != 0
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const READ: u32 = 0x2698D;
+    const WRITE: u32 = 0x2654D;
+
+    /// A write to the card after a read; whether it began in the read's direction
+    fn write_after_read(reset: bool) -> bool {
+        let mut d = DmaCtl::default();
+        for (o, v) in [
+            (4, SDC_DATA_OUT + 4),
+            (8, 0x2000_0000),
+            (0xC, 128),
+            (0, READ),
+        ] {
+            d.write(o, v);
+        }
+        assert!(d.ready(0).is_some() && !d.card_done(0));
+        // On still, with nothing left to do (seen)
+        assert_eq!((d.ch[0].ctrl, d.ch[0].count, d.status), (READ, 0, 1));
+        assert!(d.ready(0).is_none());
+        if reset {
+            d.write(0, 0x200);
+        }
+        for (o, v) in [(4, 0x2000_0000), (8, SDC_DATA_OUT), (0xC, 128), (0, WRITE)] {
+            d.write(o, v);
+        }
+        assert!(d.ready(0).is_some());
+        d.card_done(0)
+    }
+    #[test]
+    fn a_channel_left_on() {
+        assert!(write_after_read(false));
+        assert!(!write_after_read(true));
+    }
+}
