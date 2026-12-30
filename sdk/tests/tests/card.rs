@@ -1,5 +1,6 @@
 //! The card's driver, against the emulator's card.
-use h92_app_tests::{Camera, SECOND, built, noise};
+use fatfs::FatType;
+use h92_app_tests::{Camera, SECOND, built, empty_card, files, fill, noise};
 
 fn blocks_app(start: fn(Option<Vec<u8>>, &[u8]) -> Camera) {
     const COPIED: usize = 1 + 7 + 1300 + 1 + 19;
@@ -34,4 +35,22 @@ fn blocks_from_power_on() {
 #[test]
 fn blocks_after_the_stock_firmware() {
     blocks_app(Camera::taken_over);
+}
+/// The test for the camera with a spare card: it writes only with an empty folder CARDTEST and no file.
+#[test]
+fn write_test() {
+    let elf = std::fs::read(built("test-apps", "--bin", "card_write")).unwrap();
+    let mut spare = empty_card(40, FatType::Fat32);
+    files(&mut spare).root_dir().create_dir("CARDTEST").unwrap();
+    let mut c = Camera::with_app(Some(spare.clone()), &elf);
+    let said = c.until_said(200 * SECOND, "end");
+    println!("{said}");
+    assert!(said.contains("\n0 faults. end"));
+
+    fill(&mut spare, &[("PHOTO/one.jpg", b"kept")]);
+    for card in [spare, empty_card(40, FatType::Fat32)] {
+        let mut c = Camera::with_app(Some(card.clone()), &elf);
+        assert!(c.until_said(20 * SECOND, "end").contains("Nothing written"));
+        assert!(c.card() == card);
+    }
 }

@@ -215,7 +215,8 @@ static void G_BuildTiccmd(void)
     if (_g->gamekeydown[key_fire])
         cmd->buttons |= BT_ATTACK;
 
-    if (_g->gamekeydown[key_use])
+    /* Changed for the H92 port: with a strafe key it changes the weapon, below, and must not open a door as well */
+    if (_g->gamekeydown[key_use] && !_g->gamekeydown[key_straferight] && !_g->gamekeydown[key_strafeleft])
     {
         cmd->buttons |= BT_USE;
     }

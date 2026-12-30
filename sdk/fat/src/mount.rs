@@ -1,6 +1,6 @@
 //! Finding a volume on the disk: the whole of it, or a partition of an MBR or a GPT.
 use crate::cache::{Fill, SECTOR};
-use crate::table::{Fs, u16_at, u32_at, u64_at};
+use crate::table::{Fs, is_info, u16_at, u32_at, u64_at};
 use crate::{Disk, Error, Format};
 
 fn signed(b: &[u8]) -> bool {
@@ -140,7 +140,7 @@ impl<D: Disk, const LINES: usize> Fs<D, LINES> {
             && info < reserved
         {
             let s = self.cache.sector(at + info, Fill::One)?;
-            if signed(s) && u32_at(s, 0) == 0x4161_5252 && u32_at(s, 484) == 0x6141_7272 {
+            if is_info(s) {
                 let (free, hint) = (u32_at(s, 488), u32_at(s, 492));
                 self.info = at + info;
                 self.free = if free <= self.clusters { free } else { u32::MAX };

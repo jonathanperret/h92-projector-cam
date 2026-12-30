@@ -32,6 +32,8 @@ pub struct Image {
     /// Writes that still work before the power goes.
     pub power: Option<usize>,
     pub gone: bool,
+    /// (sector, times): so many of the next writes to it arrive one word late.
+    pub late: Option<(u32, usize)>,
 }
 impl Image {
     pub fn get(&self, sector: u32) -> [u8; 512] {
@@ -111,7 +113,16 @@ impl Disk for Ram {
                 }
                 *left -= 1;
             }
-            i.set(sector + n as u32, s);
+            let mut arrived = *s;
+            if let Some((at, times)) = &mut i.late
+                && *at == sector + n as u32
+                && *times > 0
+            {
+                *times -= 1;
+                arrived[..4].fill(0);
+                arrived[4..].copy_from_slice(&s[..508]);
+            }
+            i.set(sector + n as u32, &arrived);
         }
         Ok(())
     }

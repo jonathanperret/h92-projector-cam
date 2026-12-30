@@ -37,6 +37,11 @@ const SLICE: u64 = 100_000;
 const POWER_ON_PRESS: f64 = 1.0;
 /// How far the camera's clock may be behind this computer's, in seconds, before the time lost is given up
 const BEHIND: f64 = 0.2;
+/// When the window is closed the camera goes on until it has written nothing to the card for `QUIET` seconds of its
+/// time, but not longer than `LAST`: the stock firmware makes a folder in several writes, and between them the card is
+/// not sound.
+const QUIET: f64 = 0.2;
+const LAST: f64 = 2.0;
 /// Below this part of the camera's speed the title shows it
 const SLOW: f64 = 0.97;
 
@@ -232,10 +237,15 @@ fn run(
     let (mut measured, mut measured_at) = (Instant::now(), 0.0);
     let mut seen = None;
     let mut trouble = [None; 2];
+    // When the card was last written, and when the window was closed
+    let (mut written, mut written_at, mut closed) = (0, -QUIET, None);
     loop {
         let now = lock(shared);
         if now.closed {
-            return None;
+            let since = *closed.get_or_insert(seconds);
+            if seconds - written_at > QUIET || seconds - since > LAST {
+                return None;
+            }
         }
         let mut held = now.held.clone();
         drop(now);
@@ -260,6 +270,9 @@ fn run(
         };
         seconds += ((m.cpu.steps - before) * CYCLES_PER_INSTRUCTION) as f64 / hz;
         lock(shared).seconds = seconds;
+        if m.bus.per.sdc.bytes_written != written {
+            (written, written_at) = (m.bus.per.sdc.bytes_written, seconds);
+        }
         m.bus.per.uart.out.clear(); // it has been printed
 
         if let (Some(sound), Some(rate)) = (sound, m.bus.per.sound_rate()) {
@@ -317,6 +330,9 @@ fn run(
             (now.speed, now.projector) = (speed, m.bus.per.drives(pins::PROJECTOR));
         }
         let ahead = seconds - begun - clock.elapsed().as_secs_f64();
+        if closed.is_some() {
+            continue;
+        }
         if ahead > 0.0 {
             std::thread::sleep(Duration::from_secs_f64(ahead));
         } else if ahead < -BEHIND {

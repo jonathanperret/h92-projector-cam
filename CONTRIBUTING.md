@@ -16,6 +16,24 @@ warning when they are off.
 - Give each new crate the `[lints.clippy]` table of [emulator/Cargo.toml](emulator/Cargo.toml).
 - Suppress a lint only on a single item, with `#[allow(...)]` and a comment saying why.
 
+## Tests
+
+Commit, then run the short check before each push. It takes less than a minute once the builds are
+warm:
+
+```bash
+python3 tools/check.py
+```
+
+It looks for private details and for positions in photos, and runs rustfmt and the essential tests of
+what the commits change. [All tests](.github/workflows/tests.yml) run on GitHub after the push. They
+do not hold up a push or the publication of the pages: correct a failure there in a later push.
+A run with a failure shows as failed. This prints what failed in the latest finished run:
+
+```bash
+gh run view --log-failed "$(gh run list -w tests.yml -s completed -L 1 --json databaseId -q '.[].databaseId')"
+```
+
 ## Documentation
 
 | Kind | Where | What it holds |

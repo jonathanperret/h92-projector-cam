@@ -40,6 +40,61 @@ fn random_exfat() {
     );
 }
 
+/// A sector of the file system's own that arrives wrong is written again; if it stays wrong, the program is told.
+#[test]
+fn written_wrong() {
+    let made = make(Kind::Fat32, 1, 70000, 0);
+    let mut v = volume(&Ram::of(made.copy()));
+    v.mount().unwrap();
+    let save = |v: &mut Vol| {
+        let f = v.open("/a long name.sav", Mode::Replace)?;
+        v.write(f, &[7; 3000])?;
+        v.close(f)?;
+        v.flush()
+    };
+    save(&mut v).unwrap();
+    let after = v.disk().0.borrow().copy();
+    let changed: Vec<u32> = (0..after.sectors).filter(|&s| after.get(s) != made.get(s)).collect();
+    // FSInfo, both FATs, the folder, the file's six sectors
+    assert_eq!(changed.len(), 10, "{changed:?}");
+    for &sector in &changed[..4] {
+        for times in [1, 100] {
+            let ram = Ram::of(made.copy());
+            ram.0.borrow_mut().late = Some((sector, times));
+            let mut v = volume(&ram);
+            v.mount().unwrap();
+            let done = save(&mut v);
+            if times == 1 {
+                done.unwrap();
+                check(&ram.0.borrow(), false).unwrap();
+            } else {
+                assert_eq!(done, Err(Error::Io), "{sector}");
+            }
+        }
+    }
+}
+
+/// A sector that does not read as FSInfo or as the start of a FAT is not written.
+#[test]
+fn read_wrong() {
+    for (sector, at) in [(1, 0), (1, 487), (1, 511), (32, 1), (32, 6)] {
+        let ram = Ram::of(make(Kind::Fat32, 1, 70000, 0));
+        let mut v = volume(&ram);
+        v.mount().unwrap();
+        let mut b = ram.0.borrow().get(sector);
+        b[at] ^= 0x55;
+        ram.0.borrow_mut().set(sector, &b);
+        let done = (|| {
+            let f = v.open("/new", Mode::Replace)?;
+            v.write(f, &[7; 3000])?;
+            v.close(f)?;
+            v.flush()
+        })();
+        assert_eq!(done, Err(Error::Damaged), "{sector} {at}");
+        assert_eq!(ram.0.borrow().get(sector), b);
+    }
+}
+
 /// The power goes at any write: the volume can still be used, and what was synced before is there.
 #[test]
 fn power_cut() {
