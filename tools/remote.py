@@ -27,7 +27,7 @@ MOST_FILE=0x10000
 TROUBLE={1:'not a picture that the camera can read',2:'the app has left no memory for it',3:'the chip did not answer in time',
     4:"the flash has no settings of the stock firmware, which name the clock's year",5:'the clock cannot hold this date'}
 TAP=.08
-class Refused(Exception): pass
+from usb_link import Refused
 def mask(keys):
     r=0
     for k in keys.split('+'):
@@ -85,7 +85,6 @@ class Camera:
             try:
                 with s.lock: return f()
             except OSError as e:      # usb.core.USBError is one
-                if getattr(e,'errno',None)==32: raise Refused(f'the camera refuses request {request:#x}, value {value}') from None
                 if getattr(e,'errno',None)==19 or not again or not left: raise
     def get(s,request,value=0,length=4096): return s.transfer(request,value,lambda:s.link.get(request,length,value),True)
     def put(s,request,value=0,data=b''): s.transfer(request,value,lambda:s.link.put(request,data,value),False)
