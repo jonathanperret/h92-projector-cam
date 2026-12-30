@@ -14,7 +14,7 @@ it** (queues, flags): look at its page first.
 
 | Question | What is known | Test |
 |---|---|---|
-| Do `IOC5`, `IOC6`, `IOC7` drive the backlight, the projector and an indicator light? | [board](camera/board.md#pins): `lcd`, `power`, `led`; what the stock firmware does with them fits. The top left key, code 2, starts the projector (*seen*), as the stock firmware does with `IOC6` | The meter on `IOC6` (pin 53), projector off and on |
+| Do `IOC5` and `IOC6` drive the backlight and the projector? | [board](camera/board.md#pins): `lcd`, `power`; what the stock firmware does with them fits. The top left key, code 2, starts the projector (*seen*), as the stock firmware does with `IOC6` | The meter on `IOC6` (pin 53), projector off and on |
 | What turns on the fan? | Perhaps `IOC6`: no other pin changes with the projector, and the fan runs while it is on (*seen*) | Owner: does the fan stop when the projector goes off? Bench: follow the trace from the connector. Before any test of the lamp |
 | Is the projector's panel on the screen's bus? | *inferred*: the stock firmware drives one panel, and the projection shows the same home menu as the screen, which stays lit (*seen*) ([screen](camera/screen.md#the-projector)) | Bench: compare the two connectors contact by contact with a meter; the same signals but one mean a shared bus and two chip selects |
 | How long does the watchdog leave, for each period? | [clocks-power](soc/clocks-power.md#watchdog): it is on, period 5 | RAM: with interrupts off, loop without feeding it and time the restart; then again with bit 15 clear |
@@ -54,6 +54,6 @@ it** (queues, flags): look at its page first.
 | Is the pad `TX` the chip's serial output, at 115200 bauds? | [uart](soc/uart.md) | Bench: oscilloscope on the pad at power-up |
 | Which sensor is it? | probably H63P, by its cable and the version string, I2C `0x80`. In disk mode it did not acknowledge that address, with its clock on or not (*seen*, [sensor.s](../../tools/ram/examples/sensor.s)); in the stock Camera screen it works | Find what else its start does, then read registers `0x0A` and `0x0B`: `0x0A` and `0x63` in a JX-H63, by OpenIPC's driver |
 | Which voltage does each battery step stand for? | [keys](camera/keys.md#battery) | Bench: meter on the battery while the ADC is read, at several charges |
-| What lights the blue LED at the power button, and is there a second LED? | [board](camera/board.md#connectors): two parts look like LEDs; the blue one is lit on the charging screen (*seen*); `IOC7` is the stock firmware's `led` | Bench: look at the left button board with the camera off, on, taking a photo (`IOC7` goes to 0), charging, and charged |
+| Does the red LED go out when the battery is charged? | [board](camera/board.md#connectors): the charger drives it (*inferred*) | Owner: leave the camera on its charger, switched off, until charged |
 | What is the button behind the `Reset` hole wired to? | [board](camera/board.md#connectors): it switches the camera off with USB plugged in, and the clock runs on (*seen*) | Bench: follow its traces |
 | Which circuit is each converter on the board? | markings only | Bench: follow the traces, measure the outputs |

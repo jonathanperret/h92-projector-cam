@@ -37,7 +37,7 @@ and lamp unplugged). Most printed names are in Chinese; the translations are our
 | 摄像头 | Image sensor, flat cable, 20 contacts |
 | 电池 | Battery |
 | 喇叭 | Loudspeaker |
-| `KEY1` | Board with three buttons, left of the screen as the camera is held ([photo](../../../photos/button-boards-screwed-in.jpg)), 7 contacts. Two small parts at its lower end look like LEDs. One is blue, at the lower edge of the power button, and is lit on the charging screen (*seen*, [photo](../../../photos/charging-screen-power-led.jpg)); whether `IOC7` or the charger lights it is not known |
+| `KEY1` | Board with three buttons, left of the screen as the camera is held ([photo](../../../photos/button-boards-screwed-in.jpg)), 7 contacts. The two small parts at its lower end are LEDs, one blue and one red, which shine through the same pinhole below the power button (*seen*, [photo](../../../photos/charging-screen-power-led.jpg)). [`IOC7`](#pins) drives the blue one. The charger drives the red one, without the processor: it is lit with the camera off and a charger in (*seen*; its driver *inferred*) |
 | `KEY2` | Board with three buttons, right of the screen, 3 contacts |
 | `MIC` | Microphone, on two pads, + at the right |
 
@@ -65,7 +65,7 @@ The package's pin numbers are the data sheet's. How to drive a pin: [gpio](../so
 | `IOC4` | 51 | Image sensor: the stock firmware's device `cmos-sensor`; set to 1 at start | *read* |
 | `IOC5` | 52 | Device `lcd`: 1 = on, probably the [screen](screen.md)'s backlight | *read*, *run*; role *inferred* |
 | `IOC6` | 53 | Device `power`: 1 = [projector](screen.md#the-projector) on | *read*, *run*; role *inferred* |
-| `IOC7` | 54 | Device `led`: 1 from start, 0 while a photo is taken, blinks during an update; so an indicator light, not the lamp | *read*; role *inferred* |
+| `IOC7` | 54 | Device `led`: 1 from start, 0 while a photo is taken, blinks during an update: the blue LED below the power button, lit while the camera is on and off for a moment when a photo is taken | *read*; the LED *seen* |
 | `IOD0` | 55 | Chip select of the flash, when SPI0 drives it | *read* |
 | `ADIN0` | 46 | [Buttons and battery](keys.md) | *read* |
 | `PWR_ON0`–`2` | 63, 64, 1 | Power button | *data sheet*; which one is not known |
