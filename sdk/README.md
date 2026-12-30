@@ -249,11 +249,40 @@ The camera is then a USB serial port, which needs no driver: `/dev/cu.usbmodem..
 `/dev/ttyACM0` on Linux. Nothing waits for the computer; while nobody reads, the last 4 KiB of
 printed text are kept.
 
-**The next app, without touching the camera**: open the port at 1200 bauds and close it
-(`stty -f /dev/cu.usbmodem... 1200`), and the stock firmware's disk comes back, ready to be sent
-another app. A card must be in: without one the stock firmware is a webcam, which takes no app. If
-the app was built with `mute`, the stock firmware starts without its sounds.
-Tested in the emulator only.
+**The next app, without touching the camera**: `python3 ../tools/run_app.py APP.elf` finds the
+port, asks the app that runs to leave, sends the next one, checks it and starts it. The sign to
+leave is the port opened at 1200 bauds and closed; any program can give it (`stty -f
+/dev/cu.usbmodem... 1200`). What comes then depends on what the flash holds:
+
+- **The stock firmware, whole and with its USB commands unlocked**: its disk, for which
+  `run_app.py` needs the [broker](../tools/gpbroker.py). A card must be in: without one the stock
+  firmware is a webcam, which takes no app. If the app was built with `mute`, the stock firmware
+  starts without its sounds.
+- **Anything else**, our own firmware alone or nothing at all: the SDK's loader. It is in every
+  app, and needs neither broker, nor card, nor flash. The power key ends it, and so do ten seconds
+  without a cable.
+
+An app started by the SDK's loader comes back, when it ends, to the same home as the one before
+it. A transfer that was cut short or damaged starts nothing: run the command again. An app that
+has panicked still gives way; one that keeps the interrupts off does not. Tested in the emulator
+only.
+
+For a firmware that a computer can always reach:
+
+```rust
+h.usb.serial();                          // when a cable comes: a computer can now load an app
+if h92::usb::is_connected() { .. }       // a computer has answered: not a charger
+h.usb.disk(&mut h.card, end);            // in the serial port's place, which comes back after it
+h.usb.stop();                            // when the cable has gone
+h92::usb::restart_to_loader();           // the same as the 1200 bauds
+h92::usb::start_own_loader();            // the SDK's loader, whatever the flash holds
+h92::usb::restart_to_download_mode();    // the BootROM's USB mode
+```
+
+The last one leads to `1b3f:8006`, where [write_flash.py](../tools/write_flash.py) repairs the
+flash without opening the case; from the computer, `run_app.py --download-mode` does it through
+the loader. Nothing is written by that. The way out is to switch the camera off. Tested in the
+emulator only.
 
 The camera identifies itself as `1209:0001`, which [pid.codes](https://pid.codes/1209/0001/) keeps for
 tests of one's own. A device that is given to others needs an identity of its own.
@@ -263,7 +292,7 @@ tests of one's own. A device that is given to others needs an identity of its ow
 `h.usb.disk(&mut h.card, || h.keys.poll().is_some())` shows the card to the computer until it is
 ejected or a key is pressed: [card_reader.rs](h92/examples/card_reader.rs). Anything made of blocks
 of 512 bytes can take the card's place: implement `h92::usb::Blocks`. USB does one thing at a time,
-the serial port or the disk.
+the serial port or the disk; a serial port that was there comes back after the disk.
 
 ## Other USB devices
 

@@ -264,6 +264,10 @@ given: the ELF's section `.h92.sound` must hold `mute`.
 Before the last command, a failure puts back the pointer and the memory of `load.s`. The bytes
 already written in the free gap stay.
 
+All this is about the stock firmware's disk mode. If the camera shows the serial port of an app or
+the loader of the [SDK](../../sdk/README.md#a-serial-port-on-the-computer), `run_app.py` sends the
+app there instead, without the broker.
+
 ## The screen
 
 [tools/screen.py](../../tools/screen.py) draws with our own code,

@@ -193,9 +193,19 @@ pub(crate) fn stop_drivers() {
     }
 }
 
+/// For the loader: the drivers of the app before are gone, and what they kept on the heap too. Gives the end of the heap.
+pub(crate) fn forget_drivers() -> u32 {
+    critical_section::with(|cs| {
+        LEAVING.borrow(cs).iter().for_each(|h| h.set(None));
+        // In the place of a home, the loader goes back to it like an app
+        IS_HOME.borrow(cs).set(false);
+        HOME.borrow(cs).get().map_or(mem::SDRAM_SIZE, |r| r.start)
+    })
+}
+
 /// Everything that could write to the memory, or make a noise, stops: the state in which the loader over USB starts an
 /// app too.
-fn quiet() {
+pub(crate) fn quiet() {
     crate::sound::silence();
     interrupt::disable();
     stop_drivers();
