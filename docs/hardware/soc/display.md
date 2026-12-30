@@ -2,11 +2,12 @@
 
 ## Display controller
 
-`0xD0500000`. It reads a picture in RAM and sends it to the panel on an 8-bit bus. That is all it
-does: it has no sprites and no text layers, so a program draws with the CPU and the [DMA](dma.md).
+`0xD0500000`. It reads a picture in RAM and sends it to the panel on an 8-bit bus. It has
+no sprites and no text layers: a program draws with the CPU and the [DMA](dma.md).
 
 The register names come from the *Generalplus SDK*, which describes a larger block, `PPU`, at this
-address. Of its parts, this chip has only some:
+address. This chip has the second of its two screen controllers and some of the registers around
+it, in the table further down, but not the rest:
 
 | Part of `PPU` in the *Generalplus SDK* | Registers | On this chip |
 |---|---|---|
