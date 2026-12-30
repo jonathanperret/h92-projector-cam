@@ -50,6 +50,10 @@ screen opens. A bus reset alone does not. Without one in 2 s it is a charger: th
 moves, or when the camera was switched on with the cable in, "Charging..." shows until a button is
 pressed (*run*; `0x231CC`, `0x10AFC`, `0x64C18`, *read*).
 
+On the camera with a charger (*seen*): plugged in while off, it stays off and a red LED lights.
+Switched on, it shows "Charging..." ([photo](../../../photos/charging-screen-power-led.jpg)).
+Switched off again, the screen goes dark and the red LED stays on. What drives this LED is not known.
+
 **In the emulator**: the bulk pipes, as the BootROM uses them, without the enumeration. For the
 stock firmware, a charger, or a computer that resets the bus 0.1 s after the controller listens (a
 *guess*) and asks for the device descriptor. The answer goes nowhere, so the USB screen shows and
