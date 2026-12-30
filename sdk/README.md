@@ -474,7 +474,7 @@ macOS may ask whether the accessory `H92 rescue` may connect; until somebody all
 it, though the system lists it.
 
 Seen on the camera, from RAM: the screen, `status`, `save`. The ways out are tested in the emulator
-only; one of them, into an app, has failed on the camera
+only; one of them, into an app that went back to the disk at once, has failed on the camera
 ([open question](../docs/hardware/open-questions.md)).
 
 ## A disk of the computer
