@@ -470,11 +470,11 @@ mod tests {
         };
         assert!(folder(|_| None).is_err());
         if cfg!(target_os = "macos") {
-            let expected = Path::new("/home/me/Library/Application Support/h92emu");
-            assert_eq!(one("HOME", "/home/me").unwrap(), expected);
+            let expected = Path::new("/somewhere/Library/Application Support/h92emu");
+            assert_eq!(one("HOME", "/somewhere").unwrap(), expected);
         } else if cfg!(unix) {
-            let expected = Path::new("/home/me/.local/share/h92emu");
-            assert_eq!(one("HOME", "/home/me").unwrap(), expected);
+            let expected = Path::new("/somewhere/.local/share/h92emu");
+            assert_eq!(one("HOME", "/somewhere").unwrap(), expected);
             assert_eq!(one("XDG_DATA_HOME", "/d").unwrap(), Path::new("/d/h92emu"));
             assert!(one("XDG_DATA_HOME", "d").is_err());
         }
