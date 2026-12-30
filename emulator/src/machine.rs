@@ -176,6 +176,7 @@ impl Machine {
         per.adc.button = old.adc.button;
         per.adc.battery = old.adc.battery;
         per.usb.computer = old.usb.computer;
+        per.usb.host = std::mem::take(&mut old.usb.host);
         per.uart.echo = old.uart.echo;
         std::mem::swap(&mut new.bus.scene, &mut self.bus.scene);
         std::mem::swap(&mut new.bus.log, &mut self.bus.log);

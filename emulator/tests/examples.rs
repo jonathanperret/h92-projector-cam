@@ -6,7 +6,7 @@ use h92emu::cpu::Event;
 use h92emu::machine::{Machine, Stop};
 use h92emu::periph::i2c::WAKE;
 use h92emu::periph::rtc::{counter_seconds, parse_date};
-use h92emu::periph::usb::In;
+use h92emu::periph::usb_host::Transfer;
 use h92emu::periph::{pins, CYCLES_PER_INSTRUCTION};
 use h92emu::{debug, image};
 #[path = "common/camera.rs"]
@@ -668,13 +668,14 @@ fn projector_beside_firmware() {
     const FEED: u32 = 0x9_87c8;
     let mut c = camera::Camera::new("2026-12-30T10:00", Some(&[]));
     c.switch_on();
-    c.m.bus.per.usb.computer = true;
-    c.m.bus.per.sys.power = 4;
+    c.m.plug_in_computer();
     c.run_to("usb enter", 4.0);
     c.run(1.0);
     let m = &mut c.m;
-    m.bus.per.usb.connect();
-    m.bus.usb_transfer();
+    assert_eq!(
+        m.bus.per.usb.host.device.as_ref().unwrap().id(),
+        (0x1b3f, 0x8301)
+    );
     let code = image::dumps_dir().join("../tools/ram/examples/projector.bin");
     m.bus.poke(CODE, &image::load(&code).unwrap());
     m.bus.poke32(DISPATCHER, CODE);
@@ -691,9 +692,9 @@ fn projector_beside_firmware() {
         command.extend(arg.to_be_bytes());
         command.resize(29, 0);
         command.extend(b"GP");
-        m.bus.per.usb.to_host.clear();
-        m.bus.per.usb.send(&command);
-        m.bus.usb_transfer();
+        let host = &mut m.bus.per.usb.host;
+        host.submit(2, Transfer::Out(command, false));
+        let answers = [32, 13].map(|n| host.submit(0x81, Transfer::In(n)));
         let mut pin = Edges::default();
         let (mut fed, mut hungry, mut feeds) = (m.cpu.steps, 0, 0);
         let steps = (seconds + 0.5) * 144e6 / CYCLES_PER_INSTRUCTION as f64;
@@ -706,10 +707,7 @@ fn projector_beside_firmware() {
             }
         });
         assert_eq!(stop, Stop::Limit);
-        let answer: Vec<_> = m.bus.per.usb.to_host.drain(..).collect();
-        let [In::Packet(data), In::Packet(status)] = &answer[..] else {
-            panic!("{answer:?}")
-        };
+        let [data, status] = answers.map(|id| m.bus.per.usb.host.outcome(id).unwrap().unwrap());
         assert_eq!((data.len(), &data[..4]), (32, &b"H92E"[..]));
         assert_eq!(
             (status.len(), &status[..4], status[12]),

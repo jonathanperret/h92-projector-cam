@@ -217,10 +217,11 @@ eye its background is black, as in the emulator; the blue in the photo comes fro
 Switched off again, the screen goes dark and the red LED stays on: the
 [charger](../camera/board.md#connectors) drives it, not the processor (*inferred*).
 
-**In the emulator**: the bulk pipes, as the BootROM uses them, without the enumeration. For the
-stock firmware, a charger, or a computer that resets the bus 0.1 s after the controller listens (a
-*guess*) and asks for the device descriptor. The answer goes nowhere, so the USB screen shows and
-the disk and webcam do not work.
+**In the emulator**: control, bulk and interrupt pipes, their DMA, and a computer that enumerates
+the device and does transfers. The disk and the webcam of the stock firmware enumerate, and so
+does the BootROM's disk, with the identifiers, sizes and strings *seen* on the camera, the jumbled
+serial number `eEGENARPLUL-SSMC` included. Isochronous endpoints, suspend by an idle bus and the
+transceiver's registers are not modelled.
 
 **Sources.** Stock firmware: `0x5C5E8` (bus reset), `0x5C67C`, `0x5C990`, `0x5CB1C`, `0x5E9A0`
 (flags), `0x5CD5C` to `0x5CF7C` (control pipe), `0x5CFD0` to `0x5D4C0` (endpoints 1 and 2),
