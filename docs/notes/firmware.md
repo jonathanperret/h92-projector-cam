@@ -326,7 +326,9 @@ right results, and put the pointer and the memory back.
   after the first in `flashcache`: the CPU gets the first word before the line fill ends, and a line
   alone takes longer than one of several in a row, as the flash controller reads on by itself. The
   610 cycles of `window`, noted before as the cost of a word, are those of words 16 bytes apart, the
-  slowest order of the five tried.
+  slowest order of the five tried. `readahead2`, run twice after it, showed the rule behind all
+  these times: the controller reads 8 words at a time, from the one asked for on, and a read of one
+  of them waits for those before it.
 - **`flush` in run_ram.py reads each of its addresses twice in a row**, for that rule: `FD28` loads
   its word once (*read*, `0x10558`), so with one read of each, as before, the eight line fills
   replaced the same way and the code's line could stay (*inferred*). Nothing was lost by it, as

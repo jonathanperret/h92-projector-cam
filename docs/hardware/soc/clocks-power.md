@@ -195,7 +195,7 @@ line is known by bits 29:4 of its address (*read*), so an address from 0 and the
 | `0x20000000`, the same memory | Yes, in lines of their own (*seen*); the stock firmware does not read there (*run*) |
 | `0xA0000000`, the same memory | No (*seen*) |
 | `0x30000000`, the flash | Yes (*seen*) |
-| `0xB0000000`, the flash | No; but the flash controller keeps the last word, which costs 22 cycles when read again (*seen*), and [reads on](#cache) (*inferred*) |
+| `0xB0000000`, the flash | No; but the flash controller holds the [last 8 words](spi-flash.md#the-window) that it read, each 16 to 22 cycles when read again (*seen*) |
 | Internal RAM | No: the 64th read of a word is as slow as the first (*seen*) |
 | Registers | No: the counters below do not count them (*seen* for a timer's) |
 
@@ -270,7 +270,7 @@ answers in 1 cycle: 3 for a load, 2 for a store (*inferred*).
 | Read of `R_CACHE_CTRL` | 3.0 | 0 |
 | Write to `R_CACHE_CFG` | 2.0 | 0 |
 | Read of the flash through `0xB0000000`, 16 bytes further each time; other orders below | 607 to 619 | 610 |
-| Read of a new line of the flash through `0x30000000`, the next one each time | 863 | 860 |
+| Read of a new line of the flash through `0x30000000`, 16 in a row; see below | 863 | 860 |
 | Multiplication by `0x12345678` | 5.0 | 0 |
 
 So a line fill, 16 bytes, costs hardly more than one word past the cache, and the internal RAM is
@@ -280,44 +280,39 @@ For the fetch: 64 instructions and the return took 414 cycles in the internal RA
 first time) and 78 or 80 in the cache. That is 336 cycles more for 67 fetches, with the two after
 the return.
 
-**From the flash**, the cost depends on the order (*seen*, twice the same,
-[readahead](../examples.md#readahead-the-flash-after-a-first-word); with `CTRL` of the
-[flash controller](spi-flash.md) = `0x2001`, as the stock firmware leaves it):
+**From the flash**, the cost depends on the order, as the [flash
+controller](spi-flash.md#the-window) reads 8 words at a time, from the one that is asked for on
+(*seen*, each twice the same, [readahead](../examples.md#readahead-the-flash-after-a-first-word) and
+[readahead2](../examples.md#readahead2-how-far-and-how-far-apart), with the controller as the stock
+firmware sets it):
 
 | Reads through `0xB0000000`, 32 in a row | Cycles each |
 |---|---|
 | The same word | 22.1 |
 | Consecutive words, upwards | 221.5 |
-| Consecutive words, downwards | 474.6 |
-| Words `0x1C710` bytes apart | 474.6 |
-| Words 16 bytes apart, upwards | 618.5 |
+| Upwards, 8, 12, 16 bytes apart | 402.6, 537.6, 618.6 |
+| Upwards, 20, 24, 28 bytes apart | 714.6, 810.6, 900.9 |
+| Upwards, 32 bytes apart or more | 474.6 |
+| Downwards, any distance from 4 bytes on | 474.6 |
 
-And of two reads with a wait between them, after a pause (*seen*; each time includes some 9 cycles
-of the measurement):
+These are without the loop's own 5 cycles; but the CPU can use the time that it waits, so a copy in
+order takes 227 cycles a word, 1818 for 8 words, as long as the rest of its loop is short.
 
-- The first takes 466 to 470 cycles, through the cache or not.
-- **A second read of the same line of the cache**, of the first word or of the last, waits for the
-  line fill to end: the two reads and the wait take 1044 to 1048 in all, whatever the wait, and the
-  second is a hit once the wait is about 590.
-- The first word of the next line comes some 190 cycles after that, 1234 to 1238 in all. After a
-  wait of 750 or more it costs 16 to 18.
-- Past the cache, the next word comes at 658 to 662 in all, and costs 16 after a wait of 202 or
-  more. A word `0x10000` further costs 466 to 502 whatever the wait.
+**Through the cache**, a line that it does not have:
 
-So (*inferred*):
+- The first word comes after some 460 cycles, as past the cache, and the CPU goes on: **it gets its
+  word before the line fill ends**, when that is the line's first word (*inferred*). A second read
+  of the same line, whichever word, waits for the end, some 1046 cycles after the start of the
+  first; so the same word read again at once costs 560 (*seen*).
+- The controller goes on to the next line, whose first word is there 190 cycles later. After a wait
+  of 750 cycles or more it costs 16 to 18 (*seen*).
+- Lines in a row take some 1804 cycles for two, 902 each (*inferred*): 226 for a word, as past the
+  cache. The 863 in the table above are those of 16 lines timed up to the first word of the last
+  one: 8 x 1804 less three words of 192 is 13856, and 13870 were *seen*.
 
-- **The CPU gets its word before the line fill ends**, when that is the line's first word.
-- **The flash controller reads on by itself**, at least one word past what was asked, a word about
-  every 192 cycles: 466 + 3 x 193 is a line, 190 more the next word, as [32 clocks of the
-  flash](spi-flash.md) are 192. It keeps the last word it read.
-- A line alone takes about 1046 cycles, one of several in a row less, 863, as its first word is
-  already on its way.
-- **Copy from the flash in consecutive words, upwards**: twice as fast as downwards or far apart,
-  almost three times as fast as 16 bytes apart. The cache then makes little difference: 863 cycles
-  for a line are 216 for a word, 1.5 µs.
-
-How far it reads on, and why words 16 bytes apart cost more than far ones, are
-[not known](../open-questions.md#chip).
+**For code that reads the flash** (*inferred* from these times): read in order, upwards, with the
+cache or without. To take one word every 12 to 28 bytes, go downwards: 475 cycles each instead of up
+to 901. Reading the words between as well is never faster than leaving them out.
 
 **The write buffer**: n writes with nothing between them, each to another line, take, in cycles
 beyond those of n = 0 (*seen*, two runs, [buffer](../examples.md#the-cache-more-of-it)):

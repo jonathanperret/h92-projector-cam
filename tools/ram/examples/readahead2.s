@@ -11,6 +11,7 @@
 @   some 17 of them are the loop's (inferred).
 @ Kind 3: bits 10:0 a distance in words, signed; the others 0. 32 reads in a row, that far apart. Values: cycles of the 32, with their loop; the
 @   same from another address; the loop with a read that hits each time; CTRL, CMD, PARA.
+@ The camera: a word that the controller does not hold starts a transfer of 8 words, from that word on; see docs/hardware/soc/spi-flash.md.
 @ Cycles are a multiple of 2, and those of one read in kind 0 include some 9 of the measurement. Before each first read the flash is left alone
 @ for 5120 cycles. Interrupts are off for less than 0.5 ms.
 @ Result: 1 when done, 0 when timer F is in use, 0x10 unknown argument, 0x11 the cache is not as the stock firmware sets it
