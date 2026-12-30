@@ -16,7 +16,7 @@ it** (queues, flags): look at its page first.
 |---|---|---|
 | Do `IOC5` and `IOC6` drive the backlight and the projector? | [board](camera/board.md#pins): `lcd`, `power`; what the stock firmware does with them fits. The top left key, code 2, starts the projector (*seen*), as the stock firmware does with `IOC6` | The meter on `IOC6` (pin 53), projector off and on |
 | What turns on the fan? | Perhaps `IOC6`: no other pin changes with the projector, and the fan runs while it is on (*seen*) | Owner: does the fan stop when the projector goes off? Bench: follow the trace from the connector. Before any test of the lamp |
-| Is the projector's panel on the screen's bus? | *inferred*: the stock firmware drives one panel, and the projection shows the same home menu as the screen, which stays lit (*seen*) ([screen](camera/screen.md#the-projector)) | Bench: compare the two connectors contact by contact with a meter; the same signals but one mean a shared bus and two chip selects |
+| Do the two panels share the chip select `IOB2` as well as the data lines? | very likely both: the traces fork to the two connectors on the photos, not followed to the end for the select ([screen](camera/screen.md#the-projector)) | RAM, projector on, no picture being sent: send the panel `0x21` (invert), 2 s later `0x20`; both pictures inverting means a shared bus and select. Or with a meter between the connectors |
 | How long does the watchdog leave, for each period? | [clocks-power](soc/clocks-power.md#watchdog): it is on, period 5 | RAM: with interrupts off, loop without feeding it and time the restart; then again with bit 15 clear |
 
 ## Chip

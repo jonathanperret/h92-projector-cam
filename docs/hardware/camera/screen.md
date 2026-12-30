@@ -64,6 +64,18 @@ as the screen and takes the same commands (*inferred*). It shows the same pictur
 looks identical in the projection (*seen*). Its own controller is not known; it must accept the
 NV3030A's commands. The screen stays lit beside the projection (*seen*).
 
+**One bus, one chip select.** On the board, each data line (package pins 31 to 38) forks near the
+chip: one branch runs on under the projector's connector, the other goes through a via
+([top](../../../photos/board-top-closeup.jpg)). From there eight traces on the back lead to eight
+vias, where the traces of the main connector start ([back](../../../photos/board-bottom.jpg)). All
+this is *seen*; the traces pass under a diode, so which is which is *inferred*. Pins 13, 14 and 15
+(command or data, chip select, write strobe) fork too (*seen*). One branch reaches the projector's
+connector, near contacts 16 to 18; that the other reaches the main one is *inferred* from its place
+and the number of traces. With a shared select, the two panels cannot be sent different pictures
+(*inferred*). Package pin 19 (`IOC13`) goes to the projector's connector only (*seen*), and pin 18
+(`IOC12`), it seems, to the main one only. The stock firmware leaves both as inputs (*run*): perhaps
+they are the panels' tearing effect outputs, not selects (*inferred*). Do not drive them.
+
 **The lamp and the fan.** No other pin changes with the projector, so `IOC6` must switch the lamp's
 supply. The fan runs while the projector is on (*seen*). It is either on the same supply, or not
 controlled by the processor and always on (*inferred*).
