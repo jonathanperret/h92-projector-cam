@@ -284,11 +284,20 @@ const IMAGE_SIZE: usize = 0xB_5400;
 const CHANGES: &[Change] = &[
     // Stay on as if the power key were held: the branch is always taken
     Change(0x2_02B0, 0x1A00_0005, 0xEA00_0005),
-    // The USB screen takes the webcam unless the card is ready (2). While the card is being prepared (1), wait:
-    // cmp r0, #1; sub r4, r0, #2; and to the `beq` that waits for the next message
-    Change(0x2_A7E8, 0xE250_4002, 0xE350_0001),
-    Change(0x2_A7EC, 0x13A0_4001, 0xE240_4002),
-    Change(0x2_A7F0, 0xEA00_0018, 0xEA00_0017),
+    // While USB is in use, the card's task leaves the card alone: it would mount it, and make folders, under the computer
+    Change(0x2_45CC, 0x1A00_0002, 0x1A00_00FA),
+    // The USB screen takes the webcam unless the card is ready (2). Here it waits for that, for 250 looks at most, some 7 s:
+    // cmp r0, #2; addne r6, r6, #1; and on, in the place of the webcam's start: cmpne r6, #250; to the next look
+    Change(0x2_A7E8, 0xE250_4002, 0xE350_0002),
+    Change(0x2_A7EC, 0x13A0_4001, 0x1286_6001),
+    Change(0x2_A7F0, 0xEA00_0018, 0xEA00_0032),
+    Change(0x2_A8C0, 0xE3A0_1002, 0x1356_00FA),
+    Change(0x2_A8C4, 0xE3A0_0002, 0x1AFF_FFC1),
+    // mov r6, #0, as the screen expects; and to the choice made, r4, which is still 0
+    Change(0x2_A8C8, 0xEBFF_DEF8, 0xE3A0_6000),
+    Change(0x2_A8CC, 0xEB00_E446, 0xEAFF_FFE1),
+    // Whatever the choice, the disk: no branch to the webcam. The disk finds by itself a card that comes later
+    Change(0x2_A8B4, 0x1A00_0001, 0xE1A0_0000),
 ];
 /// For an image that takes apps: the vendor commands that write are unlocked (`notes/firmware.md`)
 const UNLOCKED: (usize, u32) = (0x1_0794, 0xE3A0_0002);
