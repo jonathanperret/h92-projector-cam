@@ -5,6 +5,7 @@ SECTIONS
 {
   .text 0 : { KEEP(*(.vectors)) *(.text .text.*) } > RAM
   .rodata : ALIGN(16) { *(.rodata .rodata.*) } > RAM
+  .h92.link : { KEEP(*(.h92.link)) } > RAM
   .data : ALIGN(16) { *(.data .data.*) . = ALIGN(16); } > RAM
   __image_end = .;
   .bss (NOLOAD) : ALIGN(16) { __bss_start = .; *(.bss .bss.* COMMON) . = ALIGN(16); __bss_end = .; } > RAM

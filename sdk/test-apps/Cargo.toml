@@ -48,5 +48,10 @@ name = "stand_in"
 test = false
 bench = false
 
+[[bin]]
+name = "no_memory"
+test = false
+bench = false
+
 [lints]
 workspace = true

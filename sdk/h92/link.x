@@ -10,6 +10,7 @@ SECTIONS
   .h92.about : { KEEP(*(.h92.about)) } > RAM
   /* What comes before never changes while the program runs */
   __constant_end = .;
+  .h92.link : { KEEP(*(.h92.link)) } > RAM
   .data : ALIGN(16) { *(.data .data.*) . = ALIGN(16); } > RAM
   __image_end = .;
   .bss (NOLOAD) : ALIGN(16) { __bss_start = .; *(.bss .bss.* COMMON) . = ALIGN(16); __bss_end = .; } > RAM

@@ -87,6 +87,24 @@ quality of the pictures follows their size.
   system, so the firmware asks first for the disk to be ejected.
 - **The cable may go at any time**: every wait asks for it.
 
+## Screen, keys, pictures and clock over the link
+
+[remote](../../sdk/h92/src/remote/mod.rs) has the requests, [remote.py](../../tools/remote.py) the
+computer's side. *Run* in the emulator, nothing on the camera yet
+([its tests](../../sdk/tests/tests/remote.rs)).
+
+- **The screen**: the picture that the display reads is not written before the app's next picture,
+  so it is read where it is, and copied only if the app wants the memory back meanwhile. Runs of
+  equal pixels are packed: menus take a few kB in place of 150.
+- **Pictures**: JPEG files of 240 x 320, turned by the computer, so that the codec writes them as the
+  panel wants them. The codec belongs to the app: the camera decodes when the app looks at its keys,
+  since no call of a driver is then under way.
+- **How fast**: at full speed, a control transfer carries 64 bytes a packet; at best 832 kB/s by the
+  USB specification's table (not looked up), and less with the pauses of the computer. A raw picture
+  has 150 kB, a JPEG of it 10 to 30. To measure: `remote.py rate FILE`.
+- **Our firmware** is connected while there is a cable, but for the time in which the card is lent.
+  What it prints before that is not kept for the computer.
+
 ## Why no serial port
 
 The owner decided on 2026-12-30 to have none: a true one, in both directions, cannot be beside the
@@ -112,6 +130,5 @@ by vendor, product and release: the release number must change when they do.
 
 ## What comes next
 
-Each is a piece of work of its own, on top of this device: the microphone; tests over the link (the
-picture of the screen, presses of keys), pictures for the projector and the clock; high speed.
+Each is a piece of work of its own, on top of this device: the microphone; high speed.
 Without a driver for the link on Windows, Microsoft OS descriptors (WinUSB) would be needed.

@@ -43,6 +43,9 @@ macOS lets only root take a USB disk from its driver. [tools/gpbroker.py](tools/
 one program that runs as root; the others talk to it. It passes only a short list of commands
 that read, and word writes to a few RAM addresses.
 
+[tools/remote.py](tools/remote.py) drives an app of the [SDK](sdk/README.md), without the broker: it
+reads the screen, presses keys, shows pictures and sets the clock.
+
 Sessions that share the camera take turns with
 [tools/camqueue/camqueue.py](tools/camqueue/README.md), before any USB contact.
 

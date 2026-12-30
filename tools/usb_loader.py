@@ -111,14 +111,24 @@ def send(l,image,entry):
         try: time.sleep(.7); l.ask(b'I')        # still there: it has not understood
         except (NoAnswer,OSError): return False
     raise RuntimeError('the app was not started')
+def leave():
+    """Ends an app of ours over its link."""
+    try: import usb.core
+    except ImportError: raise SystemExit('an app runs, and pyusb is needed to end it: use .venv/bin/python')
+    import usb_link
+    usb_link.Link(5).put(usb_link.LEAVE,value=1)
 def reach(look=False):
     """The path of the loader's port, brought by a touch if an app is there; None if the camera is not one of ours, or shows the stock
     firmware's disk after the touch."""
     if p:=port_of(LOADER): return p
     p=port_of(APP)
-    if not p: return None
-    if look: raise SystemExit(f'{p}: a program of the SDK runs, which would give way to the loader: nothing done')
-    print(f'{p}: asks the program that runs for the loader'); touch(p); return wait()
+    linked=not p and any(d[:3]==(VID,PID,APP) for d in devices())
+    if not p and not linked: return None
+    if look: raise SystemExit(f'{p or APP}: a program of the SDK runs, which would give way to the loader: nothing done')
+    print(f'{p or APP}: asks the program that runs for the loader')
+    if linked: leave()
+    else: touch(p)
+    return wait()
 def wait():
     """What comes in the place of a program that was asked to go: the path of the loader's port, or None for the stock firmware's disk."""
     end=time.monotonic()+20

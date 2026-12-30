@@ -14,6 +14,11 @@ use usb_link::load::Store;
 use usb_link::wire::{is_for, Leave, CLASS};
 use versions::{is_laid_out, Broken, Flash, Part};
 
+/// For `tools/run_app.py`: the computer can end this program
+#[used]
+#[link_section = ".h92.link"]
+static LINK: [u8; 4] = *b"link";
+
 // Every fault leads to the BootROM's USB mode, the last resort. No interrupt is ever let in.
 global_asm!(
     r#"

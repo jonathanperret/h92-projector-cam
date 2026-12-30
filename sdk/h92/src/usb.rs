@@ -83,15 +83,24 @@ impl Usb {
     /// The bus for the classes of [`usb_device`], once: `None` if it was taken before. The app must call
     /// `UsbDevice::poll` often, or from the interrupt `Irq::Usb`.
     pub fn bus(&mut self, speed: Speed) -> Option<UsbBusAllocator<Bus>> {
+        self.end_link();
         Some(UsbBusAllocator::new(Bus::new(self.token.take()?, speed)))
     }
 
-    /// Connects the camera to the computer, as one device that works in the interrupt from then on. A program on the
+    /// The link of every app makes way for another device.
+    fn end_link(&mut self) {
+        if composite::stop() {
+            self.is_free();
+        }
+    }
+
+    /// Connects the camera to the computer, as one device that works in the interrupt from then on: every app starts so,
+    /// and [`Usb::bus`] and [`Usb::serial`] end it. A program on the
     /// computer, `tools/usb_link.py`, can then read what is printed, and bring the loader for the next app. Does nothing
     /// if it is connected already.
     ///
     /// # Panics
-    /// If [`Usb::bus`] or [`Usb::serial`] was called before.
+    /// If [`Usb::bus`] or [`Usb::serial`] was called before, and [`Usb::stop`] was not.
     pub fn connect(&mut self) {
         if composite::with(|_| ()).is_none() {
             let bus = self.bus(SPEED).expect("USB is in use");

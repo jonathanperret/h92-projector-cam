@@ -15,7 +15,7 @@ use gpcv2247f::{peripherals, TimedOut};
 
 pub const WIDTH: usize = 320;
 pub const HEIGHT: usize = 240;
-const PIXELS: usize = WIDTH * HEIGHT;
+pub(crate) const PIXELS: usize = WIDTH * HEIGHT;
 
 /// A picture as the panel wants it. The panel is mounted a quarter turn round, so the pixels go **up the columns**:
 /// (x, y) is at `x * 240 + 239 - y`. Going along a column is therefore the fast way to draw.
@@ -159,6 +159,7 @@ impl Screen {
         // The buffer that becomes free must have been sent
         self.display.wait()?;
         core::mem::swap(&mut self.back, &mut self.front);
+        crate::remote::about_to_change(self.front, self.back);
         // SAFETY: a static picture, whole, not written until the next `wait` has returned
         unsafe { self.display.send(self.front.0.as_ptr()) }
     }

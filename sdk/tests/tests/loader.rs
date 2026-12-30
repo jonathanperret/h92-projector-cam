@@ -285,6 +285,16 @@ fn a_wrong_crc_starts_nothing() {
     assert_eq!(product(&next(&mut c)), APP);
 }
 
+/// `run_app.py --look` sends nothing.
+#[test]
+fn only_a_look() {
+    let mut c = in_loader();
+    let app = example("usb_serial");
+    let (good, text) = run_app(&mut c, &[app.to_str().unwrap(), "--look"], usize::MAX);
+    assert!(good && text.contains("nothing sent"), "{text}");
+    assert_eq!(product(c.m.bus.per.usb.host.device.as_ref().unwrap()), LOADER);
+}
+
 /// The power key ends the loader, and so does a cable that stays out.
 #[test]
 fn ways_out_of_the_loader() {

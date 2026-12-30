@@ -89,6 +89,11 @@ _data:
     fault = sym fault,
 );
 
+/// For `tools/run_app.py`: this app brings up the link by itself, so the computer can end it
+#[used]
+#[link_section = ".h92.link"]
+static LINK: [u8; 4] = *b"link";
+
 /// The interrupt's part in Rust.
 extern "C" fn irq() {
     interrupt::dispatch()
@@ -149,7 +154,9 @@ extern "C" fn start() -> ! {
     time::on_tick(watch_power_key);
     // SAFETY: vectors, stacks and controller are ready
     unsafe { interrupt::enable() };
-    let h = H92::new(Peripherals::take().expect("the peripherals are taken already"));
+    let mut h = H92::new(Peripherals::take().expect("the peripherals are taken already"));
+    // Every app can be watched and ended from the computer, a hung one too: nobody needs to be at the camera
+    h.usb.connect();
     // SAFETY: `entry!` checks the function's type
     unsafe { h92_main(h) };
     exec::leave()
@@ -169,9 +176,12 @@ const RESTART_AFTER: u16 = 300;
 /// The way out of any app.
 fn watch_power_key() {
     crate::usb::tick();
+    crate::remote::tick();
+    let power_key =
+        system::power_key() || crate::remote::pressed(time::Instant::now()) & 1 << crate::keys::Key::Power as u8 != 0;
     let restart = critical_section::with(|cs| {
         let (held, armed) = (HELD.borrow(cs), ARMED.borrow(cs));
-        if !system::power_key() {
+        if !power_key {
             held.set(0);
             armed.set(true);
         } else if armed.get() {
@@ -224,6 +234,7 @@ fn panic(info: &PanicInfo) -> ! {
         // The computer reads the message, or brings the loader; the interrupts would do it otherwise
         crate::usb::serve();
         crate::usb::tick();
+        crate::remote::tick();
     }
 }
 
@@ -393,6 +404,7 @@ pub(crate) fn start_loader() -> ! {
 extern "C" fn loader() -> ! {
     critical_section::with(|cs| LOADER.borrow(cs).set(true));
     crate::usb::forget();
+    crate::remote::forget();
     let to = exec::forget_drivers() as usize;
     // SAFETY: what was on the heap is not used any more: the drivers that kept something there are stopped, forgotten, and
     // without interrupts

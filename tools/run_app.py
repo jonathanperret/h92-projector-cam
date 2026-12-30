@@ -9,7 +9,7 @@ Three ways, by what the camera shows on USB:
     python3 tools/run_app.py --download-mode     no app: from the SDK's loader to the BootROM's USB mode, for write_flash.py
 The app goes to the top of the largest free gap of the firmware's heap, 8 bytes a command, by ram/load.s; its CRC is checked there; then load.s
 moves it to address 0 and jumps to it. Until then, any failure puts the pointer and the loader's memory back; what was written in the free
-gap stays there. Once the app runs, the camera no longer answers over USB. Does not touch the flash: the stock firmware
+gap stays there. Once the app runs, the camera is on USB as the app's own device, with the link: `usb_link.py leave` ends it. Does not touch the flash: the stock firmware
 is back after the camera has been off, for which the Reset button does too."""
 import struct,sys,time,zlib
 import run_ram,usb_link,usb_loader
@@ -39,6 +39,15 @@ def parse(b):
     if any(a+len(d)>z for (a,d),(z,_) in zip(r,r[1:])): bad('two segments overlap')
     if entry%4 or not any(a<=entry<a+len(d) for a,d in r): bad(f'the entry point {entry:#x} is not ARM code in the file')
     return r,entry
+def section(b,name):
+    """The contents of a section, or None: for an ELF that `parse` has accepted."""
+    try:
+        table,=struct.unpack_from('<I',b,32); size,count,names=struct.unpack_from('<3H',b,46)
+        if not table or size!=40 or names>=count: return None
+        h=[struct.unpack_from('<10I',b,table+40*i) for i in range(count)]
+    except struct.error: return None
+    for s in h:
+        if s[1]!=8 and b[h[names][4]+s[0]:].split(b'\0',1)[0]==name: return b[s[4]:s[4]+s[5]]    # 8: not in the file
 def blocks(segments):
     """What to send: {offset: 8 bytes}. Between the segments nothing is sent, and zeros fill up a block that a segment shares."""
     r={}
@@ -90,7 +99,7 @@ def run(c,segments,entry,look=False,wait=1):
         for o,d in pieces(b): assert ask(c,b'C',base+o,len(d))==zlib.crc32(d),f'wrong CRC at {base+o:#x}'
         print('CRC right'); assert free(c,base),'the heap has changed'
         sure=start(c,size,entry)
-        print('the app has started; the camera no longer answers over USB' if sure else 'the camera is gone: the app probably runs, look at its screen')
+        print('the app has started' if sure else 'the camera is gone: the app probably runs, look at its screen')
         raise run_ram.Started
 def main(args):
     look='--look' in args; files=[a for a in args if a!='--look']
@@ -101,6 +110,7 @@ def main(args):
     if len(files)!=1 or files[0].startswith('-'): sys.exit(__doc__)
     try: b=open(files[0],'rb').read(); segments,entry=parse(b)
     except (OSError,NotAnApp) as x: sys.exit(f'{files[0]}: {x}')
+    if section(b,b'.h92.link')!=b'link': sys.exit(f'{files[0]}: built before every app had the USB link: only its keys or the Reset button could end it. Build it again')
     link=usb_link.present()
     if link:
         l=usb_link.Link()
@@ -113,8 +123,6 @@ def main(args):
             print('the app starts'); return
         print('asks the program that runs for the loader'); l.put(usb_link.LEAVE,value=1); usb_loader.wait()
     if port:=usb_loader.reach(look): return usb_loader.run(port,segments,entry,look)
-    if link is None and any(d[:2]==(usb_loader.VID,usb_loader.PID) for d in usb_loader.devices()):
-        sys.exit('a program of the SDK runs on the camera, without a serial port: use the Python that has pyusb, .venv/bin/python')
     from gpmem import Cam
     c=Cam(); run(c,segments,entry,look); c.c.close()
 if __name__=='__main__': main(sys.argv[1:])

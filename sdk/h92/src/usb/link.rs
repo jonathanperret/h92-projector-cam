@@ -5,6 +5,7 @@
 use super::composite::{Descriptors, Function, Kept};
 use super::{Bus, Ring};
 use crate::program::{Program, LARGEST, TAIL};
+use crate::remote;
 use alloc::vec::Vec;
 use gpcv2247f::usb::{large_data, LARGE};
 use usb_device::class_prelude::*;
@@ -24,6 +25,7 @@ pub(crate) trait Part {
 struct Parts {
     basics: Basics,
     load: Load<Heap>,
+    remote: Remote,
 }
 impl Parts {
     /// Who answers this request number
@@ -31,6 +33,7 @@ impl Parts {
         match request {
             0x00..=0x0F => Some(&mut self.basics),
             0x10..=0x1F => Some(&mut self.load),
+            0x20..=0x4F => Some(&mut self.remote),
             _ => None,
         }
     }
@@ -121,6 +124,17 @@ pub(crate) enum Then {
     Leave(Leave),
     Start(Program),
 }
+/// Requests `0x20` to `0x4F`. Its state is not here, since the drivers of the screen and of the keys need it too
+struct Remote;
+impl Part for Remote {
+    fn give(&mut self, request: u8, value: u16, most: usize) -> Option<Vec<u8>> {
+        remote::give(request, value, most)
+    }
+    fn take(&mut self, request: u8, value: u16, data: &[u8]) -> bool {
+        remote::take(request, value, data)
+    }
+}
+
 pub(crate) struct Link {
     interface: u8,
     /// Calls of [`Link::then`] since the last request
@@ -135,12 +149,14 @@ impl Link {
             received: Ring::new(RECEIVED),
             leave: None,
         };
+        remote::open();
         Link {
             interface: 0,
             quiet: 0,
             parts: Parts {
                 basics,
                 load: Load::default(),
+                remote: Remote,
             },
             kept: Kept::default(),
         }

@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 #[path = "common/flash.rs"]
 mod flash;
-use flash::{SLOTS, crc32, made_as, target};
+use flash::{SLOTS, crc32, firmware, made_as, target};
 
 const RESCUE: &str = "H92 rescue";
 const APP: &str = "H92 projector camera";
@@ -217,7 +217,17 @@ fn beside_the_stock_firmware() {
         c.run(2 * SECOND);
         rescue(c, &["status"]);
     }
-    assert_eq!(next(c).id(), (0x1b3f, 0x8301));
+    // The app has the link for a moment, before it leaves
+    let disk = |m: &Machine| {
+        m.bus
+            .per
+            .usb
+            .host
+            .device
+            .as_ref()
+            .is_some_and(|d| d.id() == (0x1b3f, 0x8301))
+    };
+    assert!(c.m.usb_until(15.0, disk).unwrap());
     untouched(c, &stock);
 }
 
@@ -402,4 +412,112 @@ fn it_knows_its_own_place() {
     flash[PLACE + 0x100..][..program.len()].copy_from_slice(&program);
     let c = &mut running(flash);
     assert!(rescue(c, &["status"]).contains("whole in the flash"));
+}
+
+/// Our firmware twice, with the rescue program itself in its place
+fn whole() -> Vec<u8> {
+    static IMAGE: OnceLock<Vec<u8>> = OnceLock::new();
+    let make = || {
+        let out = target("../rescue-whole.bin");
+        let (rescue, firmware) = (built("rescue", "--bin", "rescue"), firmware());
+        let [rescue, firmware, to] = [&rescue, &firmware, &out].map(|f| f.to_str().unwrap());
+        flash::tool(&["image", "--rescue", rescue, firmware, to]).unwrap();
+        std::fs::read(out).unwrap()
+    };
+    IMAGE.get_or_init(make).clone()
+}
+/// From the reset, with the power key pressed for 1.5 s and perhaps another one held
+fn switched_on(flash: Vec<u8>, key: Option<u32>, cable: bool) -> Camera {
+    let mut m = Machine::from_reset(dump("bootrom.bin"), flash);
+    m.bus.per.flash.set_identity(&dump("flash-identity.bin")).unwrap();
+    m.bus.per.uart.echo = false;
+    m.bus.per.flash.timed = true;
+    m.power_key(true);
+    m.hold(key);
+    if cable {
+        m.plug_in_computer();
+    }
+    Camera { m }
+}
+/// The names of all devices that the computer sees in this time
+fn seen(c: &mut Camera, seconds: f64) -> Vec<String> {
+    let mut names: Vec<String> = vec![];
+    for _ in 0..(seconds * 1000.0) as u32 {
+        assert_eq!(c.m.run_for(0.001), Stop::Limit);
+        if let Some(d) = &c.m.bus.per.usb.host.device
+            && names.last().is_none_or(|n| n != product(d))
+        {
+            names.push(product(d).into());
+        }
+    }
+    names
+}
+const CHECK_MARK: u32 = 1;
+
+/// The check mark held at plug-in: the computer sees no other device of ours before the rescue program, from the reset and while our
+/// firmware runs.
+#[test]
+fn by_the_check_mark() {
+    let flash = whole();
+    let c = &mut switched_on(flash.clone(), Some(CHECK_MARK), true);
+    assert_eq!(seen(c, 3.0), [RESCUE]);
+    c.m.power_key(false);
+    assert!(rescue(c, &["status"]).contains("whole in the flash"));
+    untouched(c, &flash);
+
+    let c = &mut switched_on(flash.clone(), None, false);
+    assert_eq!(seen(c, 1.5), [""; 0]);
+    c.m.power_key(false);
+    c.run(5 * SECOND);
+    c.m.hold(Some(CHECK_MARK));
+    c.run(SECOND * 3 / 10);
+    c.m.plug_in_computer();
+    assert_eq!(seen(c, 5.0), [RESCUE]);
+    c.m.hold(None);
+    assert!(rescue(c, &["status"]).contains("whole in the flash"));
+    untouched(c, &flash);
+}
+
+/// Neither version is whole: the first stage starts the rescue program, which writes one, and the camera starts from it.
+#[test]
+fn from_a_broken_flash() {
+    let mut flash = whole();
+    for slot in SLOTS {
+        flash[slot + 0x1000] ^= 1;
+    }
+    let c = &mut switched_on(flash, None, true);
+    assert_eq!(seen(c, 3.0), [RESCUE]);
+    c.m.power_key(false);
+    let text = rescue(c, &["write", &update()]);
+    assert!(text.contains("written, and read back"), "{text}");
+    rescue(c, &["restart"]);
+    while c.m.run_for(0.01) == Stop::Limit {}
+    c.m.restart();
+    c.m.plug_in_computer();
+    assert_eq!(product(&c.m.enumerated(5.0).unwrap()), APP);
+}
+
+/// Our firmware from the flash, without a cable, with one, and with one again; then an app over its link.
+#[test]
+fn the_link_of_our_firmware() {
+    let flash = whole();
+    let c = &mut switched_on(flash.clone(), None, false);
+    assert_eq!(seen(c, 1.5), [""; 0]);
+    c.m.power_key(false);
+    c.run(5 * SECOND);
+    assert!(c.m.bus.screen.rgb().iter().any(|v| *v != 0), "the screen is black");
+    for _ in 0..2 {
+        c.m.plug_in_computer();
+        assert_eq!(seen(c, 3.0), [APP]);
+        c.m.bus.per.usb.computer = false;
+        c.m.bus.per.sys.power = 0;
+        c.run(SECOND);
+    }
+    c.m.plug_in_computer();
+    assert_eq!(seen(c, 3.0), [APP]);
+    let (good, text) = tool(c, &["run_app.py", &example("usb_link")]);
+    assert!(good, "{text}");
+    assert_eq!(product(&next(c)), APP);
+    c.run(SECOND / 5);
+    untouched(c, &flash);
 }

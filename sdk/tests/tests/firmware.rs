@@ -442,6 +442,9 @@ fn the_card_for_a_computer() {
     f.press(&[OK]);
     f.run(500);
     f.picture("computer-after");
+    // The link for `tools/remote.py` is back
+    f.0.m.enumerated(3.0).unwrap();
+    assert_eq!(f.0.m.control_in([0xC1, 0x20, 0, 0, 0, 0, 28, 0]).unwrap().len(), 28);
     f.press(&[OK]);
     f.run(500);
     f.picture("computer-again");
