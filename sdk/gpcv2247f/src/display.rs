@@ -44,6 +44,14 @@ fn start_waiting(least: Micros) {
     })
 }
 
+/// Nothing is read from the memory any more when this returns: before another program starts, whoever has the
+/// [`Display`]. A picture that waits is dropped, one on its way is finished.
+pub fn finish() {
+    critical_section::with(|cs| WAITING.borrow(cs).set(None));
+    // It has been 1 since the last picture's end; if there never was one, the limit is all that is lost
+    let _ = wait_until(Micros(17_000), || R_PPU_IRQ_STATUS.any(SENT));
+}
+
 pub struct Display {
     _token: peripherals::Display,
     /// A picture has been given, and its end not been seen
