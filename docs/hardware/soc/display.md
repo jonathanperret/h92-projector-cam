@@ -27,7 +27,7 @@ first screen controller, +0x140 to +0x174. A program draws with the CPU and the 
 | 0x2F0 | | The value read, 16 bits. There, `R_TFT_MEM_BUFF_RD` | *read* |
 | 0x2F4, 0x2F8, 0x2FC | | Scaling: ratios, start, source size. The *SDK* has `R_TFT2_VS_START`, `R_TFT2_VS_END`, `R_TFT2_HS_START` there: **not the same use** | *read*; roles *inferred* |
 | 0x180, 0x184 | `R_TFT_TE_CTRL`, `R_TFT_TE_HS_WIDTH` | Tearing effect (*SDK*). They read `0x2000000` and `0x14596` with the stock firmware running (*seen*) | *read*, *SDK* |
-| 0x380, 0x384 | `R_RANDOM0`, `R_RANDOM1` | Random numbers of 15 bits, a new one at each read (*seen*: 26 readings of each, all different, none above `0x7FFF`). The stock firmware reads the first (`0x70F7C`): the games' pieces and places, which of three tunes the alarm plays. It also writes it to pass the time (*read*) | *seen* |
+| 0x380, 0x384 | `R_RANDOM0`, `R_RANDOM1` | Random numbers of 15 bits, a new one at each read (*seen*: 26 readings of each, all different, none above `0x7FFF`). The stock firmware reads the first (`0x70F7C`) | *seen* |
 
 | Mode, 7:4 of +0x2C0 | Name | What is sent |
 |---|---|---|
@@ -54,7 +54,8 @@ firmware. With that firmware running, turn interrupts off meanwhile, or its hand
 first (*read*).
 
 Sending takes **16.04 ms** (*seen*, twice), so 62 pictures a second at most. A program of ours
-started 91 a second by waiting for bit 0 of +0x2C0: it did not wait for the end of any.
+started 91 a second by waiting for bit 0 of +0x2C0: it did not wait for the end of any. A start
+during a picture is [ignored](#timing).
 
 **Example:** [square](../examples.md#square-draw-on-the-screen).
 
@@ -78,7 +79,7 @@ line 0 gets an edge each time, with the pin at 1 (*seen*, 24 periods, 20.08 to 2
 line is fed by this pin is *inferred* from it). The flag is bit 6 of `R_INT_KECON`
 ([interrupts](interrupts.md)), and is set with the line's interrupt masked too (*seen*).
 
-The stock firmware starts a picture on each of these edges (*read*). It has three frame buffers.
+The stock firmware starts a picture on each of these edges (*read*).
 
 A picture takes 16.03 ms to send, less than a refresh. So one started at each edge gives 49.76
 pictures a second, probably without tearing (*inferred*, not looked at). More can be sent without
@@ -144,8 +145,9 @@ and `R_PPU_ENABLE`, which the stock firmware also writes, are not looked at, nor
 program that leaves them out works there and may fail on the camera. Modes `0x8` and `0xA` do
 nothing.
 
-The panel refreshes 49.76 times a second, a start during a picture is ignored, the random numbers have
-15 bits, and an address without a register gives the value read just before, all as on the camera.
+The panel refreshes 49.76 times a second, a start during a picture is ignored, the random numbers
+have 15 bits, and an address without a register gives the value read just before, all as on the
+camera.
 
 *Guesses*: the picture is read whole at the start; mode `0xC` sets bit 19 after each picture; a write
 does not change the value that an address without a register gives.

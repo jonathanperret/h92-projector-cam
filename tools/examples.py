@@ -1,7 +1,7 @@
 """Runs the examples of docs/hardware/examples.md (ram/examples/) from the camera's RAM and prints what they find. Disk mode, patched firmware, broker running.
     python3 tools/examples.py [NAME ...]     clock timer loop adc dma rtc square turn refresh sprite invalidate; all of them if none is named
                                              sensor, projector, backlight, alternate and tone run only if named
-                                             cache and cost likewise: they have not run on the camera yet
+                                             cache and cost likewise; replace too, which has not run on the camera yet
     python3 tools/examples.py --look         only reads: the state of the camera and where the code would go
 The code and the pointer are put back (see run_ram.py). Does not touch the flash."""
 import struct,sys,time
@@ -180,19 +180,26 @@ def invalidate(c,at):
             print(f'{n*4} bytes, {name}: {r[1]} of {n} words copied as written just before; then {r[2]} stale through the cache, {r[3]} wrong without it; R_CACHE_CTRL {r[4]:#x}; {r[5]*256} cycles for the command')
             assert r[1]==n and r[3]==0 and (arg==0 or r[2]==0)
 def cache(c,at):
-    say=('of 16 sets, those where A, B, C, D are still there after a fifth line (0 0 0 0 in turn, 16 0 0 0 the oldest use, 16 16 0 x a tree)',
-         'of 16 lines: brought in by a write; not found at 0x20000000; old there after a write from 0; not forgotten there by a command from 0',
-         'code and data shared: 1 if so; after a normal write (3 is new); after one past the cache (3 is old, 4 new); after its line was forgotten',
+    say=('of 16 sets, those where A, B, C, D are still there after a fifth line (0 0 0 0 in turn, 16 0 0 0 the oldest use, 16 16 0 x a tree, 16 0 16 16 the way after the last used one, as seen)',
+         'of 16 lines: brought in by a write; not found at 0x20000000; stale there after a write from 0; not invalidated there by a command from 0',
+         'code and data shared: 1 if so; after a normal write (3 is new); after one past the cache (3 is stale, 4 new); after its line was invalidated',
          'tags of the four ways; accesses and hits counted for 16 reads')
     for arg,name in enumerate(say):
         r=ask(c,arg); print(f'{name}: '+' '.join(hex(v) for v in r[1:])); assert r[0]==1,'result '+hex(r[0])
+def replace(c,at):
+    say=('of 16 sets, those where A, B, C, D are still there once C is invalidated and E read (16 16 0 16 an invalid way first, 16 0 0 16 the way after the last used one)',
+         'the same after a write to A, then E (16 0 16 16 the write counts as a use, 0 0 0 0 not)',
+         'the same after a read of A, then E and F (16 0 0 16 a line fill counts as a use, 16 0 16 16 not)',
+         'of 8 lines, brought in by running the last instruction of the line before, and the first (8 0 the fetches ahead bring lines in)')
+    for arg,name in enumerate(say):
+        r=ask(c,arg); print(f'{name}: '+' '.join(str(v) for v in r[1:5])); assert r[0]==1,'result '+hex(r[0])
 def cost(c,at):
     base=None
     for arg,name in enumerate(('empty','read, in the cache','read, a new line each time','read through 0xA0000000','write, in the cache','write, a new line each time','write through 0xA0000000','read of the internal RAM','read of R_CACHE_CTRL','read of a timer register','multiplication')):
         r=ask(c,arg); assert r[0]==1,'result '+hex(r[0]); base=base or r
         print(f'{name}: {r[1]} cycles, then {r[2]}; {(r[1]-base[1])/64:.2f} and {(r[2]-base[2])/64:.2f} each')
 ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square,turn=turn,refresh=refresh,sprite=sprite,invalidate=invalidate)
-NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate,tone=tone,cache=cache,cost=cost)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment, or make a sound
+NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate,tone=tone,cache=cache,replace=replace,cost=cost)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment, or make a sound
 def run(c,names,wait=1,look=False):
     failed=[]
     for n in names:

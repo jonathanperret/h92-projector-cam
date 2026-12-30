@@ -24,6 +24,8 @@ pub struct Adc {
     ctrl: u32,
     /// Index in `BUTTONS` of the button held down
     pub button: Option<usize>,
+    /// A second one, held with it
+    pub second: Option<usize>,
     /// Value with no button held
     pub battery: u32,
 }
@@ -33,6 +35,7 @@ impl Default for Adc {
         Adc {
             ctrl: 0,
             button: None,
+            second: None,
             // GUESS: a full battery (above the highest step of the stock firmware's table at 0xB12C0, 495)
             battery: 512,
         }
@@ -40,8 +43,18 @@ impl Default for Adc {
 }
 
 impl Adc {
+    /// Two buttons are two resistors in parallel to the same supply: their conductances add up, that of the battery's
+    /// divider being in both values. On the camera the ten pairs are within 1 of this.
     fn value(&self) -> u32 {
-        self.button.map_or(self.battery, |i| VALUES[i])
+        let conductance = |v: u32| f64::from(v) / f64::from(4096 - v);
+        match (self.button, self.second) {
+            (Some(a), Some(b)) if a != b => {
+                let g = conductance(VALUES[a]) + conductance(VALUES[b]) - conductance(self.battery);
+                (4096.0 * g / (1.0 + g)).round() as u32
+            }
+            (Some(i), _) | (None, Some(i)) => VALUES[i],
+            (None, None) => self.battery,
+        }
     }
     pub fn read(&self, o: u32) -> Option<(u32, Model)> {
         match o {
@@ -64,5 +77,37 @@ impl Adc {
     }
     pub fn pending(&self) -> bool {
         self.ctrl & (FLAG | ENABLE) == FLAG | ENABLE
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The values of the camera, tools/key_pairs.py
+    #[test]
+    fn pairs() {
+        let seen = [
+            (0, 1, 2581),
+            (0, 2, 2797),
+            (0, 3, 3111),
+            (0, 4, 3724),
+            (1, 2, 2912),
+            (1, 3, 3180),
+            (1, 4, 3733),
+            (2, 3, 3264),
+            (2, 4, 3747),
+            (3, 4, 3776),
+        ];
+        for (a, b, v) in seen {
+            for (button, second) in [(a, b), (b, a)] {
+                let adc = Adc {
+                    button: Some(button),
+                    second: Some(second),
+                    ..Adc::default()
+                };
+                assert!(adc.value().abs_diff(v) <= 1, "{a} {b}: {}", adc.value());
+            }
+        }
     }
 }

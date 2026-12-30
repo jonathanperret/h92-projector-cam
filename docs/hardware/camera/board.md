@@ -60,14 +60,14 @@ The package's pin numbers are the data sheet's. How to drive a pin: [gpio](../so
 | Pin | Package | Use | Known |
 |---|---|---|---|
 | `IOA0`–`IOA7` | 31–38 | Data bus of the screen | *read*, *data sheet* |
-| `IOB0` | none | Read strobe of the screen | *read* as a pin that the code drives; the role is *inferred* |
+| `IOB0` | none | Read strobe of the screen | *read* as a pin that the stock firmware drives; the role is *inferred* |
 | `IOB1` | 13 | Screen: 0 for a command, 1 for its data | *read*; role *inferred* |
 | `IOB2` | 14 | Screen: chip select, low | *read*; role *inferred* |
 | `IOB3` | 15 | Screen: write strobe, low | *read*; role *inferred* |
-| `IOC4` | 51 | Image sensor: the stock firmware's device `cmos-sensor`; set to 1 at start | *read* |
-| `IOC5` | 52 | Device `lcd`: 1 = the [screen](screen.md)'s backlight on | *read*, *run*, *seen* |
-| `IOC6` | 53 | Device `power`: 1 = [projector](screen.md#the-projector) on, lamp and fan | *seen* |
-| `IOC7` | 54 | Device `led`: 1 from start, 0 while a photo is taken, blinks during an update and, a second each way, while a video is recorded; still 1 after switching off on a charger (*run*): the blue LED below the power button, lit while the camera is on and off for a moment when a photo is taken | *read*; the LED *seen* |
+| `IOC4` | 51 | Image sensor (`cmos-sensor` in the stock firmware, which sets it to 1 at start) | *read* |
+| `IOC5` | 52 | 1 = the [screen](screen.md)'s backlight on | *read*, *run*, *seen* |
+| `IOC6` | 53 | 1 = [projector](screen.md#the-projector) on, lamp and fan | *seen* |
+| `IOC7` | 54 | 1 = the blue LED below the power button lit. [When the stock firmware lights it](../../notes/firmware.md#the-blue-led) | *read*; the LED *seen* |
 | `IOC12`, `IOC13` | 18, 19 | Tearing effect outputs of the screen, 49.76 Hz ([display](../soc/display.md#timing)), and of the projector's panel, at about the same pace; inputs | *seen*; which panel, *inferred* |
 | `IOD10`, `IOD11`, `IOD13` | 29, 28, 26 | Memory card: command and data on the first and the last, clock on `IOD11` ([sd](../soc/sd.md)) | *read*; roles *inferred* |
 | `IOD0` | 55 | Chip select of the flash, when SPI0 drives it | *read* |

@@ -5,14 +5,14 @@
 | Address | Size | What | Known |
 |---|---|---|---|
 | `0x00000000` | | At reset the BootROM; later the SDRAM, for the exception vectors | *read*; SDRAM at 0 *seen* |
-| `0x20000000` | 8 MiB | SDRAM | *seen*; the size from the data sheet |
+| `0x20000000` | 8 MiB | SDRAM | *seen*; the size from the data sheet. In the cache, its lines are not those of address 0 (*seen*) |
 | `0x30000000` | 8 MiB | Flash, read-only window; used as the source address of the image | *inferred*, same as `0xB0000000` |
 | `0xA0000000` | 8 MiB | SDRAM again, same contents, without the [cache](clocks-power.md#cache) | *seen* |
 | `0xB0000000` | 8 MiB | Flash, read-only window | *seen*: the dump was read there |
 | `0xC0000000`–`0xDFFFFFFF` | | Peripherals, below | *read* |
 | `0xF0000000` | 32 KiB | BootROM | *seen* |
 | `0xF7000000` | | Cache tags, one MiB apart for each of 4 ways | *read* |
-| `0xF8000000` | 4 KiB | On-chip RAM (data sheet: 4 KiB). The emulator gives it 64 KiB, a *guess* | *seen*, 4 KiB |
+| `0xF8000000` | 4 KiB | On-chip RAM (data sheet: 4 KiB), not cached, 8 cycles for a read. The emulator gives it 64 KiB, a *guess* | *seen*, 4 KiB |
 | `0xF8400000` | | Addresses of the exception handlers, from +0x0 to +0x14 | *read* |
 | `0xF8500000` | 4 | Written to pass the time during clock changes | *read* |
 | `0xFF000000` | | Cache control | *read* |

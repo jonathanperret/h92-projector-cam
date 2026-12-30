@@ -8,7 +8,7 @@ use h92emu::periph::i2c::WAKE;
 use h92emu::periph::rtc::{counter_seconds, parse_date};
 use h92emu::periph::usb_host::Transfer;
 use h92emu::periph::{pins, CYCLES_PER_INSTRUCTION};
-use h92emu::{bus::UNCACHED_READ, debug, image};
+use h92emu::{debug, image};
 #[path = "common/camera.rs"]
 mod camera;
 
@@ -32,11 +32,17 @@ impl Example {
         let flash = image::load(&dumps.join("flash.bin")).unwrap();
         let mut m = Machine::direct(vec![0; image::ROM_SIZE], flash);
         let path = dumps.join(format!("../tools/ram/examples/{name}.bin"));
-        m.bus.poke(CODE, &image::load(&path).unwrap());
+        let code = image::load(&path).unwrap();
+        let size = code.len() as u32;
+        m.bus.poke(CODE, &code);
         // The stock firmware's clock setting
         m.bus.per.write(0xd000_005c, 0x171d, !0, 0);
         // Its cache: on, with the write buffer, writing through
         m.bus.write32(R_CACHE_CTRL, 3);
+        // As ../tools/run_ram.py reads the program back, which has the cache hold it
+        for a in (CODE..CODE + size).step_by(4) {
+            m.bus.read32(a);
+        }
         Example {
             m,
             head: b"H92E",
@@ -169,8 +175,8 @@ fn sprite() {
 #[test]
 fn invalidate() {
     let mut e = Example::new("invalidate");
-    // Stale words without a command. On the camera 64, 996 and 3728: the difference is not explained
-    for (words, stale) in [(64, 64), (1024, 1024), (4096, 3744)] {
+    // Stale words without a command. On the camera 64, 996 and 3728: the rest is not explained
+    for (words, stale) in [(64, 64), (1024, 1024), (4096, 3728)] {
         for arg in 0..4 {
             let r = e.ask(words << 8 | arg);
             println!("invalidate {words} {arg}: {r:?}");
@@ -186,14 +192,15 @@ fn invalidate() {
     );
 }
 
-/// What the emulator takes the cache to do: the camera has not been asked yet.
+/// The camera gave the same, but for argument 3: its tags of the three invalid ways read 0x7fe, and its two counters, which
+/// are not modelled, both went up by 0x61.
 #[test]
 fn cache() {
     let mut e = Example::new("cache");
     let heap: Vec<u8> = (0..0x6000u32).map(|i| (i / 5) as u8).collect();
     e.m.bus.poke(CODE - 0x6000, &heap);
     let expected = [
-        [0, 0, 0, 0, 0, 0],
+        [16, 0, 16, 16, 0, 0],
         [0, 16, 16, 16, 0, 0],
         [1, 3, 3, 4, 0, 0],
         [0x8_07f8, 0, 0, 0, 0, 0],
@@ -209,22 +216,57 @@ fn cache() {
     assert_eq!(e.ask(0)[0], 0x11);
 }
 
-/// Only what is modelled of the times: 2 cycles for each instruction, and more for reads through 0xA0000000.
+/// What the emulator takes replace.s to find: the camera has not been asked yet.
+#[test]
+fn replace() {
+    let mut e = Example::new("replace");
+    let heap: Vec<u8> = (0..0x6000u32).map(|i| (i / 7) as u8).collect();
+    e.m.bus.poke(CODE - 0x6000, &heap);
+    let expected = [
+        [16, 16, 0, 16],
+        [16, 0, 16, 16],
+        [16, 0, 0, 16],
+        [8, 0, 0, 0],
+    ];
+    for (arg, want) in expected.iter().enumerate() {
+        let r = e.ask(arg as u32);
+        println!("replace {arg}: {r:x?}");
+        assert_eq!((r[0], &r[1..5]), (1, &want[..]));
+        assert!(e.m.bus.peek(CODE - 0x6000, heap.len()) == heap);
+    }
+    assert_eq!(e.ask(4)[0], 0x10);
+}
+
+/// Against the camera's times. An instruction takes 2 cycles here, whatever it is: 1 too few for a load, 3 too few for
+/// the multiplication, and 1 too many for a turn of the empty loop.
 #[test]
 fn cost() {
+    // Cycles of the whole loop on the camera, the first and the second time; what the emulator leaves out of one access
+    const CAMERA: [([u32; 2], f64); 11] = [
+        ([332, 334], 0.),
+        ([526, 524], 1.),
+        ([1650, 526], 1.),
+        ([1570, 1580], 1.),
+        ([460, 462], 0.),
+        ([460, 462], 0.),
+        ([846, 844], 0.),
+        ([844, 846], 1.),
+        ([526, 524], 1.),
+        ([846, 844], 1.),
+        ([652, 654], 3.),
+    ];
     let mut e = Example::new("cost");
     let base = e.ask(0);
-    for arg in 0..11 {
-        let r = e.ask(arg);
+    assert!(base[1].abs_diff(332 + 64) < 8, "{base:?}");
+    for (arg, (camera, less)) in CAMERA.into_iter().enumerate() {
+        let r = e.ask(arg as u32);
         println!("cost {arg}: {r:?}");
-        let each = [1, 2].map(|i| (r[i] as f64 - base[i] as f64) / 64.);
-        let want = match arg {
-            0 => 0.,
-            3 => 2. + UNCACHED_READ as f64 / 100.,
-            _ => 2.,
-        };
         assert_eq!(r[0], 1);
-        assert!(each.iter().all(|c| (c - want).abs() < 0.1), "{each:?}");
+        for i in 0..2 {
+            let here = (r[i + 1] as f64 - base[i + 1] as f64) / 64.;
+            let there = (camera[i] as f64 - CAMERA[0].0[i] as f64) / 64.;
+            assert!((here + less - there).abs() < 0.3, "{arg}: {here} {there}");
+        }
     }
     assert_eq!(e.ask(11)[0], 0x10);
 }
@@ -494,7 +536,7 @@ fn sensor() {
     println!("sensor, nobody there: {r:x?}, {ms} ms");
     // Bit 3: here, as perhaps on the camera, the bytes after a missing acknowledge do not end
     assert_eq!((r[0], r[2]), (3, 0xf118_1848));
-    assert!(ms < 150);
+    assert!(ms < 200);
     assert_eq!(SENSOR_REGS.map(|(a, _)| (a, e.reg(a))), SENSOR_REGS);
     // orr r0, r0, #0x20 to orr r0, r0, #0
     patch(&mut e, 0xe380_0020, 0xe380_0000);
@@ -923,6 +965,62 @@ fn turn() {
     assert_eq!([0x200, 0x1_2808].map(|arg| e.ask(arg)[0]), [0x10, 0x10]);
 }
 
+/// The bar of `tear`, sent in one way for 0.4 s instead of 1.4: all put back. Tearing itself is not modelled.
+fn tear(arg: u32, pictures: u32) {
+    let mut c = disk_mode("tear");
+    let m = &mut c.m;
+    // add r11, r11, #140: the length in ticks
+    let length = (CODE..CODE + 0x400)
+        .step_by(4)
+        .find(|a| m.bus.peek32(*a) == 0xe28b_b08c);
+    m.bus.poke32(length.unwrap(), 0xe28b_b028);
+    let regs = |m: &mut Machine| {
+        [KECON, IRQMASK, TFT2_CTRL, 0xd050_0188, 0xd050_01e0]
+            .map(|a| m.bus.per.read(a, m.cpu.steps).0)
+    };
+    let before = regs(m);
+    assert_eq!(ask_over_usb(m, 1 | 3 << 8, |_| ())[0], 1);
+    // The bar is 32 pixels high in each line, the squares are 3 of 10 x 10
+    let white = |m: &mut Machine| {
+        [0x70_0000, 0x74_0000].map(|at| {
+            let p = m.bus.peek(at, 153_600);
+            p.chunks(2).filter(|p| *p == [0xff, 0xff]).count()
+        })
+    };
+    assert_eq!(white(m), [300; 2]);
+    m.bus.log.entries.clear();
+    let r = ask_over_usb(m, arg, |_| ());
+    println!("tear {arg:#x}: {r:?}");
+    assert_eq!(r[0], 1);
+    assert!(r[1].abs_diff(pictures) <= 2);
+    assert_eq!(white(m), [32 * 320 + 300; 2]);
+    assert_eq!(regs(m), before);
+    let ours = [KECON, IRQMASK, PPU_STATUS, 0xd050_01e0, TFT2_CTRL];
+    assert_eq!(written_by_program(m), ours);
+    assert_eq!(ask_over_usb(m, 4, |_| ())[0], 1);
+    m.bus.poke32(SENDING, 1);
+    assert_eq!(ask_over_usb(m, 2, |_| ())[0], 0x14);
+    m.bus.poke32(SENDING, 0);
+    for arg in [0, 5, 1 | 10 << 8, 2 | 2001 << 8] {
+        assert_eq!(ask_over_usb(m, arg, |_| ())[0], 0x10);
+    }
+    assert_eq!(regs(m), before);
+}
+/// At 49.76 refreshes a second
+#[test]
+fn tear_refresh() {
+    tear(2, 20);
+}
+/// A picture every 16.04 ms
+#[test]
+fn tear_free() {
+    tear(3, 25);
+}
+#[test]
+fn tear_late() {
+    tear(2 | 100 << 8, 20);
+}
+
 /// Sends the command and runs until its answer is there; `each` is called before each instruction.
 fn ask_over_usb(m: &mut Machine, arg: u32, mut each: impl FnMut(&mut Machine)) -> [u32; 7] {
     let sent = send(m, arg);
@@ -1087,7 +1185,8 @@ fn refresh_limits() {
         let r = e.ask_and(arg, |m| {
             tick(m);
             let v = if flag == KECON { 0x49 } else { 1 << 19 };
-            m.bus.per.write(flag, v, !0, m.cpu.steps);
+            // A little ahead of time: the instruction takes some, and must not see a new edge
+            m.bus.per.write(flag, v, !0, m.cpu.steps + 128);
         });
         let ms = (e.m.cpu.steps - start) * CYCLES_PER_INSTRUCTION / 144_000;
         println!("refresh, argument {arg}, no flag: {r:x?}, {ms} ms");

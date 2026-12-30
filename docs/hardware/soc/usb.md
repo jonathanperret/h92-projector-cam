@@ -205,17 +205,10 @@ not known.
 
 ## Charger or computer
 
-When the [power input](clocks-power.md#power-inputs) shows a cable, the stock firmware starts the
-controller and waits. The first set-up packet makes it a computer: the USB screen opens. A bus reset
-alone does not. Without one in 2 s it is a charger: the battery icon moves, or when the camera was
-switched on with the cable in, "Charging..." shows until a button is pressed (*run*; `0x231CC`,
-`0x10AFC`, `0x64C18`, *read*).
-
-On the camera with a charger (*seen*): plugged in while off, it stays off and a red LED lights.
-Switched on, it shows "Charging..." ([photo](../../../photos/charging-screen-power-led.jpg)). To the
-eye its background is black, as in the emulator; the blue in the photo comes from the photo.
-Switched off again, the screen goes dark and the red LED stays on: the
-[charger](../camera/board.md#connectors) drives it, not the processor (*inferred*).
+When the [power input](clocks-power.md#power-inputs) shows a cable, the
+hardware does not say which it is. The stock firmware starts the controller and waits 2 s: a set-up
+packet means a computer, none a charger (*run*; `0x231CC`, `0x10AFC`, `0x64C18`, *read*):
+[notes](../../notes/firmware.md#the-charger).
 
 ## Webcam or disk
 
