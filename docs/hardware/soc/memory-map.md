@@ -42,7 +42,7 @@ that starts the SDRAM controller, a *guess*.
 | `0xC00E0000` | `DAC` | Sound output | part | [audio](audio.md) |
 | `0xC0150000` | `FUSES` | Words that the BootROM reads at +0x4, +0x8, +0xC; probably fuses (*inferred*). They read `0xD0804C`, `0x4C000002` and 0 (*seen*) | no | |
 | `0xC0200000` | `MIC` | Microphone's converter | part | [audio](audio.md#microphone) |
-| `0xC0240000` | `IMAGECONV` | Image converter | stub | [display](display.md#image-converter) |
+| `0xC0240000` | `IMAGECONV` | Image converter | part | [display](display.md#image-converter) |
 | `0xC0250000` | `SDC1` | Second card controller | no | [sd](sd.md) |
 | `0xC0260000` | `SDC0` | Card controller | yes | [sd](sd.md) |
 | `0xD0000000` | `SYSTEM` | Clocks, watchdog, power inputs | part | [clocks-power](clocks-power.md) |
