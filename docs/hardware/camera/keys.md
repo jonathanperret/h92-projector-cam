@@ -21,11 +21,22 @@ With v the result, 0 to 4095:
 The power button is bit 0 of `0xD0000000+0x68`, code 9. The firmware takes a button after three
 equal readings.
 
-**Which button gives which code is not known**, nor the exact value of each. In the home menu 7 goes
+**Which button gives which code is not tested on the camera**, nor the exact value of each. In the home menu 7 goes
 back, 8 forward, 1 opens, 12 opens the camera (*run*). Code 2 held for 0.9 s switches the
 [projector](screen.md#the-projector) (*read*, *run*).
-A likely assignment, *inferred* from a shop's labelled picture of the same case:
-[the emulator's notes](../../../emulator/README.md#the-cameras-back).
+
+The keys, as the camera is held (symbols *seen*,
+[photo](../../../photos/rear-part-clips.jpg)), with their likely codes (*inferred*, from what each
+code does in the firmware):
+
+| Key | Symbol | Board | Likely code |
+|---|---|---|---|
+| Left, top | A projection screen on its stand | `KEY1` | 2 |
+| Left, middle | Triangle to the left | `KEY1` | 7 |
+| Left, bottom | Power | `KEY1` | 9 |
+| Right, top | A frame, its content not readable; the shutter | `KEY2` | 12 |
+| Right, middle | Triangle to the right | `KEY2` | 8 |
+| Right, bottom | Check mark | `KEY2` | 1 |
 
 A button held for 90 ticks of 10 ms sends its code with `0x4000` added, once (*read*).
 
