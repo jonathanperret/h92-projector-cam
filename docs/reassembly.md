@@ -163,10 +163,10 @@ B1 and B2 are the posts for the battery's strap, in the next step.
 ![The outer lens on the projector unit](../photos/reassembly/8-lens.jpg)
 
 If the outer lens was taken off, as in [this photo](../photos/engine-in-lower-shell.jpg), put it
-back now, to try the projector. It can also come off and go back with the shells closed, as long
-as the blue ring is off. It **screws in**: wipe off dust and fingerprints, set it straight in the
-front ring of the projector unit, and turn it by hand, without force. If it binds at once, back it
-out and start again. It is also the focus: turning it makes the projected picture sharp.
+back for now, to try the projector. It comes off again at the end, to go on with the blue ring. It
+**screws in**: wipe off dust and fingerprints, set it straight in the front ring of the projector
+unit, and turn it by hand, without force. If it binds at once, back it out and start again. It is
+also the focus: turning it makes the projected picture sharp.
 
 Start the camera, and check the screen, the buttons, the sound and the camera's picture. Then switch
 the projector on for a few seconds only, and **check that the fan turns**. If it does not, switch
@@ -237,14 +237,17 @@ The blue ring is in two parts: the outer part, and an inner sleeve that turns in
 forks. The forks take the three small pins on the edge of the outer lens, so that turning the
 sleeve sets the focus.
 
+11. If the outer lens is on the projector unit, unscrew it: it goes on together with the ring.
+    Clean the lens and the camera.
+12. Lay the lens in the ring, the same way up as in the picture below, with its three pins in the
+    three forks.
+
 ![The outer lens inside the blue ring, between the forks](../photos/reassembly/9-ring-lens.jpg)
 
-This is how the lens sits inside the ring, between the three forks.
-
-11. Check that the outer lens and the camera are clean, and that the lens is back in the projector
-    unit ([step 8](#8-outer-lens-and-a-try-before-closing)).
-12. Turn the sleeve until its three forks line up with the three pins of the lens.
-13. Push the ring straight on, without turning it, until it clicks. It fits only one way round:
-    the camera window, at its narrow end, goes over the camera. Do not press on the camera.
-14. Turn the sleeve gently both ways: the lens must turn with it. If it does not, take the ring
-    off and line up the forks again.
+13. Hold the ring against the front of the camera. It fits only one way round: the camera window,
+    at its narrow end, goes over the camera.
+14. Snap the ring on. **The inner sleeve may need to be turned slightly, so that the threads of
+    the lens mate with those of the camera**: if the ring does not go all the way on, do not force
+    it, but turn the sleeve a little and press again. Do not press on the camera.
+15. Turn the sleeve gently both ways: the lens must turn with it, and move in and out. If it does
+    not, take the ring off and start again from step 12.
