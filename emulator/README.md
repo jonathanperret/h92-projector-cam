@@ -28,26 +28,30 @@ since it hands the dumps to the page: do not publish them.
 ### The camera's back
 
 The screen and buttons sit in an original drawing of the camera's back ([skin.svg](web/skin.svg),
-[skin.css](web/skin.css)). Its model is a shop's picture, not kept here: the "7 Filters" picture of
-[Amazon listing B0DRJ72MLR](https://www.amazon.com/dp/B0DRJ72MLR), read on 2026-12-30. It is very
-probably the same case (*inferred*): our camera's [teardown
-photos](../photos/teardown-01-shells-split.jpg) show the same vented dome, strap lugs, grooves and
-"PROJECTOR CAMERA-01" print, and one of its two button boards has three buttons and an LED, like the
-left group and its small hole. No photo of our camera's assembled back was at hand to compare. The
-darker blue is that of our camera's front ring; on the buttons and end caps it is a guess. The
-screen is drawn 4:3; the shop's picture has it wider. On narrow windows the buttons are drawn larger
-than in proportion.
+[skin.css](web/skin.css)), as wide as 1040 units. Where it comes from:
 
-Which button sends which code is *inferred*, not checked on the camera:
+| Part | From |
+|---|---|
+| Outline, end caps, strap lugs, place and spacing of the buttons | Measured on [our camera without its rear part](../photos/button-boards-screwed-in.jpg), the photo straightened by the six switches (*seen*; a few units of error) |
+| Screen | The lit area's place in its white frame, from [a photo of it lit](../photos/hello-h92-onscreen.jpg): 344 by 258 units, 4:3, in the middle of the shell within 2 units. The module as a whole reaches further right, by its connector |
+| Glass, its frame, symbols and shape of the keys | [Our camera's rear part](../photos/rear-part-clips.jpg), seen at a slant (*seen*); the glass's height and the keys' size are estimates. The drawing in the top right key is hardly readable: a camera and a video camera with a slash between them, probably |
+| Colours | The same photos, corrected for the warm light by the screen's white frame: approximate |
+| Hole under each group of keys | A shop's picture of the same case ([Amazon listing B0DRJ72MLR](https://www.amazon.com/dp/B0DRJ72MLR), read on 2026-12-30). Behind the left one our camera has two small parts, probably LEDs; not checked on our rear part |
 
-| Button, as the listing names it | Code | Why |
+On narrow windows the buttons are drawn larger than in proportion.
+
+The symbols on the keys are *seen*; which key sends which code is *inferred* from what the firmware
+does with each, not tested on the camera ([keys](../docs/hardware/camera/keys.md)). The shop's names
+are in brackets:
+
+| Key | Code | Why |
 |---|---|---|
-| Projector, top left | 2 | Held for 0.9 s, it switches the projector (*run*) |
-| Left | 7 | Moves back in the home menu (*run*) |
-| Power / Back, bottom left | 9 | The power key's own input (*read*); leaves Setting for the home menu (*run*) |
-| Shutter, top right | 12 | Opens the camera from the home menu (*run*) |
-| Right | 8 | Moves forward in the home menu (*run*) |
-| OK, bottom right | 1 | Opens the selected icon (*run*) |
+| Top left, projection screen (Projector) | 2 | Held for 0.9 s, it switches the projector (*run*) |
+| Middle left, triangle (Left) | 7 | Moves back in the home menu (*run*) |
+| Bottom left, power (Power / Back) | 9 | The power key's own input (*read*); leaves Setting for the home menu (*run*) |
+| Top right, probably photo and video ("Shuttle") | 12 | Opens the camera from the home menu (*run*) |
+| Middle right, triangle (Right) | 8 | Moves forward in the home menu (*run*) |
+| Bottom right, check mark (Ok) | 1 | Opens the selected icon (*run*) |
 
 ## Command line
 
