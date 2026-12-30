@@ -19,7 +19,7 @@ void plat_load_saves(void) {
     const int e = h92_card_load(wad_beside("doom.sav"), &data, &size);
     if (!e && size == sizeof sram) memcpy(sram, data, sizeof sram);
     free(data);
-    printf("doom.sav: %s\n", e ? h92_card_text(e) : "read");
+    printf("%s: %s\n", wad_beside("doom.sav"), e ? h92_card_text(e) : "read");
 }
 
 static bool inside(unsigned size, unsigned offset) {
@@ -36,7 +36,7 @@ void plat_sram_write(const void *from, unsigned size, unsigned offset) {
     memcpy(sram + offset, from, size);
     const int e = h92_card_save(wad_beside("doom.sav"), sram, sizeof sram);
     saved = !e;
-    printf("doom.sav: %s\n", e ? h92_card_text(e) : "written");
+    printf("%s: %s\n", wad_beside("doom.sav"), e ? h92_card_text(e) : "written");
 }
 
 bool plat_saved(void) {

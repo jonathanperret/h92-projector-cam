@@ -41,7 +41,8 @@ def keys(wad,folder):
     _,after=go('menu',2.5,(0,POWER,.8)); assert ', menu' in after,'menu'
     _,after=go('map',4.5,(0,POWER,.8),(1.2,SHUTTER,.1),(1.5,SHUTTER,.1),(1.8,SHUTTER,.1),(2.1,SHUTTER,.1),(2.4,OK,.1)); assert after==', map','map'
     said=run('stats','saved',7.5+4,START+[(7.5+a,k,.1 if k!=POWER else .8) for a,k in ((0,POWER),(1.2,PROJECTOR),(1.5,PROJECTOR),(1.8,OK),(2.2,OK))],wad,folder)
-    assert 'doom.sav: written' in said,'save'
+    assert 'APPS/doom.sav: written' in said,'save'
+    said=run('stats','no_wad',2,[],HERE+'/LICENSE',folder); assert "Copy doom1.wad to the card's folder APPS" in said,'no WAD'
 
 DOOR='1490,-2496,0'          # in E1M1, 46 units before a door that begins at x=1536 and ends at 1552
 def door(wad,folder):
