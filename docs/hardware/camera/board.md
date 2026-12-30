@@ -64,7 +64,7 @@ The package's pin numbers are the data sheet's. How to drive a pin: [gpio](../so
 | `IOB3` | 15 | Screen: write strobe, low | *read*; role *inferred* |
 | `IOC4` | 51 | Image sensor: the stock firmware's device `cmos-sensor`; set to 1 at start | *read* |
 | `IOC5` | 52 | Device `lcd`: 1 = on, probably the [screen](screen.md)'s backlight | *read*, *run*; role *inferred* |
-| `IOC6` | 53 | Device `power`: 1 = [projector](screen.md#the-projector) on | *read*, *run*; role *inferred* |
+| `IOC6` | 53 | Device `power`: 1 = [projector](screen.md#the-projector) on, lamp and fan | *seen* |
 | `IOC7` | 54 | Device `led`: 1 from start, 0 while a photo is taken, blinks during an update and, a second each way, while a video is recorded; still 1 after switching off on a charger (*run*): the blue LED below the power button, lit while the camera is on and off for a moment when a photo is taken | *read*; the LED *seen* |
 | `IOC12`, `IOC13` | 18, 19 | Perhaps the tearing effect outputs of the screen and of the projector's panel; inputs in the stock firmware ([screen](screen.md#the-projector)) | *run*; role *inferred* |
 | `IOD0` | 55 | Chip select of the flash, when SPI0 drives it | *read* |
@@ -73,10 +73,9 @@ The package's pin numbers are the data sheet's. How to drive a pin: [gpio](../so
 
 `IOD10` and `IOD13` are also driven at start; for what is not known (*run*).
 
-**The fan runs with the lamp**: it runs while the projector is on, and stops at once when it is
-switched off (*seen*), so `IOC6` probably switches both ([more](screen.md#the-projector)). The first
-time our own code turns the lamp on, check that the fan turns, and switch off at once if it does
-not: the lamp has a heat sink and a fan, so it is meant to be cooled.
+**`IOC6` runs the lamp and its fan together** (*seen*): set to 1 by our own code for a second, with
+nothing else changed, it lights the lamp and the fan turns
+([example](../examples.md#projector-lamp-and-fan)). The lamp has a heat sink and a fan, so it is meant to be cooled.
 
 ## Image sensor
 
