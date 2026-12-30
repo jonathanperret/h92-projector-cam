@@ -24,6 +24,11 @@ This is a design fault of the camera: the USB-C specification requires these res
 not to blame, and neither another USB-C to USB-C cable nor turning the plug over helps. Expect the
 same with a USB-C charger.
 
+The first Raspberry Pi 4 boards had a
+[well-known fault of the same kind](https://www.scorpia.co.uk/2019/06/28/pi4-not-working-with-some-chargers-or-why-you-need-two-cc-resistors/).
+They had one resistor shared by the two CC pins instead of two, so only some USB-C cables failed,
+the "e-marked" ones. The camera has none, so they all fail.
+
 ## What the computer sees
 
 It depends on the memory card. The camera takes a few seconds to appear.
