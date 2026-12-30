@@ -6,7 +6,7 @@ use core::fmt::Write;
 use core::panic::PanicInfo;
 use critical_section::Mutex;
 use embedded_alloc::LlffHeap;
-use gpcv2247f::{cache, clock, dac, dma, interrupt, regs, system, time, Peripherals};
+use gpcv2247f::{cache, clock, dac, dma, interrupt, regs, system, time, usb, Peripherals};
 
 // The image starts here: from the BootROM, or from the loader with the stock firmware's settings still in the chip.
 global_asm!(
@@ -157,6 +157,8 @@ extern "C" fn start() -> ! {
         HEAP.init(from, to - from);
     }
     time::start();
+    // The computer must see that the stock firmware has gone
+    usb::disconnect();
     time::on_tick(watch_power_key);
     // SAFETY: vectors, stacks and controller are ready
     unsafe { interrupt::enable() };
@@ -179,6 +181,7 @@ const RESTART_AFTER: u16 = 300;
 
 /// The way out of any app.
 fn watch_power_key() {
+    crate::usb::tick();
     let restart = critical_section::with(|cs| {
         let (held, armed) = (HELD.borrow(cs), ARMED.borrow(cs));
         if !system::power_key() {
@@ -266,5 +269,71 @@ impl Wrapped {
         self.len += 1;
         self.column = if b == b'\n' { 0 } else { self.column + 1 };
         Ok(())
+    }
+}
+
+/// The stock firmware's image: where the BootROM finds it, and how long it is (`soc/boot.md`)
+const FLASH: *const u32 = 0xB000_0000 as *const u32;
+const IMAGE_AT: usize = 0x200;
+const IMAGE_SIZE: usize = 0xB_5400;
+/// "Go on if the power key is held", at the place where the firmware decides to stay on; and the same without the
+/// question
+const DECISION: usize = 0x2_02B0;
+const IF_HELD: u32 = 0x1A00_0005;
+const ALWAYS: u32 = 0xEA00_0005;
+/// The chip's own memory, which the image does not touch
+const IRAM: *mut u32 = 0xF800_0000 as *mut u32;
+
+// Position-independent. r0 source, r1 end of the source, r2 the changed word, r3 its place
+global_asm!(
+    r#"
+    .section .text.copy_and_start, "ax"
+    .arm
+    .global _copy_and_start
+    .global _copy_and_start_end
+_copy_and_start:
+    mov r4, #0xff000000     @ cache off: the image must not meet old lines
+    mov r5, #0
+    str r5, [r4]
+1:  ldmia r0!, {{r6-r9}}
+    stmia r5!, {{r6-r9}}
+    cmp r0, r1
+    blo 1b
+    str r2, [r3]
+    mov r5, #1
+    str r5, [r4, #0x10]     @ the write buffer is empty
+    mov r5, #0
+    bx  r5
+_copy_and_start_end:
+    "#
+);
+
+/// Starts the stock firmware as if the power key were held. Returns if it is not in the flash as known.
+pub(crate) fn start_stock_firmware() {
+    extern "C" {
+        static _copy_and_start: [u32; 0];
+        static _copy_and_start_end: [u32; 0];
+    }
+    // SAFETY: the flash is only read. Then nothing of the app runs any more: no interrupt, no DMA, no timer; the routine
+    // is in memory that the image does not cover.
+    unsafe {
+        let image = FLASH.byte_add(IMAGE_AT);
+        if image.byte_add(DECISION).read_volatile() != IF_HELD {
+            return;
+        }
+        interrupt::disable();
+        interrupt::reset_controller();
+        dma::reset_all();
+        time::stop_all();
+        lamp_off();
+        system::feed_watchdog();
+        let code = core::ptr::addr_of!(_copy_and_start).cast::<u32>();
+        let end = core::ptr::addr_of!(_copy_and_start_end).cast::<u32>();
+        for i in 0..end.offset_from(code) as usize {
+            IRAM.add(i).write_volatile(code.add(i).read_volatile());
+        }
+        cache::drain();
+        let start: extern "C" fn(*const u32, *const u32, u32, usize) -> ! = core::mem::transmute(IRAM);
+        start(image, image.byte_add(IMAGE_SIZE), ALWAYS, DECISION)
     }
 }

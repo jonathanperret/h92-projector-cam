@@ -4,16 +4,17 @@
 
 `0xC00E0000`. The stock firmware sends 16-bit samples by [DMA](dma.md), request `0x0A`, to +0x4, and
 sets [timer 4](timers.md) to twice the sample rate (*read*, `0x19774`; the *SDK* does the same). So
-one sample is taken every second time timer 4 overflows (*inferred*: a 12 s song then lasts 12 s,
-*run*). The stock firmware plays its own sounds at 16000 samples a second and music at the file's
-rate (*run*). The *SDK* has this block at `0xC00D0000`, with the same offsets and bits.
+one sample is taken every second time timer 4 overflows (*seen*: 16000.1 samples a second with a
+preload of `0xF736`, clock / 2). The stock firmware plays its own sounds at 16000 samples a second
+and music at the file's rate (*run*). The *SDK* has this block at `0xC00D0000`, with the same
+offsets and bits.
 
 | Offset | Name | Meaning | Known |
 |---|---|---|---|
 | 0x0 | `R_DAC_CHA_CTRL` | Channel A: 15 queue empty, interrupt flag; 14 its enable; 13 channel on; 12 reference voltage on; 11 signed samples | *read*, meanings from the *SDK* |
-| 0x0 | | 6:0 also set by the stock firmware, 3:0 step by step up to `0xF` at start | *read*, role unknown; not in the *SDK* |
+| 0x0 | | 6:0 also set by the stock firmware, 3:0 step by step up to `0xF` at start | *read*, role unknown; not in the *SDK*. For each sound it sets 3:0 to `0xF` and clears 6, and the reverse after it (*read*, *run*) |
 | 0x4 | `R_DAC_CHA_DATA` | Sample | *read*, *SDK* |
-| 0x8 | `R_DAC_CHA_FIFO` | 8 empties the queue; 15 full; 7:4 level | *read* (bit 8), *SDK* |
+| 0x8 | `R_DAC_CHA_FIFO` | 8 empties the queue; 15 full; 7:4 level at which its interrupt comes, 8 in the stock firmware | *read* (bit 8), *SDK* |
 | 0x20, 0x24, 0x28 | `R_DAC_CHB_CTRL`, `_DATA`, `_FIFO` | Channel B, the same. The stock firmware sets it up, but the data sheet has one output | *read*, *SDK* |
 | 0x2C | `R_DAC_PGA` | 5:0 volume: 6, 12, 18, 25, 31, 37, 44, 50, 56, 63 for the ten steps of the Setting menu (*run*); 8 mute, waited for until 0 after a change of bit 12 of +0x0 | *read*, *SDK* |
 | 0x3C | `R_DAC_FILTER` | Not used by our code | *SDK* |
@@ -29,12 +30,40 @@ the end of the first sound.
 The chip's DAC gives a differential output, `AUDP` and `AUDN` (data sheet), to the amplifier on the
 [board](../camera/board.md).
 
+**To play a sound**, as the stock firmware does (*read*, `0x63D74`; the same steps in our own code
+ran to the end on the camera, but **nobody has listened yet**):
+
+1. The volume in `R_DAC_PGA`. Bits 10 and 11 of `R_DAC_CHB_CTRL` at 1: one channel for both, set up
+   as A (*SDK*).
+2. Timer 4: preload, then `0x2060` in its control register.
+3. `R_DAC_CHA_CTRL`: bits 3:0 to `0xF`, bit 6 to 0.
+4. The [DMA](dma.md), control `0x554D`, request `0x0A`, to +0x4; the next buffer within 1 ms of the
+   end of one, as the queue holds 16 samples.
+5. At the end, timer 4 stopped, bit 6 at 1, bits 3:0 at 0 (`0x63DAC`).
+
+No pin changes for a sound (*run*), so the amplifier needs none.
+
+**Example:** [tone](../examples.md#tone-a-sound).
+
 ## Microphone
 
 `MIC`, `0xC0200000` (*read*). The samples, 16 bits, two in each word, are taken by [DMA](dma.md),
 request `0x0F`, from +0x14, into two buffers in turn. Bit 0 of +0x10 starts the converter. The pace
 is in `0xD0000000+0x70`: bit 10 on, bits 9:0 = clock / (64 x rate) - 1. The stock firmware records
 16000 samples a second (*run*).
+
+| Register | Meaning | Known |
+|---|---|---|
+| `0xD0000064`, `R_SYSTEM_POWER_CTRL0` | 8: supply, shared with the output (*inferred*) | *read* |
+| `0xC00D0040`, `R_MIC_SETUP` in the *SDK* | 4:0 = `0x17` for the microphone, `0x1B` for another input, which also sets `0x8400` | *read*; which bit does what is not known |
+| `0xC00D0044` | 4:0 gain, probably: `0xF`, and up to `0x1F` in a branch that is never taken; 8 set with it. 11 and 14:8 have routines that nothing calls | *read*, *run*; role *inferred* |
+| `0xC0200010` | 0 on; 18 written 1, then 0: empties the queue (*inferred*). The rest is set to `0x284820` | *read*; other roles not known |
+
+**To record**, as the stock firmware does (*read*): the first three registers at start (`0x13554`),
+and then nothing in them changes. The DMA next, control `0x698D`, with both buffers given at once: the
+channel goes on to the second by itself, and at each end of a buffer the next is given. Then
+`0x284820` in `0xC0200010`; the pace, and its bit 10; bit 18 to 1 and to 0; bit 0 to 1, waited for
+until it reads 1. To stop: bit 10 of the pace to 0, bit 18 to 1 and to 0, the DMA channel reset.
 
 **The recorder** (*read*, `0x77F0`) takes buffers of 16000 samples and hands on full ones only. At
 the end of a video the stock firmware first clears its "recording" flag (`0x5CCC`), then waits for
@@ -52,4 +81,4 @@ a button's sound is 3286 samples, 0.2 s; the microphone's tone is 1000 Hz in the
 Album plays it.
 
 **Sources.** Stock firmware: `0x19284` to `0x19824`, `0x63D04`, `0x63D74`, `0x63DD8`; microphone
-`0x6380` to `0x6470`, `0x135B0` to `0x13780`, recorder's task `0x77F0`.
+`0x6380` to `0x6470`, `0x13378` to `0x1379C`, `0x7A00` to `0x7B98`, recorder's task `0x77F0`.

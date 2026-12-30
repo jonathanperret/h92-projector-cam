@@ -255,6 +255,9 @@ gets the new one; that the cache then agrees with the memory is *inferred* from 
 ([cache](../hardware/soc/clocks-power.md#cache)). `load.s` refuses to start an app if bit 2 of
 `R_CACHE_CTRL`, write back, is set. USB is left as it was, with nobody to answer the computer.
 
+`run_app.py` refuses an app that may make a sound before it sends anything, unless `--sound` is
+given: the ELF's section `.h92.sound` must hold `mute`.
+
 Before the last command, a failure puts back the pointer and the memory of `load.s`. The bytes
 already written in the free gap stay.
 

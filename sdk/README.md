@@ -53,6 +53,22 @@ The section `.h92.sound` of the ELF file says how an app was built: it holds `mu
 
 An app that plays nothing leaves the sound output alone, muted or not.
 
+### Checking the drivers on the camera
+
+The example `check` tries the timers, the clocks, the I2C and the microphone, one after the other,
+in about 10 seconds. It plays nothing, sets no clock and writes nothing to the flash. Each line on the
+screen starts with `ok` or `NO` and ends with what is expected.
+
+```sh
+cargo run --release --example check --features h92/mute -- --camera
+```
+
+Hum while it asks for it. Below each result of the microphone, a line gives the lowest and the
+highest sample, the mean, the number of jumps from one end of the range to the other (`j`) and of
+blocks of 10 ms equal to one of the two next (`t`). On the camera the mean is far from both ends, a
+higher gain gives a wider range, and `j` and `t` are 0. In the emulator `t` is 98, since its tone
+comes back every millisecond.
+
 ## Crates
 
 | Crate | What it holds | Described in |
@@ -91,6 +107,42 @@ let n = film.read(&mut buffer)?;
 - **Never write to `xno_upgrade.bin` in the root folder**: the stock firmware takes that file for an
   update.
 - `h.card.read_blocks` and `write_blocks` move blocks of 512 bytes without the file system.
+
+## A serial port on the computer
+
+```rust
+let mut serial = h.usb.serial();
+h92::usb::print_too(true);              // println! goes to the computer too
+let n = serial.read(&mut buffer);       // 0 if nothing has come
+serial.write(&buffer[..n]);             // how much found room
+```
+
+The camera is then a USB serial port, which needs no driver: `/dev/cu.usbmodem...` on macOS,
+`/dev/ttyACM0` on Linux. Nothing waits for the computer; while nobody reads, the last 4 KiB of
+printed text are kept.
+
+**The next app, without touching the camera**: open the port at 1200 bauds and close it
+(`stty -f /dev/cu.usbmodem... 1200`), and the stock firmware's disk comes back, ready to be sent
+another app. Tested in the emulator only.
+
+The camera identifies itself as `1209:0001`, which [pid.codes](https://pid.codes/1209/0001/) keeps for
+tests of one's own. A device that is given to others needs an identity of its own.
+
+## A disk of the computer
+
+`h.usb.disk(&mut h.card, || h.keys.poll().is_some())` shows the card to the computer until it is
+ejected or a key is pressed: [card_reader.rs](h92/examples/card_reader.rs). Anything made of blocks
+of 512 bytes can take the card's place: implement `h92::usb::Blocks`. USB does one thing at a time,
+the serial port or the disk.
+
+## Other USB devices
+
+`h.usb.bus(speed)` is the bus for any other class made for the crate
+[usb-device](https://docs.rs/usb-device). The hardware has three bulk endpoints each way and three
+interrupt endpoints to the computer; isochronous ones are not supported.
+
+**At the start of every app the camera leaves the USB bus**, so that the computer sees the stock
+firmware's disk go.
 
 ## The launcher
 

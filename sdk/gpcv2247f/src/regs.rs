@@ -31,6 +31,33 @@ pub mod timer {
     );
     pub const STRIDE: u32 = 0x20;
 }
+pub mod i2c {
+    //! `soc/i2c.md`
+    regs!(0xC00B_0000;
+        R_I2C_ICCR = 0x0, R_I2C_ICSR = 0x4, R_I2C_IDSR = 0xC, R_I2C_IDEBCLK = 0x10, R_I2C_TXCLKLSB = 0x14,
+        R_I2C_MISC = 0x18,
+    );
+}
+pub mod csi {
+    //! `soc/camera-input.md`
+    regs!(0xD050_0000; R_CSI_TG_CTRL1 = 0x244);
+}
+pub mod rtc {
+    //! `soc/clocks-power.md`, Real-time clock
+    regs!(0xC004_0000;
+        R_RTC_SEC = 0x0, R_RTC_MIN = 0x4, R_RTC_HOUR = 0x8, R_RTC_CTRL = 0x50, R_RTC_INT_STATUS = 0x54,
+        R_RTC_INT_CTRL = 0x58, R_RTC_BUSY = 0x5C,
+    );
+}
+pub mod ext_rtc {
+    //! `soc/clocks-power.md`, Power unit: the window. The registers behind it: `crate::ext_rtc`
+    regs!(0xC005_0000;
+        R_EXT_RTC_CTRL = 0x0, R_EXT_RTC_ADDR = 0x4, R_EXT_RTC_WR_DATA = 0x8, R_EXT_RTC_REQ = 0xC,
+        R_EXT_RTC_READY = 0x10, R_EXT_RTC_RD_DATA = 0x14,
+        /// The stock firmware sets it to 0x20
+        EXT_RTC_2C = 0x2C,
+    );
+}
 pub mod uart {
     //! `soc/uart.md`
     regs!(0xC007_0000; DATA = 0x0, RX_STATUS = 0x4, CTRL = 0x8, BAUD_RATE = 0xC, STATUS = 0x10, FIFO = 0x14);
@@ -40,6 +67,10 @@ pub mod adc {
     regs!(0xC00D_0000;
         R_ADC_SETUP = 0x0, R_ADC_MADC_CTRL = 0x4, R_ADC_MADC_DATA = 0x8, R_ADC_ASADC_CTRL = 0xC,
         R_ADC_ASADC_DATA = 0x10, R_ADC_TP_CTRL = 0x14, R_ADC_USELINEIN = 0x18, R_ADC_SH_WAIT = 0x1C,
+        /// The microphone's analogue part
+        R_MIC_SETUP = 0x40,
+        /// Its gain, bits 4:0
+        MIC_GAIN = 0x44,
     );
 }
 pub mod spifc {
@@ -62,6 +93,10 @@ pub mod dac {
         R_DAC_CHA_CTRL = 0x0, R_DAC_CHA_DATA = 0x4, R_DAC_CHA_FIFO = 0x8,
         R_DAC_CHB_CTRL = 0x20, R_DAC_CHB_DATA = 0x24, R_DAC_CHB_FIFO = 0x28, R_DAC_PGA = 0x2C,
     );
+}
+pub mod mic {
+    //! `soc/audio.md`, Microphone
+    regs!(0xC020_0000; CTRL = 0x10, DATA = 0x14);
 }
 pub mod system {
     //! `soc/clocks-power.md`
@@ -110,6 +145,29 @@ pub mod ppu {
         R_RANDOM0 = 0x380, R_RANDOM1 = 0x384,
         /// The stock firmware clears its bit 13 before it sets the screen up; role unknown
         PPU_3C8 = 0x3C8,
+    );
+}
+pub mod usb {
+    //! `soc/usb.md`
+    regs!(0xD110_0000;
+        RUDC_EP12DMA = 0x0, RUDC_EP7DMA = 0x8, REP89_DMA = 0x10, REPAB_DMA = 0x18,
+        RUDPHYI2CCR = 0x20, RUDPHYI2CDR = 0x24, RUDCCS_UDC = 0x80, RUDC_IRQ_ENABLE = 0x84, RUDC_IRQ_FLAG = 0x88,
+        REP4CS = 0x100, REP5CTL = 0x140, REP5EN = 0x150,
+        /// Bit 0: the first DMA channel is endpoint 5's, not endpoint 1's
+        USB_160 = 0x160,
+        REP6CS = 0x180,
+        REP12_CTRL = 0x330, RUDC_AS_CTRL = 0x334, REP0_VB = 0x340, REP0_SETUP_FIFO = 0x348, REP0_CTRL = 0x34C,
+        REP0_CNTR = 0x350, REP0_FIFO = 0x354,
+        /// Bit 2 is set at start, with the emptying of the queues
+        USB_358 = 0x358,
+        REP12_CNTRL = 0x368, REP12_PIPO = 0x370, REP3CS = 0x374, REP12_VB = 0x398, REP12_POCNTL = 0x39C,
+        RUDLC_SET0 = 0x3B0, RUDLC_SET1 = 0x3B4, RUDC_STATUS = 0x3B8, RUDC_STALL_CTRL = 0x3BC, RUDLC_SET2 = 0x3C0,
+        RDLCIF_UDLC = 0x400, RDLCIE_UDLC = 0x404, RSTANDARD_REQ_IF = 0x410, RSTANDARD_REQ_IE = 0x414,
+        RNEWEP_IF = 0x420, RNEWEP_IE = 0x424,
+        REP89_CTRL = 0x500, REP89_PPC = 0x504, REP89_CNT1 = 0x50C, REP89_CNT0 = 0x514, REP89_FIFO = 0x51C,
+        REP89_VB = 0x520,
+        REPAB_CTRL = 0x550, REPAB_PPC = 0x554, REPAB_CNT1 = 0x55C, REPAB_CNT0 = 0x564, REPAB_FIFO = 0x56C,
+        REPAB_VB = 0x570,
     );
 }
 pub mod cache {

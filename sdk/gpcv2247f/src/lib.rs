@@ -12,17 +12,23 @@ pub mod clock;
 pub mod dac;
 pub mod display;
 pub mod dma;
+pub mod ext_rtc;
 pub mod gpio;
+pub mod i2c;
 pub mod interrupt;
 pub mod mem;
+pub mod mic;
 pub mod peripherals;
 pub mod reg;
 pub mod regs;
+pub mod rtc;
 pub mod sdc;
 pub mod spifc;
 pub mod system;
 pub mod time;
+pub mod timer;
 pub mod uart;
+pub mod usb;
 
 pub use peripherals::Peripherals;
 

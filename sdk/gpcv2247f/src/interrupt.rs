@@ -36,7 +36,7 @@ pub enum Irq {
     ImageConverter = 0x40,
 }
 
-type Handler = Cell<Option<fn()>>;
+pub(crate) type Handler = Cell<Option<fn()>>;
 static HANDLERS: Mutex<[Handler; 65]> = Mutex::new([const { Cell::new(None) }; 65]);
 
 /// The mask register of a line, and its bit there.

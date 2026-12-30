@@ -14,6 +14,7 @@ pub(crate) fn start(token: peripherals::Uart1) {
 
 #[doc(hidden)]
 pub fn print(args: Arguments) {
+    crate::usb::print(args);
     critical_section::with(|cs| {
         // Busy only if a fault came in the middle of a message
         if let Ok(mut port) = PORT.borrow(cs).try_borrow_mut() {

@@ -19,6 +19,8 @@ mute = []
 [dependencies]
 critical-section.workspace = true
 embedded-hal.workspace = true
+usb-device.workspace = true
+heapless.workspace = true
 
 [lints]
 workspace = true

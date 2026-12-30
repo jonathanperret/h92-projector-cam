@@ -21,18 +21,22 @@
 extern crate alloc;
 
 pub mod card;
+pub mod clock;
 #[cfg(target_os = "none")]
 pub mod exec;
 pub mod flash;
 pub mod keys;
 pub mod lamp;
+pub mod microphone;
 mod panel;
 pub mod program;
 #[cfg(target_os = "none")]
 mod rt;
 pub mod screen;
+pub mod sensor;
 pub mod serial;
 pub mod sound;
+pub mod usb;
 
 pub use embedded_graphics;
 pub use gpcv2247f as chip;
@@ -41,6 +45,8 @@ pub use gpcv2247f::system::{external_power, power_off, restart};
 pub use gpcv2247f::time::{sleep, Delay, Instant, Micros};
 pub use gpcv2247f::TimedOut;
 
+use gpcv2247f::i2c::I2c;
+use gpcv2247f::timer::Timer;
 use gpcv2247f::{dma, gpio, Peripherals};
 #[cfg(target_os = "none")]
 pub use rt::heap_free;
@@ -87,6 +93,7 @@ macro_rules! about {
 
 /// The usual names.
 pub mod prelude {
+    pub use crate::clock::DateTime;
     pub use crate::keys::{Event, Key, Keys};
     pub use crate::screen::Screen;
     pub use crate::sound::{Play, Voice};
@@ -105,10 +112,19 @@ pub struct H92 {
     pub projector: lamp::Projector,
     /// The blue LED below the power button
     pub led: lamp::Led,
+    /// The socket, as a device of the computer at the other end of the cable
+    pub usb: usb::Usb,
     pub card: card::Card,
     /// For reading only
     pub flash: flash::Flash,
     pub sound: sound::Sound,
+    pub microphone: microphone::Microphone,
+    /// Date and time
+    pub clock: clock::Clock,
+    /// The bus of the image sensor. Its driver is an `embedded_hal::i2c::I2c`
+    pub i2c: I2c,
+    /// Three timers for the app
+    pub timers: [Timer; 3],
 }
 
 impl H92 {
@@ -129,9 +145,14 @@ impl H92 {
             keys: keys::Keys::new(p.adc),
             projector: lamp::Projector::new(lamp),
             led: lamp::Led::new(led),
+            usb: usb::Usb::new(p.usb),
             card,
             flash: flash::Flash::new(p.spifc),
             sound: sound::Sound::new(p.dac, p.timer4, p.dma1),
+            microphone: microphone::Microphone::new(p.mic, p.dma2),
+            clock: clock::Clock::new(p.rtc, p.ext_rtc),
+            i2c: I2c::new(p.i2c),
+            timers: [p.timer5.into(), p.timer6.into(), p.timer7.into()],
         }
     }
 }
