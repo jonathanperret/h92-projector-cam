@@ -2,7 +2,7 @@
 
 A replacement for the stock firmware, in Rust on this [SDK](../README.md). It is an ordinary app: an
 ELF file that runs from RAM, which leaves the flash as it is. Putting it in the flash is a separate
-step, [not ready yet](#in-the-flash).
+step, [prepared only](#in-the-flash).
 
 It keeps most of what the stock firmware does. The built-in games are left out: games are apps on
 the memory card.
@@ -119,10 +119,67 @@ variable `FROM_FLASH` tells the two starts apart.
 
 ## In the flash
 
-Not ready. The flash has little room beside the stock firmware: what looks blank after its settings
-is where it keeps
-[photos taken without a card](../../docs/notes/firmware.md#what-it-writes-to-the-flash). Only the
-last 20 KiB are never written.
+**Prepared, and tried in the emulator only.** [image.py](../image.py) makes a file for the whole flash,
+and writes nothing else. In both layouts a small [first stage](../boot/src/main.rs), one sector of
+4 KiB, starts first. It never changes, and writes nothing. It takes the program with the highest
+number, or the next one while the projector's key (top left) is held, checks its CRC-32, copies it
+to address 0 and starts it. It passes over a program that is not whole. With none left, it goes to
+the BootROM's USB mode.
+
+| | `beside` | `alone` |
+|---|---|---|
+| Programs | Ours, and the stock firmware by the key | Ours, in two versions: the last and the one before |
+| Room for ours | 1008 KiB | 3 MiB for each version |
+| Changed in the flash | The header, our 1008 KiB, the first stage, and one instruction of the stock firmware | Everything |
+| The stock firmware's photos without a card | 18 in place of 34 | |
+| Security registers | Not touched | Not touched |
+
+The instruction: the stock firmware fills the end of the flash with
+[photos taken without a card](../../docs/notes/firmware.md#what-it-writes-to-the-flash), and would
+write over ours. Told that the flash has 7 MiB, it stops before. `image.py` refuses if photos are
+already there, or if the stock firmware is another one.
+
+### When it goes wrong
+
+| What | `beside` | `alone` |
+|---|---|---|
+| Our firmware is damaged, or was written in part | The stock firmware starts by itself | The version before does |
+| Our firmware is whole, but does not work | Switch on with the projector's key held | The same, if there is a version before |
+| Both programs are damaged | USB mode, [write_flash.py](../../tools/write_flash.py) | The same |
+| The power fails while the header is written | No header: USB mode, `write_flash.py` | The same |
+| The first stage is damaged, under a good header | Case open, [the needle](../../docs/notes/bootrom.md#how-it-chooses-its-mode), `write_flash.py` | The same |
+
+The last line is the only case that needs the case open. `write_flash.py` erases the header first
+and writes it last, so a first stage written in part has no header above it.
+
+### Which one
+
+Other ways that were weighed:
+
+- **Ours in the place of the stock firmware, without a first stage.** Simplest, but a fault in it
+  needs the needle. No.
+- **A first stage that starts a program from the card.** It needs the card driver and the file
+  system, more code in the one part that must not fail. The stock firmware's updater
+  ([xno_upgrade.bin](../../docs/notes/firmware.md#the-update-from-the-sd-card)) already does it in
+  `beside`.
+- **Our own update from the card.** It needs a driver that writes the flash, which the SDK leaves out
+  on purpose. In `alone` it would write the older slot only, read it back, and its record last, so
+  that the running version stays whole. Not written.
+
+**Recommended: `beside`.** The stock firmware remains as a known good program, chosen by a key without
+opening the case, and brings its own updater. `alone` is for later, if 1008 KiB become too few.
+
+### Before the first time
+
+1. Save the flash of the camera itself: `write_flash.py` does it. Give it to `image.py` as `--flash`: its
+   settings, photos and patches stay.
+2. Rehearse from RAM, which writes nothing: `image.py rehearse` makes the first stage as an app for
+   [run_app.py](../../tools/run_app.py), which starts the stock firmware from the flash. It shows that
+   the key input, the check and the start work on the camera. The stock firmware plays its sound.
+3. Check the entry into the USB mode, and that `write_flash.py` finds no difference.
+
+[Tests](../tests/tests/boot.rs) run all of the table's cases but the last from the chip's reset:
+`cd sdk/tests && cargo test --release --test boot`.
 
 To solve first: an app ends with a restart, and our firmware, like the stock firmware, goes off
 again if the power key is not held at the start. It must then know that an app has just ended.

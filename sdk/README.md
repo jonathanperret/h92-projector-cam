@@ -60,6 +60,7 @@ An app that plays nothing leaves the sound output alone, muted or not.
 | [h92](h92) | The camera: start-up, screen, keys, projector, and what else is on its board | [hardware/camera](../docs/hardware/camera) |
 | [fat](fat) | The files of a card, for any kind of disk; used through `h92::card` | |
 | [gpcv2247f](gpcv2247f) | The chip: one module for each peripheral | [hardware/soc](../docs/hardware/soc) |
+| [boot](boot) | The first stage for the flash, which chooses a program and checks it | [firmware](firmware/README.md#in-the-flash) |
 | [firmware](firmware) | A replacement for the stock firmware, in progress | [its README](firmware/README.md) |
 
 The drivers fit the usual crates: the screen is a `DrawTarget` of
