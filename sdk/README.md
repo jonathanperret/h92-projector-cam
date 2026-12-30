@@ -17,8 +17,8 @@ fn main(mut h: H92) {
 }
 ```
 
-When `main` returns, the camera restarts. Holding the power key for 3 seconds does the same in any
-app.
+When `main` returns, the program that started the app comes back: the [launcher](#the-launcher), or
+the camera restarts. Holding the power key for 3 seconds does the same in any app.
 
 ## Building and running
 
@@ -75,6 +75,7 @@ comes back every millisecond.
 |---|---|---|
 | [h92](h92) | The camera: start-up, screen, keys, projector, and what else is on its board | [hardware/camera](../docs/hardware/camera) |
 | [fat](fat) | The files of a card, for any kind of disk; used through `h92::card` | |
+| [launcher](launcher) | The launcher, and its parts for other programs | |
 | [gpcv2247f](gpcv2247f) | The chip: one module for each peripheral | [hardware/soc](../docs/hardware/soc) |
 
 The drivers fit the usual crates: the screen is a `DrawTarget` of
@@ -104,6 +105,73 @@ let n = film.read(&mut buffer)?;
 - **Never write to `xno_upgrade.bin` in the root folder**: the stock firmware takes that file for an
   update.
 - `h.card.read_blocks` and `write_blocks` move blocks of 512 bytes without the file system.
+
+## The launcher
+
+It shows the apps on the memory card, and starts them. Build it and send it to the camera:
+
+```sh
+cargo run --release --package launcher                                  # in the emulator
+cargo run --release --package launcher --features mute -- --camera      # on the camera
+```
+
+Put apps on a card, in this computer's card reader; `/Volumes/CARD` is the card's folder:
+
+```sh
+cargo build --release --example hello
+python3 install.py /Volumes/CARD target/armv4t-none-eabi/release/examples/hello
+```
+
+The apps go to the folder `APPS`, as `NAME.ELF`. Any other ELF file of an app can be copied there by
+hand too. Never put anything in the card's root folder: the stock firmware looks there for an
+update.
+
+| Key | |
+|---|---|
+| Projector or Left, Shutter or Right | Up, down |
+| OK | Starts the app |
+| Power | Leaves the launcher |
+
+The launcher makes no sound. Built with the feature `mute`, it also refuses to start apps that were
+built without it: `cargo run --release --package launcher --features mute`.
+
+### Title and icon
+
+Without them the launcher shows the file's name.
+
+```rust
+h92::about!("Snake", icon: include_bytes!("snake.565"));     // or only h92::about!("Snake");
+```
+
+`python3 icon.py snake.png snake.565` makes the icon from a picture of 32 x 32 pixels, transparent
+where the icon is not.
+
+### Starting apps from another program
+
+```rust
+h92::entry!(main, home);                                     // apps come back to this program
+
+if h92_launcher::returned("GAMES").is_some() { .. }          // an app has just ended
+Launcher::new("GAMES").run(&mut h);                          // the list, until the power key
+```
+
+`h92_launcher::list`, `draw_row` and `start` are the parts, for a menu of another look. Below them
+is `h92::exec`: `exec::start(Program::read(file)?, state)` starts any app.
+
+- **A home**, `entry!(main, home)`, puts a copy of itself at the end of the memory when it starts.
+  An app that ends brings that copy back, without the card; the home then starts as at the first
+  time, and `exec::returned()` gives it the `state` of before.
+- The copy takes its size (the launcher: about 150 KiB) from the heap of every app that is started
+  so.
+- An app that writes over the copy by mistake loses the way back: the camera restarts.
+- A driver whose peripheral writes to the memory by itself, as the image sensor's does, must stop it
+  in a function given to `exec::before_leaving`.
+
+## The flash
+
+`h.flash` only reads: `contents()` is the whole flash as a slice, `id()` tells the kind of chip, and
+`unique_number()` gives 16 bytes that no other camera has. **The SDK has no way to write the flash,
+and must not get one**: the camera starts from it.
 
 ## A serial port on the computer
 

@@ -47,7 +47,7 @@ pub fn elf(example: &str, mute: bool) -> Vec<u8> {
         .join("armv4t-none-eabi/release/examples");
     std::fs::read(sdk().join(examples).join(example)).unwrap()
 }
-pub(crate) fn dump(name: &str) -> Vec<u8> {
+pub fn dump(name: &str) -> Vec<u8> {
     std::fs::read(sdk().join("../dumps").join(name)).unwrap()
 }
 

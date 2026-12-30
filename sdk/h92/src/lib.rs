@@ -14,18 +14,22 @@
 //! }
 //! ```
 //!
-//! The app has the whole camera: the stock firmware does not run beside it. When `main` returns, the camera restarts
-//! with the program in its flash. **Holding the power key for 3 seconds does the same at any time**, as long as
-//! interrupts are served.
+//! The app has the whole camera: the stock firmware does not run beside it. When `main` returns, whoever started
+//! the app comes back: the launcher, or the camera restarts with the program in its flash ([`exec`]). **Holding the power
+//! key for 3 seconds does the same at any time**, as long as interrupts are served.
 #![cfg_attr(target_os = "none", no_std)]
 extern crate alloc;
 
 pub mod card;
 pub mod clock;
+#[cfg(target_os = "none")]
+pub mod exec;
+pub mod flash;
 pub mod keys;
 pub mod lamp;
 pub mod microphone;
 mod panel;
+pub mod program;
 #[cfg(target_os = "none")]
 mod rt;
 pub mod screen;
@@ -47,15 +51,43 @@ use gpcv2247f::{dma, gpio, Peripherals};
 #[cfg(target_os = "none")]
 pub use rt::heap_free;
 
-/// Names the app's main function, `fn(H92)`. When it returns, the camera restarts.
+/// Names the app's main function, `fn(H92)`. When it returns, whoever started the app comes back: the launcher, or the
+/// camera restarts. `entry!(main, home)` is for programs like the launcher, see [`exec`].
 #[macro_export]
 macro_rules! entry {
     ($main:path) => {
+        $crate::entry!(@ $main, false);
+    };
+    ($main:path, home) => {
+        $crate::entry!(@ $main, true);
+    };
+    (@ $main:path, $home:expr) => {
+        #[no_mangle]
+        static H92_IS_HOME: bool = $home;
         #[no_mangle]
         extern "C" fn h92_main(h: $crate::H92) {
             let main: fn($crate::H92) = $main;
             main(h)
         }
+    };
+}
+
+/// What the launcher shows for the app: a title of 40 bytes at most, and an icon if there is one. Without this it shows
+/// the file's name. `sdk/icon.py` makes the icon's file from a picture.
+///
+/// ```ignore
+/// h92::about!("Snake");
+/// h92::about!("Snake", icon: include_bytes!("snake.565"));
+/// ```
+#[macro_export]
+macro_rules! about {
+    ($title:expr) => {
+        $crate::about!($title, icon: b"");
+    };
+    ($title:expr, icon: $icon:expr) => {
+        #[used]
+        #[link_section = ".h92.about"]
+        static H92_ABOUT: [u8; 2 + $title.len() + $icon.len()] = $crate::program::about_section($title, $icon);
     };
 }
 
@@ -83,6 +115,8 @@ pub struct H92 {
     /// The socket, as a device of the computer at the other end of the cable
     pub usb: usb::Usb,
     pub card: card::Card,
+    /// For reading only
+    pub flash: flash::Flash,
     pub sound: sound::Sound,
     pub microphone: microphone::Microphone,
     /// Date and time
@@ -113,6 +147,7 @@ impl H92 {
             led: lamp::Led::new(led),
             usb: usb::Usb::new(p.usb),
             card,
+            flash: flash::Flash::new(p.spifc),
             sound: sound::Sound::new(p.dac, p.timer4, p.dma1),
             microphone: microphone::Microphone::new(p.mic, p.dma2),
             clock: clock::Clock::new(p.rtc, p.ext_rtc),
