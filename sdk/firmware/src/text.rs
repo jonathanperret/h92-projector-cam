@@ -170,9 +170,7 @@ texts! {
     reset_hole: "Reset switches me off", "Reset m'éteint";
     being_made: "Still being made", "Encore en travaux";
     eyes: "Do not look into the lamp", "Ne regarde pas la lampe";
-    no_projector_on_charger: "Not while charging", "Pas pendant la charge";
     no_projector_here: "No projector here", "Pas de projecteur ici";
-    charging: "Charging", "En charge";
     charge_me: "Please charge me", "Recharge-moi";
     bye: "Bye!", "À bientôt !";
 }
@@ -204,7 +202,6 @@ mod tests {
                 t.videos,
                 t.favourites,
                 t.time_is_up,
-                t.charging,
                 t.charge_me,
                 t.bye,
             ]) {

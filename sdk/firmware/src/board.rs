@@ -55,8 +55,8 @@ pub trait Board {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cable {
     None,
-    Charger,
-    Computer,
+    /// A charger or a computer: nothing depends on which
+    In,
 }
 
 /// The image sensor, and photos on the screen. `zoom` is a place in [`Size::zooms`], of the size it was opened with.

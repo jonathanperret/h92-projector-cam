@@ -31,48 +31,6 @@ impl Screen for Notice {
     }
 }
 
-/// Shown when the camera is switched on with the charger in: a battery that fills. Any key leads to the home menu.
-pub struct Charging {
-    since: Option<Micros>,
-    filled: i32,
-}
-impl Charging {
-    pub fn new() -> Charging {
-        Charging { since: None, filled: 0 }
-    }
-}
-impl Default for Charging {
-    fn default() -> Self {
-        Charging::new()
-    }
-}
-
-const CELLS: i32 = 5;
-const CELL_TIME: u64 = 600;
-
-impl Screen for Charging {
-    fn draw(&self, c: &mut Canvas, v: &View) {
-        big_battery(c, self.filled, GREEN);
-        c.picture(Picture::Bolt, PictureSize::Large, W / 2, 104, WHITE);
-        c.centred(&art::BIG, W / 2, 190, v.texts().charging, GREEN);
-    }
-    fn input(&mut self, input: Input, _: &mut Context) -> Action {
-        match input {
-            Input::Press(_) => Action::Back,
-            _ => Action::None,
-        }
-    }
-    fn tick(&mut self, cx: &mut Context) -> Action {
-        let since = *self.since.get_or_insert(cx.now);
-        let filled = ((cx.now - since).as_millis() / CELL_TIME) as i32 % (CELLS + 1);
-        if filled == self.filled {
-            return Action::None;
-        }
-        self.filled = filled;
-        Action::Draw
-    }
-}
-
 /// A battery of five cells in the middle of the screen.
 fn big_battery(c: &mut Canvas, filled: i32, colour: Colour) {
     let body = Area::new(W / 2 - 82, 60, 156, 88);

@@ -85,7 +85,7 @@ controller switches the pipe off then is not known.
 | 0x39C, 0x3A0 | `rEP12_POCNTL`, `rEP12_POCNTH` | Length received if bit 2 of +0x334 is 0 |
 | 0x3B0 | `rUDLC_SET0` | 0 soft disconnect; 2, 4 and 5 are set at start. *SDK*: 1 resume; 2, 3 not suspended; 4 the processor can wake the bus; 5 disconnect when suspended |
 | 0x3B4 | `rUDLC_SET1` | 0 self powered; 2 set with the soft disconnect; 4 full speed only. *SDK*: 1 remote wake-up; 3 disconnect without a cable; 6 no chirp |
-| 0x3B8 | `rUDC_STATUS` | 1 full speed; 6 configured (*seen*); *SDK*: 0 cable; 5 suspended; 7 connected |
+| 0x3B8 | `rUDC_STATUS` | 1 full speed; 6 configured (*seen*); 5 the bus is not suspended: it fell when the plug lost contact, 0.1 to 0.2 s before the bus reset (*seen*), though the *SDK* calls it suspended; *SDK*: 0 cable, but it read 0 with the cable in (*seen*); 7 connected |
 | 0x3BC | `rUDC_STALL_CTRL` | Stall: 0 endpoint 0, 1, 2, 3 those endpoints; 8 more ends it |
 | 0x3C0 | `rUDLC_SET2` | 0 endpoint 3 is supported; set at start |
 | 0x3F4 | `rUDC_ADDR` | 6:0 the device's address |

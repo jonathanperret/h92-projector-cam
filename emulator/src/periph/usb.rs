@@ -552,7 +552,8 @@ impl Usb {
             0x3b0 => self.set0.unwrap_or(1),
             0x3b4 => self.set1,
             0x3b8 => {
-                self.computer as u32
+                // Bit 0 stays 0 with a cable in, bit 5 is 1 while the bus lives (seen on the camera)
+                (self.computer as u32) << 5
                     | (!self.high_speed as u32) << 1
                     | ((self.configuration != 0) as u32) << 6
             }

@@ -224,11 +224,9 @@ fn charger() {
     let mut f = Firmware::start(true, KEY | CABLE);
     f.run(2600);
     f.0.m.bus.per.sys.power = CABLE;
-    f.picture("charging");
-    f.press(&[OK]);
+    f.picture("home-on-charger");
     f.hold(PROJECTOR, 1000);
-    f.picture("no-projector-on-charger");
-    assert!(!f.projects());
+    assert!(f.projects());
     // Off with the charger in: dark, until the key restarts the camera
     f.power(1100);
     f.run(4000);

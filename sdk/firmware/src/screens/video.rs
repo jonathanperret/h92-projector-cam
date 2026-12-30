@@ -243,9 +243,6 @@ impl Screen for Video {
         }
         board.lens().close()
     }
-    fn allows_projector(&self) -> bool {
-        false
-    }
     fn keeps_awake(&self) -> bool {
         matches!(self.now, Now::Filming { .. })
     }

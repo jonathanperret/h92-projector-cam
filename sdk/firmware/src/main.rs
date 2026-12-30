@@ -268,11 +268,9 @@ mod camera {
             self.h.keys.battery_raw()
         }
         fn cable(&self) -> Cable {
-            // To tell them apart needs the USB driver. A program in RAM came from a computer, most likely.
-            match (h92::external_power(), from_flash()) {
-                (false, _) => Cable::None,
-                (true, true) => Cable::Charger,
-                (true, false) => Cable::Computer,
+            match h92::external_power() {
+                true => Cable::In,
+                false => Cable::None,
             }
         }
         fn frame(&mut self) -> &mut Frame {

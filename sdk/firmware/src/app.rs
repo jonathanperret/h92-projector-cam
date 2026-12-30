@@ -8,7 +8,7 @@ use crate::idle::{self, Idle};
 use crate::input::{Input, Inputs};
 use crate::screens::apps::Apps;
 use crate::screens::home::Home;
-use crate::screens::notice::{draw_farewell, Charging};
+use crate::screens::notice::draw_farewell;
 use crate::screens::{Action, Context, Screen, View, BAR, BLACK, GREEN, GREY, NIGHT, RED, WHITE, YELLOW};
 use crate::settings::{Item, Settings};
 use crate::store;
@@ -65,8 +65,6 @@ impl App {
         let mut screens: Vec<Box<dyn Screen>> = vec![Box::new(Home::default())];
         if let Some(app) = board.returned() {
             screens.push(Box::new(Apps::new(Apps::LOOK, app as usize)));
-        } else if cable == Cable::Charger {
-            screens.push(Box::new(Charging::new()));
         }
         App {
             settings,
@@ -230,8 +228,6 @@ impl App {
             board.set_projector(false);
             self.draw = true;
             return;
-        } else if self.cable == Cable::Charger {
-            t.no_projector_on_charger
         } else if !allowed {
             t.no_projector_here
         } else {
@@ -251,10 +247,6 @@ impl App {
             self.cable = cable;
             self.active = now;
             self.draw = true;
-            if cable == Cable::Charger && board.projector() {
-                board.set_projector(false);
-                self.say(self.settings.texts().no_projector_on_charger, now);
-            }
         }
         let level = self.battery.step(board.battery(), now);
         if level != self.level {
