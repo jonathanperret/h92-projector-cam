@@ -50,6 +50,8 @@ measured.
   engine's summary; the page did not open).
 - The stock firmware refuses in its first 5 s, and in Camera and Video; entering these switches the
   projector off. So does the shutdown.
+- Connected to a computer, on the USB screen, the key works as usual: the projection shows that
+  screen, the USB logo with "SS" (*seen*, *run*).
 - With a charger (*read* only): connecting it while the projector is on, or holding the button
   later, leads to the charging mode, which starts by writing 0 to the pin.
 - After 120 s without a button, the screen's light (`IOC5`) goes out and the projector stays on; a
