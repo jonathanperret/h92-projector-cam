@@ -1,10 +1,13 @@
 //! Images for the flash, made by `../../image.py`: which program starts, from the chip's reset on. Pictures go to
 //! `sdk/target/pictures`.
-use h92_app_tests::{assert_loud, built, built_mute, dump, open_music, section, song};
+use h92_app_tests::{assert_loud, built_mute, dump, open_music, section, song};
 use h92emu::machine::{Machine, Stop};
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::OnceLock;
+
+#[path = "common/flash.rs"]
+mod flash;
+use flash::{SLOTS, firmware, image, made, made_as, target};
 
 /// Key codes of the stock firmware
 const PROJECTOR: u32 = 2;
@@ -12,40 +15,6 @@ const RIGHT: u32 = 8;
 /// The BootROM's USB loop (read)
 const USB_LOOP: u32 = 0xF000_37A8;
 const STAGE: usize = 0x7F_C000;
-const SLOTS: [usize; 2] = [0x10_0000, 0x40_0000];
-
-fn target(name: &str) -> PathBuf {
-    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../target/pictures");
-    std::fs::create_dir_all(&folder).unwrap();
-    folder.join(name)
-}
-
-/// A run of `image.py`, with no word if it succeeds
-fn tool(files: &[&str]) -> Result<(), String> {
-    let tool = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../image.py");
-    let mut python = Command::new("python3");
-    for (key, _) in std::env::vars() {
-        if key.starts_with("CARGO") || key.starts_with("RUSTUP_TOOLCHAIN") || key.starts_with("RUSTC") {
-            python.env_remove(key);
-        }
-    }
-    let done = python.arg(tool).args(files).output().unwrap();
-    let why = String::from_utf8_lossy(&done.stderr).into_owned();
-    if done.status.success() { Ok(()) } else { Err(why) }
-}
-fn made(what: &str, elf: Option<PathBuf>) -> Vec<u8> {
-    let out = target(&format!("../{what}.bin"));
-    let files: Vec<_> = elf.iter().chain([&out]).map(|f| f.to_str().unwrap()).collect();
-    tool(&[&[what], &files[..]].concat()).unwrap();
-    std::fs::read(out).unwrap()
-}
-fn firmware() -> PathBuf {
-    built("firmware", "--bin", "firmware")
-}
-fn image() -> Vec<u8> {
-    static IMAGE: OnceLock<Vec<u8>> = OnceLock::new();
-    IMAGE.get_or_init(|| made("image", Some(firmware()))).clone()
-}
 
 /// The camera switched on with this flash, the power key held for 1.5 s, and `key` for 1 s.
 fn switch_on(flash: Vec<u8>, key: Option<u32>) -> Machine {
@@ -103,7 +72,9 @@ fn the_newest_starts() {
     let m = switch_on(flash.clone(), None);
     assert_eq!((runs(&m, "ours"), m.bus.per.flash.erases), (Runs::Ours, 0));
     // With one program only, the key changes nothing
-    let m = switch_on(flash.clone(), Some(PROJECTOR));
+    let one = made_as("image-one", "image", &["--one"], Some(firmware()));
+    assert!(one[SLOTS[1]..STAGE].iter().all(|b| *b == 0xFF));
+    let m = switch_on(one, Some(PROJECTOR));
     assert_eq!(runs(&m, "one-key"), Runs::Ours);
     second(&mut flash, 0);
     assert_eq!(runs(&switch_on(flash.clone(), None), "newest"), Runs::Ours);
@@ -112,14 +83,18 @@ fn the_newest_starts() {
     // Any other key has no effect
     let m = switch_on(flash.clone(), Some(RIGHT));
     assert_eq!(runs(&m, "other-key"), Runs::Ours);
-    second(&mut flash, 2);
+    second(&mut flash, 3);
     assert_eq!(runs(&switch_on(flash, None), "newest-2"), Runs::Stock);
 }
 
 #[test]
 fn a_damaged_program_is_passed_over() {
+    // As installed: the same in the other slot
+    let mut flash = image();
+    flash[SLOTS[0] + 0x2_0000] ^= 1;
+    assert_eq!(runs(&switch_on(flash, None), "first-damaged"), Runs::Ours);
     let mut whole = image();
-    second(&mut whole, 2);
+    second(&mut whole, 3);
     let mut flash = whole.clone();
     flash[SLOTS[1] + 0x2_0000] ^= 1;
     assert_eq!(runs(&switch_on(flash.clone(), None), "damaged"), Runs::Ours);
@@ -179,15 +154,13 @@ fn nothing_whole_leads_to_usb() {
         m
     };
     let mut flash = image();
-    flash[SLOTS[0] + 0x1000] ^= 1;
+    for slot in SLOTS {
+        flash[slot + 0x1000] ^= 1;
+    }
     let mut m = usb(flash);
-    // It stays there: no watchdog
-    assert_eq!(m.run_for(20.0), Stop::Limit);
-    assert!(
-        m.last_pcs(64).iter().all(|pc| *pc >= 0xF000_0000),
-        "{:x?}",
-        m.last_pcs(8)
-    );
+    // It stays there without a computer: no watchdog, and no new look at the flash, which would start the first stage again
+    const FIRST_STAGE: u32 = 0x30_0000;
+    assert_eq!(m.run(2_000_000_000, &[FIRST_STAGE], |_| {}), Stop::Limit);
     // The header lost, as when the installation was cut short
     let mut flash = image();
     flash[..0x1000].fill(0xFF);

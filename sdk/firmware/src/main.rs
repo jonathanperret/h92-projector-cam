@@ -10,9 +10,11 @@ mod camera {
     use firmware::avi::{self, Avi, Sink};
     use firmware::board::{AppFile, Board, Cable, FileError, Files, Lens, Reading, Recorder, Speaker};
     use firmware::photo::{self, Effect, Size};
+    use firmware::update::{Broken, Flash, Slot};
     use h92::card;
     use h92::chip::system;
     use h92::exec;
+    use h92::flash::{self, Writer};
     use h92::image::{self, fit, jpeg_size};
     use h92::keys::Event;
     use h92::microphone::Listening;
@@ -204,6 +206,41 @@ mod camera {
             worked("photo on the screen", self.show_photo(file))
         }
     }
+    impl Camera {
+        /// The right to write in this slot, and nowhere else
+        fn write(
+            &mut self,
+            slot: Slot,
+            work: impl FnOnce(&mut Writer) -> Result<(), flash::Error>,
+        ) -> Result<(), Broken> {
+            let done = self.h.flash.writer(slot.range()).and_then(|mut w| work(&mut w));
+            done.map_err(|e| {
+                println!("update: {e}");
+                Broken
+            })
+        }
+    }
+    impl Flash for Camera {
+        fn slot(&self, slot: Slot) -> &[u8] {
+            &self.h.flash.contents()[slot.range()]
+        }
+        fn running(&self) -> Option<&[u8]> {
+            extern "C" {
+                static __constant_end: u8;
+            }
+            // The memory's other address: a slice cannot begin at 0
+            const RAM: *const u8 = 0x2000_0000 as *const u8;
+            // SAFETY: the linker's symbol, and the part of the program before it, which nothing writes
+            let constant = unsafe { core::slice::from_raw_parts(RAM, core::ptr::addr_of!(__constant_end) as usize) };
+            from_flash().then_some(constant)
+        }
+        fn erase(&mut self, slot: Slot, at: usize) -> Result<(), Broken> {
+            self.write(slot, |w| w.erase(slot.range().start + at))
+        }
+        fn program(&mut self, slot: Slot, at: usize, data: &[u8]) -> Result<(), Broken> {
+            self.write(slot, |w| w.program(slot.range().start + at, data))
+        }
+    }
     const ASK_CLOCK: Micros = Micros::from_millis(250);
     /// How long the card is lent without a cable in the socket
     const LEND_ALONE: Micros = Micros::from_secs(120);
@@ -264,6 +301,9 @@ mod camera {
             self
         }
         fn speaker(&mut self) -> &mut dyn Speaker {
+            self
+        }
+        fn flash(&mut self) -> &mut dyn Flash {
             self
         }
         fn start_app(&mut self, path: &str, state: u32) {

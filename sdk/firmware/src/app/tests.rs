@@ -3,6 +3,8 @@ use super::*;
 use crate::board::{AppFile, Files, Lens, Reading, Recorder, Speaker};
 use crate::photo::{Effect, Size};
 use crate::settings::Item;
+use crate::update::tests::{file, seal, some, Chip};
+use crate::update::{self, Flash, Slot};
 use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
 use h92::clock::DateTime;
@@ -182,6 +184,7 @@ struct Fake {
     returned: Option<u32>,
     date: Option<DateTime>,
     lent: u32,
+    chip: Chip,
 }
 impl Board for Fake {
     fn now(&self) -> Micros {
@@ -228,6 +231,9 @@ impl Board for Fake {
     }
     fn speaker(&mut self) -> &mut dyn Speaker {
         &mut self.loud
+    }
+    fn flash(&mut self) -> &mut dyn Flash {
+        &mut self.chip
     }
     fn start_app(&mut self, path: &str, state: u32) {
         self.started = Some((path.to_string(), state));
@@ -299,6 +305,7 @@ impl Test {
             returned: None,
             date: None,
             lent: 0,
+            chip: Chip::blank(),
         };
         let app = App::new(&mut b);
         Test { app, b }
@@ -584,7 +591,7 @@ fn the_date() {
     t.b.date = DateTime::new(2028, 2, 1, 9, 5, 0);
     t.press(&TO_SETTINGS);
     // The 31st of February is refused, the 29th is there in 2028
-    t.press(&[Left, Left, Left, Left, Key::Ok, Key::Shutter, Key::Ok]);
+    t.press(&[Left, Left, Left, Left, Left, Key::Ok, Key::Shutter, Key::Ok]);
     assert!(t.depth() == 3 && t.app.words.is_some());
     t.press(&[Key::Shutter, Key::Shutter, Right, Right, Right, Projector, Key::Ok]);
     assert_eq!((t.depth(), t.b.date), (2, DateTime::new(2028, 2, 29, 10, 5, 0)));
@@ -1093,4 +1100,139 @@ fn music_without_a_card() {
     t.run(1500);
     t.press(&[Key::Ok, Right]);
     assert_eq!(t.depth(), 2);
+}
+
+/// Ours runs, the same in both slots, and the card has another one; the chosen row is Update.
+fn with_an_update(file: Option<Vec<u8>>) -> Test {
+    let files = file.map(|f| (update::FILE.to_string(), f));
+    let mut t = Test::with(Cable::None, true, files.into_iter().collect());
+    t.b.chip.put(Slot::First, 2, &some(1));
+    t.b.chip.put(Slot::Second, 1, &some(1));
+    t.b.chip.running = Some(some(1));
+    t.press(&[Left, Left, Key::Ok, Left, Left, Left, Left]);
+    assert_eq!(t.depth(), 2);
+    t
+}
+fn says(t: &Test) -> Option<&'static str> {
+    t.app.words.map(|w| w.0)
+}
+#[test]
+fn an_update() {
+    let texts = Settings::default().texts();
+    let mut t = with_an_update(Some(file(&some(2))));
+    let before = t.b.chip.slots.clone();
+    // It begins on No
+    t.press(&[Key::Ok]);
+    t.run(100);
+    assert_eq!(t.depth(), 3);
+    t.press(&[Key::Ok]);
+    t.press(&[Key::Ok, Left, Projector, Power]);
+    assert_eq!((t.depth(), t.b.chip.operations, says(&t)), (2, 0, None));
+    // The battery is too low, unless there is a cable
+    t.b.raw = 460;
+    t.run(4000);
+    t.press(&[Key::Ok, Left, Key::Ok]);
+    assert_eq!(
+        (t.depth(), t.b.chip.operations, says(&t)),
+        (2, 0, Some(texts.too_empty))
+    );
+    t.b.cable = Cable::Charger;
+    t.press(&[Key::Ok, Left, Key::Ok]);
+    t.run(100);
+    assert_eq!(t.depth(), 3);
+    t.press(&[Key::Ok]);
+    assert_eq!(t.depth(), 2);
+    assert_eq!(t.b.chip.starts(), Some(&some(2)[..]));
+    assert!(t.b.chip.slots[0] == before[0], "the one that runs stays");
+    // Once more: over the same slot, which does not run yet
+    t.press(&[Key::Ok, Left, Key::Ok]);
+    t.run(100);
+    assert!(t.b.chip.slots[0] == before[0]);
+    assert_eq!(t.b.chip.starts(), Some(&some(2)[..]));
+}
+#[test]
+fn an_update_that_is_interrupted() {
+    let mut operations = 0;
+    for cut in 0.. {
+        let mut t = with_an_update(Some(file(&some(2))));
+        t.b.chip.cut = Some(cut);
+        t.press(&[Key::Ok]);
+        t.run(100);
+        t.press(&[Left, Key::Ok]);
+        t.run(100);
+        if t.b.chip.operations <= cut {
+            operations = cut;
+            break;
+        }
+        assert_eq!(says(&t), Some(Settings::default().texts().update_fails));
+        assert_eq!(t.b.chip.starts(), Some(&some(1)[..]), "cut at {cut}");
+        // The next attempt works
+        t.b.chip.cut = None;
+        t.press(&[Key::Ok]);
+        t.run(100);
+        t.press(&[Left, Key::Ok]);
+        t.run(100);
+        assert_eq!(t.b.chip.starts(), Some(&some(2)[..]), "after a cut at {cut}");
+    }
+    // Four sectors erased and programmed, and the record
+    assert_eq!(operations, 9);
+}
+#[test]
+fn updates_that_are_refused() {
+    let t = Settings::default().texts();
+    let good = file(&some(2));
+    let changed = |at: usize| {
+        let mut f = good.clone();
+        f[at] ^= 1;
+        f
+    };
+    let mut foreign = changed(8);
+    seal(&mut foreign);
+    let last = good.len() - 1;
+    for (file, words) in [
+        (None, t.no_update),
+        (Some(vec![]), t.update_damaged),
+        (Some(changed(40)), t.update_damaged),
+        (Some(changed(36)), t.update_damaged),
+        (Some(changed(last)), t.update_damaged),
+        (Some(changed(5000)), t.update_damaged),
+        (Some(good[..last].to_vec()), t.update_damaged),
+        (Some(foreign), t.update_foreign),
+    ] {
+        let mut t = with_an_update(file);
+        t.press(&[Key::Ok]);
+        t.run(200);
+        assert_eq!((t.depth(), says(&t), t.b.chip.operations), (2, Some(words), 0));
+    }
+    // The checksum in the header is wrong, though the header itself is sound
+    let mut wrong = changed(36);
+    seal(&mut wrong);
+    let mut test = with_an_update(Some(wrong));
+    test.press(&[Key::Ok]);
+    test.run(200);
+    assert_eq!((says(&test), test.b.chip.operations), (Some(t.update_damaged), 0));
+    // A program from a computer: the flash is not ours
+    let mut test = with_an_update(Some(good.clone()));
+    test.b.chip.running = None;
+    test.press(&[Key::Ok]);
+    test.run(200);
+    assert_eq!((says(&test), test.b.chip.operations), (Some(t.not_here), 0));
+    // Another card: the question was not about it
+    let mut test = with_an_update(Some(good));
+    test.press(&[Key::Ok]);
+    test.run(200);
+    test.b.files.card = false;
+    test.run(1500);
+    assert_eq!((test.depth(), test.b.chip.operations), (2, 0));
+}
+/// Whatever is read after the check: only what the checksum allows gets a record.
+#[test]
+fn a_file_that_changes_under_way() {
+    let mut t = with_an_update(None);
+    let good = file(&some(2));
+    let header = update::Header::read(good.first_chunk().unwrap(), good.len() as u64).unwrap();
+    let mut other = crate::film::tests::Memory(file(&some(3)));
+    let done = update::install(&mut other, &header, &mut t.b, &mut |_, _| {});
+    assert_eq!(done, Err(update::Broken));
+    assert_eq!(t.b.chip.starts(), Some(&some(1)[..]));
 }

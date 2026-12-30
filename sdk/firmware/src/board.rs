@@ -9,6 +9,7 @@ use h92::screen::Frame;
 use h92::Micros;
 
 use crate::photo::{Effect, Size};
+use crate::update::Flash;
 
 pub trait Board {
     /// Time since the start
@@ -33,6 +34,7 @@ pub trait Board {
     fn lens(&mut self) -> &mut dyn Lens;
     fn recorder(&mut self) -> &mut dyn Recorder;
     fn speaker(&mut self) -> &mut dyn Speaker;
+    fn flash(&mut self) -> &mut dyn Flash;
     /// Starts an app in the place of this firmware, which starts again when the app ends: [`Board::returned`] is then
     /// `state`. Comes back from here only if the app cannot start.
     fn start_app(&mut self, path: &str, state: u32);

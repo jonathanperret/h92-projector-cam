@@ -104,6 +104,24 @@ makes a card usable that has another file system, or none. The card gets FAT32, 
 which the stock firmware reads too, and on it only our settings. If the card is taken out before the
 end, format it once more.
 
+## Updates
+
+Our firmware, once it is [in the flash](#in-the-flash), takes a new version from the card:
+
+1. `python3 sdk/image.py update FIRMWARE.elf H92.UPD` makes the file.
+2. Copy it to the card's folder `SYSTEM`, under this name: `SYSTEM/H92.UPD`.
+3. Settings, Update. The camera checks the file, shows its version and asks; the question begins on
+   No. It wants a cable, or three of the battery's five steps.
+4. Leave it on until it says that it is done, then switch it off and on.
+
+Nothing is erased before the whole file is checked: its format, the camera it is for, its size, its
+CRC-32. The new version takes the place of the one that is not running, so the one that runs stays,
+and the projector's key at the start brings it back. If the power fails on the way, that one starts
+by itself. If the running program was not started from the flash, or is not found there, nothing is
+written.
+
+The checksum finds damage. It is no signature: anybody can make a file that the camera takes.
+
 ## Features
 
 What the stock firmware does was tried in the [emulator](../../emulator/README.md) and read in its
@@ -121,6 +139,7 @@ code ([notes](../../docs/notes/firmware.md)). *Waits for*: the driver that must 
 | Switching off | Power key, time-out (off, 1, 3 or 5 minutes), empty battery. The projector always goes out first | Done | |
 | Battery, charger screen | Battery steps of the stock firmware; "Charging" when switched on with the charger in | Done | USB, to tell a charger from a computer |
 | Settings | Date and time, volume, photo size, video size, loop recording, time-outs, language, defaults, version, format | Done | |
+| Update | [From the card](#updates), after a question; the version before stays | Done | A trial on the camera |
 | Photos | `PHOTO/PHOnnnnn.JPG`, burst of 3 and 5, self-timer of 3, 5 and 10 s, zoom, colour effects of our own. The stock firmware's Album shows them | Done | A trial on the camera, for 1280 x 720 |
 | Video | `VIDEO/MOVnnnnn.AVI`, Motion JPEG with sound, loop recording. The stock firmware's Album plays them | Done | A trial on the camera, for the pictures in a second and for 1280 x 720 |
 | Album | Photos, videos with sound, the stock firmware's creations among them, favourites (`SYSTEM/forva.bat`, same format), deletion, slide show after 20 s | Done | A trial on the camera, for the pictures in a second of a video |
@@ -141,7 +160,7 @@ code ([notes](../../docs/notes/firmware.md)). *Waits for*: the driver that must 
 | Photos of 1M to 48M, all enlarged; videos of 720P, and of 1080P, enlarged | 960 x 720 and 1280 x 720, the pixels that the sensor gives | Enlarged ones show no more, and take more of the card |
 | The slide show changes pictures with effects | It simply shows the next one | |
 | A deleted photo stays in the favourites | It goes from both | Fault |
-| Updates itself from any `xno_upgrade.bin` without a question | Never: our firmware ignores `xno_upgrade.bin` | Safety |
+| Updates itself from any `xno_upgrade.bin` without a question | Never: our firmware ignores `xno_upgrade.bin`. It has [its own update](#updates), which asks | Safety |
 
 ### Left out
 
@@ -169,6 +188,7 @@ Both firmwares can use the same card, each with the other's photos and videos.
 | `STORY/*.mp3` | Stories; the stock firmware makes the folder | Ours |
 | `SYSTEM/forva.bat` | Favourites | Both |
 | `SYSTEM/H92.CFG` | Our settings | Ours |
+| `SYSTEM/H92.UPD` | [An update](#updates) | Ours |
 | `APPS/*.elf` | Apps | Ours |
 
 ## For those who change it
@@ -178,6 +198,7 @@ Both firmwares can use the same card, each with the other's photos and videos.
 | [main.rs](src/main.rs) | The camera's side: drivers, start, switching off |
 | [app.rs](src/app.rs) | What holds on every screen: bar, projector's and power key, battery, time-outs |
 | [screens](src/screens) | A module for each screen; `Screen` is what the app asks of one |
+| [update.rs](src/update.rs) | The update: format of the file, choice of the slot, order of the writing |
 | [board.rs](src/board.rs) | What the firmware needs from the camera, and stand-ins for drivers that do not exist yet |
 | [text.rs](src/text.rs) | All texts, in English and French; a language is one more column |
 | [make_art.py](tools/make_art.py) | Makes the letters and pictures. The font is Fredoka, under the [Open Font License](assets/Fredoka-OFL.txt). Some of the pictures come from the owner's vision-print-cam project |
@@ -190,6 +211,7 @@ emulator, which leaves pictures of the screens in `sdk/target/pictures`.
 ```sh
 cargo test --manifest-path sdk/Cargo.toml --target-dir sdk/target/host -p firmware --lib
 (cd sdk/tests && cargo test --test firmware)
+(cd sdk/tests && cargo test --release --test update --test boot)
 ```
 
 ### The processor while music plays
@@ -225,13 +247,16 @@ stays, and no key starts it.
 | `0x000000` | 4 KiB | The BootROM's header, which loads the first stage |
 | `0x001000` | 4 KiB | The first day that the clock counts from, taken from the camera's own flash, so that the date stays right |
 | `0x100000` | 3 MiB | A version of our firmware |
-| `0x400000` | 3 MiB | Another version; empty after the first installation |
+| `0x400000` | 3 MiB | Another version; the same one after the first installation |
 | `0x7FC000` | 4 KiB | The [first stage](../boot/src/main.rs) |
 
 The first stage never changes, and writes nothing. It takes the version with the highest number, or
 the other one while the projector's key (top left) is held, checks its CRC-32, copies it to address
 0 and starts it. It passes over a version that is not whole. With none left, it goes to the
 BootROM's USB mode. The chip's security registers are not touched.
+
+An [update](#updates) writes one of the two versions. It has no access to the first stage, the
+header or the clock's settings.
 
 ### How a camera is repaired
 
@@ -240,9 +265,9 @@ one that `image.py` made, or the copy of the stock firmware that was saved befor
 
 | What is wrong | What happens | The repair |
 |---|---|---|
-| One version is damaged, or was written in part | The other one starts by itself | None at once; write the damaged one again |
+| One version is damaged, or was written in part | The other one starts by itself | None at once; an [update](#updates) writes the damaged one again |
 | The newest version is whole, but does not work | It starts each time | Switch on with the projector's key held: the other version starts |
-| The only version is whole, but does not work | It starts each time, and the key changes nothing | Case open, the needle, `write_flash.py` |
+| Both versions are whole, but neither works | It starts each time, and the key changes nothing | Case open, the needle, `write_flash.py` |
 | No version is whole | USB mode | `write_flash.py` |
 | The header is blank or damaged, as when the power fails while an image is written | USB mode | `write_flash.py` |
 | The first stage is damaged, under a good header | Nothing on the screen, no USB | Case open, the needle, `write_flash.py` |
@@ -251,8 +276,12 @@ one that `image.py` made, or the copy of the stock firmware that was saved befor
 ground at the start, which leads to the USB mode whatever the flash holds. `write_flash.py` erases
 the header first and writes it last, so that an interruption leads to the USB mode by itself.
 
-Right after the first installation there is one version only. Until a second one is there, a fault
-in it that the checksum cannot see needs the needle.
+**The same version twice.** `image.py` puts the first version in both places. This protects against
+damage to one of them: a bad sector, an update that was cut short. It does not protect against a
+fault in the firmware itself, which is then in both, nor against damage to the header or the first
+stage. Until an update has brought a second version, such a fault needs the needle: rehearse this
+same build from RAM first. Later, an update takes the place of the version that is not running: run
+the version that is known to be good when starting one.
 
 How far each way is known to work:
 
@@ -265,10 +294,11 @@ How far each way is known to work:
 | The first stage starts from the flash, checks, and passes over a damaged version | Not tried |
 | The first stage reads the projector's key | Not tried |
 | The first stage calls the BootROM's USB mode | Not tried |
+| Our firmware writes the flash, for an update | Not tried |
 
-All of them work in the emulator. [Tests](../tests/tests/boot.rs) go through the start from the
-chip's reset, for every row of the first table where it does not take the needle:
-`cd sdk/tests && cargo test --release --test boot`.
+All of them work in the emulator. The [tests of the start](../tests/tests/boot.rs) go through every
+row of the first table that does not take the needle, from the chip's reset on. The
+[tests of the update](../tests/tests/update.rs) cut the power at each stage of the writing.
 
 ### Before the first time
 

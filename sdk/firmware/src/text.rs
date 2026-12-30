@@ -101,6 +101,19 @@ texts! {
     set: "Set", "Régler";
     no_such_date: "There is no such day", "Ce jour n'existe pas";
     clock_fails: "The clock does not work", "L'horloge ne marche pas";
+    update: "Update", "Mise à jour";
+    ask_update: "Install version", "Installer la version";
+    /// What follows the version
+    question_mark: "?", " ?";
+    old_stays: "This version stays too", "Cette version reste aussi";
+    no_update: "No update on the card", "Pas de mise à jour";
+    update_foreign: "Not made for this camera", "Pas pour cet appareil";
+    update_damaged: "The update is damaged", "Mise à jour abîmée";
+    not_here: "Only after a normal start", "Après un départ normal";
+    too_empty: "Charge me first", "Recharge-moi d'abord";
+    stay_on: "Do not switch me off", "Ne m'éteins pas";
+    update_fails: "The update failed", "Mise à jour échouée";
+    update_done: "Switch me off and on now", "Éteins-moi et rallume-moi";
     defaults: "Reset settings", "Réinitialiser";
     about: "About", "À propos";
     off: "Never", "Jamais";

@@ -270,7 +270,7 @@ fn settings_on_the_card() {
     let mut f = Firmware::with(Some(card(&[])), false, 0);
     f.run(700);
     f.picture("home-card");
-    f.press(&[LEFT, LEFT, OK, LEFT, LEFT, LEFT, LEFT, LEFT, OK, RIGHT, OK]);
+    f.press(&[LEFT, LEFT, OK, LEFT, LEFT, LEFT, LEFT, LEFT, LEFT, OK, RIGHT, OK]);
     f.picture("settings-saved");
     let mut after = f.0.card().to_vec();
     let content = read(&files(&mut after), "SYSTEM/H92.CFG");
@@ -329,7 +329,7 @@ fn apps() {
 fn date_and_calendar() {
     let mut f = Firmware::app();
     // From 1 January 2026, the emulator's date: to 3 July 2027, 1:00
-    f.press(&[LEFT, LEFT, OK, LEFT, LEFT, LEFT, LEFT, OK]);
+    f.press(&[LEFT, LEFT, OK, LEFT, LEFT, LEFT, LEFT, LEFT, OK]);
     f.picture("date");
     f.press(&[PROJECTOR, PROJECTOR, RIGHT]);
     f.press(&[PROJECTOR; 6]);

@@ -13,6 +13,7 @@ pub mod player;
 pub mod rows;
 pub mod settings;
 pub mod tools;
+mod update;
 pub mod video;
 
 use crate::art::{self, Picture};

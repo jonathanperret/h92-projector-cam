@@ -10,6 +10,8 @@ SECTIONS
   .h92.sound : { KEEP(*(.h92.sound)) } > RAM
   /* Title and icon, for the launcher: `about!` */
   .h92.about : { KEEP(*(.h92.about)) } > RAM
+  /* What comes before never changes while the program runs */
+  __constant_end = .;
   .data : ALIGN(16) { *(.data .data.*) . = ALIGN(16); } > RAM
   __image_end = .;
   .bss (NOLOAD) : ALIGN(16) { __bss_start = .; *(.bss .bss.* COMMON) . = ALIGN(16); __bss_end = .; } > RAM

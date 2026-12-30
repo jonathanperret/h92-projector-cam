@@ -21,3 +21,4 @@ pub mod screens;
 pub mod settings;
 pub mod song;
 pub mod text;
+pub mod update;

@@ -477,6 +477,7 @@ pub enum Picture {
     Bin,
     Play,
     Pause,
+    Update,
 }
 
 pub static PICTURES_18: &[u8] = include_bytes!("../assets/pictures18.bin");
