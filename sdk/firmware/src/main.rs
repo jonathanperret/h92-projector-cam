@@ -5,13 +5,17 @@
 #[cfg(target_os = "none")]
 mod camera {
     use firmware::app::{App, State};
-    use firmware::board::{Board, Cable, Date, Files, NoCard};
+    use firmware::board::{AppFile, Board, Cable, Date, FileError, Files};
+    use h92::card;
     use h92::chip::system;
+    use h92::exec;
     use h92::keys::Event;
     use h92::prelude::*;
     use h92::screen::Frame;
 
-    h92::entry!(main);
+    // The apps come back to it
+    h92::entry!(main, home);
+    h92::about!("H92");
 
     /// 0 in an app; `image.py` writes 1 into the image for the flash, by this name in the ELF file's table of symbols.
     /// It is then the camera's own start, not that of a program which takes over a camera that runs.
@@ -30,7 +34,6 @@ mod camera {
 
     struct Camera {
         h: H92,
-        files: NoCard,
     }
 
     impl Board for Camera {
@@ -79,23 +82,77 @@ mod camera {
             self.h.sound.set_volume(volume)
         }
         fn files(&mut self) -> &mut dyn Files {
-            &mut self.files
+            self
+        }
+        fn start_app(&mut self, path: &str, state: u32) {
+            self.h.projector.off();
+            // The app must not find the key held
+            self.h.keys.wait_released();
+            let why = match self.h.card.mount() {
+                Ok(fs) => h92_launcher::start(&fs, path, state),
+                Err(e) => e.into(),
+            };
+            println!("{path} does not start: {why}");
+        }
+        fn returned(&self) -> Option<u32> {
+            exec::returned()
         }
         fn date(&self) -> Option<Date> {
             None
         }
     }
 
+    impl Files for Camera {
+        fn read(&mut self, path: &str) -> Result<Vec<u8>, FileError> {
+            self.h.card.mount().and_then(|fs| fs.read(path)).map_err(told)
+        }
+        fn write(&mut self, path: &str, content: &[u8]) -> Result<(), FileError> {
+            let write = |fs: card::Fs| {
+                if let Some((folder, _)) = path.rsplit_once('/') {
+                    if !fs.exists(folder) {
+                        fs.create_folder(folder)?;
+                    }
+                }
+                fs.write(path, content)
+            };
+            self.h.card.mount().and_then(write).map_err(told)
+        }
+        fn present(&mut self) -> bool {
+            self.h.card.is_present() || self.h.card.start().is_ok()
+        }
+        fn apps(&mut self) -> Result<Vec<AppFile>, FileError> {
+            let fs = self.h.card.mount().map_err(told)?;
+            let apps = h92_launcher::list(&fs, h92_launcher::FOLDER).map_err(told)?;
+            let app = |a: h92_launcher::App| AppFile {
+                path: a.path,
+                title: a.title,
+                icon: a.icon,
+                works: a.problem.is_none(),
+            };
+            Ok(apps.into_iter().map(app).collect())
+        }
+    }
+    fn told(e: card::Error) -> FileError {
+        println!("card: {e}");
+        match e {
+            card::Error::NoCard => FileError::NoCard,
+            card::Error::NotFound => FileError::NotFound,
+            card::Error::Full => FileError::Full,
+            _ => FileError::Failed,
+        }
+    }
+
     fn main(mut h: H92) {
         println!("firmware {}", env!("CARGO_PKG_VERSION"));
-        if from_flash() {
+        // Not on the way back from an app
+        if from_flash() && exec::returned().is_none() {
             while Instant::now().as_micros() < HELD_AT_START.0 {}
             if !system::power_key() {
                 go_dark(&mut h);
                 system::stand_by()
             }
         }
-        let mut camera = Camera { h, files: NoCard };
+        let mut camera = Camera { h };
         let mut app = App::new(&mut camera);
         while app.step(&mut camera) == State::Running {}
         println!("switching off");

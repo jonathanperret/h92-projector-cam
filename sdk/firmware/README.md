@@ -32,8 +32,8 @@ When the screen is dark, the first key only lights it.
 ## Features
 
 What the stock firmware does was tried in the [emulator](../../emulator/README.md) and read in its
-code ([notes](../../docs/notes/firmware.md)). *Waits for*: the driver that must come first; "nothing"
-means that it can be written now.
+code ([notes](../../docs/notes/firmware.md)). *Waits for*: the driver that must come first;
+"nothing" means that it can be written now.
 
 ### Kept as it is, or nearly
 
@@ -45,7 +45,7 @@ means that it can be written now.
 | Screen time-out | Off, 1, 2 or 3 minutes. With the projector on, the screen goes dark after 2 minutes and the projection stays | Done | |
 | Switching off | Power key, time-out (off, 1, 3 or 5 minutes), empty battery. The projector always goes out first | Done | |
 | Battery, charger screen | Battery steps of the stock firmware; "Charging" when switched on with the charger in | Done | USB, to tell a charger from a computer |
-| Settings | Date and time, volume, photo size, video size, loop recording, time-outs, language, defaults, version, format | Choices done | Clock; card, for formatting |
+| Settings | Date and time, volume, photo size, video size, loop recording, time-outs, language, defaults, version, format | Done, but for the date and formatting | Clock; formatting a card is not in the SDK's interface |
 | Photos | `PHOTO/PHOnnnnn.JPG`, 1M to 48M, burst of 3 and 5, self-timer of 3, 5 and 10 s, zoom, colour effects | | Image sensor, scaler, JPEG, card |
 | Video | `VIDEO/MOVnnnnn.AVI`, Motion JPEG with sound, 720P and 1080P, loop recording | | The same, and microphone |
 | Album | Photos, videos, favourites (`SYSTEM/forva.bat`, same format), deletion, slide show after 20 s | | JPEG, card, sound |
@@ -53,6 +53,7 @@ means that it can be written now.
 | Alarm | A time, and days of the week | | Clock, sound |
 | Count down, stop watch, calculator | The count down keeps the camera on and rings | Done | |
 | Calendar | | | Clock |
+| Apps | The files `APPS/*.elf` of the card, in place of the built-in games. The list is ours, reading and starting them is the SDK's [launcher](../README.md#the-launcher). An app that ends brings the list back | Done | |
 | USB disk and webcam | From Computer in the home menu, and when a computer is connected | | USB device |
 
 ### Changed
@@ -119,12 +120,12 @@ variable `FROM_FLASH` tells the two starts apart.
 
 ## In the flash
 
-**Prepared, and tried in the emulator only.** [image.py](../image.py) makes a file for the whole flash,
-and writes nothing else. In both layouts a small [first stage](../boot/src/main.rs), one sector of
-4 KiB, starts first. It never changes, and writes nothing. It takes the program with the highest
-number, or the next one while the projector's key (top left) is held, checks its CRC-32, copies it
-to address 0 and starts it. It passes over a program that is not whole. With none left, it goes to
-the BootROM's USB mode.
+**Prepared, and tried in the emulator only.** [image.py](../image.py) makes a file for the whole
+flash, and writes nothing else. In both layouts a small [first stage](../boot/src/main.rs), one
+sector of 4 KiB, starts first. It never changes, and writes nothing. It takes the program with the
+highest number, or the next one while the projector's key (top left) is held, checks its CRC-32,
+copies it to address 0 and starts it. It passes over a program that is not whole. With none left,
+it goes to the BootROM's USB mode.
 
 | | `beside` | `alone` |
 |---|---|---|
@@ -162,24 +163,27 @@ Other ways that were weighed:
   system, more code in the one part that must not fail. The stock firmware's updater
   ([xno_upgrade.bin](../../docs/notes/firmware.md#the-update-from-the-sd-card)) already does it in
   `beside`.
-- **Our own update from the card.** It needs a driver that writes the flash, which the SDK leaves out
-  on purpose. In `alone` it would write the older slot only, read it back, and its record last, so
-  that the running version stays whole. Not written.
+- **Our own update from the card.** It needs a driver that writes the flash, which the SDK leaves
+  out on purpose. In `alone` it would write the older slot only, read it back, and its record last,
+  so that the running version stays whole. Not written.
 
-**Recommended: `beside`.** The stock firmware remains as a known good program, chosen by a key without
-opening the case, and brings its own updater. `alone` is for later, if 1008 KiB become too few.
+**Recommended: `beside`.** The stock firmware remains as a known good program, chosen by a key
+without opening the case, and brings its own updater. `alone` is for later, if 1008 KiB become too
+few.
 
 ### Before the first time
 
-1. Save the flash of the camera itself: `write_flash.py` does it. Give it to `image.py` as `--flash`: its
-   settings, photos and patches stay.
+1. Save the flash of the camera itself: `write_flash.py` does it. Give it to `image.py` as
+   `--flash`: its settings, photos and patches stay.
 2. Rehearse from RAM, which writes nothing: `image.py rehearse` makes the first stage as an app for
-   [run_app.py](../../tools/run_app.py), which starts the stock firmware from the flash. It shows that
-   the key input, the check and the start work on the camera. The stock firmware plays its sound.
+   [run_app.py](../../tools/run_app.py), which starts the stock firmware from the flash. It shows
+   that the key input, the check and the start work on the camera. The stock firmware plays its
+   sound.
 3. Check the entry into the USB mode, and that `write_flash.py` finds no difference.
 
 [Tests](../tests/tests/boot.rs) run all of the table's cases but the last from the chip's reset:
 `cd sdk/tests && cargo test --release --test boot`.
 
-To solve first: an app ends with a restart, and our firmware, like the stock firmware, goes off
-again if the power key is not held at the start. It must then know that an app has just ended.
+An app that ends does not go through the first stage: a copy of our firmware waits at the end of the
+memory, and starts again at the list of apps, whether the power key is held or not. If the app has
+damaged the copy, the camera restarts, and goes off unless the key is held.

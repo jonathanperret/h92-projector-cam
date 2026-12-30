@@ -1,6 +1,6 @@
 //! The whole firmware on a camera that is only memory.
 use super::*;
-use crate::board::{Date, Files};
+use crate::board::{AppFile, Date, Files};
 use crate::settings::Item;
 use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
@@ -26,6 +26,26 @@ impl Files for Memory {
         self.files.insert(path.to_string(), content.to_vec());
         Ok(())
     }
+    fn present(&mut self) -> bool {
+        self.card
+    }
+    fn apps(&mut self) -> Result<Vec<AppFile>, FileError> {
+        let app = |(path, d): (&String, &Vec<u8>)| AppFile {
+            path: path.clone(),
+            title: path.clone(),
+            icon: None,
+            works: !d.is_empty(),
+        };
+        match self.card {
+            true => Ok(self
+                .files
+                .iter()
+                .filter(|f| f.0.starts_with("APPS/"))
+                .map(app)
+                .collect()),
+            false => Err(FileError::NoCard),
+        }
+    }
 }
 
 struct Fake {
@@ -40,6 +60,8 @@ struct Fake {
     tones: Vec<u32>,
     volume: u8,
     files: Memory,
+    started: Option<(String, u32)>,
+    returned: Option<u32>,
 }
 impl Board for Fake {
     fn now(&self) -> Micros {
@@ -78,6 +100,12 @@ impl Board for Fake {
     fn files(&mut self) -> &mut dyn Files {
         &mut self.files
     }
+    fn start_app(&mut self, path: &str, state: u32) {
+        self.started = Some((path.to_string(), state));
+    }
+    fn returned(&self) -> Option<u32> {
+        self.returned
+    }
     fn date(&self) -> Option<Date> {
         None
     }
@@ -101,6 +129,8 @@ impl Test {
             tones: vec![],
             volume: 99,
             files: Memory { files, card },
+            started: None,
+            returned: None,
         };
         let app = App::new(&mut b);
         Test { app, b }
@@ -291,4 +321,42 @@ fn a_count_down_rings_and_keeps_the_camera_on() {
     t.run(3000);
     assert!(t.b.tones.is_empty() && t.depth() == 3);
     assert_eq!(t.run(310_000), State::Off);
+}
+#[test]
+fn apps() {
+    let files = [("APPS/a", 1), ("APPS/b", 0), ("APPS/c", 1)];
+    let files = files.map(|(name, size)| (name.to_string(), vec![0; size]));
+    let mut t = Test::with(Cable::None, true, files.into());
+    t.press(&[Left, Left, Left, Left, Key::Ok]);
+    t.run(100);
+    t.press(&[Right, Key::Ok]);
+    assert!(t.b.started.is_none() && t.app.words.is_some(), "one that cannot start");
+    t.press(&[Right, Key::Ok]);
+    t.run(100);
+    assert_eq!(t.b.started.take(), Some(("APPS/c".to_string(), 2)));
+    // When it ends, the list is there again, with that app chosen
+    t.b.returned = Some(2);
+    t.b.cable = Cable::Charger;
+    t.app = App::new(&mut t.b);
+    t.run(100);
+    assert_eq!(t.depth(), 2);
+    t.press(&[Key::Ok]);
+    t.run(100);
+    assert_eq!(t.b.started.take(), Some(("APPS/c".to_string(), 2)));
+    // The card goes
+    t.b.files.card = false;
+    t.run(1500);
+    t.press(&[Key::Ok]);
+    t.run(100);
+    assert!(t.b.started.is_none() && t.app.no_card);
+}
+#[test]
+fn the_settings_of_a_card_put_in_later() {
+    let files = [(settings::FILE.to_string(), b"language=fr".to_vec())];
+    let mut t = Test::with(Cable::None, false, files.into());
+    t.run(1500);
+    assert!(t.get(Item::Language) == 0 && t.app.no_card);
+    t.b.files.card = true;
+    t.run(1500);
+    assert!(t.get(Item::Language) == 1 && !t.app.no_card);
 }

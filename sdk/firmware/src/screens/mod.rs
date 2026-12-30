@@ -1,7 +1,9 @@
 //! The screens, a module each, and what they have in common.
+pub mod apps;
 pub mod grid;
 pub mod home;
 pub mod notice;
+pub mod rows;
 pub mod settings;
 pub mod tools;
 
@@ -12,6 +14,7 @@ use crate::input::Input;
 use crate::settings::Settings;
 use crate::text::Texts;
 use alloc::boxed::Box;
+use alloc::string::String;
 use h92::Micros;
 
 /// Black is no light: in the projection only the shapes are seen, on the wall itself.
@@ -48,6 +51,8 @@ pub struct Context<'a> {
     pub board: &'a mut dyn Board,
     pub date: Option<Date>,
     pub now: Micros,
+    /// Another number after each change of the memory card
+    pub card: u32,
 }
 impl Context<'_> {
     pub fn texts(&self) -> &'static Texts {
@@ -65,6 +70,8 @@ pub enum Action {
     Back,
     /// Back to the screen before, with a few words for two seconds
     BackSaying(&'static str),
+    /// A few words for two seconds
+    Say(fn(&Texts) -> &'static str),
 }
 
 pub trait Screen {

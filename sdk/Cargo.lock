@@ -81,6 +81,7 @@ name = "firmware"
 version = "0.1.0"
 dependencies = [
  "h92",
+ "launcher",
 ]
 
 [[package]]

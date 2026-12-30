@@ -6,6 +6,7 @@ use crate::board::{Board, Cable, FileError};
 use crate::draw::{Area, Canvas, PictureSize, H, W};
 use crate::idle::{self, Idle};
 use crate::input::{Input, Inputs};
+use crate::screens::apps::Apps;
 use crate::screens::home::Home;
 use crate::screens::notice::{draw_farewell, Charging};
 use crate::screens::{Action, Context, Screen, View, BAR, BLACK, GREEN, GREY, NIGHT, RED, WHITE, YELLOW};
@@ -14,6 +15,8 @@ use alloc::{boxed::Box, format, vec, vec::Vec};
 use h92::keys::Key;
 use h92::Micros;
 
+/// How often the slot of the card is looked at
+const LOOK: Micros = Micros::from_secs(1);
 const SAY_FOR: Micros = Micros::from_secs(2);
 /// The sound of a key: hertz, milliseconds
 const CLICK: (u32, u32) = (1200, 15);
@@ -29,7 +32,10 @@ pub struct App {
     settings: Settings,
     /// As the card has them
     saved: Settings,
+    /// What the slot was like at the last look, and how often that has changed
     no_card: bool,
+    card: u32,
+    looked: Micros,
     /// The last one is shown. Never empty.
     screens: Vec<Box<dyn Screen>>,
     inputs: Inputs,
@@ -54,13 +60,17 @@ impl App {
         board.set_volume(settings.get(Item::Volume));
         let cable = board.cable();
         let mut screens: Vec<Box<dyn Screen>> = vec![Box::new(Home::default())];
-        if cable == Cable::Charger {
+        if let Some(app) = board.returned() {
+            screens.push(Box::new(Apps::new(Apps::LOOK, app as usize)));
+        } else if cable == Cable::Charger {
             screens.push(Box::new(Charging::new()));
         }
         App {
             settings,
             saved: settings,
             no_card: matches!(file, Err(FileError::NoCard)),
+            card: 0,
+            looked: board.now(),
             screens,
             inputs: Inputs::default(),
             battery: Battery::default(),
@@ -85,6 +95,10 @@ impl App {
             }
         }
         self.watch_power(board, now);
+        if now - self.looked >= LOOK {
+            self.looked = now;
+            self.watch_card(board);
+        }
         if self.level == Level::Empty && self.cable == Cable::None {
             return self.switch_off(board, true);
         }
@@ -149,6 +163,7 @@ impl App {
         let mut cx = Context {
             date: board.date(),
             now: board.now(),
+            card: self.card,
             settings: &mut self.settings,
             board,
         };
@@ -169,6 +184,7 @@ impl App {
                 self.screens.push(screen);
             }
             Action::Back => self.back(board),
+            Action::Say(words) => self.say(words(self.settings.texts()), board.now()),
             Action::BackSaying(words) => {
                 self.say(words, board.now());
                 self.back(board);
@@ -231,6 +247,24 @@ impl App {
         if level != self.level {
             self.level = level;
             self.draw = true;
+        }
+    }
+
+    fn watch_card(&mut self, board: &mut dyn Board) {
+        let no_card = !board.files().present();
+        if no_card == self.no_card {
+            return;
+        }
+        self.no_card = no_card;
+        self.card += 1;
+        self.draw = true;
+        // The settings of a card put in later, unless some were just changed
+        if !no_card && self.settings == self.saved {
+            if let Ok(file) = board.files().read(settings::FILE) {
+                self.settings = Settings::from_file(&file);
+                self.saved = self.settings;
+                board.set_volume(self.settings.get(Item::Volume));
+            }
         }
     }
 

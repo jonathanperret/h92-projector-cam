@@ -1,5 +1,7 @@
 //! Drawing with smooth edges on a [`Frame`]: rounded shapes, letters, pictures.
 use crate::art::{self, Picture};
+use alloc::string::String;
+use h92::program::Icon;
 use h92::screen::{Frame, HEIGHT, WIDTH};
 
 pub const W: i32 = WIDTH as i32;
@@ -52,6 +54,19 @@ impl Font {
     }
     pub fn width(&self, text: &str) -> i32 {
         text.chars().map(|c| self.glyph(c).advance as i32).sum()
+    }
+    /// The text, or as much of it as fits, with three points.
+    pub fn fitted(&self, text: &str, width: i32) -> String {
+        if self.width(text) <= width {
+            return text.into();
+        }
+        const POINTS: char = '…';
+        let mut left = width - self.glyph(POINTS).advance as i32;
+        let fits = |c: &char| {
+            left -= self.glyph(*c).advance as i32;
+            left >= 0
+        };
+        text.chars().take_while(fits).chain([POINTS]).collect()
     }
 }
 
@@ -153,6 +168,18 @@ impl Canvas<'_> {
     pub fn ending(&mut self, font: &Font, x: i32, y: i32, text: &str, colour: Colour) {
         self.text(font, x - font.width(text), y - font.height / 2, text, colour);
     }
+    /// An app's icon with its middle at (x, y), made to be `side` pixels wide.
+    pub fn icon(&mut self, icon: &Icon, side: i32, x: i32, y: i32) {
+        let from = icon.side as i32;
+        for i in 0..side {
+            for j in 0..side {
+                let p = icon.pixels[(j * from / side * from + i * from / side) as usize];
+                if p != Icon::CLEAR {
+                    self.blend(x - side / 2 + i, y - side / 2 + j, p, 16);
+                }
+            }
+        }
+    }
     /// A picture with its middle at (x, y).
     pub fn picture(&mut self, p: Picture, size: PictureSize, x: i32, y: i32, colour: Colour) {
         let (all, side) = match size {
@@ -200,6 +227,15 @@ mod tests {
         let (a, b) = (rgb(255, 0, 255), rgb(0, 255, 0));
         assert_eq!((mix(a, b, 0), mix(a, b, 16)), (a, b));
         assert_eq!(mix(0, 0xFFFF, 8), rgb(127, 127, 127));
+    }
+    #[test]
+    fn long_texts_are_cut() {
+        assert_eq!(art::TEXT.fitted("Snake", 200), "Snake");
+        let cut = art::TEXT.fitted("A name that is much too long for it", 100);
+        assert!(
+            cut.ends_with('…') && (60..=100).contains(&art::TEXT.width(&cut)),
+            "{cut}"
+        );
     }
     #[test]
     fn corners() {

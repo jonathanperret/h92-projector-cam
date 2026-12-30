@@ -1,9 +1,10 @@
 //! What the firmware needs from the camera. `main.rs` has the real one.
 //!
-//! A part whose driver does not exist yet says so with its answer ([`FileError::NoCard`], no date): the screens are made
-//! for that case anyway.
+//! A part whose driver does not exist yet says so with its answer (no date): the screens are made for that case anyway.
+use alloc::string::String;
 use alloc::vec::Vec;
 use h92::keys::Event;
+use h92::program::Icon;
 use h92::screen::Frame;
 use h92::Micros;
 
@@ -27,6 +28,10 @@ pub trait Board {
     /// 0, silent, to 10
     fn set_volume(&mut self, volume: u8);
     fn files(&mut self) -> &mut dyn Files;
+    /// Starts an app in the place of this firmware, which starts again when the app ends: [`Board::returned`] is then
+    /// `state`. Comes back from here only if the app cannot start.
+    fn start_app(&mut self, path: &str, state: u32);
+    fn returned(&self) -> Option<u32>;
     /// `None` while the clock is not set
     fn date(&self) -> Option<Date>;
 }
@@ -54,6 +59,19 @@ pub trait Files {
     fn read(&mut self, path: &str) -> Result<Vec<u8>, FileError>;
     /// Makes the file, or replaces it.
     fn write(&mut self, path: &str, content: &[u8]) -> Result<(), FileError>;
+    /// Whether there is a card. Looks for a new one if there was none.
+    fn present(&mut self) -> bool;
+    fn apps(&mut self) -> Result<Vec<AppFile>, FileError>;
+}
+
+/// An app on the card.
+#[derive(Clone, Debug)]
+pub struct AppFile {
+    pub path: String,
+    pub title: String,
+    pub icon: Option<Icon>,
+    /// False for a file that this camera cannot start
+    pub works: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,15 +80,4 @@ pub enum FileError {
     NotFound,
     Full,
     Failed,
-}
-
-/// Stands in for the card until its driver is there.
-pub struct NoCard;
-impl Files for NoCard {
-    fn read(&mut self, _: &str) -> Result<Vec<u8>, FileError> {
-        Err(FileError::NoCard)
-    }
-    fn write(&mut self, _: &str, _: &[u8]) -> Result<(), FileError> {
-        Err(FileError::NoCard)
-    }
 }

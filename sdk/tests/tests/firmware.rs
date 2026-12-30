@@ -1,5 +1,5 @@
 //! Our firmware in the emulator. Each test leaves its pictures in `sdk/target/pictures`, to be looked at.
-use h92_app_tests::{Camera, SECOND, built};
+use h92_app_tests::{Camera, SECOND, built, empty_card, files, fill, read};
 use h92emu::machine::Stop;
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -41,7 +41,10 @@ struct Firmware(Camera);
 impl Firmware {
     /// `flash`: as the image for the flash starts, and not as an app does. `power`: the power inputs.
     fn start(flash: bool, power: u32) -> Firmware {
-        let mut c = Camera::with_app(None, elf());
+        Firmware::with(None, flash, power)
+    }
+    fn with(card: Option<Vec<u8>>, flash: bool, power: u32) -> Firmware {
+        let mut c = Camera::with_app(card, elf());
         if flash {
             c.m.bus.poke32(symbol(elf(), "FROM_FLASH"), 1);
         }
@@ -241,6 +244,85 @@ fn tools() {
     f.picture("count-down-rings");
     let sound = f.0.m.take_sound();
     assert!(sound.iter().any(|s| s.unsigned_abs() > 2000), "it rings");
+}
+
+/// A card with these files, and a folder for apps.
+fn card(contents: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut card = empty_card(40, fatfs::FatType::Fat32);
+    files(&mut card).root_dir().create_dir("APPS").unwrap();
+    fill(&mut card, contents);
+    card
+}
+
+#[test]
+fn settings_on_the_card() {
+    let mut f = Firmware::with(Some(card(&[])), false, 0);
+    f.run(700);
+    f.picture("home-card");
+    f.press(&[LEFT, LEFT, OK, LEFT, LEFT, LEFT, OK, RIGHT, OK]);
+    f.picture("settings-saved");
+    let mut after = f.0.card().to_vec();
+    let content = read(&files(&mut after), "SYSTEM/H92.CFG");
+    assert!(String::from_utf8(content).unwrap().contains("language=fr\r\n"));
+    // It starts with them the next time, and also when the card comes later
+    let mut g = Firmware::with(Some(after.clone()), false, 0);
+    g.run(700);
+    let french = g.picture("home-card-fr");
+    let mut g = Firmware::app();
+    assert!(g.picture("home-no-card") != french);
+    g.0.m.bus.per.sdc.card = Some(h92emu::periph::sdc::Card::new(after));
+    g.run(2000);
+    assert!(g.picture("home-card-later") == french);
+}
+
+/// An app starts from the list and comes back to it: also when our firmware came from the flash, where the power key must be
+/// held at the start, and on a charger.
+#[test]
+fn apps() {
+    let hello = std::fs::read(built("h92", "--example", "hello")).unwrap();
+    let launcher = std::fs::read(built("launcher", "--bin", "launcher")).unwrap();
+    let apps: [(&str, &[u8]); 4] = [
+        ("APPS/hello.elf", &hello),
+        ("APPS/launcher.elf", &launcher),
+        ("APPS/not an app.elf", b"text"),
+        (
+            "APPS/a name that is much too long for the screen of this camera.elf",
+            &hello,
+        ),
+    ];
+    for flash in [false, true] {
+        let mut f = Firmware::with(Some(card(&apps)), flash, KEY);
+        f.run(500);
+        f.0.m.power_key(false);
+        f.run(500);
+        f.press(&[LEFT, LEFT, LEFT, LEFT, OK]);
+        f.run(1000);
+        f.picture("apps");
+        f.press(&[RIGHT]);
+        let list = f.picture("apps-hello");
+        f.press(&[OK]);
+        f.run(1500);
+        assert!(f.picture("app-runs") != list);
+        // `hello` ends with this key
+        f.power(200);
+        f.run(2000);
+        assert!(f.picture("apps-back") == list, "not back in the list");
+        f.press(&[LEFT, LEFT, OK]);
+        f.picture("app-fails");
+        f.power(200);
+        f.picture("home-after-apps");
+    }
+}
+
+#[test]
+fn apps_without_a_card() {
+    let mut f = Firmware::app();
+    f.press(&[LEFT, LEFT, LEFT, LEFT, OK]);
+    f.run(500);
+    f.picture("apps-no-card");
+    f.0.m.bus.per.sdc.card = Some(h92emu::periph::sdc::Card::new(card(&[])));
+    f.run(3000);
+    f.picture("apps-none");
 }
 
 /// As it goes to the camera when nobody is to be disturbed: every sound of the firmware, and none is heard.

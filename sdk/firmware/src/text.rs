@@ -63,6 +63,12 @@ texts! {
     no: "No", "Non";
     done: "Done", "C'est fait";
     not_saved: "Not saved: no card", "Pas enregistré : pas de carte";
+    // Apps
+    no_card: "No memory card", "Pas de carte mémoire";
+    no_apps: "No apps on the card", "Pas d'applis sur la carte";
+    card_fails: "Cannot read the card", "Carte illisible";
+    app_fails: "This app does not start", "L'appli ne démarre pas";
+    one_moment: "One moment", "Un instant";
     // Anywhere
     being_made: "Still being made", "Encore en travaux";
     eyes: "Do not look into the lamp", "Ne regarde pas la lampe";

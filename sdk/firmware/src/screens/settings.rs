@@ -1,4 +1,5 @@
 //! Settings: a list, and a page for each choice. The app itself keeps what was changed, on the way back.
+use super::rows::{self, draw_list, first_shown, round_trip, Mark, ROW};
 use super::*;
 use crate::art;
 use crate::draw::{Area, PictureSize, H, W};
@@ -55,15 +56,6 @@ impl Row {
     }
 }
 
-/// Moves by `step` in a list of `count` that goes round.
-fn round_trip(at: usize, step: i32, count: usize) -> usize {
-    (at as i32 + step).rem_euclid(count as i32) as usize
-}
-/// The first row to show so that `chosen` is in sight, near the middle if it can be.
-fn first_shown(chosen: usize, count: usize, shown: usize) -> usize {
-    chosen.saturating_sub(shown / 2).min(count.saturating_sub(shown))
-}
-
 pub struct List {
     look: Look,
     chosen: usize,
@@ -74,39 +66,18 @@ impl List {
     }
 }
 
-const ROW: i32 = 40;
-const SHOWN: usize = 5;
-const TOP: i32 = 36;
-
 impl Screen for List {
     fn draw(&self, c: &mut Canvas, v: &View) {
         let t = v.texts();
-        c.centred(&art::TEXT, W / 2, 14, t.settings, self.look.colour);
-        let first = first_shown(self.chosen, ROWS.len(), SHOWN);
-        for (i, row) in ROWS.iter().enumerate().skip(first).take(SHOWN) {
-            let y = TOP + (i - first) as i32 * ROW;
-            let (area, look) = (Area::new(8, y, W - 24, ROW - 4), row.look());
-            let chosen = i == self.chosen;
-            c.round(area, 12, if chosen { look.colour } else { NIGHT });
-            let (ink, faint) = if chosen { (BLACK, BLACK) } else { (WHITE, look.colour) };
-            let middle = y + area.h / 2;
-            c.picture(look.picture, PictureSize::Middle, 28, middle, faint);
-            c.text(&art::TEXT, 50, middle - art::TEXT.height / 2, row.name(t), ink);
-            if let Row::Choice(item) = row {
-                let value = item.label(v.settings.get(*item), t);
-                c.ending(&art::TEXT, area.x + area.w - 12, middle, &value, faint);
-            }
-        }
-        // Where in the list these rows are
-        let (track, part) = (SHOWN as i32 * ROW - 4, ROWS.len() as i32);
-        c.round(Area::new(W - 10, TOP, 4, track), 2, NIGHT);
-        let thumb = Area::new(
-            W - 10,
-            TOP + track * first as i32 / part,
-            4,
-            track * SHOWN as i32 / part,
-        );
-        c.round(thumb, 2, GREY);
+        draw_list(c, t.settings, self.look, ROWS.len(), self.chosen, |i| rows::Row {
+            mark: Mark::Picture(ROWS[i].look().picture),
+            colour: ROWS[i].look().colour,
+            text: ROWS[i].name(t),
+            value: match ROWS[i] {
+                Row::Choice(item) => item.label(v.settings.get(item), t),
+                _ => String::new(),
+            },
+        });
     }
     fn input(&mut self, input: Input, cx: &mut Context) -> Action {
         if let Some(step) = step_of(input) {
@@ -292,17 +263,9 @@ mod tests {
                     Row::Choice(item) => (0..item.count()).map(|v| art::TEXT.width(&item.label(v, t))).max(),
                     _ => None,
                 };
-                let free = W - 24 + 8 - 12 - 50 - value.unwrap_or(0);
+                let free = rows::RIGHT - rows::TEXT_AT - value.unwrap_or(0);
                 assert!(art::TEXT.width(row.name(t)) + 8 <= free, "{}", row.name(t));
             }
         }
-    }
-    #[test]
-    fn the_chosen_row_is_in_sight() {
-        for chosen in 0..9 {
-            let first = first_shown(chosen, 9, 5);
-            assert!((first..first + 5).contains(&chosen) && first + 5 <= 9);
-        }
-        assert_eq!(first_shown(1, 2, 4), 0);
     }
 }

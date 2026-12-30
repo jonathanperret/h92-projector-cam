@@ -1,4 +1,5 @@
 //! The home menu.
+use super::apps::Apps;
 use super::grid::{entry, Entry, Grid};
 use super::notice::Notice;
 use super::settings::List;
@@ -13,7 +14,12 @@ static ENTRIES: [Entry; 8] = [
     entry(Picture::Video, ORANGE, |t| t.video, Notice::being_made),
     entry(Picture::Album, YELLOW, |t| t.album, Notice::being_made),
     entry(Picture::Music, GREEN, |t| t.music, Notice::being_made),
-    entry(Picture::Apps, TEAL, |t| t.apps, Notice::being_made),
+    entry(
+        Apps::LOOK.picture,
+        Apps::LOOK.colour,
+        |t| t.apps,
+        |look, _| Box::new(Apps::new(look, 0)),
+    ),
     entry(Picture::Tools, BLUE, |t| t.tools, |_, _| Box::new(tools::menu())),
     entry(
         Picture::Settings,

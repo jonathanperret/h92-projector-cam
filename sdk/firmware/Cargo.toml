@@ -18,10 +18,11 @@ bench = false
 
 [features]
 # The loudspeaker gets nothing
-mute = ["h92/mute"]
+mute = ["h92/mute", "launcher/mute"]
 
 [dependencies]
 h92 = { path = "../h92" }
+launcher = { path = "../launcher" }
 
 [lints]
 workspace = true
