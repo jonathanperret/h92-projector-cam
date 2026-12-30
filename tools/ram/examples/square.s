@@ -26,16 +26,17 @@ idle:   ldr     r0, [r4]
 draw:   ldr     r1, =R_TV_FBI_ADDR
         ldr     r1, [r1]
         str     r1, [r5, #4]
-        ldr     r0, =(128 * 240 + 239 - 151) * 2        @ (x, y) is at x * 240 + 239 - y: here x 128 to 191, y 88 to 151
+        @ the pixel (x, y) is at x * 240 + 239 - y; the square is x 128 to 191, y 88 to 151
+        ldr     r0, =(128 * 240 + 239 - 151) * 2        @ offset of the pixel (128, 151)
         add     r1, r1, r0
-        mov     r2, #64
-column: mov     r3, #64
+        mov     r2, #64                                 @ 64 columns of the screen, each
+column: mov     r3, #64                                 @ 64 pixels in a row in memory
 pixel:  ldrh    r0, [r1]
-        mvn     r0, r0
+        mvn     r0, r0                                  @ invert the colour
         strh    r0, [r1], #2
         subs    r3, r3, #1
         bne     pixel
-        add     r1, r1, #(240 - 64) * 2
+        add     r1, r1, #(240 - 64) * 2                 @ the same place in the next column
         subs    r2, r2, #1
         bne     column
 
@@ -43,11 +44,11 @@ pixel:  ldrh    r0, [r1]
         ldr     r9, [r7, #PRELOAD]
         irq_off r11
         mov     r0, #SENT
-        str     r0, [r10]
+        str     r0, [r10]               @ clear the end-of-frame flag
         mov     r0, #0
         str     r0, [r7, #PRELOAD]
         ldr     r0, =0x2061             @ run, source B 6 (always on), source A 1 (clock / 256)
-        str     r0, [r7, #CTRL]
+        str     r0, [r7, #CTRL]         @ timer F starts at 0
         ldr     r0, [r4]
         orr     r0, r0, #1
         str     r0, [r4]                @ send
@@ -65,7 +66,7 @@ wait:   ldr     r3, [r7, #UPCOUNT]
 sent:   mov     r0, #1
 end:    str     r0, [r5]
         str     r3, [r5, #8]
-        irq_back r11                    @ the flag is left for the firmware's handler
+        irq_back r11                    @ the flag is left for the stock firmware's handler
         mov     r0, #1 << 15            @ stop, and clear the overflow flag
         str     r0, [r7, #CTRL]
         str     r9, [r7, #PRELOAD]

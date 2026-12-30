@@ -27,10 +27,10 @@ example:
         tst     r1, #IOC5
         beq     out
         irq_off r2
-        ldr     r7, [r4, #O_DATA]       @ again: interrupts were on
-        cmp     r6, #1
-        biceq   r7, r7, #IOC5
-        orrne   r7, r7, #IOC5
+        ldr     r7, [r4, #O_DATA]       @ read again: interrupts are off now
+        cmp     r6, #1                  @ the argument
+        biceq   r7, r7, #IOC5           @ 1: off
+        orrne   r7, r7, #IOC5           @ 2: on
         str     r7, [r4, #O_DATA]
         irq_back r2
         mov     r3, #1

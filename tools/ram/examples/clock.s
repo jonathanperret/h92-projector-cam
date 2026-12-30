@@ -25,10 +25,10 @@ example:
         str     r0, [r4, #G + PRELOAD]
         irq_off r11
         ldr     r0, =0x2061             @ run, source B 6 (always on), source A 1 (clock / 256)
-        str     r0, [r4, #CTRL]
+        str     r0, [r4, #CTRL]         @ start timer F
         bic     r0, r0, #15
-        orr     r0, r0, r6
-        str     r0, [r4, #G + CTRL]
+        orr     r0, r0, r6              @ the same, but source A from the argument
+        str     r0, [r4, #G + CTRL]     @ start timer G
         adr     r1, ticks
         ldrb    r7, [r1, r6]
         add     r7, r7, #1              @ ticks of G to wait for: 1/128 s

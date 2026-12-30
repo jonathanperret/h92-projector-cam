@@ -1,6 +1,6 @@
 @ A white bar that moves up and down, 300 pixels a second, sent to the panel in step with its refresh or not: is it broken anywhere?
 @ Two pictures of our own, at 0x700000 and 0x740000, which must be free: one is sent while the other is drawn.
-@ Argument: what to do in bits 3:0, a number in 23:8:
+@ Argument: what to do in bits 7:0, a number in 23:8:
 @ - 1 clears both pictures, puts the bar at the top and draws as many small squares as the number, 0 to 9;
 @ - 2 moves the bar for 1.4 s; each picture starts at an edge of external line 0, or later by the number, in units of 256 cycles, to 2000;
 @ - 3 the same, but each picture starts as soon as the one before is sent;
@@ -172,25 +172,25 @@ frame:  bl      move
         ldr     r0, [r5, #8]
         add     r0, r0, #1
         str     r0, [r5, #8]
-1:      bl      limit
+1:      bl      limit                   @ ne when the time is over
         bne     late
         ldr     r0, [r4]
-        tst     r0, #LINE0
+        tst     r0, #LINE0              @ the flag of line 0: an edge of IOC12
         beq     1b
-        ldr     r1, [r7, #UPCOUNT]
+        ldr     r1, [r7, #UPCOUNT]      @ the time of the edge
         push    {r1}
-        bl      ack
+        bl      ack                     @ clear the flag
         pop     {r1}
-later:  ldr     r2, [sp, #LATER]
+later:  ldr     r2, [sp, #LATER]        @ the delay, 0 for none
 2:      ldr     r0, [r7, #UPCOUNT]
         sub     r0, r0, r1
         lsl     r0, r0, #16
         cmp     r2, r0, lsr #16
         bhi     2b
-now:    ldr     r0, [r9, #WHICH]
+now:    ldr     r0, [r9, #WHICH]        @ the framebuffer just drawn, 0 or 1
         ldr     r1, =BUFFER
-        add     r0, r1, r0, lsl #18
-        bl      start
+        add     r0, r1, r0, lsl #18     @ they are 0x40000 apart
+        bl      start                   @ send it
         ldr     r0, [r5, #4]
         add     r0, r0, #1
         str     r0, [r5, #4]

@@ -9,13 +9,13 @@
 example:
         ldr     r4, =R_RTC_SEC
         mov     r7, #100
-again:  ldr     r3, [r4]
-        ldr     r2, [r4, #MIN]
-        ldr     r1, [r4, #HOUR]
-        ldr     r0, [r4]
+again:  ldr     r3, [r4]                @ seconds
+        ldr     r2, [r4, #MIN]          @ minutes
+        ldr     r1, [r4, #HOUR]         @ hours
+        ldr     r0, [r4]                @ seconds again
         cmp     r0, r3
-        beq     same
-        subs    r7, r7, #1
+        beq     same                    @ no new second between the two reads
+        subs    r7, r7, #1              @ 100 attempts at most
         bne     again
         bx      lr
 same:   mov     r0, #1

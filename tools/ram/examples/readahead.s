@@ -1,19 +1,31 @@
-@ The time of two reads of the flash with a wait between them, and of reads in a row in several orders: does the CPU get the first word of a
-@ line before the line fill ends, and does the flash controller read further than it was asked? Only reads the flash, through its windows.
-@ Argument kind << 16 + n, n up to 1000: a read, n + 1 turns of an empty loop, 4 cycles each, a second read. Kinds: 0 the same word, 1 the last
-@   word of its line, 2 the first word of the next line, all through the cache at 0x30000000, with a line that the cache does not have; past
-@   the cache at 0xB0000000: 3 the next word, 4 a word 0x10000 further. Values: cycles of the first read; from its end to the start of the
-@   second; of the second; the same three for another address. More cycles from one to the other than the loop takes: something else waited.
-@ Argument 0x50000 + order: 32 reads past the cache, of 0 the same word, 1 consecutive words upwards, 2 downwards, 3 words 16 bytes apart,
-@   4 words 0x1C710 bytes apart. Values: cycles of the 32, with their loop; the same from another address; the loop with a read that hits
-@   each time; CTRL of the flash controller.
-@ The camera: the first word comes before the line fill ends, and the flash controller reads on by itself; the numbers are in
-@   docs/hardware/soc/clocks-power.md.
-@ Cycles are a multiple of 2, and those of one read include some 9 of the measurement. Before each first read the flash is left alone for
-@ 5120 cycles. Interrupts are off for less than 0.5 ms.
-@ Result: 1 when done, 0 when timer F is in use, 0x10 unknown argument, 0x11 the cache is not as the stock firmware sets it
-@ (R_CACHE_CTRL = 3, R_CACHE_CFG = 0), 0x12 the flash is in use; then the values.
-@ The code must stay under 0x800 bytes: the lines under test are in the sets from 0x800 on. The test in emulator/tests/examples.rs checks it.
+@ Does the CPU get the first word of a line before the line fill ends, and does the flash controller
+@ read further than it was asked? Times two reads of the flash with a wait between them, and 32
+@ reads in a row in several orders. Only reads the flash, through its windows. The argument selects
+@ the reads: bits 23:16 the kind, 0 to 5, and bits 15:0 a number.
+@
+@ - Kinds 0 to 4: a read, n + 1 iterations of an empty loop, 4 cycles each, a second read; n, up to
+@   1000, is in bits 15:0. The kind says which word the second one reads:
+@   through the cache at 0x30000000, the first word being in a line that the cache does not have: 0
+@   the same word, 1 the last word of its line, 2 the first word of the next line;
+@   past the cache at 0xB0000000: 3 the next word, 4 a word 0x10000 further.
+@   Six numbers: cycles of the first read; from its end to the start of the second; of the second;
+@   and the same three for another address. If more cycles pass between the two than the loop takes,
+@   something else waited.
+@ - Kind 5, 0x50000 + order: 32 reads past the cache, of 0 the same word, 1 consecutive words
+@   upwards, 2 downwards, 3 words 16 bytes apart, 4 words 0x1C710 bytes apart. Four numbers: cycles
+@   of the 32, with their loop; the same from another address; the loop with a read that hits each
+@   time; CTRL of the flash controller. One read takes (first - third) / 32 + 3 cycles, 3 being
+@   those of a hit.
+@
+@ These numbers come after the status: 1 done, 0 timer F is in use, 0x10 unknown argument, 0x11 the
+@ cache is not as the stock firmware sets it (R_CACHE_CTRL = 3, R_CACHE_CFG = 0), 0x12 the flash is
+@ in use.
+@ The camera: the first word comes before the line fill ends, and the flash controller reads on by
+@ itself; the numbers are in docs/hardware/soc/clocks-power.md.
+@ Cycles are a multiple of 2, and those of one read include some 9 of the measurement. Before each
+@ first read the flash is left alone for 5120 cycles. Interrupts are off for less than 0.5 ms.
+@ The code must stay under 0x800 bytes: the lines under test are in the sets from 0x800 on. The test
+@ in emulator/tests/examples.rs checks it.
         .include "example.inc"
         .include "window.inc"
         .equ    ORDERS, 5                       @ the kind that is not a pair

@@ -84,20 +84,20 @@ example:
         adr     r1, counts
         str     r5, [r1]
         irq_off r2
-        ldr     r0, =ROUTINE
+        ldr     r0, =ROUTINE            @ 0xBCA10: line 1's callback
         adr     r1, rise
         str     r1, [r0]
-        ldr     r0, =HANDLER
-        ldr     r1, =STOCK_HANDLER
+        ldr     r0, =HANDLER            @ 0xBCA70: IRQ 0x16's handler
+        ldr     r1, =STOCK_HANDLER      @ 0x1B520
         str     r1, [r0]
         ldr     r0, [r4]
         and     r0, r0, #0x3f           @ 0 for a flag leaves it
-        orr     r0, r0, #LINE1
+        orr     r0, r0, #LINE1          @ enable line 1, rising edge
         str     r0, [r4]
         orr     r0, r0, #FLAG1          @ an old edge does not count
         str     r0, [r4]
         ldr     r0, [r4, #IRQMASK_LOW]
-        bic     r0, r0, #LINE1_IRQ
+        bic     r0, r0, #LINE1_IRQ      @ unmask IRQ 0x16
         str     r0, [r4, #IRQMASK_LOW]
         irq_back r2
         ldr     r6, =TURNS

@@ -1,5 +1,6 @@
 @ The common part of the examples of docs/hardware/examples.md, included first. Command 0xF1F1 + argument (4 bytes, most significant first,
 @ first byte 0) calls `example` with r6 = the argument and r5 = the address of seven words, all 0, that are sent back after "H92E".
+@ The argument is one number of 24 bits that selects which variant of the test to run, or gives it a value; each program's head says which.
 @ `example` may change every register but sp, and returns with `bx lr`. Loaded and called like ../hello.s, by tools/examples.py.
         .syntax unified
         .arm

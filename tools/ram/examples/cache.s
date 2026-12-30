@@ -1,28 +1,52 @@
-@ How the cache works, on lines of 16 sets that this program does not use itself.
-@ Argument 0: which line does a new one replace? Lines A, B, C, D of a set are read, A again, then a fifth. Result: of 16 sets, those where
-@   A, B, C, D are still there, asked in this order: 0 0 0 0 each way in turn, 16 0 0 0 the one not used for longest, 16 16 0 x a tree,
-@   some of each at random, 16 0 16 16 the way after the last used one. The camera gives 16 0 16 16.
-@ Argument 1: of 16 lines, those that a write brings into the cache; those that 0x20000000 + address does not find when they are there at
-@   their address from 0; those stale at 0x20000000 + address after a write at the address from 0; those that stay there when the range of
-@   addresses from 0 is invalidated. The camera gives 0 16 16 16.
-@ Argument 2: a routine that gives 1 is read as data, then changed to give 2 through 0xA0000000, and called: 1 if code and data share the
-@   cache; what it gives once a normal write has changed it to 3; once 0xA0000000 has changed it to 4; once its line was invalidated.
-@   The camera gives 1 3 3 4.
-@ Argument 3: the tags, at 0xF7000000, of the four ways of a set where only way n holds a line, the first of argument 0; then how much
-@   R_CACHE_ACCESS_COUNT and R_CACHE_HIT_COUNT went up by 16 reads of it. No code that the stock firmware runs does this.
-@   The camera gives 0x807F8, 0x7FE three times, 0x61, 0x61.
-@ Argument 4: all 1024 tags, just after the whole cache was invalidated, read by code in the program's page: how many are valid; of the
-@   invalid ones, how many hold the page of the code that reads them; the page of argument 5's code; 0; anything else; the last of these.
-@ Argument 5: the same, read by a copy of that code six pages below. If the second value is nearly 1024 in both, an invalid line's tag reads
-@   as the page of the code that asks; if the second is so in one and the third in the other, the tags keep what was there last.
-@ Argument 6: R_CACHE_ACCESS_COUNT, in bits 15:0, and R_CACHE_HIT_COUNT, in 31:16, for a loop of 16 turns with nothing more; with a write
-@   that hits; a write that misses; a read through 0xA0000000; a write through it; a read of a peripheral, R_TIMERF_PRELOAD. 16 more than the
-@   first value: that access is counted; the same: it is not.
-@ The camera gives 17 1007 0 0 0 0 for argument 4 and 16 0 1008 0 0 0 for argument 5: the invalid tags hold the page of the program, which
-@   invalidated them, whoever reads them. For argument 6: 88 accesses; 16 more for each of the two writes, none for the others; 87 hits, as
-@   the code that measures misses once, then 104 for the write that hits and 88 for the others.
-@ Result: 1 when done, 0x10 unknown argument, 0x11 the cache is not as the stock firmware sets it (R_CACHE_CTRL = 3); then the values.
-@ Uses 5 x 256 bytes from 0x5400 below the program's page, in the free part of the heap that tools/run_ram.py checks, and puts them back.
+@ How the cache works, on lines of 16 sets that this program does not use itself. The argument, 0 to
+@ 6, selects one of seven tests.
+@ Results: first the status: 1 done, 0x10 unknown argument, 0x11 the cache is not as the stock
+@ firmware sets it (R_CACHE_CTRL = 3). Then the numbers of the test:
+@
+@ - Argument 0: which line does a new one replace? In each set, reads lines A, B, C and D, which
+@   fill its four ways, A again, then a fifth line. Four numbers: in how many of the 16 sets A was
+@   still in the cache then, in how many B, C, D.
+@   16 0 16 16: the way after the last used one is replaced. This is what the camera gives.
+@   0 0 0 0: each way in turn. 16 0 0 0: the one not used for longest. 16 16 0 x: a tree.
+@   Some of each: at random.
+@ - Argument 1: four questions, each asked of 16 lines; each number is that of the lines for which
+@   the answer is yes. The camera gives 0 16 16 16.
+@   1. Does a write that misses bring the line in?
+@   2. Is a line that is there at its address from 0 missing at 0x20000000 + address?
+@   3. Is it stale at 0x20000000 + address after a write at the address from 0?
+@   4. Does it stay there when the range of addresses from 0 is invalidated?
+@ - Argument 2: do code and data share the cache? A routine that returns 1 is read as data, so that
+@   it is in the cache, and changed in the memory alone, through 0xA0000000, to return 2; then
+@   called. Four numbers, what it returns. The camera gives 1 3 3 4.
+@   1. At that call: 1, the cached line was run, so they share the cache; 2, they do not.
+@   2. After a normal write that makes it return 3: 3, the CPU runs what it wrote.
+@   3. After a write through 0xA0000000 that makes it return 4: 3, the stale line is run; 4, it is
+@     not.
+@   4. After its line was invalidated: 4 expected.
+@ - Argument 3: what is in the tags, and do the counters count? First the four tags, at 0xF7000000,
+@   of a set where only way n holds a line, the first of argument 0; then by how much
+@   R_CACHE_ACCESS_COUNT and R_CACHE_HIT_COUNT rise for 16 reads of that line, with their loop. No
+@   code that the stock firmware runs does this. The camera gives 0x807F8, 0x7FE three times, 0x61,
+@   0x61.
+@ - Argument 4: what do the tags of invalid lines hold? Invalidates the whole cache, then reads all
+@   1024 tags, with code in the program's page. Six numbers: the valid tags; the invalid ones that
+@   hold the page of the code that reads them; the page of argument 5's code; 0; anything else; and
+@   the last of these other values. The camera gives 17 1007 0 0 0 0.
+@ - Argument 5: the same, read by a copy of that code six pages below; the third number is then for
+@   the program's page. The camera gives 16 0 1008 0 0 0.
+@   Second number nearly 1024 for both arguments: a tag reads as the page of the code that asks.
+@   Second for one and third for the other, as on the camera: the tags hold the page of the program,
+@   which invalidated them, whoever reads them.
+@ - Argument 6: which accesses do the counters count? Six numbers, one for each loop of 16
+@   iterations, with R_CACHE_ACCESS_COUNT in bits 15:0 and R_CACHE_HIT_COUNT in 31:16. The loops:
+@   nothing more; a write that hits; a write that misses; a read through 0xA0000000; a write through
+@   it; a read of a peripheral, R_TIMERF_PRELOAD. 16 more than in the first: that access is counted;
+@   the same: it is not. The camera gives 88 accesses, 16 more for each of the first two writes,
+@   none for the others; 87 hits, as the code that measures misses once, then 104 for the write that
+@   hits and 88 for the others.
+@
+@ Uses 5 x 256 bytes from 0x5400 below the program's page, in the free part of the heap that
+@ tools/run_ram.py checks, and puts them back.
         .include "example.inc"
         .equ    R_CACHE_CTRL, 0xff000000
         .equ    CFG, 0x04
@@ -207,13 +231,13 @@ replace:
         bl      set
         mov     r12, #WAY
         mov     r7, #0
-1:      add     r0, r4, r7
+1:      add     r0, r4, r7                      @ line A of this set
         ldr     r1, [r0]                        @ A
-        ldr     r1, [r0, r12]!
-        ldr     r1, [r0, r12]!
-        ldr     r1, [r0, r12]!                 @ D
-        ldr     r1, [r4, r7]                    @ A
-        ldr     r1, [r0, r12]!                 @ the fifth
+        ldr     r1, [r0, r12]!                  @ B
+        ldr     r1, [r0, r12]!                  @ C
+        ldr     r1, [r0, r12]!                  @ D
+        ldr     r1, [r4, r7]                    @ A again: a hit
+        ldr     r1, [r0, r12]!                  @ E: which line does it replace?
         add     r7, r7, #16
         cmp     r7, #SETS * 16
         blo     1b

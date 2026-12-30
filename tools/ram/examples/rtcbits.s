@@ -202,11 +202,11 @@ none:   mov     r0, #0
         str     r6, [r10, #REF_TIME]
         str     r2, [r10, #REF_TICK]
 1:      ldr     r0, [r4, #CTRL]
-        str     r0, [r10, #OLD_CTRL]
+        str     r0, [r10, #OLD_CTRL]    @ for argument 0x40000
         mov     r1, #1
-        str     r1, [r10, #ACTIVE]
+        str     r1, [r10, #ACTIVE]      @ a test is in progress
         cmp     r9, #0
-        bicne   r0, r0, r9
+        bicne   r0, r0, r9              @ the bit given in the argument
         strne   r0, [r4, #CTRL]
         ldr     r0, [r4, #BUSY]
         str     r0, [r5, #24]

@@ -153,13 +153,13 @@ go:     ldr     r0, [r4, #PGA]
         ldr     r0, [r4, #CHB_CTRL]
         orr     r0, r0, #0xc00          @ one channel for both, set up as A
         str     r0, [r4, #CHB_CTRL]
-        ldr     r0, =RATE
+        ldr     r0, =RATE               @ 0xF736: 32000 overflows per second
         str     r0, [r7, #PRELOAD]
-        ldr     r0, =0x2060             @ run, no interrupt, source B 6 (always on), source A 0 (clock / 2)
-        str     r0, [r7]
+        ldr     r0, =0x2060             @ run, source B 6 (always on), source A 0 (clock / 2)
+        str     r0, [r7]                @ start timer 4
         ldr     r0, [r4]
-        orr     r0, r0, #0xf
-        bic     r0, r0, #0x40
+        orr     r0, r0, #0xf            @ bits 3:0 = 0xF and bit 6 = 0, as the stock
+        bic     r0, r0, #0x40           @ firmware does for each sound
         str     r0, [r4]
         irq_back r12
 

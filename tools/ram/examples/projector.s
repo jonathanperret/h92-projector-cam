@@ -105,19 +105,19 @@ known:  mov     r3, #0x11
         movne   r3, #0x11
         bne     out
         push    {r1}
-wait:   bl      turn
-        bl      count
+wait:   bl      turn                    @ wait 4000 cycles
+        bl      count                   @ r9 = time since the lamp was lit
         mov     r3, #1
-        cmp     r9, r10
+        cmp     r9, r10                 @ 1: the time is over
         bhs     off
         mov     r3, #2
         ldr     r0, [r8, #TICKS]
-        subs    r0, r0, r11
+        subs    r0, r0, r11             @ 2: the tick that ends it is reached
         bpl     off
         mov     r3, #3
-        subs    r6, r6, #1
+        subs    r6, r6, #1              @ 3: no iterations left
         bne     wait
-off:    bl      levels
+off:    bl      levels                  @ r1 = levels of the pins
         str     r1, [r5, #16]
         irq_off r2
         ldr     r0, [r4, #O_DATA]

@@ -93,15 +93,15 @@ example:
         ldr     r0, [r4, #IRQMASK]
         orr     r0, r0, #LINE_IRQ
         str     r0, [r4, #IRQMASK]
-        ldr     r0, [sp, #OLD]
-        bic     r0, r0, #0x30
+        ldr     r0, [sp, #OLD]          @ bits 5:0 of R_INT_KECON as found
+        bic     r0, r0, #0x30           @ lines 1 and 2: falling edge
         cmp     r6, #1
-        orreq   r0, r0, #0x30
+        orreq   r0, r0, #0x30           @ argument 1: rising edge
         str     r0, [r4]                @ the edges first
         orr     r0, r0, #6
         str     r0, [r4]                @ then the lines
         orr     r0, r0, #FLAGS
-        str     r0, [r4]                @ what this may have caused is not counted
+        str     r0, [r4]                @ clear the flags that this may have set
         irq_back r2
         ldr     r0, [r4]
         and     r0, r0, #0x3f

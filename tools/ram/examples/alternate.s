@@ -29,9 +29,9 @@ example:
         cmp     r1, #BOTH
         bne     out
         irq_off r2
-        ldr     r7, [r4, #O_DATA]       @ again: interrupts were on
+        ldr     r7, [r4, #O_DATA]       @ read again: interrupts are off now
         bic     r7, r7, #BOTH
-        orr     r7, r7, r6, lsl #5
+        orr     r7, r7, r6, lsl #5      @ the argument's bits 1:0 to IOC6 and IOC5
         str     r7, [r4, #O_DATA]
         irq_back r2
         mov     r3, #1

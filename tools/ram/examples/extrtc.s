@@ -250,11 +250,11 @@ pass:   mov     r12, #0
         cmp     r3, #0
         beq     off                     @ nothing written, or its own value
         ldr     r10, [r7, #UPCOUNT]
-        str     r9, [r4, #PLLEN]
-        ldr     r1, [r4, #PLLEN]
-        powered r12
-        ldr     r2, [r4, #PLLEN]
-        str     r6, [r4, #PLLEN]
+        str     r9, [r4, #PLLEN]        @ its own value, then with bit 15 = 0
+        ldr     r1, [r4, #PLLEN]        @ read back at once
+        powered r12                     @ until R_SYSTEM_POWER_STATE is not 0
+        ldr     r2, [r4, #PLLEN]        @ and again
+        str     r6, [r4, #PLLEN]        @ the old value
         str     r1, [r5, #8]
         str     r2, [r5, #12]
         orr     r12, r3, r12, lsl #8
@@ -388,15 +388,15 @@ came:   mov     r1, #1
         strb    r1, [r5, #8]
         orr     r1, r0, #RINGS          @ a 1; the other bits as they are
         mov     r0, #INT_STATUS
-        bl      put
+        bl      put                     @ write r1 to the register r0
         bne     undo
         mov     r0, #INT_STATUS
-        bl      rd
+        bl      rd                      @ read it back
         bne     undo
         strb    r0, [r5, #7]
         tst     r0, #RINGS
-        beq     rung
-        bic     r1, r0, #RINGS          @ a 0
+        beq     rung                    @ the 1 has cleared it
+        bic     r1, r0, #RINGS          @ a 0; the other bits as they are
         mov     r0, #INT_STATUS
         bl      put
         bne     undo
@@ -475,8 +475,8 @@ wake:   ldr     r0, [r10, #ACTIVE]
         cmp     r6, #0
         beq     1f
         mov     r0, #INT_ENABLE
-        mov     r1, #RINGS
-        bl      put
+        mov     r1, #RINGS              @ bit 1: the alarm
+        bl      put                     @ write r1 to the register r0
         bne     failed
 1:      mov     r0, #INT_ENABLE
         bl      rd
@@ -630,23 +630,23 @@ try:    irq_off r11
         bne     try
 1:      mov     r0, #2
         b       error
-ours:   ldr     r2, [r4, #ADDR]
+ours:   ldr     r2, [r4, #ADDR]         @ the index and the value found, to restore
         ldr     r12, [r4, #WR_DATA]
-        str     r5, [r4, #ADDR]
-        tst     r6, #0x100
+        str     r5, [r4, #ADDR]         @ the index of the register
+        tst     r6, #0x100              @ ne: a write; eq: a read
         andne   r0, r6, #0xff
-        strne   r0, [r4, #WR_DATA]
+        strne   r0, [r4, #WR_DATA]      @ write: the value
         ldrne   r0, [r4, #REQ]
-        orrne   r0, r0, #1
-        moveq   r0, #2
-        str     r0, [r4, #REQ]
-        bl      done
+        orrne   r0, r0, #1              @ write: set bit 0
+        moveq   r0, #2                  @ read
+        str     r0, [r4, #REQ]          @ start the access
+        bl      done                    @ poll bit 0 of R_EXT_RTC_READY
         bne     late
-        ldr     r0, [r4, #RD_DATA]
+        ldr     r0, [r4, #RD_DATA]      @ the value read
         and     r5, r0, #0xff
-        ldr     r0, [r4, #ADDR]
+        ldr     r0, [r4, #ADDR]         @ does the index read back?
         str     r0, [r10, #BACK]
-        str     r2, [r4, #ADDR]
+        str     r2, [r4, #ADDR]         @ the old index
         tst     r6, #0x100
         strne   r12, [r4, #WR_DATA]
         bne     1f

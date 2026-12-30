@@ -123,11 +123,11 @@ line:   ldr     r1, =0xff0
         cmp     r0, r1
         blo     line
         b       finish
-range:  ldr     r0, words
-        lsl     r0, r0, #2
+range:  ldr     r0, words                       @ the size
+        lsl     r0, r0, #2                      @ in bytes
         str     r0, [r10, #INVALID_RANGE_SIZE]
-        orr     r0, r8, #GO
-        orr     r0, r0, #1
+        orr     r0, r8, #GO                     @ the address, and bit 31: start
+        orr     r0, r0, #1                      @ invalidate
         str     r0, [r10, #INVALID_RANGE_ADDR]
         b       finish
 ways:   mov     r1, #GO

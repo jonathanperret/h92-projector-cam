@@ -54,10 +54,10 @@ example:
         str     r0, [r4, #SRC_ADDR]
         orr     r0, r8, #0x20000000
         str     r0, [r4, #TAR_ADDR]
-        mov     r0, #WORDS
+        mov     r0, #WORDS              @ 64
         str     r0, [r4, #TX_COUNT]
         ldr     r0, =0x22109            @ words, bursts of 8, interrupt, start: as the BootROM does
-        str     r0, [r4]
+        str     r0, [r4]                @ the control register: the copy starts
         mov     r2, #0
 poll:   ldr     r1, [r10]
         add     r2, r2, #1

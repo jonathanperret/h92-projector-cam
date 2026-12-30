@@ -137,11 +137,11 @@ byte:   bic     r2, r11, #SELECT | DATA
         addne   r12, r12, #1
         strne   r12, [r5, #8]
         bx      lr
-bytes:  .byte   0xfd, 0, 0x06, DATA, 0x08, DATA
-        .byte   0xb1, 0
-h:      .byte   0x0f, DATA, 0x02, DATA, 0x04, DATA
-        .byte   0xfd, 0, 0xfa, DATA, 0xfc, DATA
-        .byte   0x2c, 0
+bytes:  .byte   0xfd, 0, 0x06, DATA, 0x08, DATA         @ open the private commands
+        .byte   0xb1, 0                                 @ set the refresh rate:
+h:      .byte   0x0f, DATA, 0x02, DATA, 0x04, DATA      @ h, v, clock divider
+        .byte   0xfd, 0, 0xfa, DATA, 0xfc, DATA         @ close the private commands
+        .byte   0x2c, 0                                 @ memory write: ready for the next frame
         .byte   0xff, 0xff
         .balign 4
 

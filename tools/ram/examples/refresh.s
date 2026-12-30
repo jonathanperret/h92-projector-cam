@@ -266,8 +266,8 @@ unmask: irq_off r2
         bx      lr
 ack:    irq_off r2                      @ the flag of line 0 and no other
         ldr     r0, [r4]
-        and     r0, r0, #0x3f
-        orr     r0, r0, #LINE0
+        and     r0, r0, #0x3f           @ 0 in the three flags leaves them
+        orr     r0, r0, #LINE0          @ 1 in this one clears it
         str     r0, [r4]
         irq_back r2
         bx      lr
