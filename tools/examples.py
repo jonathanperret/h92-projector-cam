@@ -155,7 +155,7 @@ def lines(c,at):
         for i,w in enumerate((r[6],r[3],r[4])): print(f'  line {i}: {n[i]} flags, of which with each of those: '+' '.join(map(str,four(w))))
         assert r[0]==1 and n[0]>5 and on==(before[0]&0xf|6|(0x30 if arg==1 else 0)),'not as expected'
         found+=n[1:]
-    print('lines 1 and 2 stay silent' if not any(found) else 'a line answers')
+    print('lines 1 and 2 stay silent' if not any(found) else 'line 1 follows IOC13, as seen before' if found[0] and found[2] and not found[1] and not found[3] else 'not as seen before')
 # Compared after tone, without the flags: the sound output, the volume, timer 4, the mask of the DMA's interrupt, the table of DMA channels taken
 SOUND={0xc00e0000:0x7fff,0xc00e0020:0x7fff,0xc00e002c:~0,0xc0020080:0x7fff,0xc0020088:~0,0xd0100030:1<<8,0xbc9b4:~0}
 def tone(c,at):

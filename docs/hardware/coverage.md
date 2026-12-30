@@ -12,7 +12,7 @@ registers are known from the stock firmware, but our own code has not used them 
 | Need | State | Where | What is missing |
 |---|---|---|---|
 | Draw on the screen | Ready | [display](soc/display.md), [screen](camera/screen.md) | |
-| Steady frames, without tearing | Ready, on the screen or in the projection: about 49 a second | [display](soc/display.md#timing) | An interrupt for the projector's signal |
+| Steady frames, without tearing | Ready, on the screen or in the projection: about 49 a second | [display](soc/display.md#timing) | A handler of our own on line 1, the projector's signal |
 | Read the buttons | Ready, two at once included but for pairs with the shutter | [keys](camera/keys.md#two-keys-at-once) | Whether the values move with the battery |
 | Play a sound | Ready | [audio](soc/audio.md) | Meaning of bits 6:0 of `R_DAC_CHA_CTRL` |
 | Measure time, pace a game | Ready | [timers](soc/timers.md) | An interrupt handler of our own |

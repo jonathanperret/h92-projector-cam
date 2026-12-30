@@ -25,6 +25,7 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [square](#square-draw-on-the-screen) | The same, corrected after the camera | The square blinks in the middle of the screen, inverting the USB logo behind it; a picture takes 16.0 ms to send |
 | [turn](#turn-a-picture-turned) | Its sequence only: the converter writes nothing there yet | All seven modes right, each pixel compared; 1792 to 2048 cycles for 32 x 16 pixels |
 | [refresh](#refresh-the-panels-pace) | 60 Hz, a guess; a second start is ignored | **49.76 Hz** one time, 48.84 Hz another; a second start 4.98 ms after the first is ignored, the picture takes 16.03 ms |
+| [lines](#lines-the-external-interrupt-lines) | Line 0 only; the test makes the edges of the others itself | **Line 1 follows `IOC13`**, 13 flags for 13 rises, or 12 for 12 falls; line 0 follows `IOC12`; line 2 stays silent |
 | [tear](#tear-a-moving-bar) | The sequence only: tearing is not modelled | **The bar is whole on the panel whose refresh the pictures follow**, screen or projector, and broken otherwise |
 | [tone](#tone-a-sound) | 8000 samples, each as computed, at 16000 a second | 16000.1 samples a second; everything put back. **The tone is heard**, softly |
 | [sprite](#sprite-a-small-picture-into-a-larger-one) | Its sequence only: rectangles are not modelled yet | **Rectangle, transparent colour and fill all right**, each of 864 pixels compared; 10752 to 13568 cycles for 512 pixels |
@@ -338,6 +339,23 @@ ack:    irq_off r2                      @ the flag of line 0 and no other
 The stock firmware's handlers clear the flags that the program looks at, so it masks their two
 interrupts meanwhile, in the interrupt controller. The flags still come. At each edge it also reads
 `IOC12` and `IOC13`: the first was at 1 at all 25, the second at none, though it rose 24 times.
+
+## lines: the external interrupt lines
+
+Switches external lines 1 and 2 on for a quarter of a second, and notes which change of `IOC12` or
+`IOC13` comes with each flag. Then the same with the other edge.
+[lines.s](../../tools/ram/examples/lines.s), [interrupts](soc/interrupts.md#external-lines)
+
+```asm
+        str     r0, [r4]                @ the edges first
+        orr     r0, r0, #6
+        str     r0, [r4]                @ then the lines
+        orr     r0, r0, #FLAGS
+        str     r0, [r4]                @ what this may have caused is not counted
+```
+
+Interrupts `0x15` and `0x16` stay masked, and `0x26` is masked meanwhile: the stock firmware's
+routine for it would clear the flags of the other lines too.
 
 ## tear: a moving bar
 

@@ -24,7 +24,7 @@ What a game needs first ([coverage](coverage.md#what-an-app-needs)).
 | Question | What is known | Test |
 |---|---|---|
 | Do the values of the keys move with the battery? | [keys](camera/keys.md#two-keys-at-once): measured on USB only | RAM: each key held once with the battery low, [key_pairs.py](../../tools/key_pairs.py) for the pairs |
-| Can a rise of `IOC13`, the projector's refresh, raise an interrupt? | [display](soc/display.md#timing); external lines 1 and 2 are not used ([interrupts](soc/interrupts.md)) | RAM: with their interrupts masked, switch lines 1 and 2 on in `R_INT_KECON` and look whether their flags follow the pin |
+| Does external line 1 raise IRQ `0x16`? Which pin feeds line 2? | Line 1's flag follows `IOC13`; line 2 stayed silent ([interrupts](soc/interrupts.md#external-lines)) | RAM: a handler of our own for `0x16`, with the stock firmware's put back after. Line 2: no safe test known |
 
 ## Chip
 
