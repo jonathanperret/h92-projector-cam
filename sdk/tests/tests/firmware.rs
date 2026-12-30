@@ -1,4 +1,5 @@
 //! Our firmware in the emulator. Each test leaves its pictures in `sdk/target/pictures`, to be looked at.
+use h92_app_tests::disk::command;
 use h92_app_tests::{Camera, SECOND, amplitude, built, close, empty_card, files, fill, frequency, read};
 use h92emu::machine::Stop;
 use std::path::PathBuf;
@@ -438,13 +439,36 @@ fn the_card_for_a_computer() {
     let device = f.0.m.enumerated(3.0).unwrap();
     assert_eq!(device.id(), (0x1209, 1));
     // The question for a disk's units: one
-    assert_eq!(f.0.m.control_in([0xA1, 0xFE, 0, 0, 0, 0, 1, 0]).unwrap(), [0]);
+    assert_eq!(f.0.m.control_in([0xA1, 0xFE, 0, 0, 2, 0, 1, 0]).unwrap(), [0]);
+    // The webcam at the same time
+    f.0.m.set_interface(1, 2).unwrap();
+    assert!(f.0.m.usb_pictures(0x85, 1.0).unwrap().len() > 5);
     f.press(&[OK]);
     f.run(500);
     f.picture("computer-after");
     f.press(&[OK]);
     f.run(500);
     f.picture("computer-again");
+}
+
+/// Without a card there is still the webcam, twice, and the disk says that it is empty.
+#[test]
+fn a_webcam_without_a_card() {
+    let mut f = Firmware::with(None, false, CABLE);
+    f.0.m.plug_in_computer();
+    f.run(700);
+    // Back in the home menu the entry is still the chosen one
+    for (time, keys) in [("computer-no-card", &[LEFT, OK][..]), ("computer-no-card-again", &[OK])] {
+        f.press(keys);
+        f.0.m.enumerated(3.0).unwrap();
+        f.picture(time);
+        f.0.m.set_interface(1, 2).unwrap();
+        assert!(f.0.m.usb_pictures(0x85, 1.0).unwrap().len() > 5, "{time}");
+        assert!(!command(&mut f.0, &[0; 6], Ok(0)).1);
+        f.press(&[OK]);
+        f.run(500);
+        assert!(f.0.m.bus.per.usb.host.device.is_none());
+    }
 }
 
 /// The test picture, in an area of the screen.

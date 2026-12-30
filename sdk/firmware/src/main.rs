@@ -22,7 +22,6 @@ mod camera {
     use h92::screen::{Frame, Rows, HEIGHT, WIDTH};
     use h92::sensor::Size as SensorSize;
     use h92::sound::Queue;
-    use h92::usb::DiskEnd;
 
     // The apps come back to it
     h92::entry!(main, home);
@@ -338,17 +337,38 @@ mod camera {
             h92::usb::restart_to_download_mode()
         }
         fn lend_card(&mut self) -> bool {
-            let H92 { usb, card, keys, .. } = &mut self.h;
+            let H92 {
+                usb,
+                card,
+                keys,
+                sensor,
+                i2c,
+                ..
+            } = &mut self.h;
+            let Some(mut lent) = usb.lend(card) else {
+                return false;
+            };
             let mut with_cable = Instant::now();
-            let why = usb.disk(card, || {
+            while lent.step() {
+                if let Err(e) = lent.usb().webcam(sensor, i2c) {
+                    println!("webcam: {e:?}");
+                }
                 if h92::external_power() {
                     with_cable = Instant::now();
                 }
                 let key = matches!(keys.poll(), Some(Event::Pressed(_)));
-                key || with_cable.elapsed() > LEND_ALONE || keys.battery_level().is_none() && !h92::external_power()
-            });
-            println!("card lent: {why:?}");
-            why != DiskEnd::InUse
+                let empty = keys.battery_level().is_none() && !h92::external_power();
+                if key || with_cable.elapsed() > LEND_ALONE || empty {
+                    break;
+                }
+            }
+            // The status of the last command goes out before the link does
+            h92::sleep(Micros::from_millis(100));
+            drop(lent);
+            usb.stop();
+            // Nobody takes pictures now: the sensor goes off
+            let _ = usb.webcam(sensor, i2c);
+            true
         }
     }
 

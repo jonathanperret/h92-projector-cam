@@ -45,8 +45,8 @@ pub trait Board {
     fn set_date(&mut self, date: DateTime) -> bool;
     /// Goes to the USB mode of the chip's BootROM, where a computer can repair the flash. The camera does not come back from here.
     fn download_mode(&mut self);
-    /// Shows the card to a computer as a disk, until the computer ejects it or a key is pressed: returns only then. False
-    /// if USB cannot do it now.
+    /// Makes the camera a webcam of a computer and the card, if there is one, a disk, until the computer ejects that or a
+    /// key is pressed: returns only then. False if USB cannot do it now.
     fn lend_card(&mut self) -> bool;
 }
 

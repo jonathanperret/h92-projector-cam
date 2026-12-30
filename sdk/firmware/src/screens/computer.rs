@@ -1,13 +1,15 @@
-//! The card as a disk of the computer.
+//! The camera as a webcam and the card as a disk of the computer.
 use super::*;
 use crate::art;
 use crate::draw::{Area, PictureSize, W};
 use h92::keys::Key;
 
 enum State {
-    /// Drawn first, since nothing else happens while the card is lent
-    About(u8),
-    NoCard,
+    /// Drawn first, since nothing else happens while the computer has the camera
+    First,
+    Lent {
+        card: bool,
+    },
     /// USB has been used since the start
     Refused,
 }
@@ -19,7 +21,7 @@ impl Computer {
     pub fn new(look: Look) -> Computer {
         Computer {
             look,
-            state: State::About(0),
+            state: State::First,
         }
     }
 }
@@ -28,8 +30,9 @@ impl Screen for Computer {
     fn draw(&self, c: &mut Canvas, v: &View) {
         let t = v.texts();
         let (first, second) = match self.state {
-            State::About(_) => (t.plug_in, t.eject),
-            State::NoCard => (t.no_card, ""),
+            State::First => (t.plug_in, ""),
+            State::Lent { card: true } => (t.plug_in, t.eject),
+            State::Lent { card: false } => (t.plug_in, t.no_card),
             State::Refused => (t.off_and_on, ""),
         };
         c.round(Area::new(W / 2 - 42, 36, 84, 84), 22, self.look.colour);
@@ -46,15 +49,13 @@ impl Screen for Computer {
     }
     fn tick(&mut self, cx: &mut Context) -> Action {
         match self.state {
-            State::About(0) => {
-                self.state = match cx.board.files().present() {
-                    true => State::About(1),
-                    false => State::NoCard,
-                };
+            State::First => {
+                let card = cx.board.files().present();
+                self.state = State::Lent { card };
                 Action::Draw
             }
-            State::About(_) if cx.board.lend_card() => Action::Back,
-            State::About(_) => {
+            State::Lent { .. } if cx.board.lend_card() => Action::Back,
+            State::Lent { .. } => {
                 self.state = State::Refused;
                 Action::Draw
             }

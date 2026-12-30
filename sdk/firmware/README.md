@@ -152,8 +152,8 @@ code ([notes](../../docs/notes/firmware.md)). *Waits for*: the driver that must 
 | Count down, stop watch, calculator | The count down keeps the camera on and rings | Done | |
 | Calendar | A month at a time, today marked | Done | |
 | Apps | The files `APPS/*.elf` of the card, in place of the built-in games. The list is ours, reading and starting them is the SDK's [launcher](../README.md#the-launcher). An app that ends brings the list back | Done | |
-| USB disk | From Computer in the home menu, once after each start; not by itself when a cable comes, since a charger and a computer look the same until USB is on | Done | |
-| Webcam | | | Image sensor; USB with isochronous endpoints |
+| USB disk | From Computer in the home menu, together with the webcam; not by itself when a cable comes, since a charger and a computer look the same until USB is on | Done | |
+| Webcam | JPEG pictures of 960 x 720, 10 to 20 a second; tried in the emulator only | Done | |
 
 ### Changed
 
