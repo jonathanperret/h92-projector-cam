@@ -2,6 +2,8 @@
     .venv/bin/python tools/usb_speed.py              all variants, then back to the stock firmware's disk
     .venv/bin/python tools/usb_speed.py high full    only these variants, in this order; `list` names them
     .venv/bin/python tools/usb_speed.py --stay ...   leaves the app running, which goes back by itself after 25 s
+    .venv/bin/python tools/usb_speed.py --repeat 1000 out,cpu,65536 in,16384,1048576    only these transfers, 1000 of each, as the
+        app started: way (in: to the computer), bytes in one DMA or `cpu`, bytes in all; `,blind` compares only the last 64 KiB there
 A variant is a way for the camera to connect: speed, and changes of registers before (0) or just after (1) the computer sees
 it. For each: speed reached, what the camera noted, registers, descriptors at both speeds, endpoint 6, throughput both ways
 with every byte compared. If high speed fails, the camera comes back at full speed by itself and tells what it saw."""
@@ -27,6 +29,8 @@ def variants(found):
         'full':((FULL,[]),'full speed only'),
     }
 class Gone(Exception): pass
+class Stuck(Exception):
+    """A step of a measurement that failed: the request that starts it, the data, or the question for the result"""
 class Probe:
     def __init__(s,wait=20):
         t=time.time()
@@ -53,14 +57,17 @@ class Probe:
     def measure(s,out,dma,check,piece,total,seed):
         """Bytes a second as this computer sees them, wrong words, what the camera says"""
         w=pattern(seed); want=w*(total//len(w)+1)
-        s.put(5,struct.pack('<IIII',out|dma<<1|check<<2,piece,total,seed)); t=time.time(); wrong=0
+        def step(name,f):
+            try: return f()
+            except usb.core.USBError as e: raise Stuck(f'{name}: {e}')
+        step('start',lambda:s.put(5,struct.pack('<IIII',out|dma<<1|check<<2,piece,total,seed))); t=time.time(); wrong=0
         if out:
-            sent=s.d.write(2,want[:total],8000)
+            sent=step('data',lambda:s.d.write(2,want[:total],8000))
             if sent!=total: return None,f'{sent} of {total} bytes sent',s.result()
         else:
             got=bytearray()
             while len(got)<total:
-                part=s.d.read(0x81,min(total-len(got),1<<20),8000)
+                part=step('data',lambda:s.d.read(0x81,min(total-len(got),1<<20),8000))
                 if not len(part): break
                 got+=part
         t=time.time()-t
@@ -68,7 +75,7 @@ class Probe:
             if len(got)!=total: return None,f'{len(got)} of {total} bytes came',s.result()
             if got!=want[:total]: wrong=sum(a!=b for a,b in zip(got,want))
         for _ in range(50):
-            r=s.result()
+            r=step('result',s.result)
             if r[0]: break
             time.sleep(.01)
         return total/t,wrong,r
@@ -95,7 +102,7 @@ def throughput(p,big):
         for dma,check,piece,total in tests:
             seed+=1; name=f"{'computer to camera' if out else 'camera to computer'}, {f'DMA of {piece:5}' if dma else 'processor   '}, {total:8} bytes"
             try: speed,wrong,r=p.measure(out,dma,check,piece,total,seed)
-            except usb.core.USBError as e:
+            except Stuck as e:
                 good=False; print(f'  {name}: FAILED, {e}')
                 r=attempt('    the camera',p.result); attempt('    registers',lambda:registers(p))
                 if r is None: return False
@@ -104,6 +111,28 @@ def throughput(p,big):
             bad=wrong or r[2] or not r[0]; good&=not bad
             print(f"  {name}: {f'{speed/1e6:7.3f} MB/s here' if speed else wrong}, {r[1]/r[4] if r[4] else 0:7.3f} MB/s there, "+
                 (f'WRONG: {wrong} here, {r[2]} words there from {r[3]:#x}, done {r[0]} {r[1]}' if bad else 'all right'),flush=True)
+    return good
+def kind(text):
+    way,piece,total,*blind=text.split(','); dma=piece!='cpu'
+    if way not in('in','out') or blind not in([],['blind']): raise ValueError(text)
+    return int(way=='out'),int(dma),int(not blind),int(piece) if dma else 512,int(total)
+def repeat(p,texts,n):
+    """n transfers of each kind; the failures by the step they failed in"""
+    good=True
+    for text in texts:
+        k=kind(text); failed={}; speeds=[]; seed=int(time.time())&0xffff
+        for i in range(n):
+            try: speed,wrong,r=p.measure(*k,seed+i)
+            except Stuck as e:
+                step=str(e).split(':')[0]; failed[step]=failed.get(step,0)+1
+                if sum(failed.values())<=3: print(f'    {text} number {i}: {e}; the camera: {p.result()}',flush=True)
+                if step=='data':
+                    for e in (0x81,2): p.d.clear_halt(e)
+                continue
+            if not speed or wrong or r[2] or not r[0]: failed['wrong']=failed.get('wrong',0)+1; print(f'    {text} number {i}: WRONG {wrong} {r}',flush=True)
+            elif r[4]: speeds.append(r[1]/r[4])
+        good&=not failed; speeds.sort()
+        print(f"  {text}: {n} transfers, {sum(failed.values())} failed {failed or ''}"+(f', median {speeds[len(speeds)//2]:.3f} MB/s there' if speeds else ''),flush=True)
     return good
 def registers(p): return ' '.join(f'{n}={p.read(BASE+o):#x}' for o,n in REGS.items())+' '+' '.join(f'{n}={p.read(a):#x}' for a,n in SYSTEM.items())
 def interrupt(p):
@@ -116,12 +145,17 @@ def one(p,name,want):
     return speed,reached,good
 def main():
     a=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument('variant',nargs='*'); a.add_argument('--stay',action='store_true'); a=a.parse_args()
+    a.add_argument('variant',nargs='*'); a.add_argument('--stay',action='store_true'); a.add_argument('--repeat',type=int,metavar='N'); a=a.parse_args()
     if a.variant==['list']:
         for n,(_,why) in variants(bytes(32)).items(): print(f'{n:12} {why}')
         return
     try: p=Probe()
     except Gone as e: sys.exit(f'{e}: is the app usb_speed running?')
+    if a.repeat:
+        try: good=repeat(p,a.variant,a.repeat)
+        finally:
+            if not a.stay: p.leave()
+        sys.exit(not good)
     found=p.phy(1); print('transceiver, as the program before left it:',p.phy(0).hex(' ')); print('transceiver, after it was off:            ',found.hex(' '))
     print('\n== as the app started: high speed'); show_log(p)
     all=variants(found); results={}

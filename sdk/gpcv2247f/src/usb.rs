@@ -421,7 +421,9 @@ impl State {
     }
     fn configure(&mut self) {
         stop_bulk();
-        RDLCIE_UDLC.clear(BULK_SENT | BULK_RECEIVED);
+        // Those of endpoint 0 are left from the transfer before
+        RDLCIE_UDLC.clear(BULK_SENT | BULK_RECEIVED | EP0_IN | EP0_OUT);
+        RDLCIF_UDLC.write(EP0_IN | EP0_OUT);
         long::forget();
         (self.configured, self.busy, self.waiting, self.stalled) = (true, 0, 0, [0; 2]);
         self.listen();
@@ -508,7 +510,10 @@ impl State {
         if answered & STALL_CLEARED != 0 {
             self.stalled = self.stalled.map(|s| s & 1);
         }
+        // After each packet endpoint 0 is off until the driver opens it for the next, as in the stock firmware (`0x10B2C`,
+        // `0x10BB4`): the data of a new request would else come before `listen`, which throws away what is there
         if event(EP0_IN) {
+            REP0_CTRL.clear(EP0_ON);
             self.busy &= !1;
             ep_in_complete |= 1;
             let c = &self.control;
@@ -516,7 +521,11 @@ impl State {
                 Control::listen();
             }
         }
-        if event(EP0_OUT) {
+        // Not with a set-up packet: `usb_device` then looks at nothing else of endpoint 0, and the data of the same request,
+        // which may be there already, would be lost. The flag stays up for the next call. The stock firmware takes one event
+        // at a time too (`0x5C67C`)
+        if ep_setup == 0 && event(EP0_OUT) {
+            REP0_CTRL.clear(EP0_ON);
             if self.control.large {
                 ep_setup |= self.take_large() as u16;
             } else {

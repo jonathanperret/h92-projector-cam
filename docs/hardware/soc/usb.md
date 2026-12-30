@@ -154,6 +154,10 @@ yet; 5 the received packet is taken; 6 a packet was received; 8 on.
   flag 4 comes, bit 4 is 0 and the packet has gone. An empty packet is the same without data.
 - **To receive one**: set bit 5; clear bit 0; clear flag 3 and enable it; set bit 8. When flag 3
   comes with bit 6 set, read `rEP0_CNTR` and the data, then set bit 5.
+- **One packet for each opening**: when flag 3 or 4 comes, the stock firmware clears it and clears
+  bit 8, before anything else (*read*, `0x10B2C`, `0x10BB4`). It takes the set-up packet's flag
+  first, one flag for each interrupt, so data that come right after a set-up packet wait for the
+  next one (*read*, `0x5C67C`).
 - **The status stage is the program's**: after the last data in, receive an empty packet; after the
   data out, or with no data, send one.
 - **To refuse**: set bit 0 of `rUDC_STALL_CTRL`. Nothing in the programs ends it: the next set-up
@@ -303,7 +307,8 @@ both first.
 the device and does transfers. The disk and the webcam of the stock firmware enumerate, and so
 does the BootROM's disk, with the identifiers, sizes and strings *seen* on the camera, the jumbled
 serial number `eEGENARPLUL-SSMC` included. The computer refuses packet sizes that USB does not allow
-at the speed of the bus. Isochronous endpoints,
+at the speed of the bus. It sends 512 bytes each 12 microseconds at high speed, as *seen*; on
+endpoint 0 the next packet, or a refused one, comes after 1 (*guess*). Isochronous endpoints,
 suspend by an idle bus and the transceiver's registers are not modelled.
 
 **Sources.** Stock firmware: `0x5C5E8` (bus reset), `0x5C67C`, `0x5C990`, `0x5CB1C`, `0x5E9A0`

@@ -167,26 +167,56 @@ fn serve(c: &mut Camera, port: &mut UnixStream) -> bool {
     true
 }
 
-/// The tool itself: every byte right both ways, by the processor and by DMA, at both speeds, and the disk after it.
-#[test]
-fn the_tool() {
-    let (mut c, _) = probe(false);
+fn tool(c: &mut Camera, arguments: &[&str]) {
     let here = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let path = std::env::temp_dir().join(format!("h92-speed-{}", std::process::id()));
     let listener = UnixListener::bind(&path).unwrap();
     let python = Command::new("python3")
         .arg("-Bu")
         .arg(here.join("../../tools/usb_speed.py"))
-        .args(["untuned", "irq-enable", "high", "full"])
+        .args(arguments)
         .env("PYTHONPATH", here.join("tests/pyusb"))
         .env("H92_PORT", &path)
         .stdout(Stdio::inherit())
         .spawn()
         .unwrap();
     let (mut port, _) = listener.accept().unwrap();
-    while serve(&mut c, &mut port) {}
+    while serve(c, &mut port) {}
     let _ = std::fs::remove_file(path);
     let done = python.wait_with_output().unwrap();
     assert!(done.status.success());
+}
+
+/// The tool itself: every byte right both ways, by the processor and by DMA, at both speeds, and the disk after it.
+#[test]
+fn the_tool() {
+    let (mut c, _) = probe(false);
+    let kinds = ["in,cpu,1024", "in,16384,65536", "out,cpu,1024", "out,16384,65536,blind"];
+    tool(&mut c, &[&["--stay", "--repeat", "20"][..], &kinds].concat());
+    tool(&mut c, &["untuned", "irq-enable", "high", "full"]);
     assert_eq!(next(&mut c, 10.0).id(), DISK);
+}
+
+/// The data of a request may come while the driver still deals with its set-up packet, or with the request before: none is
+/// lost. The computer is not in step with the app: the waits make the packets come at many places in its loop.
+#[test]
+fn no_request_loses_its_data() {
+    let (mut c, _) = probe(false);
+    // From the computer, 512 bytes by the processor; they never come
+    let start = |seed: u32| [1, 512, 512, seed].map(u32::to_le_bytes).concat();
+    let mut lost = vec![];
+    for i in 0..600 {
+        c.m.run(1000 + 37 * i, &[], |_| {});
+        // The result of the measurement before: a request from the computer follows one to it
+        let mut requests = vec![Transfer::Control([0x40, 5, 0, 0, 0, 0, 16, 0], start(i as u32))];
+        if i % 2 == 0 {
+            requests.insert(0, Transfer::Control([0xC0, 6, 0, 0, 0, 0, 20, 0], vec![]));
+        }
+        for r in requests {
+            if let Err(e) = c.m.usb_transfer(0, r, 0.05) {
+                lost.push((i, e));
+            }
+        }
+    }
+    assert!(lost.is_empty(), "{} of 900 lost: {lost:?}", lost.len());
 }

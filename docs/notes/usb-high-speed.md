@@ -85,7 +85,46 @@ First run of the probe, from RAM, five variants, 18 measurements in each (*seen*
 | DMA of 65536 | 41.6 to 43.2 | 43.1 to 43.2 | 1.15 | 0.96 |
 
 - Two measurements timed out, and those after them worked: to the computer with DMA of 16384, and
-  from it by the processor, 64 KiB. The cause is not known yet.
+  from it by the processor, 64 KiB. The [next section](#requests-that-lost-their-data) is about them.
 - 4096 and 16384 from the computer are slow most likely because of the probe, not of the DMA: there
   it compares each piece before it asks for the next, and with 65536 it does not (*read* in the
   probe; *inferred*). `out,16384,8388608,blind` of the tool will tell.
+
+## Requests that lost their data
+
+After both timeouts the probe still told the result of the measurement **before** (`1, 2097152`;
+`1, 512`): the new one had never begun, so the bulk endpoints had nothing to do. What was lost is
+the 16 bytes of the request that starts it, on endpoint 0 (*inferred*: the tool did not say then
+which step timed out; it does now). The variant and the kind of transfer do not matter. The register
+dumps are those of a bulk pair at rest that has been used; the ones "at rest" were read before any
+transfer.
+
+The driver differed from the stock firmware in two ways, and each can lose these data (*read*):
+
+1. The stock firmware takes **one event for each interrupt**, the set-up packet first, and leaves
+   the other flags up (`0x5C67C`). Ours took all at once. If the data came between the opening of
+   endpoint 0 and the look at flag 3 a few instructions later, it reported both together;
+   `usb_device` then deals with the set-up packet only, and the flag was down already.
+2. The stock firmware **switches endpoint 0 off** (bit 8 of `rEP0_CTRL`) after each packet
+   (`0x10B2C`, `0x10BB4`), until it opens it for the next. Ours left it on. Data that come before
+   the driver has opened it would be thrown away when it does. Whether the controller takes them
+   that early is not known.
+
+Both are corrected, in the way of the stock firmware; there is no retry. The first fits two failures
+in 90: it needs the data within a very short time (*inferred*).
+
+The emulator did not show it, because its computer sent a packet each 50 microseconds only. A real
+one repeats a refused packet at once. With that in the emulator, 600 of 900 requests failed before
+the correction, all with data from the computer, and none after (*run*). That rate says nothing
+about the camera: the emulated controller also takes data early, as in 2.
+
+**Not proved on the camera yet**: the corrected driver has only run in the emulator. The probe's way
+back to the disk, asked for by the tool at its end, worked on the camera once, with the driver before
+the correction (*seen*). The probe's part of it is unchanged, but the request passes through the
+corrected code. Its way back without a computer was not seen on the camera. So the first trial needs
+the owner near. It counts the failures by step:
+
+```sh
+python3 tools/run_app.py sdk/target/armv4t-none-eabi/release/examples/usb_speed
+.venv/bin/python tools/usb_speed.py --repeat 1000 in,16384,65536 out,cpu,65536 in,cpu,512 out,16384,65536
+```
