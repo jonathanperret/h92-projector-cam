@@ -44,13 +44,13 @@ switch hides them is unlikely (*inferred*).
 | 0xC | `TFT_MODE_MEM_CONTI` | Continuous frames (*Generalplus SDK*) |
 | 0xD | `TFT_MODE_MEM_ONCE` | One frame |
 
-**Modes `0x8` and `0xA` have not been tried on this camera.** From the stock firmware's code
-(*read*), one byte is sent to the panel in two steps: write the byte to +0x2EC, then write
-`R_TFT2_CTRL` (+0x2C0) with bits 7:4 = `0x8` for a command, or `0xA` for a parameter, and bit 0 = 1.
-The mode then stays at `0x8` or `0xA`, so bits 7:4 must be set to `0xD` again before the next frame
-(*inferred*). How to detect the end of such a write is not known. The panel of this camera is
-initialised without these modes, [by driving its pins as GPIOs](../camera/screen.md#the-panel)
-(*read*, *run*).
+**Command and parameter writes, modes `0x8` and `0xA`.** To send one byte to the panel, write the
+byte to +0x2EC, then write `R_TFT2_CTRL` (+0x2C0) with bits 7:4 = `0x8` for a command, or `0xA` for
+a parameter, and bit 0 = 1 (*read*). The mode then stays at `0x8` or `0xA`, so bits 7:4 must be set
+to `0xD` again before the next frame (*inferred*). How to detect the end of such a write is not
+known. **This sequence has never been seen to work on this camera**: the stock firmware contains it
+for other panels, but does not run it with this camera's panel, which is initialised [by driving its
+pins as GPIOs](../camera/screen.md#the-panel) (*read*, *run*).
 
 **Control of the pins.** The TFT controller drives the panel's pins while bits 7:4 of `R_TFT2_CTRL`
 select a mode (*inferred*). While the whole register is 0, the pins are ordinary GPIOs: a command
@@ -179,6 +179,7 @@ Interrupt line `0x40`.
 
 **Sources.** Stock firmware: TFT controller `0x15F4C`, `0x16114` to `0x1626C`, `0x778D0`, `0x63E18`
 to `0x64004`, `0x77890`, `0x77924`, `0x77960`; of these, clock divider `0x15F84`, bus width
-`0x16040`, enable and disable `0xDCF8`, command write `0x63FA8`, parameter write `0x63FE8`; read of
-`R_RANDOM0` `0x70F7C`; rotation engine `0x137A0` to `0x13AB8`, used only by `0x64080`; the message
-`display:picture rotate`, printed first, `0x78168`.
+`0x16040`, enable and disable `0xDCF8`, command write `0x63FA8`, parameter write `0x63FE8` (both
+called only from `0x77584`, for a panel whose settings have 0 at +0x14; choice at `0x356D0`); read
+of `R_RANDOM0` `0x70F7C`; rotation engine `0x137A0` to `0x13AB8`, used only by `0x64080`; the
+message `display:picture rotate`, printed first, `0x78168`.
