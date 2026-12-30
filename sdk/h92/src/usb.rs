@@ -62,7 +62,7 @@ pub use disk::{Blocks, DiskEnd};
 pub use driver::{disconnect, Speed, Usb as Bus};
 #[cfg(target_os = "none")]
 pub(crate) use loader::{crc32, run as run_loader};
-pub use pictures::Pictures;
+pub use pictures::{Pictures, State};
 pub use usb_device;
 
 /// For tests of one's own: <https://pid.codes/1209/0001/>
@@ -225,6 +225,10 @@ fn identity<'a>(bus: &'a UsbBusAllocator<Bus>, product: &'static str) -> UsbDevi
 fn with<T>(f: impl FnOnce(&mut Device) -> T) -> Option<T> {
     critical_section::with(|cs| Some(f(DEVICE.borrow(cs).try_borrow_mut().ok()?.as_mut()?)))
 }
+
+/// Nothing serves the computer any more, after a panic in the middle of it.
+#[cfg(target_os = "none")]
+pub(crate) use composite::is_stuck;
 
 pub(crate) fn serve() {
     composite::serve();

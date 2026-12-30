@@ -47,7 +47,7 @@ impl Functions {
     }
     /// In the order of their interfaces
     fn all(&mut self) -> [&mut dyn Function; 2] {
-        [&mut self.link, &mut self.pictures]
+        [&mut self.pictures, &mut self.link]
     }
 }
 
@@ -198,6 +198,11 @@ pub(crate) fn with<T>(f: impl FnOnce(&mut Composite) -> T) -> Option<T> {
     critical_section::with(|cs| Some(f(DEVICE.borrow(cs).try_borrow_mut().ok()?.as_mut()?)))
 }
 
+/// A panic has come while the device was at work: it serves the computer no more, nor does [`tick`] end the app.
+pub(crate) fn is_stuck() -> bool {
+    critical_section::with(|cs| DEVICE.borrow(cs).try_borrow_mut().is_err())
+}
+
 /// Connects the device; it works in the interrupt from then on. `pictures`: with the endpoint for them
 pub(crate) fn start(bus: UsbBusAllocator<Bus>, speed: Speed, pictures: bool) {
     let bus = Box::into_raw(Box::new(bus));
@@ -249,7 +254,7 @@ impl Composite {
     fn serve(&mut self) {
         loop {
             // No heap here: this also runs after a panic
-            let [link, pictures] = self.functions.all();
+            let [pictures, link] = self.functions.all();
             if !self.device.poll(&mut [&mut self.layout, link, pictures]) {
                 break;
             }

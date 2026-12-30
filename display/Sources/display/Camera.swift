@@ -72,7 +72,9 @@ func sendForever(_ pictures: Newest) {
                 }
             }
         } catch {
-            say("No camera: \(error.localizedDescription) Looking for it again.")
+            let e = error as NSError
+            let code = String(UInt32(truncatingIfNeeded: e.code), radix: 16)
+            say("The camera is lost: \(e.localizedDescription) (\(e.domain), 0x\(code)). Looking for it again.")
         }
         Thread.sleep(forTimeInterval: 0.5)
     }

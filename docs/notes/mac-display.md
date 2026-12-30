@@ -1,0 +1,62 @@
+# A display of macOS in the projection
+
+A program for macOS, in the folder `display`, makes a display that does not exist, captures its
+picture, and sends it to an app on the camera, [display.rs](../../sdk/h92/examples/display.rs), at
+high speed. A prototype. *Seen*, *read*, *run* and *inferred* are those of the
+[hardware reference](../hardware/README.md).
+
+## The display
+
+- `CGVirtualDisplay` is private in CoreGraphics. Its methods are *read* from the Objective-C runtime
+  of Darwin 25.6.
+- macOS takes any size, but says of those below 800 x 600 that they are not usable for the desktop
+  (*seen*). A display whose only mode is 640 x 480 comes up all the same, in 0.1 s, and can be
+  captured (*seen*). That size is chosen: each pixel of the panel is the mean of four.
+
+## First run on the camera, 2026-12-30: no picture
+
+- The app connected at high speed, its descriptors were right, and its request to begin was accepted
+  13 times. No picture got through: "Unable to send IO" each time (*seen*).
+- Some 43 s after the start, endpoint 0 answered nothing more. The device stayed on USB (*seen*).
+- The owner did not see the app's text on the screen, and may have missed it.
+- **The camera came back to the disk by itself**, nobody touched it (*seen*, once). Started about
+  20:03:24, there at 20:04:21, gone by 20:04:49, the disk by 20:04:55.
+- **Not seen**: the way out when the computer asks for it, and the lamp going off.
+
+**What brought it back**: the limit of 60 s without a picture (*inferred* from the times and the
+code). It was due at about 20:04:24, and the disk takes 4 to 7 s more. The others do not fit:
+
+- The watchdog restarts the chip. With a cable in and the power key up, the stock firmware then
+  switches the camera off ([usb](../hardware/soc/usb.md#restart-with-a-computer-on-the-cable)).
+- After a panic in the middle of the USB device's work, nothing would have ended the app. That was a
+  gap: now it ends after 20 s (*run*). After any other panic, endpoint 0 goes on being served.
+
+**So while endpoint 0 was silent**, the interrupt of the tick ran, and the driver looked for events of
+the controller every 10 ms in it. **The main program need not have been alive**: the limit is in the
+interrupt. So it may have been stuck from its first picture on.
+
+**A cause for that** (*inferred*, not proved): the app listened to both external lines, and its handler
+cleared the flag of the projector's only. If the flag of a line that is off gives an interrupt too, this
+one never ended. The tick and USB have higher numbers, so they went on. In the emulator such a line
+gives none, a *guess*. Now the other line is masked, and both flags are cleared. The refresh of the
+projector itself is there with the lamp off (*seen*), and a picture waits 25 ms for it at most (*read*).
+This does not explain that no picture came: the controller takes them without the main program.
+
+Differences from [the probe](usb-high-speed.md#the-probe), with which receiving worked; each is now
+removed, and none is proved to be the cause:
+
+| Then | Now |
+|---|---|
+| One DMA of 153600 bytes; the most seen to work is 65536 | Three of 51200 |
+| Each new beginning gave up a DMA that ran | Not if nothing has come |
+| Endpoint 2 in interface 1 | In interface 0 |
+
+Two more changes in the driver:
+
+- The data of a request were lost if they came before the driver had seen its set-up packet, with
+  endpoint 0 still open from the request before (*run*: one in 20 in a test).
+- A refusal on endpoint 0 is ended at the next set-up packet; before, the controller was trusted to.
+
+While it waits, the app shows the state of the reception on the screen, which does not need endpoint
+0. [pictures_probe.py](../../tools/pictures_probe.py) reads the same over USB, and how far the main
+program got.

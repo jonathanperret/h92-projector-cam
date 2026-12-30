@@ -7,6 +7,10 @@ func say(_ text: String) {
     fflush(stdout)
 }
 
+// A shell script starts its background programs with SIGINT ignored
+signal(SIGINT, SIG_DFL)
+signal(SIGTERM, SIG_DFL)
+
 // The connection to the window server, which the capture needs, without a place in the Dock
 let application = NSApplication.shared
 application.setActivationPolicy(.prohibited)

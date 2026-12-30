@@ -41,10 +41,10 @@ fn refresh() {
     start_waiting(Micros(0));
 }
 
-/// Clears the line's flag; the other line is off.
+/// Clears the flags of both lines: that of the other comes too, though it is off.
 fn listen_to_line() {
     let line = critical_section::with(|cs| LINE.borrow(cs).get());
-    R_INT_KECON.write((LINE_0 | LINE_0_FLAG) << line);
+    R_INT_KECON.write(LINE_0 << line | LINE_0_FLAG | LINE_0_FLAG << 1);
 }
 
 /// Starts the picture that has waited for `least`.
@@ -129,8 +129,8 @@ impl Display {
         R_PPU_IRQ_STATUS.write(!0);
         critical_section::with(|cs| LINE.borrow(cs).set(0));
         listen_to_line();
+        interrupt::ignore(Irq::External1);
         interrupt::listen(Irq::External0, refresh);
-        interrupt::listen(Irq::External1, refresh);
         Display {
             _token: token,
             in_step: true,
@@ -160,8 +160,12 @@ impl Display {
     /// Chooses the panel whose refresh the pictures wait for: that of external line 0, as at first, or of line 1.
     pub fn follow_second(&mut self, second: bool) {
         critical_section::with(|cs| {
+            let lines = [Irq::External0, Irq::External1];
+            // The other must be masked: whether its flag gives an interrupt while the line is off is not known
+            interrupt::ignore(lines[!second as usize]);
             LINE.borrow(cs).set(second as u32);
             listen_to_line();
+            interrupt::listen(lines[second as usize], refresh);
         });
     }
     /// Whether a picture is on its way, or waits for the refresh.

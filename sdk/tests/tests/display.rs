@@ -1,5 +1,6 @@
 //! The app `display`, which projects pictures from the computer, with the emulator's computer at the other end. What the
 //! controller itself does with such transfers, only the camera can tell.
+mod pyusb;
 use h92_app_tests::{Camera, SECOND, built, elf, noise, stock_firmware};
 use h92emu::cardimage;
 use h92emu::computer::{Device, Speed, Transfer};
@@ -13,8 +14,8 @@ const APP: (u16, u16) = (0x1209, 0x0001);
 const DISK: (u16, u16) = (0x1b3f, 0x8301);
 const LENGTH: usize = 153_600;
 /// Where the pictures go, as the descriptors say
-const LINK: u8 = 0;
-const PICTURES: u8 = 1;
+const PICTURES: u8 = 0;
+const LINK: u8 = 1;
 
 fn gone(c: &mut Camera, seconds: f64) -> bool {
     c.m.usb_until(seconds, |m| m.bus.per.usb.host.device.is_none()).unwrap()
@@ -89,7 +90,7 @@ fn pictures_at_both_speeds() {
             &[0],
         ]
         .concat();
-        assert!(d.configuration.ends_with(&of_pictures), "{:x?}", d.configuration);
+        assert!(d.configuration[9..].starts_with(&of_pictures), "{:x?}", d.configuration);
         c.run(SECOND);
         assert!(projection(&c).is_none(), "the lamp waits for a picture");
         begin(&mut c);
@@ -169,6 +170,20 @@ fn part_of_a_picture() {
         c.run(SECOND / 20);
         assert!(shows(&c, &p(i)));
     }
+    // The state tells of the DMA: the last cancel left its mark, and 102 packets of a picture fill one and 2 of the next
+    let told = c.m.control_in([0xC1, 2, 0, 0, PICTURES, 0, 48, 0]).unwrap();
+    let words: Vec<u32> = told.as_chunks().0.iter().map(|w| u32::from_le_bytes(*w)).collect();
+    assert_eq!(words[3..6], [51200, 51200, 3], "{words:x?}");
+    assert_eq!(words[6] & 0xFF_FFFF, 51200 - 2 * 512, "{words:x?}");
+    // Other lengths of the DMA, for trials; never those that do not make a picture
+    for (units, good) in [(1, true), (300, true), (7, false), (100, true)] {
+        let [low, high] = u16::to_le_bytes(units);
+        let done = c.m.control_out([0x41, 1, low, high, PICTURES, 0], &[]);
+        assert_eq!(done.is_ok(), good, "{units}");
+        send(&mut c, &p(units as u32));
+        c.run(SECOND / 20);
+        assert!(shows(&c, &p(units as u32)), "{units}");
+    }
     // The cable
     c.m.bus.per.usb.computer = false;
     c.run(3 * SECOND);
@@ -192,7 +207,12 @@ fn ways_out() {
     c.run(3 * SECOND / 2);
     assert!(projection(&c).is_none(), "the lamp is still on");
     let said = c.m.control_in([0xC1, 1, 0, 0, LINK, 0, 0, 16]).unwrap();
-    assert_eq!(said, b"1 pictures shown of 1, in 0 ms\r\n");
+    let said = String::from_utf8(said).unwrap();
+    assert_eq!(said.lines().count(), 4, "{said}");
+    assert!(
+        said.ends_with("refresh\r\n1 pictures shown of 1, in 0 ms\r\n"),
+        "{said}"
+    );
     assert!(!gone(&mut c, 55.0), "too early");
     assert!(gone(&mut c, 10.0));
     back_to_the_disk(&mut c);
@@ -214,21 +234,44 @@ fn ways_out() {
     c.m.power_key(false);
     assert!(gone(&mut c, 1.0));
     back_to_the_disk(&mut c);
+}
 
-    // A panic, though pictures go on coming
+/// The probe for the camera, `tools/pictures_probe.py`
+#[test]
+fn the_probe() {
+    let (mut c, _) = started(&elf("display"), false);
+    pyusb::tool(&mut c, "pictures_probe.py", &[]);
+    pyusb::tool(&mut c, "pictures_probe.py", &["--whole"]);
+}
+
+/// A panic, though pictures go on coming; also one in the middle of the USB device's work, after which it serves nobody.
+#[test]
+fn after_a_panic() {
     let app = std::fs::read(built("test-apps", "--bin", "pictures_panic")).unwrap();
-    let (mut c, _) = started(&app, false);
-    begin(&mut c);
-    for i in 0..70 {
-        if c.m.usb_out(2, &noise(LENGTH, i), 1.0).is_err() {
-            break;
+    for in_the_middle in [false, true] {
+        let (mut c, _) = started(&app, false);
+        if in_the_middle {
+            const LEFT: u32 = 7;
+            c.m.hold(Some(LEFT));
+            c.run(SECOND / 10);
+            c.m.hold(None);
         }
-        c.run(SECOND / 2);
-        assert!(projection(&c).is_none(), "the lamp is on after a panic");
-        c.run(SECOND / 2);
+        begin(&mut c);
+        let start = c.m.cpu.steps;
+        for i in 0..70 {
+            if c.m.usb_out(2, &noise(LENGTH, i), 1.0).is_err() {
+                break;
+            }
+            c.run(SECOND / 2);
+            assert!(projection(&c).is_none(), "the lamp is on after a panic");
+            c.run(SECOND / 2);
+        }
+        assert!(gone(&mut c, 25.0));
+        let seconds = (c.m.cpu.steps - start) / SECOND;
+        println!("gone after {seconds} s");
+        assert_eq!(seconds < 30, in_the_middle);
+        back_to_the_disk(&mut c);
     }
-    assert!(gone(&mut c, 5.0));
-    back_to_the_disk(&mut c);
 }
 
 /// The program for macOS itself, `display/`, built before: its display is projected, for a look at the file. It needs the
