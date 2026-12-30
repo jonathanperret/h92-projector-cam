@@ -144,6 +144,10 @@ cargo build --release --example hello
 python3 install.py /Volumes/CARD target/armv4t-none-eabi/release/examples/hello
 ```
 
+Files that an app needs go with it, unchanged:
+`python3 install.py /Volumes/CARD doom.elf doom1.wad`. Other files on the card stay as they are; the script stops before it copies anything if one has the
+same name, or if there is not enough room.
+
 The apps go to the folder `APPS`, as `NAME.ELF`. Any other ELF file of an app can be copied there by
 hand too. Never put anything in the card's root folder: the stock firmware looks there for an
 update.
@@ -192,8 +196,31 @@ is `h92::exec`: `exec::start(Program::read(file)?, state)` starts any app.
 ## The flash
 
 `h.flash` only reads: `contents()` is the whole flash as a slice, `id()` tells the kind of chip, and
-`unique_number()` gives 16 bytes that no other camera has. **The SDK has no way to write the flash,
-and must not get one**: the camera starts from it.
+`unique_number()` gives 16 bytes that no other camera has.
+
+**The camera starts from the flash: a mistake there can leave it unable to start.** So the code that
+writes is not in an app unless its `Cargo.toml` asks for it, and it must first name the part that
+may change, in whole sectors of 4 KiB. Anything else is refused before the chip gets a command.
+
+```toml
+h92 = { path = "../h92", features = ["flash-write"] }
+```
+
+```rust
+let mut w = h.flash.writer(0x7F_C000..0x7F_D000)?;   // checks the chip too
+w.erase(0x7F_C000)?;                                 // one sector, to 0xFF
+w.program(0x7F_C010, b"any length")?;                // where it is blank
+w.replace(0x7F_C010, b"over the old")?;              // erases if it must, keeps what is around
+w.contents()                                         // the whole flash, as before
+```
+
+- `Ok` means that the new bytes were read back and compared. `NotBlank` and `Differs` tell where.
+- After `TimedOut` the chip may still be busy: until it has finished, the flash cannot be read.
+- Interrupts are off for about 16 ms for each sector and 2 ms for each page of 256 bytes, so sound
+  has gaps. No other code may read the flash meanwhile.
+- There is no way to erase the whole chip, or to change its security registers, which the stock
+  firmware checks. **Do not add one.**
+- [flash-write-test](flash-write-test) tries all this in one blank sector, after a press of OK.
 
 ## In C
 

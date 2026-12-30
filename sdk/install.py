@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Copies apps to a memory card in this computer, for the launcher.
-    python3 install.py CARD APP...        CARD: the card's folder, such as /Volumes/NO\\ NAME
-    python3 install.py CARD --folder GAMES APP...
-APP is an ELF file as cargo makes it. It goes to the folder APPS of the card as NAME.ELF, without what only a debugger needs. Nothing
-goes to the card's root folder, where the stock firmware looks for an update of its own."""
-import os,struct,sys
+"""Copies apps, and the data files that they need, to a memory card in this computer.
+    python3 install.py CARD FILE...       CARD: the card's folder, such as /Volumes/NO\\ NAME
+    python3 install.py CARD doom.elf doom1.wad
+    options: --folder GAMES               another folder than APPS
+             --replace                    also over other files of the same names
+An app, an ELF file as cargo makes it, becomes NAME.ELF, without what only a debugger needs; it takes the place of an older copy. Any other
+file is copied as it is, beside the apps, unless another file has its name already. Nothing goes to the card's root folder, where the stock
+firmware looks for an update of its own. Nothing is written unless everything fits."""
+import os,shutil,struct,sys
 def slim(b):
     """The program and the sections .h92.* of an ELF file, as a new one."""
     if b[:4]!=b'\x7fELF' or b[4:6]!=b'\1\1' or struct.unpack_from('<2H',b,16)!=(2,40): raise ValueError('no app: not a 32-bit ARM executable')
@@ -26,20 +29,52 @@ def slim(b):
     for h in kept: out+=struct.pack('<10I',*h)
     struct.pack_into('<16s2H5I6H',out,0,b[:16],2,40,1,entry,52,table,flags,52,32,len(load),40,len(kept),len(kept)-1)
     return bytes(out)
+def read(path):
+    with open(path,'rb') as f: return f.read()
+def prepare(path):
+    """The name that a file gets on the card, and its contents there."""
+    d=read(path); name=os.path.basename(path); stem,kind=os.path.splitext(name)
+    if d[:4]==b'\x7fELF':
+        try: return stem.upper()+'.ELF',slim(d)
+        except (ValueError,struct.error,StopIteration,IndexError) as e: raise ValueError(str(e) if isinstance(e,ValueError) else 'a damaged ELF file')
+    if kind.lower()=='.elf': raise ValueError('not an ELF file, in spite of its name')
+    return name,d
+def store(folder,name,d):
+    """Under another name first, so that a card pulled out too early keeps the old file or gets the new one."""
+    new=os.path.join(folder,f'NEW{os.getpid()}.TMP')
+    with open(new,'xb') as f:
+        try:
+            f.write(d); f.flush(); os.fsync(f.fileno()); f.close()
+            if read(new)!=d: raise OSError('the card does not keep what is written')
+            os.replace(new,os.path.join(folder,name))
+        except BaseException:
+            f.close(); os.path.exists(new) and os.remove(new)
+            raise
 def main(a):
-    folder='APPS'
-    if '--folder' in a: i=a.index('--folder'); folder=a[i+1].strip('/'); del a[i:i+2]
-    if len(a)<2 or not folder or folder in ('.','..'): sys.exit(__doc__)
-    card,apps=a[0],a[1:]
+    folder='APPS'; over='--replace' in a; a=[x for x in a if x!='--replace']
+    if '--folder' in a[:-1]: i=a.index('--folder'); folder=a[i+1].strip('/'); del a[i:i+2]
+    if len(a)<2 or any(x.startswith('--') for x in a) or any(p in ('','.','..') for p in folder.split('/')): sys.exit(__doc__)
+    card=a[0]; to=os.path.join(card,folder); files={}
     if not os.path.isdir(card): sys.exit(f'{card} is no folder: is the card in the computer?')
-    files=[]
-    for app in apps:
-        with open(app,'rb') as f:
-            try: files.append((os.path.splitext(os.path.basename(app))[0].upper()+'.ELF',slim(f.read())))
-            except (ValueError,struct.error,StopIteration) as e: sys.exit(f'{app}: {e or "damaged"}')
-    to=os.path.join(card,folder); os.makedirs(to,exist_ok=True)
-    for name,d in files:
-        with open(os.path.join(to,name),'wb') as f: f.write(d); f.flush(); os.fsync(f.fileno())
-        print(f'{folder}/{name}: {len(d)//1024} KB')
+    for path in a[1:]:
+        try: name,d=prepare(path)
+        except (ValueError,OSError) as e: sys.exit(f'{path}: {e}. Nothing was copied.')
+        if name.lower() in map(str.lower,files): sys.exit(f'{path}: two files would be {name}. Nothing was copied.')
+        files[name]=d
+    for name,d in list(files.items()):
+        there=os.path.join(to,name)
+        if not os.path.lexists(there): continue
+        if not os.path.isfile(there): sys.exit(f'{folder}/{name} on the card is no file. Nothing was copied.')
+        old=read(there)
+        if old==d: print(f'{folder}/{name}: there already'); del files[name]
+        elif not over and not (d[:4]==old[:4]==b'\x7fELF' and b'.h92.' in old):
+            sys.exit(f'{folder}/{name} on the card is another file: --replace writes over it. Nothing was copied.')
+    unit=max(os.statvfs(card).f_frsize,512); need=sum(-(-len(d)//unit)*unit for d in files.values())+unit    # and one for the folder
+    free=shutil.disk_usage(card).free
+    if files and need>free: sys.exit(f'The card has {free//1024} KB free, and {need//1024} KB are needed. Nothing was copied.')
+    try:
+        os.makedirs(to,exist_ok=True)
+        for name,d in files.items(): store(to,name,d); print(f'{folder}/{name}: {len(d)//1024} KB')
+    except OSError as e: sys.exit(f'The card: {e}')
     print('Now eject the card.')
 if __name__=='__main__': main(sys.argv[1:])

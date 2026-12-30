@@ -287,3 +287,36 @@ fn card_reader() {
     assert!(scsi(&mut c, &[0x1b, 0, 0, 0, 2, 0], Ok(0)).1);
     c.until_said(SECOND, "Ejected");
 }
+
+/// The app `usb_probe` in the place of the stock firmware
+fn probe() -> Camera {
+    let mut c = stock(stock_firmware());
+    c.m.plug_in_computer();
+    assert_eq!(c.m.enumerated(4.0).unwrap().id(), DISK);
+    c.run(SECOND);
+    c.m.take_over(&elf("usb_probe", true)).unwrap();
+    assert_eq!(after_an_unplug(&mut c, 3.0).id(), OURS);
+    c
+}
+/// What `tools/usb_probe.py` asks of it
+#[test]
+fn probe_answers_and_leaves() {
+    let mut c = probe();
+    // rUDC_STATUS, at 0xD11003B8: full speed
+    let status = c.m.control_in([0xc0, 1, 0x10, 0xd1, 0xb8, 3, 4, 0]).unwrap();
+    assert!(status[0] & 2 != 0, "{status:x?}");
+    c.m.control_out([0x40, 3, 0, 0, 0, 0], b"probe!").unwrap();
+    assert_eq!(c.m.usb_in(IN, 64, 0.5).unwrap(), b"probe!");
+    c.m.usb_out(OUT, b"to the camera", 0.5).unwrap();
+    let counts = c.m.control_in([0xc0, 2, 0, 0, 0, 0, 16, 0]).unwrap();
+    assert_eq!(counts, [1, 0, 1, 13].map(u32::to_le_bytes).concat());
+    c.m.control_out([0x40, 4, 0, 0, 0, 0], &[]).unwrap();
+    assert_eq!(after_an_unplug(&mut c, 8.0).id(), DISK);
+}
+/// Nobody asks it anything: it leaves by itself.
+#[test]
+fn probe_leaves_by_itself() {
+    let mut c = probe();
+    assert!(c.m.usb_until(22.0, |m| m.bus.per.usb.host.device.is_none()).unwrap());
+    assert_eq!(c.m.enumerated(12.0).unwrap().id(), DISK);
+}

@@ -8,7 +8,7 @@
     python3 doom/build.py --at 1490,-2496,0        starts each map at that place, facing that angle, for tests
     python3 doom/build.py --run --card-file doom1.wad --screen a.ppm --limit 700M
                                                    and runs it: what follows --run goes to sdk/run.py
-Needs what sdk/h92-c/build.py needs. The game's data, doom1.wad, is not in it: README.md."""
+Needs what sdk/h92-c/build.py needs. The game's data, doom1.wad, is not in it, and goes to the card's folder APPS: README.md."""
 import glob,os,subprocess,sys
 HERE=os.path.dirname(os.path.abspath(__file__)); SDK=os.path.dirname(HERE)+'/sdk'
 sys.path.insert(0,SDK+'/h92-c')

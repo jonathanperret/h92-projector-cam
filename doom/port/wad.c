@@ -538,7 +538,7 @@ static int read_map(int map, uint32_t *end)
 static void wait_for_card(int e)
 {
     const char *const what = e == WAD_OTHER ? "This doom1.wad is not the shareware's, version 1.9" : e == WAD_DAMAGED ? "doom1.wad is damaged: copy it again"
-        : e == H92_NOT_FOUND ? "Copy doom1.wad to the memory card" : h92_card_text(e);
+        : e == H92_NOT_FOUND ? "Copy doom1.wad to the card's folder APPS" : h92_card_text(e);
     wad_close();
     plat_status("DOOM", what);
     plat_wait_ok(1000);
