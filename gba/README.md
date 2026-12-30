@@ -95,11 +95,12 @@ picture, sound. The larger picture is drawn only for those that are shown.
 
 These are from a version of the emulator that counts the ARM7TDMI's cycles by its data sheet, with
 the cache and the memory's delays as in the emulator of this repository. That one counts two cycles
-for every instruction, and gives 11.0, 13.7, 14.4, 19.3 and 17.2 ms. Neither has the screen's own use of
-the memory, so expect a camera to be slower.
+for every instruction, and gives 11.0, 13.7, 14.4, 19.3 and 17.2 ms. Neither has the
+screen's own use of the memory, so expect a camera to be slower.
 `build.py --stats` makes a version that prints these figures once a second.
 
-The older Skyland is a hard case: it changes the picture at each line and has all four timers running.
+The older Skyland is a hard case: it changes the picture at each line and has all four timers
+running.
 
 ## Licence and origin
 
@@ -124,9 +125,9 @@ comes with gpSP, by Normmatt and the VBA-M team, with its [source](engine/bios).
 
 The camera's processor is an ARM7TDMI like the console's, at 144 MHz instead of 16.8. That is not
 enough for an interpreter: it would have eight and a half cycles for each of the console's, for
-the picture and the sound too. The game's code cannot simply run as it is either: its addresses are those of the console's memories, and no
-way is known to make the camera's memory appear there. So the code has to be translated while it
-runs.
+the picture and the sound too. The game's code cannot simply run as it is either: its addresses are
+those of the console's memories, and no way is known to make the camera's memory appear there. So
+the code has to be translated while it runs.
 
 gpSP does that, from ARM to ARM, and has the rest too: pages of large cartridges from a file,
 detection of loops that only wait, a fast picture, sound, the kinds of saves, and a free BIOS. A
