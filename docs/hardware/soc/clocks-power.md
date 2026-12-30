@@ -119,7 +119,10 @@ notes](../../../emulator/README.md#date-and-time).
 (*SDK*: `sys_ldo33_off`; the stock firmware's way off fits, *read*, `0x98634`). To switch off, the
 stock firmware clears it, slows the CPU to 22.5 MHz, and waits. If it still runs, with a charger in
 or the power key held, it waits for the key for 21 looks of 2.7 ms in a row, sets the
-[watchdog](#watchdog) to period 3 and loops until that restarts the chip (*read*, *run*).
+[watchdog](#watchdog) to period 3 and loops until that restarts the chip (*read*, *run*). On the
+camera, plugged into a charger while off, switched on and then off again, the power key starts it
+once more with the charger still in (*seen*). Whether it also does when the charger came while the
+camera was on is [open](../open-questions.md).
 
 At start the stock firmware goes on only if the power key is held 0.3 s after power-on, or if the
 alarm is enabled in register `0x50` of the power unit (*read*, `0x20298`). **The alarm therefore

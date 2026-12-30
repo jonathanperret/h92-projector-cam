@@ -216,9 +216,9 @@ in RAM at `0xCCB50`.
 What outlives a power-off here: the flash, the card, the counter and the registers of `EXT_RTC`. The
 page lets the time pass for them; an alarm starts the camera, and the stock firmware switches it off
 again at once. With a charger in, the chip goes on running with a dark screen, as the stock
-firmware's code expects. Whether the power key then starts the camera depends on the watchdog's
-period, a guess: here it does only if the camera was off when the charger came. Take the charger out
-first.
+firmware's code expects. The power key then starts it again if the camera was off when the charger
+came, as on the camera (*seen*). If it was on, it does not here; that depends on the watchdog's
+period, a guess. Take the charger out first.
 
 ## Tests
 
