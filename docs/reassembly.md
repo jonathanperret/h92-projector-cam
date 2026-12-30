@@ -237,6 +237,10 @@ The blue ring is in two parts: the outer part, and an inner sleeve that turns in
 forks. The forks take the three small pins on the edge of the outer lens, so that turning the
 sleeve sets the focus.
 
+![The outer lens inside the blue ring, between the forks](../photos/reassembly/9-ring-lens.jpg)
+
+This is how the lens sits inside the ring, between the three forks.
+
 11. Check that the outer lens and the camera are clean, and that the lens is back in the projector
     unit ([step 8](#8-outer-lens-and-a-try-before-closing)).
 12. Turn the sleeve until its three forks line up with the three pins of the lens.
