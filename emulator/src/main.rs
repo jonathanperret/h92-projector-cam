@@ -37,7 +37,8 @@ h92emu [options]
   --power N          value of the power inputs, 0xD0000068 bits 2-0 (default 1; a guess, see README)
   --computer         with bit 2 of --power: a computer at the other end of the USB cable, not a charger
   --battery N        what the battery reads (default 512, full; the stock firmware switches off below 415)
-  --press N:B:T      hold button B (its code: 2, 8, 7, 1 or 12; 9 = power) from instruction N, for T; may be repeated
+  --press N:B:T      hold button B (its code: 2, 8, 7, 1 or 12; 9 = power) from instruction N, for T; may be repeated,
+                     and two may be held at once
   --release-power N  let go of the power key at instruction N
   --screen FILE      write the last picture sent to the display to FILE (PPM)
   --projection FILE  the same for what the projector shows at the end; no file if it is off. Button 2 held for 0.9 s
@@ -430,10 +431,14 @@ fn press(s: &str) -> Press {
 fn set_buttons(m: &mut Machine, presses: &[Press], power: u32, release: u64) -> u64 {
     let now = m.cpu.steps;
     let held = |p: &&Press| (p.from..p.to).contains(&now);
-    let code = presses.iter().find(held).map(|p| p.code);
-    m.bus.per.adc.button = BUTTONS.iter().position(|b| Some(*b) == code);
+    let held = presses.iter().filter(held).map(|p| p.code);
+    let (power_key, others): (Vec<u32>, Vec<u32>) = held.partition(|c| *c == POWER_KEY);
+    let mut others = others
+        .iter()
+        .filter_map(|c| BUTTONS.iter().position(|b| b == c));
+    (m.bus.per.adc.button, m.bus.per.adc.second) = (others.next(), others.next());
     m.bus.per.sys.power = if now >= release { power & !1 } else { power };
-    if code == Some(POWER_KEY) {
+    if !power_key.is_empty() {
         m.bus.per.sys.power |= 1;
     }
     presses

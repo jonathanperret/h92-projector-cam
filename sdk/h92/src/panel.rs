@@ -82,6 +82,8 @@ impl Bus {
             }
             sleep(Micros::from_millis(wait as u64));
         }
+        // A panel that is set up already, as after the stock firmware, shows inverted colours after the table
+        self.invert(false);
     }
     /// Between two pictures only. Any other command ends the writing of pictures, so that is started again.
     pub(crate) fn invert(&mut self, on: bool) {

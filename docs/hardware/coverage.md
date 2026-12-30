@@ -13,7 +13,7 @@ registers are known from the stock firmware, but our own code has not used them 
 |---|---|---|---|
 | Draw on the screen | Ready | [display](soc/display.md), [screen](camera/screen.md) | |
 | Steady frames, without tearing | Ready: 49.76 a second | [display](soc/display.md#timing) | A look at moving pictures, on the screen and in the projection |
-| Read the buttons | Ready, one at a time | [keys](camera/keys.md) | **Two buttons at once**: five of the six share one ADC input, so a pair may read as another button. A game needs to know which pairs can be told apart |
+| Read the buttons | Ready, two at once included but for pairs with the shutter | [keys](camera/keys.md#two-keys-at-once) | Whether the values move with the battery |
 | Play a sound | Nearly: our own code sends one at the right pace | [audio](soc/audio.md) | Somebody to hear it; bits 6:0 of `R_DAC_CHA_CTRL` |
 | Measure time, pace a game | Ready | [timers](soc/timers.md) | An interrupt handler of our own |
 | Random numbers | Ready: one read | [display](soc/display.md#display-controller) | |

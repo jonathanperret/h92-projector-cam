@@ -1,7 +1,8 @@
-/* The camera's six keys, of which one is seen at a time.
+/* The camera's six keys. Two are seen at once, and Power; Shutter only alone.
  *
  *                 in the game                                   in a menu
- *   Projector     forward; a tap goes on by itself              up
+ *   Projector     forward; a tap goes on by itself, so that     up
+ *                 turning and firing are two keys
  *   Shutter       back, and stops going forward                 down
  *   Left, Right   turn, while going forward too                 less or back; more or choose
  *   OK            fire; at a door or a switch, use              choose
@@ -82,11 +83,12 @@ static int in_front(void) {
     return usable;
 }
 
-static uint16_t held;       /* virtual keys of the key that is down */
+static uint16_t held[7];    /* virtual keys of each key that is down */
 static uint16_t tapped;     /* some that a tap keeps down, until the engine has worked with them */
 static int until;           /* the gametic */
 static bool walking;        /* by itself */
 static bool power_to_come;  /* the power key is down and has done nothing yet */
+static uint32_t power_since;
 
 static void tap(uint16_t keys) {
     tapped |= keys;
@@ -132,26 +134,30 @@ void I_ProcessKeyEvents(void) {
         count--;
         first = (first + 1) % 16;
         if (pressed) {
-            was_walking = walking;
-            power_to_come = key == H92_KEY_POWER;
-            held = _g->menuactive ? menu_key(key) : game_key(key);
-            if (held) tap(held);
+            if (key == H92_KEY_PROJECTOR) was_walking = walking;
+            if (key == H92_KEY_POWER) {
+                power_to_come = true;
+                power_since = plat_ms();
+            }
+            held[key] = _g->menuactive ? menu_key(key) : game_key(key);
+            if (held[key]) tap(held[key]);
         } else {
-            held = 0;
+            held[key] = 0;
             if (key == H92_KEY_PROJECTOR && short_ && !was_walking && !_g->menuactive && _g->gamestate == GS_LEVEL)
                 walking = true;
             /* The next weapon; in a menu, back */
-            if (power_to_come) tap(_g->menuactive ? KBIT(KEYD_B) : KBIT(KEYD_A) | KBIT(KEYD_R));
-            power_to_come = false;
+            if (key == H92_KEY_POWER && power_to_come) tap(_g->menuactive ? KBIT(KEYD_B) : KBIT(KEYD_A) | KBIT(KEYD_R));
+            if (key == H92_KEY_POWER) power_to_come = false;
         }
     }
-    if (power_to_come && h92_key_held() == H92_KEY_POWER && h92_key_held_ms() >= MENU_MS) {
+    if (power_to_come && (h92_keys_held() & 1 << H92_KEY_POWER) && plat_ms() - power_since >= MENU_MS) {
         power_to_come = false;
         tap(KBIT(KEYD_START));
     }
     if (_g->gamestate != GS_LEVEL || _g->player.health <= 0) walking = false;
     if (tapped && _g->gametic >= until) tapped = 0;
-    uint16_t keys = held | tapped;
+    uint16_t keys = tapped;
+    for (int i = 0; i < 7; i++) keys |= held[i];
     if (walking && !_g->menuactive) keys |= KBIT(KEYD_UP);
 #if DOOM_TOUR
     keys = tour_keys();

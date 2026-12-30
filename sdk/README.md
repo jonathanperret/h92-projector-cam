@@ -70,6 +70,11 @@ comes back every millisecond.
 | [versions](versions) | How our firmware lies in the flash, and the format of its updates | |
 | [firmware](firmware) | A replacement for the stock firmware, in progress | [its README](firmware/README.md) |
 
+`h.keys` sees any two keys at once, and the power key with them, but **the shutter counts alone**:
+its pairs are hardly told apart. `h.keys.poll()` gives an event for each key that goes down or up,
+`h.keys.all_held().has(Key::Left)` tells whether one is held. An event comes 10 to 20 ms after the
+key moved, and a third key is not seen until one of the two goes up.
+
 A picture held in rows (`screen::Rows`) goes to the screen with `h.screen.show_rows`, turned by the
 chip in 2.7 ms ([example](h92/examples/rows.rs)). `h.images` reads and makes JPEG files with the
 chip's codec, and changes the size of pictures ([example](h92/examples/jpeg.rs)).

@@ -93,7 +93,8 @@ pub struct Game {
     pub vehicle: u8,
     /// 0..3.
     pub level: u8,
-    /// Steps the turbo still runs after its key: the camera sees one key at a time, and turns need one too.
+    /// Steps the turbo still runs after its key: turns, the horn and the turbo at once are more keys than the
+    /// camera sees.
     push: u32,
     pub inside: bool,
     /// The player's vehicle drives itself: for tests and pictures.
