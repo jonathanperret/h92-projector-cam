@@ -1,0 +1,62 @@
+# USB at high speed with our own driver
+
+**State**: the driver, its DMA and a probe work in the emulator (*run*). **Nothing of it was tried
+on the camera yet**, and the emulator takes for granted what is in question here: that the
+controller and the transceiver reach 480 Mbit/s with our settings. The stock firmware reaches it on
+the camera (*seen*). Registers: [usb](../hardware/soc/usb.md).
+
+## What the stock firmware does (*read*)
+
+1. `0x64AF4` allows high speed if bit 3 of the power unit's register `0x60` is 1 (`0x98844`), else
+   full speed only. The word at `0xB3594` holds the choice, 2 or 1, and is 2 in the image. It
+   decides bit 4 of `rUDLC_SET1`, and nothing else.
+2. `0x5E4E8` switches the transceiver on; 10 ms; `0x5E508` does it again. `0x5E520` to `0x5E674` set
+   the controller up and connect. `0x5E784` then writes the transceiver's six registers, and reads
+   each back for a message. Then the interrupt is enabled.
+3. The bus reset, `0x5C5E8`, has nothing for the speed: the controller negotiates it alone.
+4. The speed, bit 1 of `rUDC_STATUS` (`0x5E76C`), is read for the descriptors, for the largest
+   video packet (`0x1E5BC`: `0x400` or `0x200`) and when the webcam is configured (`0x1E704`).
+5. Descriptors, `0x10894`: types 1, 2, 3, 6 and 7. The other speed's is the configuration with a 7
+   as its type. Bulk sizes are set to 512 or 64. The qualifier: `0a 06 00 02 00 00 00 40 01 00`.
+6. Bulk data, `0x5CFD0` and `0x5D160`: DMA if the length is a multiple of 512 and the address one of
+   4, at either speed; the processor for the rest, 512 bytes at most. Endpoint 2 is opened for one
+   transfer at a time, after the status of the one before (`0x5D3EC`), so data never comes early.
+   The disk reads the card into one of two buffers while the other is on its way.
+
+## Differences from our driver
+
+| What | The stock firmware | Ours |
+|---|---|---|
+| Speed at the start | as above | the app chooses; the same bit |
+| Transceiver's six registers | after the connection, read back | the same, not read back |
+| `rUDC_IRQ_ENABLE` at the start | `0x0F000000` (BootROM `0x0D000000`) | 0, and bit 25 during a DMA |
+| Descriptors at both speeds | yes | was missing, now there |
+| DMA | for multiples of 512 | was missing: `send_long`, `receive_long` |
+| Endpoint 2 | opened for one transfer | open all the time, or one packet at a time if a class asks |
+| Clocks | set by the stock firmware at its start | untouched after a take-over |
+
+The last line matters for a program that starts from our own flash, without the stock firmware
+before it: `0xD00000E0` = `0x193E` (`0x1188C`), `0xD000000C`, bits 13:8 of the PLL's register
+(`0x171D`; `0x1D` with ours) and a few more are then not written. Whether USB needs any of them is
+not known. Bit 11 of `0xD00000E0` is a clock of the camera.
+
+## Descriptors
+
+The crate `usb-device` serves types 1, 2, 3 and 15 only, for one speed. The driver turns a question
+for type 6 or 7 into one for 1 or 2, and corrects the answer: type, bulk sizes, intervals of
+interrupt endpoints, which are powers of 2 of microframes at high speed. Isochronous endpoints are
+left to the class, with `described_speed`: the webcam needs 256, 512 and 1024 bytes in settings 1
+to 3 at high speed, and 512 in setting 3 at full speed. One sound packet each millisecond is an
+interval of 1 at full speed and 4 at high speed.
+
+## The probe
+
+[usb_speed.rs](../../sdk/h92/examples/usb_speed.rs) on the camera,
+[usb_speed.py](../../tools/usb_speed.py) on the computer. It starts at high speed. The computer has
+it connect again with other settings, changes of single registers included, without loading anything
+anew. It reports the speed, a log of bus events, the registers, the descriptors, and the throughput
+of the bulk endpoints by the processor and by DMA, with every byte compared.
+
+It comes back alone: not configured at high speed after 8 s, or no question for 25 s, it goes to
+full speed, and the log can be read there. After 25 s without a question at full speed it starts the
+stock firmware's disk.
