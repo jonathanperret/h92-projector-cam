@@ -51,7 +51,7 @@ Sessions that share the camera take turns with
 - [Hardware reference](docs/hardware/README.md): registers, pins, screen, keys, and the
   [open questions](docs/hardware/open-questions.md)
 - [Emulator](emulator/README.md): runs the stock firmware, also
-  [in your browser](https://jonathanperret.github.io/h92-projector-cam/)
+  [in your browser](https://code.jonathanperret.net/h92-projector-cam/)
 
 ## Research notes
 

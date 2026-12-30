@@ -29,7 +29,7 @@ starts at this computer's local time, and goes on while the camera is off. Hold 
 as on the camera, and press it to switch on again. The page reloads itself when a file of [web](web)
 changes. The server listens on this computer only.
 
-The same page is at <https://jonathanperret.github.io/h92-projector-cam/>. A push to `main` that
+The same page is at <https://code.jonathanperret.net/h92-projector-cam/>. A push to `main` that
 changes the emulator or the dumps publishes it again ([page.yml](../.github/workflows/page.yml)),
 with the dumps ([whose they are](../README.md#third-party-material)); [site.sh](site.sh) puts its
 files together.

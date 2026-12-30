@@ -1,4 +1,4 @@
-# Publishes the emulator's page with the dumps it needs: https://jonathanperret.github.io/h92-projector-cam/
+# Publishes the emulator's page with the dumps it needs: https://code.jonathanperret.net/h92-projector-cam/
 name: Emulator page
 on:
   push:
