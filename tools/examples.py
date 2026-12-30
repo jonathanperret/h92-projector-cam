@@ -1,7 +1,7 @@
 """Runs the examples of docs/hardware/examples.md (ram/examples/) from the camera's RAM and prints what they find. Disk mode, patched firmware, broker running.
     python3 tools/examples.py [NAME ...]     clock timer loop adc dma rtc square turn refresh lines sprite invalidate; all of them if none is named
                                              sensor, projector, backlight, alternate, tone and handler run only if named
-                                             cache and cost likewise; replace too, which has not run on the camera yet
+                                             cache, cost and replace likewise
     python3 tools/examples.py --look         only reads: the state of the camera and where the code would go
 The code and the pointer are put back (see run_ram.py). Does not touch the flash."""
 import struct,sys,time
@@ -205,10 +205,10 @@ def cache(c,at):
     for arg,name in enumerate(say):
         r=ask(c,arg); print(f'{name}: '+' '.join(hex(v) for v in r[1:])); assert r[0]==1,'result '+hex(r[0])
 def replace(c,at):
-    say=('of 16 sets, those where A, B, C, D are still there once C is invalidated and E read (16 16 0 16 an invalid way first, 16 0 0 16 the way after the last used one)',
-         'the same after a write to A, then E (16 0 16 16 the write counts as a use, 0 0 0 0 not)',
-         'the same after a read of A, then E and F (16 0 0 16 a line fill counts as a use, 16 0 16 16 not)',
-         'of 8 lines, brought in by running the last instruction of the line before, and the first (8 0 the fetches ahead bring lines in)')
+    say=('of 16 sets, those where A, B, C, D are still there once C is invalidated and E read (16 16 0 16 an invalid way first, as seen, 16 0 0 16 the way after the last used one)',
+         'the same after a write to A, then E (16 0 16 16 the write is a use, as seen, 0 0 0 0 not)',
+         'the same after a read of A, then E and F (16 0 0 16 a line fill is a use, 16 0 16 16 not, as seen)',
+         'of 8 lines, brought in by running the last instruction of the line before, and the first (8 0 the fetches ahead bring lines in, as seen)')
     for arg,name in enumerate(say):
         r=ask(c,arg); print(f'{name}: '+' '.join(str(v) for v in r[1:5])); assert r[0]==1,'result '+hex(r[0])
 def cost(c,at):
