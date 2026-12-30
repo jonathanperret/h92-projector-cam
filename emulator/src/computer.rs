@@ -81,12 +81,22 @@ impl Machine {
     /// The whole pictures that a webcam sends in `seconds`, without the one that was on its way at the start. From the USB
     /// video class 1.0, 2.4.3.3.
     pub fn usb_pictures(&mut self, address: u8, seconds: f64) -> Result<Vec<Vec<u8>>, String> {
+        self.start_pictures(address);
+        self.usb_until(seconds, |_| false)?;
+        self.end_pictures()
+    }
+    /// As `usb_pictures`, while the computer does other things: from here to `end_pictures`.
+    pub fn start_pictures(&mut self, address: u8) {
         let speed = self.bus.per.usb.host.device.as_ref().map(|d| d.speed);
         let frame = match speed {
             Some(Speed::Full) => 1_000_000,
             _ => 125_000,
         };
-        let packets = self.usb_stream(address, frame, seconds)?;
+        self.bus.per.usb.host.open(address, frame);
+    }
+    pub fn end_pictures(&mut self) -> Result<Vec<Vec<u8>>, String> {
+        let stream = self.bus.per.usb.host.close();
+        let packets = stream.map_or(vec![], |s| s.packets);
         // The first one may have begun before
         let (mut found, mut picture, mut whole) = (vec![], vec![], false);
         let mut last = None;

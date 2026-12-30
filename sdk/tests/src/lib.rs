@@ -1,5 +1,6 @@
 //! Runs an example app or a game in the emulator, for the tests in `tests/`.
 mod camera;
+pub mod disk;
 mod silence;
 pub use camera::*;
 pub use silence::*;

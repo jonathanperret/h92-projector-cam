@@ -755,7 +755,7 @@ impl State {
             }
             send_sound(d);
         } else if n == TO_COMPUTER {
-            if d.len() > largest() {
+            if d.len() > bulk_packet() {
                 return Err(UsbError::BufferOverflow);
             }
             if self.waiting >> FROM_COMPUTER & 1 != 0 {
@@ -820,8 +820,8 @@ pub fn speed() -> Speed {
         Speed::High
     }
 }
-/// The largest bulk packet at the speed of the bus
-fn largest() -> usize {
+/// The largest bulk packet at the speed of the bus. A shorter one ends a transfer.
+pub fn bulk_packet() -> usize {
     match speed() {
         Speed::Full => 64,
         Speed::High => 512,

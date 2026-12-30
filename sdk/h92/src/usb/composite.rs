@@ -6,6 +6,7 @@
 //! sound's second one 3: the controller looks at the settings of these.
 //!
 //! All of it runs in the USB interrupt, so nothing here may wait. What takes longer belongs in the app's own time.
+use super::disk::Disk;
 use super::link::Link;
 use super::webcam::Webcam;
 use super::{identity, interrupt, Bus, Irq, Speed};
@@ -35,18 +36,20 @@ pub(crate) trait Function: UsbClass<Bus> {
 
 pub(crate) struct Functions {
     pub webcam: Webcam,
+    pub disk: Disk,
     pub link: Link,
 }
 impl Functions {
     fn new(bus: &'static UsbBusAllocator<Bus>) -> Functions {
         Functions {
             webcam: Webcam::new(bus),
+            disk: Disk::new(bus),
             link: Link::new(),
         }
     }
     /// In the order of their interfaces
-    fn all(&mut self) -> [&mut dyn Function; 2] {
-        [&mut self.webcam, &mut self.link]
+    fn all(&mut self) -> [&mut dyn Function; 3] {
+        [&mut self.webcam, &mut self.disk, &mut self.link]
     }
 }
 
@@ -247,8 +250,8 @@ impl Composite {
     pub fn serve(&mut self) {
         loop {
             // No heap here: this also runs after a panic
-            let [webcam, link] = self.functions.all();
-            if !self.device.poll(&mut [&mut self.layout, webcam, link]) {
+            let [webcam, disk, link] = self.functions.all();
+            if !self.device.poll(&mut [&mut self.layout, webcam, disk, link]) {
                 break;
             }
         }

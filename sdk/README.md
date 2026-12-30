@@ -287,18 +287,40 @@ emulator only.
 The camera identifies itself as `1209:0001`, which [pid.codes](https://pid.codes/1209/0001/) keeps for
 tests of one's own. A device that is given to others needs an identity of its own.
 
-## A disk of the computer
+## Webcam, disk and text on the computer
 
-`h.usb.disk(&mut h.card, || h.keys.poll().is_some())` shows the card to the computer until it is
-ejected or a key is pressed: [card_reader.rs](h92/examples/card_reader.rs). Anything made of blocks
-of 512 bytes can take the card's place: implement `h92::usb::Blocks`. USB does one thing at a time,
-the serial port or the disk; a serial port that was there comes back after the disk.
+```rust
+h.usb.connect();                                    // one device with everything
+h.usb.webcam(&mut h.sensor, &mut h.i2c)?;           // again and again: pictures, if they are wanted
+let n = h.usb.read(&mut buffer);                    // text from the computer; println! goes there
+
+let mut lent = h.usb.lend(&mut h.card).unwrap();    // the card as a disk
+while lent.step() {                                 // until the computer ejects it
+    lent.usb().webcam(&mut h.sensor, &mut h.i2c)?;  // the rest goes on
+}
+```
+
+The computer sees one USB device, always the same: a webcam, a disk and [the link](../tools/usb_link.py).
+It works in the interrupt; what takes longer is done in the calls above.
+
+- **The webcam** sends JPEG pictures of 960 x 720. The sensor is on only while a program on the
+  computer takes them. [usb_webcam.rs](h92/examples/usb_webcam.rs)
+- **The disk** is empty until something is lent. The computer reads and writes it as it likes, so the
+  card's files are out of reach meanwhile. Drop `lent` only when the computer has ejected the disk
+  or is gone: it may have more to write. Anything made of blocks of 512 bytes can take the card's
+  place: implement `h92::usb::Blocks`. [usb_share.rs](h92/examples/usb_share.rs)
+- **The link** needs a program on the computer: `python tools/usb_link.py` shows what the app
+  prints, `send TEXT` sends to it, `leave` ends the app and brings the loader for the next one.
+
+`h.usb.disk(&mut h.card, || h.keys.poll().is_some())` is the disk alone, in one call:
+[card_reader.rs](h92/examples/card_reader.rs). A serial port that was there goes for that time.
+Tested in the emulator only.
 
 ## Other USB devices
 
 `h.usb.bus(speed)` is the bus for any other class made for the crate
 [usb-device](https://docs.rs/usb-device). The hardware has one bulk endpoint each way, which share
-a queue, and three interrupt endpoints to the computer; isochronous ones are not supported.
+a queue, and to the computer three interrupt endpoints and two isochronous ones, for sound and video.
 
 **At the start of every app the camera leaves the USB bus**, so that the computer sees the stock
 firmware's disk go.

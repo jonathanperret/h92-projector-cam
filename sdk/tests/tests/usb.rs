@@ -1,5 +1,6 @@
 //! The USB driver and the serial port, with the emulator's computer at the other end of the cable.
-use h92_app_tests::{Camera, SECOND, assert_loud, assert_silent, elf, open_music, song, stock_firmware};
+use disk::{command as scsi, move_blocks};
+use h92_app_tests::{Camera, SECOND, assert_loud, assert_silent, disk, elf, open_music, song, stock_firmware};
 use h92emu::cardimage;
 use h92emu::computer::{Device, Failure, Speed};
 use h92emu::image::{dumps_dir, load, patch_usb_unlock};
@@ -289,8 +290,8 @@ fn the_disk_whatever_the_card() {
         // The card, if there is one, is there for the computer
         let has = c.m.bus.per.sdc.card.is_some();
         c.run(3 * SECOND);
-        scsi_at(&mut c, 2, &[0; 6], Ok(0)); // may say that the card has changed
-        assert_eq!(scsi_at(&mut c, 2, &[0; 6], Ok(0)).1, has);
+        scsi(&mut c, &[0; 6], Ok(0)); // may say that the card has changed
+        assert_eq!(scsi(&mut c, &[0; 6], Ok(0)).1, has);
         c.m.take_over(&elf("usb_serial", false)).unwrap();
         assert_eq!(after_an_unplug(&mut c, 3.0).id(), OURS);
     }
@@ -307,47 +308,13 @@ fn memory_commands(c: &mut Camera) {
     };
     let seven = [1, 2, 3, 4, 5, 6, 7];
     let answer = (seven.iter().map(|b| *b as u16).sum::<u16>() ^ 0x4750).to_be_bytes();
-    let got = scsi_at(c, 2, &command([0xf0, 0xf0], &seven), Ok(2));
+    let got = scsi(c, &command([0xf0, 0xf0], &seven), Ok(2));
     assert_eq!(got, (answer.to_vec(), true));
     let word = [0x12, 0x34, 0x56, 0x78];
-    assert!(scsi_at(c, 2, &command([0xfd, 0x2a], &at), Err(&word)).1);
+    assert!(scsi(c, &command([0xfd, 0x2a], &at), Err(&word)).1);
     assert_eq!(c.m.bus.peek32(0x70_0000), 0x1234_5678);
-    let got = scsi_at(c, 2, &command([0xfd, 0x28], &at), Ok(4));
+    let got = scsi(c, &command([0xfd, 0x28], &at), Ok(4));
     assert_eq!(got, (word.to_vec(), true));
-}
-
-/// A command to a disk, with data to the computer (`Ok(length)`) or from it: the data, and whether it worked
-fn scsi(c: &mut Camera, command: &[u8], data: Result<usize, &[u8]>) -> (Vec<u8>, bool) {
-    scsi_at(c, OUT, command, data)
-}
-fn scsi_at(c: &mut Camera, out: u8, command: &[u8], data: Result<usize, &[u8]>) -> (Vec<u8>, bool) {
-    let length = data.unwrap_or_else(|d| d.len());
-    let mut w = b"USBC\x01\x02\x03\x04".to_vec();
-    w.extend((length as u32).to_le_bytes());
-    w.extend([(data.is_ok() as u8) << 7, 0, command.len() as u8]);
-    w.extend(command);
-    w.resize(31, 0);
-    c.m.usb_out(out, &w, 1.0).unwrap();
-    let got = match data {
-        Ok(0) => vec![],
-        Ok(n) => c.m.usb_in(IN, n, 2.0).unwrap(),
-        Err(d) => c.m.usb_out(out, d, 2.0).unwrap(),
-    };
-    let status = c.m.usb_in(IN, 13, 2.0).unwrap();
-    assert_eq!(status[..8], *b"USBS\x01\x02\x03\x04");
-    let rest = u32::from_le_bytes(status[8..12].try_into().unwrap()) as usize;
-    if data.is_ok() {
-        assert_eq!(rest, length - got.len());
-    }
-    (got, status[12] == 0)
-}
-fn move_blocks(command: u8, block: u32, n: u16) -> Vec<u8> {
-    let mut c = vec![command, 0];
-    c.extend(block.to_be_bytes());
-    c.push(0);
-    c.extend(n.to_be_bytes());
-    c.push(0);
-    c
 }
 
 #[test]
@@ -356,11 +323,15 @@ fn card_reader() {
     let mut c = Camera::with_app(Some(card.clone()), &elf("card_reader", true));
     c.m.plug_in_computer();
     let d = c.m.enumerated(3.0).unwrap();
-    assert_eq!((d.id(), d.configuration.len()), (OURS, 32));
-    assert_eq!(c.m.control_in([0xa1, 0xfe, 0, 0, 0, 0, 1, 0]).unwrap(), [0]);
+    assert_eq!(d.id(), OURS);
+    assert_eq!(c.m.control_in([0xa1, 0xfe, 0, 0, 2, 0, 1, 0]).unwrap(), [0]);
 
     let (id, ok) = scsi(&mut c, &[0x12, 0, 0, 0, 36, 0], Ok(36));
     assert!(ok && id.len() == 36 && id[8..].starts_with(b"H92 SDK "));
+    // Not the disk of before: that is said once
+    assert!(!scsi(&mut c, &[0; 6], Ok(0)).1);
+    let sense = scsi(&mut c, &[3, 0, 0, 0, 18, 0], Ok(18)).0;
+    assert_eq!((sense[2], sense[12]), (6, 0x28));
     assert!(scsi(&mut c, &[0; 6], Ok(0)).1);
     // Shorter than asked for
     assert_eq!(
@@ -386,6 +357,7 @@ fn card_reader() {
     assert_eq!(scsi(&mut c, &move_blocks(0x28, 4095, 1), Ok(512)).0, card[4095 * 512..]);
 
     c.m.bus.per.sdc.card = None;
+    c.run(SECOND / 2);
     assert!(!scsi(&mut c, &[0; 6], Ok(0)).1);
     assert!(scsi(&mut c, &[0x1b, 0, 0, 0, 2, 0], Ok(0)).1);
     c.until_said(SECOND, "Ejected");

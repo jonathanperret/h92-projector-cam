@@ -1,15 +1,21 @@
 //! The camera as a disk of the computer: the USB mass-storage class, bulk-only transport, with the SCSI commands that
 //! computers send to a memory card.
-use super::{identity, Bus, Speed, Usb};
+//!
+//! The interrupt talks to the computer, and never waits for the card: [`Lent::step`] reads and writes the card in the app's
+//! time. Two buffers go to and fro between them. While nothing is lent, the disk says that it has no medium.
+use super::composite::{self, Descriptors, Function, Kept};
+use super::{Bus, Speed, Usb};
 use crate::card::{BlockError, Card, BLOCK};
+use crate::{Instant, Micros};
+use alloc::vec::Vec;
+use gpcv2247f::usb::bulk_packet;
 use usb_device::class_prelude::*;
 use usb_device::control::{Recipient, RequestType};
-use usb_device::device::UsbDevice;
 
-/// Something made of blocks of 512 bytes, for [`Usb::disk`].
+/// Something made of blocks of 512 bytes, for [`Usb::lend`].
 pub trait Blocks {
     type Error;
-    /// How many there are. Asked before each command that needs it: an error means that there is no card just now.
+    /// How many there are. Asked a few times a second: an error means that there is no card just now.
     fn count(&mut self) -> Result<u32, Self::Error>;
     /// `to` is one or more whole blocks.
     fn read(&mut self, block: u32, to: &mut [u8]) -> Result<(), Self::Error>;
@@ -28,112 +34,101 @@ impl Blocks for Card {
     }
 }
 
-const PACKET: usize = 64;
-/// Blocks moved at once
-const SOME: usize = 16;
+/// Bytes moved at once between a buffer and the card
+const SOME: usize = 16 * BLOCK;
+/// The largest packet, at high speed
+const PACKET: usize = 512;
 
-/// Why a command stops half-way
-#[derive(Debug, PartialEq, Eq)]
-enum Halt {
-    /// The computer has started again: a bus reset, or the reset of the class
-    Restarted,
-    /// The app wants its camera back
-    Ended,
+/// Who works with a buffer. Its memory is away while the app does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Turn {
+    #[default]
+    App,
+    Usb,
 }
-
-struct Class<'a> {
-    interface: InterfaceNumber,
-    to_computer: EndpointIn<'a, Bus>,
-    from_computer: EndpointOut<'a, Bus>,
-    restarted: bool,
-}
-impl UsbClass<Bus> for Class<'_> {
-    fn get_configuration_descriptors(&self, w: &mut DescriptorWriter) -> usb_device::Result<()> {
-        // Mass storage, SCSI, bulk-only
-        w.interface(self.interface, 8, 6, 0x50)?;
-        w.endpoint(&self.to_computer)?;
-        w.endpoint(&self.from_computer)
-    }
-    fn reset(&mut self) {
-        self.restarted = true;
-    }
-    fn control_in(&mut self, x: ControlIn<Bus>) {
-        const GET_MAX_LUN: u8 = 0xFE;
-        if self.ours(x.request()) && x.request().request == GET_MAX_LUN {
-            let _ = x.accept_with(&[0]);
-        }
-    }
-    fn control_out(&mut self, x: ControlOut<Bus>) {
-        const RESET: u8 = 0xFF;
-        if self.ours(x.request()) && x.request().request == RESET {
-            self.restarted = true;
-            let _ = x.accept();
-        }
-    }
-}
-impl Class<'_> {
-    fn ours(&self, r: &control::Request) -> bool {
-        r.request_type == RequestType::Class
-            && r.recipient == Recipient::Interface
-            && r.index == u8::from(self.interface) as u16
-    }
+#[derive(Default)]
+struct Buffer {
+    memory: Vec<u8>,
+    turn: Turn,
+    /// Bytes that count; those that have gone to the computer
+    len: usize,
+    sent: usize,
 }
 
-struct Link<'a, F> {
-    device: UsbDevice<'a, Bus>,
-    class: Class<'a>,
-    end: F,
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Stage {
+    /// The next command is waited for
+    #[default]
+    Command,
+    Answer([u8; 36], usize),
+    /// From the card to the computer; from the computer to the card
+    Read,
+    Write,
+    /// So many bytes from the computer that nobody wants
+    Refuse(usize),
+    /// An empty packet ends an answer that is shorter than the computer thinks
+    Short,
+    Status,
 }
-impl<F: FnMut() -> bool> Link<'_, F> {
-    /// Serves USB, and tries `f` until it has worked.
-    fn until<T>(&mut self, mut f: impl FnMut(&mut Class) -> usb_device::Result<T>) -> Result<T, Halt> {
-        loop {
-            while self.device.poll(&mut [&mut self.class]) {}
-            if self.class.restarted {
-                return Err(Halt::Restarted);
-            }
-            if let Ok(v) = f(&mut self.class) {
-                return Ok(v);
-            }
-            if (self.end)() {
-                return Err(Halt::Ended);
-            }
-        }
-    }
-    fn send(&mut self, d: &[u8]) -> Result<(), Halt> {
-        d.chunks(PACKET).try_for_each(|p| self.send_packet(p))
-    }
-    fn send_packet(&mut self, p: &[u8]) -> Result<(), Halt> {
-        self.until(|c| c.to_computer.write(p)).map(|_| ())
-    }
-    /// Fills `to`, or less if a short packet comes.
-    fn receive(&mut self, to: &mut [u8]) -> Result<usize, Halt> {
-        let mut n = 0;
-        while n < to.len() {
-            let mut packet = [0; PACKET];
-            let got = self.until(|c| c.from_computer.read(&mut packet))?;
-            let part = got.min(to.len() - n);
-            to[n..n + part].copy_from_slice(&packet[..part]);
-            n += part;
-            if got < PACKET {
-                break;
-            }
-        }
-        Ok(n)
-    }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Work {
+    Read,
+    Write,
+    /// To be written, but something went wrong before
+    Leave,
+}
+/// What the app has to do for the disk
+struct Job {
+    work: Work,
+    /// The command that it is for, since the computer may begin again meanwhile
+    command: u32,
+    buffer: usize,
+    memory: Vec<u8>,
+    block: u32,
+    len: usize,
+}
+
+pub(crate) struct Disk {
+    interface: u8,
+    to_computer: EndpointIn<'static, Bus>,
+    from_computer: EndpointOut<'static, Bus>,
+    kept: Kept,
+    /// The number of blocks, while a disk is lent
+    count: Option<u32>,
+    /// The computer must hear that it is not the disk of before
+    changed: bool,
+    ejected: bool,
+    sense: Sense,
+    stage: Stage,
+    command: u32,
+    wrapper: Wrapper,
+    failure: Option<Sense>,
+    /// The next block for the app, and how many it has to move
+    block: u32,
+    blocks: u32,
+    /// Bytes that the computer has sent or taken, those that the status counts, and those that are still to come
+    passed: usize,
+    moved: usize,
+    to_come: usize,
+    buffers: [Buffer; 2],
+    /// The buffer that each side uses next
+    usb: usize,
+    app: usize,
 }
 
 /// What a command reports when it fails: sense key and additional code
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Sense(u8, u8);
 const NO_CARD: Sense = Sense(2, 0x3A);
+const CHANGED: Sense = Sense(6, 0x28);
 const READ_FAILED: Sense = Sense(3, 0x11);
 const WRITE_FAILED: Sense = Sense(3, 0x0C);
 const UNKNOWN_COMMAND: Sense = Sense(5, 0x20);
 const OUT_OF_RANGE: Sense = Sense(5, 0x21);
 
 /// The computer's command (command block wrapper)
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Wrapper {
     tag: [u8; 4],
     /// Bytes that the computer will send or take
@@ -223,72 +218,308 @@ fn plan(c: &[u8; 16], last: Sense, count: Option<u32>) -> Result<Action, Sense> 
     })
 }
 
-impl<F: FnMut() -> bool> Link<'_, F> {
-    /// One command, from its wrapper to its status. True when the disk is ejected.
-    fn command(&mut self, disk: &mut impl Blocks, sense: &mut Sense) -> Result<bool, Halt> {
-        let mut wrapper = [0; PACKET];
-        let n = self.until(|c| c.from_computer.read(&mut wrapper))?;
-        let Some(w) = Wrapper::parse(&wrapper[..n]) else {
-            // The computer resets the disk when no answer comes
-            return Ok(false);
-        };
-        let count = disk.count().ok();
-        let action = plan(&w.command, *sense, count);
-        let ejected = action == Ok(Action::Eject);
-        let mut buffer = alloc::vec![0; SOME * BLOCK];
-        // What moved; what the status counts; what went wrong
-        let (mut moved, mut failure) = (0, None);
-        match action {
-            Ok(Action::Answer(d, n)) if w.to_computer => {
-                moved = n.min(w.length);
-                self.send(&d[..moved])?;
-            }
-            Ok(Action::Read(first, blocks)) if w.to_computer => {
-                let blocks = blocks.min((w.length / BLOCK) as u32);
-                for at in (0..blocks).step_by(SOME) {
-                    let part = &mut buffer[..(blocks - at).min(SOME as u32) as usize * BLOCK];
-                    if disk.read(first + at, part).is_err() {
-                        failure = Some(READ_FAILED);
-                        break;
-                    }
-                    self.send(part)?;
-                    moved += part.len();
-                }
-            }
-            Ok(Action::Write(first, blocks)) if !w.to_computer => {
-                let blocks = blocks.min((w.length / BLOCK) as u32);
-                for at in (0..blocks).step_by(SOME) {
-                    let part = &mut buffer[..(blocks - at).min(SOME as u32) as usize * BLOCK];
-                    let n = self.receive(part)?;
-                    moved += n;
-                    if n < part.len() || disk.write(first + at, part).is_err() {
-                        failure = Some(WRITE_FAILED);
-                        break;
-                    }
-                }
-            }
-            Ok(_) => {}
-            Err(e) => failure = Some(e),
+impl Disk {
+    pub fn new(bus: &'static UsbBusAllocator<Bus>) -> Disk {
+        // The most at full speed; the descriptors have the size for each speed
+        let size = 64;
+        Disk {
+            interface: 0,
+            to_computer: bus.bulk(size),
+            from_computer: bus.bulk(size),
+            kept: Kept::default(),
+            count: None,
+            changed: false,
+            ejected: false,
+            sense: Sense::default(),
+            stage: Stage::default(),
+            command: 0,
+            wrapper: Wrapper::default(),
+            failure: None,
+            block: 0,
+            blocks: 0,
+            passed: 0,
+            moved: 0,
+            to_come: 0,
+            buffers: Default::default(),
+            usb: 0,
+            app: 0,
         }
-        if w.to_computer {
-            // Less than the computer wants ends with a short packet. The other way that the class allows is a stall,
-            // which this controller handles by itself in ways that are not known well.
-            if moved < w.length && moved % PACKET == 0 {
-                self.send_packet(&[])?;
-            }
+    }
+    fn is_ours(&self, r: &control::Request) -> bool {
+        (r.request_type, r.recipient) == (RequestType::Class, Recipient::Interface) && r.index == self.interface as u16
+    }
+    /// The computer begins again.
+    fn restart(&mut self) {
+        self.stage = Stage::Command;
+        self.command = self.command.wrapping_add(1);
+    }
+
+    fn begin(&mut self, w: Wrapper) {
+        self.restart();
+        self.wrapper = w;
+        (self.passed, self.moved, self.to_come, self.failure) = (0, 0, 0, None);
+        const INQUIRY: u8 = 0x12;
+        const REQUEST_SENSE: u8 = 3;
+        let anyway = [INQUIRY, REQUEST_SENSE].contains(&w.command[0]);
+        let action = if self.changed && self.count.is_some() && !anyway {
+            self.changed = false;
+            Err(CHANGED)
         } else {
-            let mut taken = moved;
-            while taken < w.length {
-                let n = (w.length - taken).min(buffer.len());
-                match self.receive(&mut buffer[..n])? {
-                    0 => break,
-                    n => taken += n,
+            plan(&w.command, self.sense, self.count)
+        };
+        let blocks = |n: u32| n.min((w.length / BLOCK) as u32);
+        self.stage = match action {
+            Ok(Action::Answer(d, n)) if w.to_computer => Stage::Answer(d, n.min(w.length)),
+            Ok(Action::Read(first, n)) if w.to_computer => {
+                (self.block, self.blocks) = (first, blocks(n));
+                self.give_buffers(Turn::App);
+                Stage::Read
+            }
+            Ok(Action::Write(first, n)) if !w.to_computer => {
+                (self.block, self.blocks) = (first, blocks(n));
+                self.to_come = self.blocks as usize * BLOCK;
+                self.give_buffers(Turn::Usb);
+                Stage::Write
+            }
+            Ok(action) => {
+                self.ejected |= action == Action::Eject;
+                self.after_data()
+            }
+            Err(e) => {
+                self.failure = Some(e);
+                self.after_data()
+            }
+        };
+    }
+    fn give_buffers(&mut self, turn: Turn) {
+        (self.usb, self.app) = (0, 0);
+        for b in &mut self.buffers {
+            (b.turn, b.len, b.sent) = (turn, 0, 0);
+        }
+    }
+    /// What comes once all data that count have moved
+    fn after_data(&self) -> Stage {
+        let left = self.wrapper.length.saturating_sub(self.passed);
+        match self.wrapper.to_computer {
+            // The other way that the class allows is a stall, which this controller handles by itself in ways that are
+            // not known well
+            true if left > 0 && self.passed.is_multiple_of(bulk_packet()) => Stage::Short,
+            false if left > 0 => Stage::Refuse(left),
+            _ => Stage::Status,
+        }
+    }
+
+    /// Does what can be done now. Whether there may be more.
+    fn go_on(&mut self) -> bool {
+        match self.stage {
+            Stage::Command => {
+                let mut packet = [0; PACKET];
+                let Ok(n) = self.from_computer.read(&mut packet) else {
+                    return false;
+                };
+                // The computer resets the disk when no answer comes
+                if let Some(w) = Wrapper::parse(&packet[..n]) {
+                    self.begin(w);
                 }
+                true
+            }
+            Stage::Answer(d, n) => {
+                let sent = n == 0 || self.to_computer.write(&d[..n]).is_ok();
+                if sent {
+                    (self.passed, self.moved) = (n, n);
+                    self.stage = self.after_data();
+                }
+                sent
+            }
+            Stage::Read => self.send(),
+            Stage::Write => self.receive(),
+            Stage::Refuse(left) => {
+                let mut packet = [0; PACKET];
+                let Ok(n) = self.from_computer.read(&mut packet) else {
+                    return false;
+                };
+                self.stage = match left.saturating_sub(n) {
+                    left if left > 0 && n == bulk_packet() => Stage::Refuse(left),
+                    _ => Stage::Status,
+                };
+                true
+            }
+            Stage::Short => {
+                let sent = self.to_computer.write(&[]).is_ok();
+                if sent {
+                    self.stage = Stage::Status;
+                }
+                sent
+            }
+            Stage::Status => {
+                let status = self.wrapper.status(self.moved, self.failure.is_some());
+                let sent = self.to_computer.write(&status).is_ok();
+                if sent {
+                    self.sense = self.failure.unwrap_or_default();
+                    self.stage = Stage::Command;
+                }
+                sent
             }
         }
-        *sense = failure.unwrap_or_default();
-        self.send(&w.status(moved, failure.is_some()))?;
-        Ok(ejected)
+    }
+    fn send(&mut self) -> bool {
+        let b = &mut self.buffers[self.usb];
+        if b.turn == Turn::App {
+            // With nothing left for the app either, all has gone
+            if self.blocks == 0 {
+                self.stage = self.after_data();
+            }
+            return self.blocks == 0;
+        }
+        let end = b.len.min(b.sent + bulk_packet());
+        if self.to_computer.write(&b.memory[b.sent..end]).is_err() {
+            return false;
+        }
+        self.passed += end - b.sent;
+        self.moved = self.passed;
+        b.sent = end;
+        if end == b.len {
+            b.turn = Turn::App;
+            self.usb ^= 1;
+        }
+        true
+    }
+    fn receive(&mut self) -> bool {
+        if self.to_come == 0 {
+            let done = self.buffers.iter().all(|b| b.turn == Turn::Usb);
+            if done {
+                self.stage = self.after_data();
+            }
+            return done;
+        }
+        let b = &mut self.buffers[self.usb];
+        // The memory may still be with the app, for a command of before
+        if b.turn == Turn::App || b.memory.is_empty() {
+            return false;
+        }
+        let mut packet = [0; PACKET];
+        let Ok(n) = self.from_computer.read(&mut packet) else {
+            return false;
+        };
+        let part = n.min(self.to_come);
+        b.memory[b.len..b.len + part].copy_from_slice(&packet[..part]);
+        b.len += part;
+        self.passed += n;
+        self.to_come -= part;
+        if n < bulk_packet() {
+            // The computer has no more, whatever it said
+            self.to_come = 0;
+        }
+        if self.to_come == 0 || b.len == SOME {
+            b.turn = Turn::App;
+            self.usb ^= 1;
+        }
+        true
+    }
+
+    /// The app asks for work.
+    fn job(&mut self) -> Option<Job> {
+        let work = match self.stage {
+            Stage::Read if self.blocks > 0 => Work::Read,
+            Stage::Write if self.failure.is_some() => Work::Leave,
+            Stage::Write => Work::Write,
+            _ => return None,
+        };
+        let b = &mut self.buffers[self.app];
+        if b.turn == Turn::Usb || b.memory.is_empty() {
+            return None;
+        }
+        Some(Job {
+            work,
+            command: self.command,
+            buffer: self.app,
+            memory: core::mem::take(&mut b.memory),
+            block: self.block,
+            len: match work {
+                Work::Read => SOME.min(self.blocks as usize * BLOCK),
+                _ => b.len,
+            },
+        })
+    }
+    fn done(&mut self, job: Job, worked: bool) {
+        let b = &mut self.buffers[job.buffer];
+        b.memory = job.memory;
+        if job.command != self.command {
+            return;
+        }
+        let blocks = (job.len / BLOCK) as u32;
+        self.block += blocks;
+        self.blocks = self.blocks.saturating_sub(blocks);
+        match job.work {
+            Work::Read if !worked => {
+                // The buffer stays with the app, and what is in the other one goes out
+                (self.failure, self.blocks) = (Some(READ_FAILED), 0);
+                return;
+            }
+            Work::Write if !worked => self.failure = Some(WRITE_FAILED),
+            Work::Write => self.moved += job.len,
+            Work::Read | Work::Leave => {}
+        }
+        (b.turn, b.sent) = (Turn::Usb, 0);
+        b.len = if job.work == Work::Read { job.len } else { 0 };
+        self.app ^= 1;
+    }
+    fn set_count(&mut self, count: Option<u32>) {
+        if count != self.count {
+            (self.count, self.changed) = (count, true);
+        }
+    }
+    /// Nothing is lent any more: a command that is under way fails.
+    fn take_back(&mut self) -> [Buffer; 2] {
+        self.set_count(None);
+        if matches!(self.stage, Stage::Read | Stage::Write) {
+            (self.failure, self.blocks, self.to_come) = (Some(NO_CARD), 0, 0);
+            self.stage = self.after_data();
+        }
+        core::mem::take(&mut self.buffers)
+    }
+}
+impl UsbClass<Bus> for Disk {
+    fn reset(&mut self) {
+        self.restart();
+    }
+    fn control_in(&mut self, x: ControlIn<Bus>) {
+        const GET_MAX_LUN: u8 = 0xFE;
+        if self.is_ours(x.request()) && x.request().request == GET_MAX_LUN {
+            self.kept.answer(x, [0].into());
+        }
+    }
+    fn control_out(&mut self, x: ControlOut<Bus>) {
+        const RESET: u8 = 0xFF;
+        if self.is_ours(x.request()) && x.request().request == RESET {
+            self.restart();
+            let _ = x.accept();
+        }
+    }
+}
+impl Function for Disk {
+    fn interfaces(&self) -> u8 {
+        1
+    }
+    fn place(&mut self, first: u8) {
+        self.interface = first;
+    }
+    fn describe(&self, d: &mut Descriptors) {
+        let size = match d.speed() {
+            Speed::Full => 64,
+            Speed::High => 512,
+        };
+        // Mass storage, SCSI, bulk-only
+        d.interface(self.interface, 0, [8, 6, 0x50]);
+        d.endpoint(&self.to_computer, size, 0, &[]);
+        d.endpoint(&self.from_computer, size, 0, &[]);
+    }
+    fn setting(&mut self, _: &Bus, _: u8, _: u8) {
+        // A new configuration
+        self.restart();
+    }
+    fn work(&mut self, _: &Bus) {
+        while self.go_on() {}
     }
 }
 
@@ -303,40 +534,114 @@ pub enum DiskEnd {
     InUse,
 }
 
+/// How often a card that comes or goes is looked for
+const LOOK: Micros = Micros::from_millis(250);
+
+/// A disk that the computer has, from [`Usb::lend`]. It has it until this is dropped: then the computer is told that there
+/// is no medium. Drop it only once the computer has ejected the disk, or is gone, or the owner insists: the computer
+/// may have more to write.
+pub struct Lent<'a, B: Blocks> {
+    usb: &'a mut Usb,
+    disk: &'a mut B,
+    looked: Instant,
+}
+impl<B: Blocks> Lent<'_, B> {
+    /// Reads or writes a piece of the disk, if the computer wants one: to be called again and again. False once the
+    /// computer has ejected the disk.
+    pub fn step(&mut self) -> bool {
+        if let Some(mut job) = composite::with(|d| d.functions.disk.job()).flatten() {
+            let part = &mut job.memory[..job.len];
+            let worked = match job.work {
+                _ if part.is_empty() => true,
+                _ if part.len() % BLOCK != 0 => false,
+                Work::Read => self.disk.read(job.block, part).is_ok(),
+                Work::Write => self.disk.write(job.block, part).is_ok(),
+                Work::Leave => false,
+            };
+            composite::with(|d| {
+                d.functions.disk.done(job, worked);
+                d.serve();
+            });
+        } else if self.looked.elapsed() >= LOOK {
+            self.looked = Instant::now();
+            let count = self.disk.count().ok();
+            composite::with(|d| d.functions.disk.set_count(count));
+        }
+        // The status of the command goes first
+        let ejected = composite::with(|d| d.functions.disk.ejected && d.functions.disk.stage == Stage::Command);
+        ejected != Some(true)
+    }
+    /// For [`Usb::webcam`] and the text of the link, while the disk is lent.
+    pub fn usb(&mut self) -> &mut Usb {
+        self.usb
+    }
+}
+impl<B: Blocks> Drop for Lent<'_, B> {
+    fn drop(&mut self) {
+        // The memory is freed out here
+        drop(composite::with(|d| d.functions.disk.take_back()));
+    }
+}
+
 impl Usb {
-    /// Shows `disk` to the computer as a removable disk, until the computer ejects it or `end` gives true; it is asked all
-    /// the time while there is nothing to do. The computer reads and **writes** the blocks as it likes: the app must not
-    /// use the card's files meanwhile, nor keep what it knew of them.
+    /// Lends `disk` to the computer as a removable disk, beside the webcam and the link; connects first if that was not
+    /// done. The computer reads and **writes** the blocks as it likes: the app must not keep what it knew of the card's
+    /// files. `None` if [`Usb::bus`] has given the socket away.
+    ///
+    /// ```ignore
+    /// let mut lent = h.usb.lend(&mut h.card).unwrap();
+    /// while lent.step() {
+    ///     lent.usb().webcam(&mut h.sensor, &mut h.i2c)?;
+    /// }
+    /// ```
+    pub fn lend<'a, B: Blocks>(&'a mut self, disk: &'a mut B) -> Option<Lent<'a, B>> {
+        if !self.try_connect() {
+            return None;
+        }
+        let buffers = [(); 2].map(|_| Buffer {
+            memory: alloc::vec![0; SOME],
+            ..Buffer::default()
+        });
+        let count = disk.count().ok();
+        composite::with(|d| {
+            let d = &mut d.functions.disk;
+            (d.buffers, d.ejected) = (buffers, false);
+            // The same card may have other files now
+            (d.count, d.changed) = (count, true);
+        });
+        Some(Lent {
+            usb: self,
+            disk,
+            looked: Instant::now(),
+        })
+    }
+
+    /// Lends `disk` ([`Usb::lend`]) until the computer ejects it or `end` gives true; it is asked all the time. If the
+    /// camera was not connected before, it leaves the bus after.
     ///
     /// The serial port, if there is one, goes for that time, and comes back after.
-    pub fn disk(&mut self, disk: &mut impl Blocks, end: impl FnMut() -> bool) -> DiskEnd {
-        let serial = self.stop();
-        let Some(bus) = self.bus(Speed::Full) else {
+    pub fn disk(&mut self, disk: &mut impl Blocks, mut end: impl FnMut() -> bool) -> DiskEnd {
+        let was_connected = composite::with(|_| ()).is_some();
+        let serial = !was_connected && self.stop();
+        let Some(mut lent) = self.lend(disk) else {
             return DiskEnd::InUse;
         };
-        let class = Class {
-            interface: bus.interface(),
-            to_computer: bus.bulk(PACKET as u16),
-            from_computer: bus.bulk(PACKET as u16),
-            restarted: false,
-        };
-        let device = identity(&bus, "H92 projector camera").device_class(0).build();
-        let mut link = Link { device, class, end };
-        let mut sense = Sense::default();
         let why = loop {
-            match link.command(disk, &mut sense) {
-                Ok(true) => break DiskEnd::Ejected,
-                Ok(false) => {}
-                Err(Halt::Ended) => break DiskEnd::Asked,
-                Err(Halt::Restarted) => link.class.restarted = false,
+            if !lent.step() {
+                break DiskEnd::Ejected;
+            }
+            if end() {
+                break DiskEnd::Asked;
             }
         };
         if why == DiskEnd::Ejected {
             // The status goes out before the link does
-            crate::sleep(crate::Micros::from_millis(100));
+            crate::sleep(Micros::from_millis(100));
         }
-        super::disconnect();
-        self.is_free();
+        drop(lent);
+        if !was_connected {
+            self.stop();
+        }
         if serial {
             self.serial();
         }

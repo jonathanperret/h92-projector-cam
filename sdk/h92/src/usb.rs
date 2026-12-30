@@ -46,7 +46,7 @@ mod link;
 mod loader;
 mod webcam;
 
-pub use disk::{Blocks, DiskEnd};
+pub use disk::{Blocks, DiskEnd, Lent};
 pub use driver::{disconnect, Speed, Usb as Bus};
 #[cfg(target_os = "none")]
 pub(crate) use loader::{crc32, run as run_loader};
@@ -102,10 +102,15 @@ impl Usb {
     /// # Panics
     /// If [`Usb::bus`] or [`Usb::serial`] was called before.
     pub fn connect(&mut self) {
-        if composite::with(|_| ()).is_none() {
-            let bus = self.bus(SPEED).expect("USB is in use");
-            composite::start(bus, SPEED);
+        assert!(self.try_connect(), "USB is in use");
+    }
+    fn try_connect(&mut self) -> bool {
+        if composite::with(|_| ()).is_some() {
+            return true;
         }
+        let Some(bus) = self.bus(SPEED) else { return false };
+        composite::start(bus, SPEED);
+        true
     }
     /// Takes what a program on the computer has sent to the app, up to the length of `to`; 0 if nothing has come.
     pub fn read(&mut self, to: &mut [u8]) -> usize {

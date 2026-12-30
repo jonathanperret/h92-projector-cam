@@ -1,4 +1,5 @@
 //! The composite device of `h.usb.connect()`, with the emulator's computer at the other end of the cable.
+use h92_app_tests::disk::{command, move_blocks};
 use h92_app_tests::{Camera, SECOND, elf};
 use h92emu::computer::{Device, Failure};
 
@@ -68,7 +69,11 @@ fn webcam() {
     let d = c.m.enumerated(3.0).unwrap();
     println!("{:x?}", d.configuration);
     let ends: Vec<_> = d.endpoints().iter().map(|e| (e.address, e.kind, e.largest)).collect();
-    assert_eq!(ends, [(0x85, 1, 256), (0x85, 1, 512)]);
+    assert_eq!(ends, [(0x85, 1, 256), (0x85, 1, 512), (0x81, 2, 64), (2, 2, 64)]);
+    // No medium: nothing is lent
+    assert!(!command(&mut c, &[0; 6], Ok(0)).1);
+    let sense = command(&mut c, &[3, 0, 0, 0, 18, 0], Ok(18)).0;
+    assert_eq!((sense[2], sense[12]), (2, 0x3a));
     let choice = c.m.control_in([0xa1, 0x81, 0, 1, 1, 0, 26, 0]).unwrap();
     assert_eq!(choice.len(), 26);
     assert_eq!(c.m.control_in([0xa1, 0x86, 0, 1, 1, 0, 1, 0]).unwrap(), [3]);
@@ -90,4 +95,45 @@ fn webcam() {
         let text = get(&mut c, &d, 1, 4096).unwrap();
         assert_eq!(text, b"pictures: true\r\npictures: false\r\n");
     }
+}
+
+/// The disk is read and written while the pictures of the webcam go by, and the link answers.
+#[test]
+fn everything_at_once() {
+    let card: Vec<u8> = (0..4096 * 512).map(|i: u32| (i ^ i >> 9) as u8).collect();
+    let mut c = Camera::with_app(Some(card.clone()), &elf("usb_share", true));
+    c.m.plug_in_computer();
+    let d = c.m.enumerated(3.0).unwrap();
+    // Said once: this is not the disk of before
+    assert!(!command(&mut c, &[0; 6], Ok(0)).1 && command(&mut c, &[0; 6], Ok(0)).1);
+    c.m.set_interface(1, 2).unwrap();
+    c.m.start_pictures(0x85);
+    c.run(SECOND);
+    let (mut now, start) = (card, c.m.cpu.steps);
+    for i in 0..12u32 {
+        let (block, n) = (100 + 50 * i, 40);
+        let bytes = block as usize * 512..(block + n) as usize * 512;
+        let (read, ok) = command(&mut c, &move_blocks(0x28, block, n as u16), Ok(bytes.len()));
+        assert!(ok && read == now[bytes.clone()], "read {i}");
+        let new: Vec<u8> = (0..bytes.len() as u32).map(|b| (b * 7 + i) as u8).collect();
+        assert!(
+            command(&mut c, &move_blocks(0x2a, block, n as u16), Err(&new)).1,
+            "write {i}"
+        );
+        now[bytes].copy_from_slice(&new);
+        assert_eq!(get(&mut c, &d, 0, 64).unwrap(), b"H92\x01\x00\x10");
+    }
+    let seconds = (c.m.cpu.steps - start) as f64 / SECOND as f64;
+    let pictures = c.m.end_pictures().unwrap();
+    println!("{} pictures; 480 kB of the disk in {seconds:.2} s", pictures.len());
+    assert!(pictures.len() > 5);
+    for p in &pictures {
+        assert!(p.starts_with(&[0xff, 0xd8]) && p.ends_with(&[0xff, 0xd9]));
+    }
+    assert!(c.card() == now);
+    c.m.set_interface(1, 0).unwrap();
+    assert!(command(&mut c, &[0x1b, 0, 0, 0, 2, 0], Ok(0)).1);
+    c.run(SECOND / 5);
+    let text = get(&mut c, &d, 1, 4096).unwrap();
+    assert!(text.ends_with(b"card back\r\n"), "{}", String::from_utf8_lossy(&text));
 }
