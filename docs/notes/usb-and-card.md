@@ -7,9 +7,9 @@ requests, and the one vendor command told below.
 ## The cable
 
 The owner reports: with a USB-C to USB-C cable nothing happens; with a USB-C to USB-A cable and
-an A to C adapter the camera is seen. *Inferred* from that: the camera's socket has no pull-down
-resistors on its CC pins. Not checked on the board
-([open question](../hardware/open-questions.md#camera)). Whether a USB-C charger was tried is not
+an A to C adapter the camera is seen. The cause: the camera's socket has no pull-down resistors on
+its CC pins (stated as certain by the owner, 2026-12-30; how it was checked is not recorded).
+Whether a USB-C charger was tried is not
 recorded. For users: [usb.md](../usb.md).
 
 The owner also reports (2026-12-30) that the short USB-A to USB-C cable supplied with the camera is

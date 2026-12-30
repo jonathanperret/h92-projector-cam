@@ -46,6 +46,9 @@ small hole marked `Reset` beside a narrow slot, at the end of one grip (*seen*,
 [photo](../../../photos/shells-together-side.jpg)): probably that button and the USB socket
 (*inferred*). What the button is wired to is not known.
 
+The USB-C socket has no 5.1 kΩ pull-down resistors on its CC pins, so a USB-C to USB-C cable gives
+the camera no power ([notes](../../notes/usb-and-card.md#the-cable)).
+
 ## Pins
 
 The package's pin numbers are the data sheet's. How to drive a pin: [gpio](../soc/gpio.md).

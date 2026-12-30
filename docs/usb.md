@@ -16,7 +16,7 @@ USB-A to USB-C cable, one that carries data.
 
 **Why USB-C to USB-C fails:** a USB-C port supplies its 5 V only after it detects a device. The
 device shows that it is there with a 5.1 kΩ resistor to ground on each of the two CC pins of its
-socket. The camera most likely lacks these resistors, so a USB-C port behaves as if nothing were
+socket. The camera lacks these resistors, so a USB-C port behaves as if nothing were
 plugged in. A USB-A port supplies 5 V all the time, and a USB-A to USB-C adapter has the resistor
 that the camera lacks.
 
