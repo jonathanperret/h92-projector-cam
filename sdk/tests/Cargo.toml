@@ -12,7 +12,7 @@ bench = false
 
 [dependencies]
 fatfs = { version = "0.3.6", default-features = false, features = ["std", "alloc"] }
-h92emu = { path = "../../emulator" }
+h92emu = { path = "../../emulator", default-features = false }
 
 [dev-dependencies]
 fat = { path = "../fat" }

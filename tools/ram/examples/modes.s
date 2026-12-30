@@ -1,5 +1,5 @@
 @ Parts of the cache that the stock firmware never uses, each under its own argument: write back, the flash through the cache, the lockdown
-@ command. Not yet run on the camera. ONLY WHEN THE OWNER IS THERE to switch the camera off: nothing shows that the chip goes on working.
+@ command. Each ran three times on the camera, which went on working.
 @ Argument 0, write back (bit 2 of R_CACHE_CTRL), on two lines, A in the cache and B not, that hold 1; between the two changes of the mode
 @   the program writes nothing but these. Values: R_CACHE_CTRL in the mode, 7 expected; A in the memory after a write of 2: 1 it stayed in the
 @   cache, 2 it did not; A in the memory after the command 2 on its range: 2 the command writes the line back; B in the memory after a write
@@ -11,6 +11,7 @@
 @   others of its set were read, twice each; what unlocks it: 1 the command 1 on its range, 2 on the line, 3 on the way, 4 the stock firmware's
 @   start of the cache (0x18158), 5 nothing did; the tag then; the ways of the set that four lines fill after that, 4 expected; the first of
 @   these lines, 2 expected: it is what the memory holds.
+@ The camera gives 7 1 2 2 2 0x203; 466 560 12 13870 1 4; 0xC07F1 1 1 0x7FE 4 2.
 @ Result: 1 when done, 2 when R_CACHE_CTRL is not 3 at the end or the line is still locked, 0 when timer F is in use, 0x10 unknown argument,
 @ 0x11 the cache is not as the stock firmware sets it (R_CACHE_CTRL = 3, R_CACHE_CFG = 0), 0x12 the flash is in use; then the values.
 @ Uses a line in each of 12 pages from 0xC400 below the program's page, in the free part of the heap that tools/run_ram.py checks, and puts

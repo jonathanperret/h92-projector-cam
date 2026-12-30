@@ -313,6 +313,14 @@ right results, and put the pointer and the memory back.
   fetches of two instructions ahead, which the emulator did not have.
   `replace` ran later that day, twice with the same result, and showed that rule wrong in one point:
   the line fill of a read is no use of the way. With that of a fetch as a use, the 3728 fit again.
+- **More on the cache, later on 2026-12-30**: ten more tests, the last ones of `cache`, `replace`
+  and `cost` and all of `modes`, ran on the camera; all passed, put everything back, and needed no
+  restart. `single` showed the rule wrong once more: a word fetched ahead is no use of the way. With
+  no line fill as a use, though, the emulator gives 3752 stale words again, from any of 300 states
+  of the cache before. The 24 words are in the two sets where a return goes to the last word of a
+  line; with those line fills alone as uses it gives 3728, and all other results. Why is not known.
+  `tags` was expected to show the page of the code that reads; it shows that of the program that
+  invalidated the cache, also when a copy in another page reads.
 - **`flush` in run_ram.py reads each of its addresses twice in a row**, for that rule: `FD28` loads
   its word once (*read*, `0x10558`), so with one read of each, as before, the eight line fills
   replaced the same way and the code's line could stay (*inferred*). Nothing was lost by it, as

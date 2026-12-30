@@ -37,11 +37,12 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [tone](#tone-a-sound) | 8000 samples, each as computed, at 16000 a second | 16000.1 samples a second; everything put back. **The tone is heard**, softly |
 | [sprite](#sprite-a-small-picture-into-a-larger-one) | Its sequence only: rectangles are not modelled yet | **Rectangle, transparent colour and fill all right**, each of 864 pixels compared; 10752 to 13568 cycles for 512 pixels |
 | [invalidate](#invalidate-see-what-dma-wrote) | The same, but 1024 of 1024 | With nothing done, 64 words of 64 are stale, 996 of 1024, 3728 of 4096; **none after each of the three commands** |
-| [cache](#cache-how-it-works) | The same, corrected after the camera, but for the tags of invalid lines and the counters | **No write-allocate; `0x20000000` is apart; code and data shared**; 16 0 16 16: the [way after the last used one](soc/clocks-power.md#cache) is replaced |
+| [cache](#cache-how-it-works) | The same, corrected after the camera, but for the counters | **No write-allocate; `0x20000000` is apart; code and data shared**; 16 0 16 16: the [way after the last used one](soc/clocks-power.md#cache) is replaced |
 | [replace](#replace-which-way-a-line-fill-replaces) | The same, corrected after the camera | 16 16 0 16, 16 0 16 16, 16 0 16 16, 8 0, twice: **an invalid way first; a write that hits is a use of the way, the line fill of a read is not; fetches ahead bring lines in** |
 | [cost](#cost-of-an-access) | The same less 1 cycle for each load and 3 for the multiplication; 6 a turn for the empty loop | **Read that hits 3 cycles, that misses 20.6, past the cache 19.4; write 2, past the cache 8; internal RAM and timer 8** |
-| [single, tags, counters, cost2, buffer, window](#the-cache-what-is-still-open) | The model's *guesses*; the counters and the write buffer have no model | Not yet run on the camera |
-| [sram, writeback, flashcache, lock](#the-cache-what-is-still-open) | The model's *guesses* | Not yet run on the camera, and only with the owner there |
+| [single, tags, writeback, lock](#the-cache-more-of-it) | The same, corrected after the camera | **Only a hit is a use of the way, not a word fetched ahead; an invalid tag holds the page of the program that invalidated it; write back works, without write-allocate; a locked line stays until its range is invalidated** |
+| [cost2, window, sram, flashcache](#the-cache-more-of-it) | The same costs, less 1 cycle for each load, but for the flash, which is not modelled as slow | **Internal RAM: write 7, fetch 6; flash 610, a line of it 860**; a second read soon after the first takes 560 |
+| [counters, buffer](#the-cache-more-of-it) | Neither has a model | **Writes count, accesses past the cache do not; 11 writes in a row at 2 cycles, then 5 each** |
 | [sensor](#sensor-which-image-sensor-is-it) | The same, corrected after the camera | Registers `0x09` to `0x0B`: `0x01`, `0x08`, `0x48`, a JX-H63P |
 | [projector](#projector-lamp-and-fan) | `IOC6` at 1 for 0.2000 s, then 1.0000 s | The same times; **the lamp lights, the fan turns, and the USB logo is projected** |
 | [backlight](#backlight-the-screens-light) | `IOC5` at 0, then at 1 again | The same, the pin reads as it is set; **the screen goes dark and comes back, the projection stays** |
@@ -75,6 +76,7 @@ python3 tools/examples.py --owner-there pllen       # the same: could hang
 python3 tools/examples.py cache cost   # the same; the first opens the cache's tags
 python3 tools/examples.py replace      # the same
 python3 tools/examples.py single tags counters cost2 buffer window  # more on the cache
+python3 tools/examples.py sram writeback flashcache lock            # the same
 python3 tools/tear.py                  # tear: 3 rounds of 8 s to watch; --projector for its panel
 python3 tools/ram/build.py             # after a change in a .s file
 ```
@@ -642,27 +644,26 @@ and writes that hit, that miss, and past the cache; internal RAM; registers.
         bne     1b
 ```
 
-## The cache: what is still open
+## The cache: more of it
 
-Not yet run on the camera. More arguments of the three programs above, and
-[modes.s](../../tools/ram/examples/modes.s); each has a name of its own in
-[examples.py](../../tools/examples.py). The head of each program says what every value would mean.
+More arguments of the three programs above, and [modes.s](../../tools/ram/examples/modes.s); each
+has a name of its own in [examples.py](../../tools/examples.py). The head of each program says what
+every value means.
 
-| Name | Program, argument | What it asks |
-|---|---|---|
-| `single` | [replace.s](../../tools/ram/examples/replace.s), 4 and 5 | Is the line fill of a fetch a use of the way? |
-| `tags` | [cache.s](../../tools/ram/examples/cache.s), 4 and 5 | What do the tags of invalid lines hold, read by code in two different pages? |
-| `counters` | cache.s, 6 | Do the two counters count writes, and accesses past the cache? |
-| `cost2` | [cost.s](../../tools/ram/examples/cost.s), 11 to 14 | Writes to the internal RAM and to registers, a read at `0xD0000000` |
-| `buffer` | cost.s, `0x100` + n and `0x200` + n | How many writes does the write buffer take? |
-| `window` | cost.s, 15 | A read of the flash through `0xB0000000` |
+| Name | Program, argument | What it asks | The camera's answer |
+|---|---|---|---|
+| `single` | [replace.s](../../tools/ram/examples/replace.s), 4 and 5 | Is the line fill of a fetch a use of the way? | 8 0 8 8: not when one word is fetched ahead; 8 0 0 8: the hit of a second word is |
+| `tags` | [cache.s](../../tools/ram/examples/cache.s), 4 and 5 | What do the tags of invalid lines hold, read by code in two different pages? | The program's page, `0x7FE`, both times: 1007 of 1007, 1008 of 1008. Not that of the code that reads |
+| `counters` | cache.s, 6 | Do the two counters count writes, and accesses past the cache? | Writes yes, as a hit only if they hit; past the cache and registers no |
+| `cost2` | [cost.s](../../tools/ram/examples/cost.s), 11 to 14 | Writes to the internal RAM and to registers, a read at `0xD0000000` | 7 cycles; 6 for a timer's register, 2 for `R_CACHE_CFG`; 7 |
+| `buffer` | cost.s, `0x100` + n and `0x200` + n | How many writes does the write buffer take? | 11 in a row cost 2 cycles each, those after them about 5; 8 each past the cache |
+| `window` | cost.s, 15 | A read of the flash through `0xB0000000` | 607 and 619 cycles |
+| `sram` | cost.s, 16 | A fetch from the internal RAM | 6 cycles: 414 for 64 instructions and the return, 78 from the cache |
+| `writeback` | modes.s, 0 | Does write back work as described? | Yes; a write that misses goes to the memory |
+| `flashcache` | modes.s, 1 | Is the flash at `0x30000000` cached, and what does a line fill from it cost? | Yes; 867 cycles for each of 16 new lines, with the loop. The second read of a word took 560 cycles in all three runs, the first 466 or 468 |
+| `lock` | modes.s, 2 | What does the lockdown command do, and what unlocks a line? | The line comes in and stays; the invalidate command on its range unlocks it |
 
-These could freeze the camera, for all that is known. `examples.py` runs them only with
-`--owner-there`, one at a time:
-
-| Name | Program, argument | What it asks |
-|---|---|---|
-| `sram` | cost.s, 16 | A fetch from the internal RAM |
-| `writeback` | modes.s, 0 | Does write back work as described? |
-| `flashcache` | modes.s, 1 | Is the flash at `0x30000000` cached, and what does a line fill from it cost? |
-| `lock` | modes.s, 2 | What does the lockdown command do, and what unlocks a line? |
+`single` ran once, `window`, `sram`, `writeback`, `flashcache` and `lock` three times, the others
+twice, each time with the same result or within some cycles. The meaning of the numbers is on the
+page of the [cache](soc/clocks-power.md#cache). In `counters`, the 87 hits of the first loop for 88
+accesses are a miss of the measuring code itself, so each number of hits after it is 1 too high.

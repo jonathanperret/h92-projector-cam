@@ -98,10 +98,13 @@ The symbols on the keys and the code of each are *seen*
 
 ## Command line
 
-Needs a Rust toolchain; no other crate. The dumps are read from [../dumps](../dumps), never changed.
+Needs a Rust toolchain, and for [the window](#the-window) what its section says. The dumps are read
+from [../dumps](../dumps), never changed.
 
 ```
 cargo build --release
+target/release/h92emu --app hello.elf                                  # an app, in the window
+target/release/h92emu --card-file some.jpg                             # the stock firmware, the same
 target/release/h92emu --limit 400M --debug-print --log off --card-file some.bin --screen home.ppm
 target/release/h92emu --limit 400M --release-power 100M --press 320M:1:15M --debug-print --log off   # OK
 target/release/h92emu --limit 600M --release-power 100M --press 480M:2:90M --projection wall.ppm --log off   # projector
@@ -115,10 +118,52 @@ cargo test --release
 cargo test --release -- --ignored                # the whole card update, about 2 minutes
 ```
 
+**`h92emu` opens the window unless it is asked for something that ends by itself**: a limit, a
+breakpoint, a trace, `--takeover`, keys at given instructions, or a result at the end (a picture, a
+dump of the memory, the tasks, the flash or the card). These options have a `*` in `--help`. With
+one of them, and where there is no display, the program runs without a window, as fast as it can,
+and stops after `--limit` instructions: 200 million if none is given, 360 million with `--app`,
+which are 5 seconds of an app that runs at 144 MHz.
+
 Serial output goes to standard output, the rest to standard error. At the end comes a table of the
 accesses to registers that are guessed or not modelled. Lines that begin with `stale:` name the
 instructions that read stale data from the [cache](#cache): a mistake of the program. A changed
 flash or card is kept only with `--save-flash` or `--save-card`.
+
+### The window
+
+It shows the camera's picture, plays its sound and takes its keys, at the camera's speed:
+
+| Camera, left side | Key | Camera, right side | Key |
+|---|---|---|---|
+| Projector | F | Shutter | C |
+| Left | Left arrow | Right | Right arrow |
+| Power | P | OK | Enter |
+
+These are the keys of the web page. On macOS and Windows the letters are taken by their place on a
+US keyboard; on a French one these three are in the same place. The camera takes two of its keys at
+a time, power aside. The picture is always enlarged by a whole factor; make the window larger for a
+larger one. The small square below it is the power light, and the title says when the projector is
+on: it shows the same picture. When the computer is too slow for the camera's speed, all goes on
+evenly at the speed that the title gives, the sound at a lower pitch.
+
+The stock firmware is started with a press on the power key, an app without. As on the camera, the
+stock firmware starts when an app ends, and switches the camera off unless the power key is held.
+The window closes when the camera goes off; closing it ends the program. The table of registers and
+`--log` are off here unless asked for.
+
+The code is in [src/window.rs](src/window.rs) and [src/window/sound.rs](src/window/sound.rs), behind
+the cargo feature `window`, which is on by default. It takes two crates and what they need, 21 on
+macOS, 16 on Linux and 24 on Windows: [minifb](https://crates.io/crates/minifb) for the window and
+[cpal](https://crates.io/crates/cpal) for the sound. The page and the SDK's tests do without, and so
+does the program built with `--no-default-features`: it needs no other crate and always runs without
+a window.
+
+| System | What it needs | Tried |
+|---|---|---|
+| macOS | Xcode's command line tools | Yes |
+| Linux | A C compiler, `pkg-config` and ALSA's development package (`libasound2-dev` on Debian, `alsa-lib-devel` on Fedora). An X server, also that of a Wayland desktop | Checked by the compiler for x86-64; not linked or run |
+| Windows | Nothing more | The same |
 
 ### Apps of our own
 
@@ -173,6 +218,7 @@ For tests in Rust, `Machine` ([src/machine.rs](src/machine.rs)) has `app`, `star
 | [src/computer.rs](src/computer.rs) | What a program on the computer does with the camera over USB, for tests |
 | [src/debug.rs](src/debug.rs) | Task list; the debug messages, which the camera itself discards |
 | [src/main.rs](src/main.rs) | Command line |
+| [src/window.rs](src/window.rs), [src/window](src/window/sound.rs) | The window, its keys and the pace; the sound |
 | [src/bin/usbhost.rs](src/bin/usbhost.rs) | The BootROM's USB mode, for a program that plays the computer |
 | [web-core](web-core/src/lib.rs), [web](web), [serve.py](serve.py) | The web page: WebAssembly module, page, local server |
 | [apps.json](apps.json), [build-apps.py](build-apps.py) | The apps that the page offers |
@@ -237,6 +283,21 @@ which are few; for the others it keeps the tag. This is exact: a test compares i
 in 400000 random accesses. It takes 4 to 8 % more of this computer's instructions. The WebAssembly
 module needs up to 7 % more time in the heavy parts, preview and recording, about 60 % of one core
 in all (measured with Node.js on a busy computer).
+
+Not modelled:
+
+- The counters of accesses and hits: they would need work at each instruction, and the stock
+  firmware does not read them.
+- The write buffer. On the camera more than 11 writes in a row cost
+  [5 cycles each](../docs/hardware/soc/clocks-power.md#cache) instead of 2, so a loop that fills
+  memory with `stm` is faster here. With 2 cycles for every instruction, an `stm` of eight registers
+  included, a model of it would not make the time right.
+
+- The time that the flash takes: a word through its window costs
+  [610 cycles more](../docs/hardware/soc/clocks-power.md#cache) on the camera, a line fill from it
+  860, at 144 MHz. How this changes with the clocks, as in the first moments of a start, is not known.
+  Here the window is as fast as the SDRAM in the cache, so a program that copies itself from it
+  starts too soon.
 
 What the tests or the command line change from outside (`Bus::poke`) is seen by the CPU at once;
 what a part of the chip writes goes through `Bus::master_write`.
@@ -381,6 +442,8 @@ period, a guess. Take the charger out first.
 - [tests/unicorn.rs](tests/unicorn.rs): 10000 random instructions compared with Unicorn's ARMv4T
   model ([tools/gen_vectors.py](tools/gen_vectors.py)); [tests/cpu.rs](tests/cpu.rs): by hand, what
   that cannot show.
+- The window: how the picture is enlarged, the keys, and the sound without gaps, beside the code. The
+  tests never open one.
 
 ## Guesses
 
@@ -404,11 +467,9 @@ described so.
 | Real-time clock: bit 15 of `R_RTC_CTRL` runs it; its seconds change together with the counter's | Up to 1 s between the time shown and the alarm |
 | Fuses, startup straps and every stored register read 0 at first | See the end-of-run table |
 | 2 clock cycles per instruction, whatever it is, and more for [slow accesses](../docs/hardware/soc/clocks-power.md#cache). The camera takes 1 to 5 (*seen*) | All delays, and the speed that the page calls the camera's |
-| A read of any peripheral costs 5 cycles more, as that of a timer (*seen*); a write to one, or to the internal RAM, no more than usual | Waits that count their turns |
-| Cache: of several invalid ways the lowest is filled. That a line fill otherwise replaces the way after the last used one, and that the line fill of a fetch is a use, is *inferred* from [what the camera did](../docs/hardware/soc/clocks-power.md#cache) | Which stale data is still seen |
-| Cache: write-allocate with write back | The same |
-| Cache: addresses below `0x80000000` are cached, the flash at `0x30000000` too | Little: the stock firmware does not read there |
-| Cache: the lockdown command does a line fill; an invalidate command takes locked lines too; the write buffer is always empty | Little: the stock firmware locks nothing |
+| A read of any peripheral below `0xD0000000` costs 5 cycles more, a write 4, as those of a timer (*seen*); from there on, 4 for both, as a read of `R_SYSTEM_PLLEN` (*seen*) | Waits that count their turns |
+| Cache: of several invalid ways the lowest is filled. That a line fill otherwise replaces the way after the last used one, and that the line fill for a branch to the last word of a line is a use, is *inferred* from [what the camera did](../docs/hardware/soc/clocks-power.md#cache) | Which stale data is still seen |
+| Cache: the invalidate commands on a line and on a way take locked lines too, as that on a range does (*seen*) | Little: the stock firmware locks nothing |
 | Interrupts masked at reset; lowest number first | Order of handlers |
 | Flash ID `85 60 17`, from the P25D64SH data sheet; erase and program take no time | Little |
 | DMA, SPI, card and analogue conversions take no time, but for a card command that nothing answers: 112 clocks of the card | Races are hidden |

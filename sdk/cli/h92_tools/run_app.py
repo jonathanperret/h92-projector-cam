@@ -125,5 +125,6 @@ def main(args):
             print('the app starts'); return
         print('asks the program that runs for the loader'); l.put(usb_link.LEAVE,value=1); usb_loader.wait()
     if port:=usb_loader.reach(look): return usb_loader.run(port,segments,entry,look)
+    if os.environ.get('H92_PORT') or os.environ.get('H92_LINK'): sys.exit('a test, and its camera is not there: the real one is left alone')
     from .gpmem import Cam
     c=Cam(); run(c,segments,entry,look); c.c.close()

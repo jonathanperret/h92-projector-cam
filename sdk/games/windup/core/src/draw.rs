@@ -671,7 +671,7 @@ impl Game {
                 );
                 let help = if self.french {
                     [
-                        "△ ▽ ◁ ▷  marcher, conduire",
+                        "⏏◁ haut/bas ▣▷ gauche/droite",
                         "✓  lancer une bille",
                         "✓  contre une auto : monter",
                         "✓  au volant : klaxon",
@@ -680,7 +680,7 @@ impl Game {
                     ]
                 } else {
                     [
-                        "△ ▽ ◁ ▷  walk, drive",
+                        "⏏◁ up/down  ▣▷ left/right",
                         "✓  roll a marble",
                         "✓  beside a car: get in",
                         "✓  at the wheel: horn",
@@ -695,8 +695,8 @@ impl Game {
                 if self.camera {
                     let own = self.album.portrait;
                     let what = match own {
-                        true => self.tr("▽ another portrait", "▽ un autre portrait"),
-                        false => self.tr("▽ your face on a stamp", "▽ ta tête sur un timbre"),
+                        true => self.tr("▣ another portrait", "▣ un autre portrait"),
+                        false => self.tr("▣ your face on a stamp", "▣ ta tête sur un timbre"),
                     };
                     centred(&self.album, b, what, 163, Size::Bold, HEART);
                     if own {
@@ -706,7 +706,7 @@ impl Game {
                 if self.clock / 32 % 3 != 0 {
                     centred(&self.album, b, self.tr("✓ to start", "✓ jouer"), 180, Size::Bold, MINT);
                 }
-                let s = self.tr("◁ ▷ français   ⏻ pause", "◁ ▷ English   ⏻ pause");
+                let s = self.tr("▷ français   ⏻ pause", "▷ English   ⏻ pause");
                 centred(&self.album, b, s, 197, Size::Bold, CREAM2);
             }
             Screen::Pause => {

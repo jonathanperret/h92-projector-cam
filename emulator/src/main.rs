@@ -9,10 +9,16 @@ use h92emu::periph::pins;
 use h92emu::periph::rtc;
 use h92emu::periph::sdc::Card;
 use h92emu::scene::{Picture, Scene};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+#[cfg(feature = "window")]
+mod window;
 
 const USAGE: &str = "\
 h92emu [options]
+Opens a window with the camera's picture, sound and keys, at the camera's speed, until it is closed or the camera
+goes off. With an option marked * it runs without a window, as fast as it can, and stops at --limit; also when there
+is no display.
   --flash FILE       flash image (default: dumps/flash.bin)
   --rom FILE         BootROM image (default: dumps/bootrom.bin)
   --patch usb-unlock apply the patch of tools/mkupdate.py to the copy in memory
@@ -20,34 +26,35 @@ h92emu [options]
                      direct: SHORTCUT, the stock firmware copied to RAM and started at address 0
   --app FILE         run an app of ours, an ELF file. SHORTCUT: it is copied to RAM and started, without the
                      BootROM or the stock firmware
-  --takeover N       with --app: the stock firmware runs N instructions first, then the app takes its place, as
+* --takeover N       with --app: the stock firmware runs N instructions first, then the app takes its place, as
                      the loader for the camera does it. --limit counts from the start
   --card FILE        put a card in the slot: the image of a whole card (default: no card)
   --card-file FILE   put FILE on a new 2 GiB card; may be repeated. JPEG, AVI and MP3 files go where Album and
                      My music look for them, ELF, WAD, GBA and SAV files in APPS, others in the root folder
   --scene FILE       what the image sensor sees: a picture, binary PPM (default: a moving test picture)
-  --limit N          stop after N instructions (default 200000000; 0 = none); k and M suffixes work
-  --break ADDR       stop when the program counter reaches ADDR (hexadecimal); may be repeated
-  --trace            print every instruction address, with registers
-  --trace-from ADDR  the same, from the first time ADDR is reached
+* --limit N          stop after N instructions (default 200M, with --app 360M; 0 = none); k and M suffixes work
+* --break ADDR       stop when the program counter reaches ADDR (hexadecimal); may be repeated
+* --trace            print every instruction address, with registers
+* --trace-from ADDR  the same, from the first time ADDR is reached
   --log MODE         register accesses as they come: off, new (default: not modelled or guessed, first time
-                     each value is seen), all (modelled ones too)
-  --summary MODE     table of register accesses at the end: off, unmodelled (default), all
+                     each value is seen; in the window, off), all (modelled ones too)
+  --summary MODE     table of register accesses at the end: off, unmodelled (default; in the window, off), all
   --date DATE        date and time at power-on, YYYY-MM-DDTHH:MM[:SS] (default 2026-01-01T00:00)
-  --power N          value of the power inputs, 0xD0000068 bits 2-0 (default 1; a guess, see README)
+  --power N          value of the power inputs, 0xD0000068 bits 2-0 (default 1; a guess, see README);
+                     in the window bit 0 is the power key's
   --computer         with bit 2 of --power: a computer at the other end of the USB cable, not a charger
   --battery N        what the battery reads (default 512, full; the stock firmware switches off below 415)
-  --press N:B:T      hold button B (its code: 2, 8, 7, 1 or 12; 9 = power) from instruction N, for T; may be repeated,
+* --press N:B:T      hold button B (its code: 2, 8, 7, 1 or 12; 9 = power) from instruction N, for T; may be repeated,
                      and two may be held at once
-  --release-power N  let go of the power key at instruction N
-  --screen FILE      write the last picture sent to the display to FILE (PPM)
-  --projection FILE  the same for what the projector shows at the end; no file if it is off. Button 2 held for 0.9 s
+* --release-power N  let go of the power key at instruction N
+* --screen FILE      write the last picture sent to the display to FILE (PPM)
+* --projection FILE  the same for what the projector shows at the end; no file if it is off. Button 2 held for 0.9 s
                      of the camera (65M instructions) switches it
   --debug-print      show the texts given to the stock firmware's debug print, which this build of it discards
-  --tasks            at the end, list the stock firmware's uC/OS-II tasks and what they wait for
-  --dump ADDR LEN    print LEN bytes (hexadecimal numbers) of memory at the end; may be repeated
-  --save-flash FILE  write the flash as the run left it to FILE (never to the image that was loaded)
-  --save-card FILE   the same for the card
+* --tasks            at the end, list the stock firmware's uC/OS-II tasks and what they wait for
+* --dump ADDR LEN    print LEN bytes (hexadecimal numbers) of memory at the end; may be repeated
+* --save-flash FILE  write the flash as the run left it to FILE (never to the image that was loaded)
+* --save-card FILE   the same for the card
 What the code sends to the serial port goes to standard output, everything else to standard error.";
 
 /// The power key's code in the stock firmware (table at 0xB1288); it is on its own input
@@ -80,9 +87,10 @@ fn main() {
     let (mut direct, mut patch, mut trace) = (false, false, false);
     let mut trace_from = None;
     let (mut app, mut takeover) = (None, None);
-    let mut limit = 200_000_000;
+    let mut limit = None;
+    let mut windowless = false;
     let mut breaks = vec![];
-    let (mut log, mut summary) = ("new".to_string(), "unmodelled".to_string());
+    let (mut log, mut summary) = (None, None);
     let mut power = 1;
     let mut clock = 0;
     let (mut computer, mut battery) = (false, None);
@@ -103,6 +111,7 @@ fn main() {
             args.next()
                 .unwrap_or_else(|| fail(&format!("{a} needs a value\n\n{USAGE}")))
         };
+        windowless |= ends_by_itself(&a);
         match a.as_str() {
             "--flash" => flash = PathBuf::from(val()),
             "--rom" => rom = PathBuf::from(val()),
@@ -117,12 +126,12 @@ fn main() {
             },
             "--app" => app = Some(PathBuf::from(val())),
             "--takeover" => takeover = Some(count(&val())),
-            "--limit" => limit = count(&val()),
+            "--limit" => limit = Some(count(&val())),
             "--break" => breaks.push(hex(&val())),
             "--trace" => trace = true,
             "--trace-from" => trace_from = Some(hex(&val())),
-            "--log" => log = val(),
-            "--summary" => summary = val(),
+            "--log" => log = Some(val()),
+            "--summary" => summary = Some(val()),
             "--power" => power = hex(&val()) & 7,
             "--computer" => computer = true,
             "--battery" => battery = Some(count(&val()) as u32),
@@ -156,6 +165,11 @@ fn main() {
             _ => fail(&format!("unknown option {a}\n\n{USAGE}")),
         }
     }
+    let in_window = !windowless && window_possible();
+    let or = |given: Option<String>, usual: &str| {
+        given.unwrap_or_else(|| if in_window { "off" } else { usual }.into())
+    };
+    let (log, summary) = (or(log, "new"), or(summary, "unmodelled"));
     if !["off", "new", "all"].contains(&log.as_str())
         || !["off", "unmodelled", "all"].contains(&summary.as_str())
     {
@@ -213,6 +227,10 @@ fn main() {
             "--takeover needs --app, and --app starts by itself: --start is for the stock firmware",
         );
     }
+    let name = app.as_deref().and_then(Path::file_name);
+    let name = name.map_or("Stock firmware".into(), |n| {
+        n.to_string_lossy().into_owned()
+    });
     let app = app.map(|p| {
         let d = image::load(&p).unwrap_or_else(|e| fail(&e));
         elf::App::new(&d).unwrap_or_else(|e| fail(&format!("{}: {e}", p.display())));
@@ -223,7 +241,15 @@ fn main() {
         m.start_app(a).unwrap_or_else(|e| fail(&e));
     }
 
-    let mut limit = if limit == 0 { u64::MAX } else { limit };
+    let usual = if app.is_some() {
+        360_000_000
+    } else {
+        200_000_000
+    };
+    let mut limit = match limit.unwrap_or(usual) {
+        0 => u64::MAX,
+        n => n,
+    };
     let mut next_change = 0;
     let t = std::time::Instant::now();
     let mut each = |m: &mut Machine| {
@@ -247,7 +273,20 @@ fn main() {
             print_state(m);
         }
     };
-    let mut stop = m.run(takeover.unwrap_or(limit).min(limit), &breaks, &mut each);
+    let mut stop = if in_window {
+        match play(&mut m, &name, app.is_some(), prints) {
+            None | Some(Stop::Off) => {
+                print_stale(&m);
+                if summary != "off" {
+                    eprintln!("\n{}", m.bus.log.summary(summary == "unmodelled"));
+                }
+                return;
+            }
+            Some(stop) => stop,
+        }
+    } else {
+        m.run(takeover.unwrap_or(limit).min(limit), &breaks, &mut each)
+    };
     if let (Some(a), Some(n), Stop::Limit) = (&app, takeover, &stop) {
         m.take_over(a).unwrap_or_else(|e| fail(&e));
         eprintln!("[{:>10}] the app takes over", m.cpu.steps);
@@ -262,11 +301,7 @@ fn main() {
         m.cpu.steps,
         m.cpu.steps as f64 / dt / 1e6
     );
-    for (pc, (n, a)) in &m.bus.cache.stale {
-        eprintln!(
-            "stale: {n} reads of stale data from the cache at pc 0x{pc:x}, the last of 0x{a:x}"
-        );
-    }
+    print_stale(&m);
     print_state(&m);
     let sp = m.cpu.reg(13);
     eprint!("stack:");
@@ -408,6 +443,50 @@ fn main() {
             .open(&p)
             .and_then(|f| f.set_len(c.size as u64))
             .unwrap_or_else(|e| fail(&format!("{}: {e}", p.display())));
+    }
+}
+
+/// The option asks for a run that ends by itself, without a window: it has a mark in the help.
+fn ends_by_itself(option: &str) -> bool {
+    let mark = format!("* {option} ");
+    USAGE.lines().any(|l| l.starts_with(&mark))
+}
+
+#[cfg(feature = "window")]
+fn window_possible() -> bool {
+    let display = window::display();
+    if !display {
+        eprintln!("no display for a window: the run ends by itself");
+    }
+    display
+}
+#[cfg(not(feature = "window"))]
+fn window_possible() -> bool {
+    eprintln!("built without the window: the run ends by itself");
+    false
+}
+
+/// Runs in the window. `None` when it was closed.
+#[cfg(feature = "window")]
+fn play(m: &mut Machine, name: &str, app: bool, debug_print: bool) -> Option<Stop> {
+    let start = window::Start {
+        name,
+        app,
+        power: m.bus.per.sys.power & !1,
+        debug_print,
+    };
+    window::play(m, &start).unwrap_or_else(|e| fail(&format!("the window: {e}")))
+}
+#[cfg(not(feature = "window"))]
+fn play(_: &mut Machine, _: &str, _: bool, _: bool) -> Option<Stop> {
+    None
+}
+
+fn print_stale(m: &Machine) {
+    for (pc, (n, a)) in &m.bus.cache.stale {
+        eprintln!(
+            "stale: {n} reads of stale data from the cache at pc 0x{pc:x}, the last of 0x{a:x}"
+        );
     }
 }
 

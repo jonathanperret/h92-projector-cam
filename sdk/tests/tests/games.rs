@@ -8,8 +8,8 @@ use h92emu::machine::{Machine, Stop};
 #[derive(Clone, Copy)]
 enum Key {
     Up = 2,
-    Down = 12,
-    Left = 7,
+    Down = 7,
+    Left = 12,
     Right = 8,
     Ok = 1,
 }
@@ -228,7 +228,7 @@ fn rocks() {
     p.hold(Key::Ok, 0.1);
     p.hold(Key::Up, 0.5);
     p.shot("up");
-    p.hold_two([Key::Left, Key::Ok], 0.8);
+    p.hold_two([Key::Down, Key::Ok], 0.8);
     p.shot("down-and-fire");
     p.m.hold(Some(Key::Ok as u32));
     assert!(p.rate(6.0) > 45.0);
@@ -240,7 +240,7 @@ fn rocks() {
         if p.loudest > 2000 {
             break;
         }
-        p.hold_two([Key::Left, Key::Ok], 0.3);
+        p.hold_two([Key::Down, Key::Ok], 0.3);
         p.hold(Key::Ok, 0.6);
     }
     p.power();
