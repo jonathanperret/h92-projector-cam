@@ -28,6 +28,7 @@ mod panel;
 #[cfg(target_os = "none")]
 mod rt;
 pub mod screen;
+pub mod sensor;
 pub mod serial;
 pub mod sound;
 
@@ -38,6 +39,8 @@ pub use gpcv2247f::system::{external_power, power_off, restart};
 pub use gpcv2247f::time::{sleep, Delay, Instant, Micros};
 pub use gpcv2247f::TimedOut;
 
+use gpcv2247f::i2c::I2c;
+use gpcv2247f::timer::Timer;
 use gpcv2247f::{gpio, Peripherals};
 #[cfg(target_os = "none")]
 pub use rt::heap_free;
@@ -79,6 +82,10 @@ pub struct H92 {
     pub microphone: microphone::Microphone,
     /// Date and time
     pub clock: clock::Clock,
+    /// The bus of the image sensor. Its driver is an `embedded_hal::i2c::I2c`
+    pub i2c: I2c,
+    /// Three timers for the app
+    pub timers: [Timer; 3],
 }
 
 impl H92 {
@@ -101,6 +108,8 @@ impl H92 {
             sound: sound::Sound::new(p.dac, p.timer4, p.dma1),
             microphone: microphone::Microphone::new(p.mic, p.dma2),
             clock: clock::Clock::new(p.rtc, p.ext_rtc),
+            i2c: I2c::new(p.i2c),
+            timers: [p.timer5.into(), p.timer6.into(), p.timer7.into()],
         }
     }
 }

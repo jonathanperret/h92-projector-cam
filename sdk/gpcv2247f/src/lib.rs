@@ -14,6 +14,7 @@ pub mod display;
 pub mod dma;
 pub mod ext_rtc;
 pub mod gpio;
+pub mod i2c;
 pub mod interrupt;
 pub mod mem;
 pub mod mic;
@@ -23,6 +24,7 @@ pub mod regs;
 pub mod rtc;
 pub mod system;
 pub mod time;
+pub mod timer;
 pub mod uart;
 
 pub use peripherals::Peripherals;

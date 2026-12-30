@@ -31,6 +31,17 @@ pub mod timer {
     );
     pub const STRIDE: u32 = 0x20;
 }
+pub mod i2c {
+    //! `soc/i2c.md`
+    regs!(0xC00B_0000;
+        R_I2C_ICCR = 0x0, R_I2C_ICSR = 0x4, R_I2C_IDSR = 0xC, R_I2C_IDEBCLK = 0x10, R_I2C_TXCLKLSB = 0x14,
+        R_I2C_MISC = 0x18,
+    );
+}
+pub mod csi {
+    //! `soc/camera-input.md`
+    regs!(0xD050_0000; R_CSI_TG_CTRL1 = 0x244);
+}
 pub mod rtc {
     //! `soc/clocks-power.md`, Real-time clock
     regs!(0xC004_0000;

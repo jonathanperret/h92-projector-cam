@@ -36,5 +36,17 @@ test = false
 name = "clock"
 test = false
 
+[[example]]
+name = "sensor"
+test = false
+
+[[example]]
+name = "timers"
+test = false
+
+[[example]]
+name = "check"
+test = false
+
 [lints]
 workspace = true
