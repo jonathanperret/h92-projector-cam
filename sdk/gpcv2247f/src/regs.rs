@@ -202,7 +202,7 @@ pub mod usb {
         REP4CS = 0x100, REP5CTL = 0x140, REP5EN = 0x150,
         /// Bit 0: the first DMA channel is endpoint 5's, not endpoint 1's
         USB_160 = 0x160,
-        REP6CS = 0x180,
+        REP6CS = 0x180, REPIFALTIF = 0x174, REP7CTL = 0x1C0, REP7FIFO = 0x1CC, REP7VB = 0x1D0,
         REP12_CTRL = 0x330, RUDC_AS_CTRL = 0x334, REP0_VB = 0x340, REP0_SETUP_FIFO = 0x348, REP0_CTRL = 0x34C,
         REP0_CNTR = 0x350, REP0_FIFO = 0x354,
         /// Bit 2 is set at start, with the emptying of the queues
