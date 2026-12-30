@@ -160,6 +160,7 @@ pub unsafe extern "C" fn h92_print(s: *const c_char) {
     h92::print!("{}", unsafe { crate::text(s) })
 }
 
+#[cfg(target_os = "none")]
 #[no_mangle]
 pub extern "C" fn h92_leave() -> ! {
     h92::exec::leave()
