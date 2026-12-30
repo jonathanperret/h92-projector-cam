@@ -96,7 +96,7 @@ pub const fn about_section<const N: usize>(title: &str, icon: &[u8]) -> [u8; N] 
     }
     assert!(
         2 * side * side == icon.len() && side <= 64,
-        "an icon is a square of 32 or 64 pixels, see sdk/icon.py"
+        "an icon is a square of 32 or 64 pixels, see `h92 icon` (sdk/icon.py)"
     );
     (out[0], out[1]) = (title.len() as u8, side as u8);
     let mut i = 0;

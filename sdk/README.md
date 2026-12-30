@@ -43,7 +43,17 @@ To run it on the camera, the camera needs the
 
 ### From a project of your own
 
-An app can live in its own folder or repository, with four files. Cargo fetches the SDK from GitHub.
+An app can live in its own folder or repository, with four files. Beside [rustup](https://rustup.rs)
+it needs two programs, installed once, outside the app's folder: the emulator, `h92emu`, with cargo,
+and the command `h92`, with [uv](https://docs.astral.sh/uv/):
+
+```sh
+cargo install --locked --git https://github.com/jonathanperret/h92-projector-cam h92emu
+uv tool install "git+https://github.com/jonathanperret/h92-projector-cam#subdirectory=sdk/cli"
+```
+
+`pipx install` takes the same address as `uv tool install`. For the camera, `h92` also needs libusb:
+`brew install libusb` on a Mac. Cargo fetches the SDK itself from GitHub.
 
 `Cargo.toml`:
 
@@ -85,7 +95,7 @@ target = "armv4t-none-eabi"
 build-std = ["core", "alloc"]
 
 [target.armv4t-none-eabi]
-runner = "h92emu --power 0 --limit 360M --log off --summary off --app"
+runner = "h92 run"
 rustflags = ["-Clink-arg=-Tlink.x"]
 ```
 
@@ -94,13 +104,7 @@ script `link.x` with it: there is nothing to copy.
 
 `cargo build --release` makes `target/armv4t-none-eabi/release/my-app`.
 
-**In the emulator.** Cargo installs it too, once, outside the app's folder:
-
-```sh
-cargo install --locked --git https://github.com/jonathanperret/h92-projector-cam h92emu
-```
-
-Then, in the app's folder:
+**In the emulator**, in the app's folder:
 
 ```sh
 cargo run --release                                            # 5 seconds of the camera's time
@@ -114,13 +118,32 @@ again with `--force`. To see the app move, hear it and press its keys, open the 
 "App…" button of the [emulator's page](https://code.jonathanperret.net/h92-projector-cam/), which
 runs in the browser and sends the file nowhere.
 
-**On the camera, or on a card.** This takes the tools of this repository: clone it, set up the
-[broker](../README.md#tools), then:
+**On the camera.** While an app of the SDK runs there, it takes the next one by itself:
 
 ```sh
-python3 /path/to/h92-projector-cam/tools/run_app.py target/armv4t-none-eabi/release/my-app
-python3 /path/to/h92-projector-cam/sdk/install.py /Volumes/CARD target/armv4t-none-eabi/release/my-app
+cargo run --release -- --camera                # starts the app on the camera
+h92 remote tap left still 0.5 shot a.png text  # presses Left, saves the screen, prints the text
+h92 leave                                      # ends the app
 ```
+
+While the stock firmware runs, the camera needs the
+[USB patch](../docs/notes/firmware.md#unlocking-the-usb-memory-commands) and a card in it, and
+`h92 broker` must run in another terminal. It is for macOS only, where only root can take a USB disk
+from the system: it asks for your password through `sudo`. It passes only commands that read, and
+writes to a few places of the RAM, and only its user can connect to it. The flash is never written.
+
+[The computer looks and presses keys](#the-computer-looks-and-presses-keys) says more of
+`h92 remote`. Its command `show` needs Pillow: add `--with pillow` to `uv tool install`.
+
+**On a card**, for [the launcher](#the-launcher), with the files that the app needs, if any:
+
+```sh
+h92 install /Volumes/CARD target/armv4t-none-eabi/release/my-app level.bin
+h92 icon my-app.png my-app.565       # an icon for h92::about!
+```
+
+`h92 --help` lists the commands, and `h92 COMMAND --help` tells more about one.
+`uv tool upgrade h92` takes the latest version.
 
 `Cargo.lock` keeps the version of the SDK that the app was first built with; `cargo update h92`
 takes the latest. The SDK is not on crates.io, and its functions may still change. The other
@@ -323,7 +346,8 @@ It needs clang beside rustup; on a Mac, the one of Xcode's command line tools wi
 Every app connects the camera to the computer when it starts, as a USB device with a link to our
 tools. Through it the app can be driven from the computer, without any code of its own: its screen,
 its keys, its printed text. So an app can be tested with nobody at the camera.
-[remote.py](../tools/remote.py) needs pyusb, and Pillow to show pictures, but no root:
+[remote.py](../tools/remote.py) needs pyusb, and Pillow to show pictures, but no root. The command
+`h92 remote`, [installed](#from-a-project-of-your-own), is the same program:
 
 ```sh
 uv pip install --python .venv/bin/python pyusb pillow
@@ -496,6 +520,10 @@ time). The games come from vision-print-cam, a similar project for another camer
 
 ## For those who change the SDK
 
+- [cli](cli) is the command `h92`, a Python package. The scripts `run.py`, `install.py` and
+  `icon.py` here, and `run_app.py`, `remote.py`, `gpbroker.py` and others in [tools](../tools),
+  use its modules: change them there. Nothing that writes the flash belongs in it.
+  `python3 tools/test_h92.py` tests it.
 - [stock.rs](h92/src/sensor/stock.rs), what the stock firmware writes to start the image sensor, is
   made by [camera_writes.py](../tools/camera_writes.py): change the script, not the file.
 - A driver takes its peripheral's token from `Peripherals`, so that nothing is used twice. Register

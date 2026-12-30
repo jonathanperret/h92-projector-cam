@@ -75,7 +75,7 @@ macro_rules! entry {
 }
 
 /// What the launcher shows for the app: a title of 40 bytes at most, and an icon if there is one. Without this it shows
-/// the file's name. `sdk/icon.py` makes the icon's file from a picture.
+/// the file's name. `h92 icon` (`sdk/icon.py`) makes the icon's file from a picture.
 ///
 /// ```ignore
 /// h92::about!("Snake");
