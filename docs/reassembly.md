@@ -162,8 +162,9 @@ B1 and B2 are the posts for the battery's strap, in the next step.
 ## 8. Outer lens, and a try before closing
 
 If the outer lens was taken off, as in [this photo](../photos/engine-in-lower-shell.jpg), put it back
-now: free of dust and fingerprints, before the shells close around it. The projector's picture cannot
-be judged without it.
+now, before the shells close around it. It **screws in**: wipe off dust and fingerprints, set it
+straight in the front ring of the projector unit, and turn it by hand, without force. If it binds at
+once, back it out and start again. It is also the focus: turning it makes the projected picture sharp.
 
 Start the camera, and check the screen, the buttons, the sound and the camera's picture. Then switch
 the projector on for a few seconds only, and **check that the fan turns**. If it does not, switch
@@ -173,7 +174,7 @@ off and look at its plug: the lamp is meant to be cooled. Switch the camera off 
 
 ![The two shells and the front ring](../photos/reassembly/8-close.jpg)
 
-1. Fit the screen and the button boards in the rear part.
+1. Fit the button boards and the rear part, around the screen.
 2. Seat the camera in its holder at the front of the other shell, facing forward.
 3. Bring the shells together, with no wire in the seam, until their clips meet.
 4. Put the blue ring back over the lens. The slots in the shells' front edge suggest that it is
