@@ -8,6 +8,7 @@ use std::sync::OnceLock;
 
 /// Key codes of the stock firmware
 const PROJECTOR: u32 = 2;
+const OK: u32 = 1;
 const RIGHT: u32 = 8;
 const SHUTTER: u32 = 12;
 /// The BootROM's USB loop (read)
@@ -204,19 +205,127 @@ fn the_stock_firmwares_photos_stay_out() {
     assert!(after[..0x5C_9000] == before[..0x5C_9000] && after[PHOTOS.end..] == before[PHOTOS.end..]);
 }
 
+fn rehearsal_app() -> Vec<u8> {
+    static APP: OnceLock<Vec<u8>> = OnceLock::new();
+    APP.get_or_init(|| image("rehearse")).clone()
+}
 /// The first stage from RAM, on a camera whose flash is as the stock firmware's maker left it.
-#[test]
-fn rehearsal() {
-    let elf = image("rehearse");
+fn rehearse() -> Machine {
+    let elf = rehearsal_app();
     let mut m = switch_on(dump("flash.bin"), None);
     m.take_over(&elf).unwrap();
     m.bus.sdram[..0x100].fill(0);
+    m.take_sound();
+    m.bus.log.entries.clear();
+    m
+}
+/// On, up to the home menu, then through it to the first song of the card, which plays for a second
+fn play_music(m: &mut Machine) {
+    // 5 s of silence: MPEG-1 layer III, 128 kbit/s, 44100 Hz
+    let mut frame = vec![0u8; 417];
+    frame[..4].copy_from_slice(&[0xFF, 0xFB, 0x90, 0xC0]);
+    m.insert_card(&[("MP3/A.MP3".into(), frame.repeat(200))]).unwrap();
+    m.power_key(true);
+    assert_eq!(m.run_for(1.5), Stop::Limit);
+    m.power_key(false);
+    assert_eq!(m.run_for(4.5), Stop::Limit);
+    for (key, seconds) in [
+        (RIGHT, 0.6),
+        (RIGHT, 0.6),
+        (RIGHT, 0.6),
+        (OK, 2.0),
+        (OK, 2.0),
+        (OK, 1.0),
+    ] {
+        m.hold(Some(key));
+        assert_eq!(m.run_for(0.2), Stop::Limit);
+        m.hold(None);
+        assert_eq!(m.run_for(seconds), Stop::Limit);
+    }
+}
+/// Different values that were written to a register, the first of each instruction
+fn written(m: &Machine, register: u32) -> Vec<u32> {
+    let entries = m.bus.log.entries.iter();
+    let writes = entries.filter(|((a, write, ..), _)| *write && *a == register);
+    writes.flat_map(|(_, e)| e.values.clone()).collect()
+}
+const DAC: u32 = 0xC00E_0000;
+const VOLUME: u32 = 0xC00E_002C;
+
+/// The stock firmware runs, and no sound can leave the camera, whatever is opened: nothing is sent to the output, whose volume
+/// stays 0 and whose last stage stays off.
+#[test]
+fn rehearsal() {
+    let mut m = rehearse();
     m.power_key(true);
     assert_eq!(m.run_for(1.5), Stop::Limit);
     m.power_key(false);
     assert_eq!(m.run_for(4.5), Stop::Limit);
     assert_eq!(runs(&m, "rehearsal"), Runs::Stock);
     assert_eq!(m.bus.per.flash.erases, 0);
+
+    let mut m = rehearse();
+    play_music(&mut m);
+    std::fs::write(target("boot-rehearsal-music.ppm"), m.bus.screen.ppm()).unwrap();
+    assert_eq!(m.take_sound().len(), 0);
+    let (dac, volume) = (written(&m, DAC), written(&m, VOLUME));
+    assert!(!dac.is_empty() && dac.iter().all(|v| v & 0xF == 0), "{dac:x?}");
+    assert!(
+        !volume.is_empty() && volume.iter().all(|v| v & 0x3F == 0),
+        "{volume:x?}"
+    );
+
+    // With the same keys, as it is in the flash
+    let mut m = switch_on(dump("flash.bin"), None);
+    m.restart();
+    m.take_sound();
+    m.bus.log.entries.clear();
+    play_music(&mut m);
+    assert!(m.take_sound().len() > 30_000);
+    assert!(written(&m, DAC).iter().any(|v| v & 0xF == 0xF));
+    assert!(written(&m, VOLUME).iter().any(|v| v & 0x3F != 0));
+}
+
+/// `run_app.py` takes the rehearsal for silent; the first stage as it goes to the flash is not marked so, nor changed: it has none of
+/// the words that silence the stock firmware.
+#[test]
+fn only_the_rehearsal_is_silent() {
+    let check = |elf: &[u8]| {
+        let file = target(&format!("../silent-{}.elf", elf.len()));
+        std::fs::write(&file, elf).unwrap();
+        let tools = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tools");
+        let ask = "import sys; sys.path.insert(0,sys.argv[1]); import run_app as r; b=open(sys.argv[2],'rb').read(); r.parse(b); print(r.silent(b))";
+        let done = Command::new("python3")
+            .args(["-B", "-c", ask])
+            .arg(tools)
+            .arg(&file)
+            .output()
+            .unwrap();
+        std::fs::remove_file(file).unwrap();
+        assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+        String::from_utf8(done.stdout).unwrap().trim() == "True"
+    };
+    let rehearsal = rehearsal_app();
+    assert!(check(&rehearsal));
+    assert!(!check(&std::fs::read(built("boot", "--bin", "boot")).unwrap()));
+    let has = |d: &[u8], word: u32| d.windows(4).any(|w| w == word.to_le_bytes());
+    // What it looks for in the stock firmware
+    for word in [0xE59F_0328, 0x1381_100F] {
+        assert!(has(&rehearsal, word) && !has(&beside()[STAGE..], word), "{word:#x}");
+    }
+}
+
+/// A stock firmware that is not whole does not start, silent or not.
+#[test]
+fn rehearsal_with_a_damaged_flash() {
+    let elf = rehearsal_app();
+    let mut flash = dump("flash.bin");
+    flash[0x200 + 0x8_0000] ^= 1;
+    let mut m = Machine::from_reset(dump("bootrom.bin"), flash);
+    m.bus.per.uart.echo = false;
+    m.power_key(true);
+    m.start_app(&elf).unwrap();
+    assert_eq!(m.run(400_000_000, &[USB_LOOP], |_| {}), Stop::Breakpoint(USB_LOOP));
 }
 
 #[test]

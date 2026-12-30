@@ -247,8 +247,10 @@ Two more changes in the copy, both tried in the emulator (*run*):
 - **The disk whatever the timing**: `0xE3500001`, `0xE2404002`, `0xEA000017` from `0x2A7E8` on.
   The USB screen then waits as long as the card is being prepared (state 1), and chooses after
   that. With no card in, the webcam still comes.
-- **No start-up sound**: `0xE3A00000`, `0xEA000021` from `0x65B0C` on. The player of the menus'
+- **No start-up sound**: `0xE3A00000`, `0xEA000021` from `0x65B0C` on. The player of
   sounds (`0x65AF0`) then returns 0 without playing, as it does by itself for a sound left out.
+  Music does not play either; [more changes](audio.md#output) are for what does not use this
+  player.
 
 **In the emulator**: control, bulk and interrupt pipes, their DMA, and a computer that enumerates
 the device and does transfers. The disk and the webcam of the stock firmware enumerate, and so

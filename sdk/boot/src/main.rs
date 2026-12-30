@@ -120,6 +120,36 @@ _start:
         crc.of(RAM, r.length) == r.crc
     }
 
+    /// For the rehearsal only: makes the copy of the stock firmware silent, whatever is opened in it. False if it is another program
+    /// than the one known.
+    #[cfg(feature = "rehearse")]
+    fn silence() -> bool {
+        /// Its place in the program, the word there, the new one (`soc/audio.md`, "To silence the stock firmware")
+        const CHANGES: [(u32, u32, u32); 6] = [
+            // The player of the keys' sounds, the music and the voices returns 0 without playing
+            (0x6_5B0C, 0xE59F_0328, 0xE3A0_0000),
+            (0x6_5B10, 0xEB00_0745, 0xEA00_0021),
+            // The volume: 0 at the set-up, and 0 whatever is asked for
+            (0x1_9320, 0xE3A0_1010, 0xE3A0_1000),
+            (0x1_97DC, 0xE182_0000, 0xE1A0_0002),
+            // The last stage is switched on neither at the set-up nor for a sound
+            (0x1_9494, 0xE52D_E004, 0xE1A0_F00E),
+            (0x1_9474, 0x1381_100F, 0xE1A0_0000),
+        ];
+        if CHANGES.iter().any(|c| word(RAM + c.0) != c.1) {
+            return false;
+        }
+        for (at, _, new) in CHANGES {
+            // SAFETY: in the copy that `load` has just made
+            unsafe { ((RAM + at) as *mut u32).write_volatile(new) }
+        }
+        true
+    }
+    #[cfg(feature = "rehearse")]
+    #[used]
+    #[link_section = ".h92.sound"]
+    static SOUND: [u8; 4] = *b"mute";
+
     /// Whether the projector's key is held: eight equal answers in a row, since the input rises through the values of other keys.
     /// Without an answer from the converter, no.
     fn key_held() -> bool {
@@ -210,7 +240,10 @@ _start:
             all.swap(0, 1);
         }
         for r in all.iter().flatten() {
-            if load(&crc, r) {
+            let whole = load(&crc, r);
+            #[cfg(feature = "rehearse")]
+            let whole = whole && silence();
+            if whole {
                 start()
             }
         }
