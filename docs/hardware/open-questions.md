@@ -47,6 +47,10 @@ it** (queues, flags): look at its page first.
 | Question | What is known | Test |
 |---|---|---|
 | Is external line 0 the panel's tearing-effect output, and at what rate? | the emulator: 60 Hz, a *guess* | RAM: count its flag in `0xD0100020` for a second |
+| Which parts of the panel's set-up are needed, and in which state is it at power-on? | [screen](camera/screen.md#the-panel): asleep, off and not inverted, a *guess* | RAM: `0x01`, then the stock table with one command less at a time, and a picture after each |
+| Does the panel take a command while a picture is being sent? Is it black after `0x28`? | the emulator: no, and yes, both *guesses* | RAM: `0x21` 5 ms after a start, then `0x2C` and a picture; `0x28` for a second, with the light on |
+| Does mode `0xC` of `R_TFT2_CTRL` send pictures without end, and set bit 19 for each? How is it stopped? | *SDK* (name); the emulator: yes, and by any other write, *guesses* | RAM: start it, count bit 19 of `R_PPU_IRQ_STATUS` for a second, then write `0x20D4` |
+| Does the controller send commands itself, in modes `0x8` and `0xA`? | [display](soc/display.md): *read*, untried | RAM: `0x21` and `0x2C` that way |
 | What does a start do while a picture is being sent? | the emulator ignores it, a *guess* | RAM: start twice, 5 ms apart, and time bit 19 of `R_PPU_IRQ_STATUS` |
 | Is the pad `TX` the chip's serial output, at 115200 bauds? | [uart](soc/uart.md) | Bench: oscilloscope on the pad at power-up |
 | Which bits awaken the image sensor? | [board](camera/board.md#image-sensor): `0x2900`, `0x4800` and `0x19` in three registers, together (*seen*) | RAM, after a restart without opening Camera: the same with one bit less at a time; a restart after each success |

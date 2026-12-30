@@ -51,8 +51,7 @@ With the stock firmware having set up the panel, from code run in RAM (*seen*):
 
 [screen.s](../../../tools/ram/screen.s) draws a whole picture. It waits for bit 0 of +0x2C0, so it
 does not know when a picture is sent: it started 91 a second, more than the 62 that can be. The
-picture stays until the next one. The set-up of the panel without the stock firmware is not written
-up yet.
+picture stays until the next one.
 
 ## The projector
 
@@ -116,9 +115,16 @@ projector is switched off (*seen*).
 it to the screen, then set `IOC6`. The projection is upright, like the screen
 ([how](../examples.md#projector-lamp-and-fan)).
 
-**In the emulator**: the projector shows the screen's picture while `IOC6` is 1. The picture is not
-taken from the frame buffer ([display](../soc/display.md)). The panel's commands, inversion
-included, are not modelled.
+**In the emulator**: the projector shows the screen's picture while `IOC6` is 1. The picture comes
+from the frame buffer ([display](../soc/display.md)). The panel takes commands through the pins, if
+`IOA0` to `IOA7` and `IOB1` to `IOB3` are plain outputs and `R_TFT2_CTRL` is 0: `0x01`, `0x10`,
+`0x11`, `0x20`, `0x21`, `0x28`, `0x29`, `0x2A`, `0x2B`, `0x2C`, `0x36` and `0x3A`, with the meanings
+of the NV3030B's data sheet. Pictures get into its memory only after `0x2C`, with 16 bits a pixel,
+the whole window and `0x36` at 0. It shows them once it is awake and on, else it is black: a program
+that leaves the set-up out shows nothing. *Guesses*: its state at power-on (asleep, off, colours
+not inverted), black while it is off, and that a command sent during a picture is lost. The other
+commands (voltages, gamma curves) and the waits after `0x11` and `0x29` do nothing there, so a
+set-up without them works there and may fail on the camera.
 
 **Sources.** Stock firmware: `0xB219C` (name of the panel), `0x63EF8`, `0x15F4C`, `0x76FFC`;
 set-up of the panel `0x35608`; projector `0x2106C`, `0x20F50` (Camera and Video), `0x20FE8` (first

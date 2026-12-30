@@ -7,6 +7,7 @@ pub mod bus;
 pub mod cardimage;
 pub mod cpu;
 pub mod debug;
+pub mod elf;
 pub mod image;
 pub mod jpeg;
 pub mod log;

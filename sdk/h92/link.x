@@ -19,5 +19,5 @@ SECTIONS
   __heap_end = ORIGIN(RAM) + LENGTH(RAM);
   /DISCARD/ : { *(.ARM.exidx .ARM.exidx.* .ARM.extab .ARM.extab.*) *(.comment) *(.note .note.*) }
 }
-/* The loader puts the image in the stock firmware's free memory, 0x2B0710 to 0x7FE000, before it moves it to 0. */
-ASSERT(__image_end <= 0x54D000, "the app is too large for the loader");
+/* The loader puts the image in the free memory of the stock firmware before it moves it to 0. The emulator has the same limit. */
+ASSERT(__image_end <= 0x500000, "the app is too large for the loader");
