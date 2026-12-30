@@ -45,12 +45,15 @@ const REQUESTS: u32 = 0x303;
 const STALL_CLEARED: u32 = 1 << 1;
 // REP0_CTRL
 const DIRECTION_IN: u32 = 1;
+const SETUP_THERE: u32 = 3 << 1;
 const SEND: u32 = 1 << 3;
 const TAKEN: u32 = 1 << 5;
 const EP0_ON: u32 = 1 << 8;
 // RUDCCS_UDC
 const SOFT_RESET: u32 = 1 << 18;
 const DISCONNECT: u32 = 1 << 31;
+/// Not known what these do: the BootROM and the stock firmware both set them at start
+const LOW_HALF: u32 = 0xFFFF;
 // RUDLC_SET0, RUDLC_SET1
 const SOFT_DISCONNECT: u32 = 1;
 const SELF_POWERED: u32 = 1;
@@ -234,8 +237,20 @@ fn tune_transceiver() {
 impl Pair {
     fn stop(&self) {
         self.ctrl.set(STOP);
-        self.ctrl.clear(self.ends[0].1 | self.ends[1].1);
+        // Both, and the two bits above them, as the BootROM and the stock firmware do
+        self.ctrl.clear(self.ends[0].1 * 0xF);
         self.ctrl.clear(STOP);
+    }
+    /// What both programs do at a bus reset
+    fn reset(&self) {
+        self.stop();
+        self.empty_dma();
+    }
+    fn empty_dma(&self) {
+        self.dma.write(DMA_LENGTH_WRITABLE);
+        self.dma.set(DMA_EMPTY);
+        // If it never ends there is nothing better to do than to go on
+        let _ = self.dma.wait_set(DMA_EMPTY_DONE, Micros(1000));
     }
     fn send(&self, d: &[u8]) {
         let (_, on, flag) = self.ends[0];
@@ -296,8 +311,10 @@ fn fill(lanes_reg: Reg, data: Reg, d: &[u8]) {
     }
 }
 
-fn drain(data: Reg, to: &mut [u8]) {
+/// Both programs write which bytes count before they read, too.
+fn drain(lanes_reg: Reg, data: Reg, to: &mut [u8]) {
     for part in to.chunks_mut(4) {
+        lanes_reg.write(lanes(part.len()));
         part.copy_from_slice(&data.read().to_le_bytes()[..part.len()]);
     }
 }
@@ -379,16 +396,18 @@ impl State {
     fn allocated(&self, number: u8, direction: usize) -> bool {
         self.allocated[direction] >> number & 1 != 0
     }
+    /// The pairs in use: neither program ever touches the third
+    fn pairs(&self) -> impl Iterator<Item = &'static Pair> {
+        let used = self.allocated[0] | self.allocated[1];
+        PAIRS.iter().filter(move |p| used >> p.ends[0].0 & 3 != 0)
+    }
     /// The endpoints from the computer that are in use
     fn listeners(&self) -> impl Iterator<Item = &'static Pair> {
         let out = self.allocated[1];
         PAIRS.iter().filter(move |p| out >> p.ends[1].0 & 1 != 0)
     }
     fn configure(&mut self) {
-        for p in &PAIRS {
-            p.stop();
-            p.ctrl.set(FLUSH);
-        }
+        self.pairs().for_each(Pair::stop);
         (self.configured, self.busy, self.waiting, self.stalled) = (true, 0, 0, [0; 2]);
         self.listeners().for_each(Pair::listen);
         self.setup = Some(SET_CONFIGURATION_1);
@@ -399,13 +418,19 @@ impl State {
     }
     /// Reads a set-up packet; whether `usb_device` must see it.
     fn take_setup(&mut self) -> bool {
-        // What is left of the transfer before it
-        RDLCIF_UDLC.write(EP0_IN | EP0_OUT);
+        // Both programs look at this: the flag alone does not mean that there is a packet for the program
+        if !REP0_CTRL.any(SETUP_THERE) {
+            return false;
+        }
+        let words = [REP0_SETUP_FIFO.read(), REP0_SETUP_FIFO.read()];
         let mut setup = [0; 8];
-        drain(REP0_SETUP_FIFO, &mut setup);
+        setup[..4].copy_from_slice(&words[0].to_le_bytes());
+        setup[4..].copy_from_slice(&words[1].to_le_bytes());
         if !wanted(setup) {
             return false;
         }
+        // What is left of the transfer before it
+        RDLCIF_UDLC.write(EP0_IN | EP0_OUT);
         self.busy &= !1;
         self.waiting &= !1;
         self.stalled = self.stalled.map(|s| s & !1);
@@ -543,7 +568,7 @@ impl State {
             let part = to.get_mut(..len);
             let fits = part.is_some();
             if let Some(part) = part {
-                drain(REP0_FIFO, part);
+                drain(REP0_VB, REP0_FIFO, part);
             }
             self.control.done += len;
             let c = &self.control;
@@ -558,7 +583,7 @@ impl State {
         let p = p.ok_or(UsbError::InvalidEndpoint)?;
         let len = p.received();
         let to = to.get_mut(..len).ok_or(UsbError::BufferOverflow)?;
-        drain(p.data, to);
+        drain(p.lanes, p.data, to);
         p.ctrl.set(PACKET_TAKEN);
         self.waiting &= !(1 << n);
         p.listen();
@@ -600,10 +625,9 @@ impl UsbBus for Usb {
         let _ = reset_controller();
         REP5CTL.set(2);
         REP5CTL.clear(2);
-        for dma in [RUDC_EP12DMA, REP89_DMA, REPAB_DMA] {
-            dma.write(DMA_EMPTY);
-            let _ = dma.wait_set(DMA_EMPTY_DONE, Micros(1000));
-            dma.write(DMA_LENGTH_WRITABLE);
+        for p in &PAIRS {
+            p.empty_dma();
+            p.dma.write(DMA_LENGTH_WRITABLE);
         }
         RUDC_IRQ_ENABLE.write(0);
         RUDLC_SET2.write(1);
@@ -624,6 +648,7 @@ impl UsbBus for Usb {
             flags.write(!0);
         }
         RDLCIE_UDLC.write(ALWAYS);
+        RUDCCS_UDC.set(LOW_HALF);
         RSTANDARD_REQ_IE.write(REQUESTS);
         RUDLC_SET0.clear(SOFT_DISCONNECT);
         RUDCCS_UDC.clear(DISCONNECT);
@@ -634,10 +659,7 @@ impl UsbBus for Usb {
 
     fn reset(&self) {
         self.with(|s| {
-            for p in &PAIRS {
-                p.stop();
-                p.ctrl.set(FLUSH);
-            }
+            s.pairs().for_each(Pair::reset);
             RNEWEP_IE.write(0);
             RDLCIE_UDLC.write(ALWAYS);
             *s = State {
