@@ -115,7 +115,8 @@ impl Clusters {
     }
 }
 
-/// Puts photos and videos where Album looks for them, and MP3 files where My music does. Album takes only names like `PHO00001.JPG` and `MOV00001.AVI` (read,
+/// Puts photos and videos where Album looks for them, and MP3 files where My music does; ELF and WAD files go to `APPS`, where
+/// the SDK's launcher and DOOM look. Album takes only names like `PHO00001.JPG` and `MOV00001.AVI` (read,
 /// 0x43D34), so files with other names get the first free number. Other kinds stay in the root folder.
 pub fn placed(files: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
     let kind = |name: &str| {
@@ -132,15 +133,20 @@ pub fn placed(files: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
         let digits = path.strip_prefix(start)?.strip_suffix(end)?;
         (digits.len() == 5 && digits.bytes().all(|c| c.is_ascii_digit())).then_some(path)
     };
-    let music = |name: &str| {
-        let ending = name.rsplit_once('.')?.1;
-        (ending.eq_ignore_ascii_case("mp3")).then(|| format!("MP3/{name}"))
+    let other = |name: &str| {
+        let ending = name.rsplit_once('.')?.1.to_ascii_uppercase();
+        let folder = match &*ending {
+            "MP3" => "MP3",
+            "ELF" | "WAD" => "APPS",
+            _ => return None,
+        };
+        Some(format!("{folder}/{name}"))
     };
     let mut used: BTreeSet<String> = files.iter().filter_map(|(n, _)| own(n)).collect();
     files
         .into_iter()
         .map(|(name, d)| {
-            let path = own(&name).or_else(|| music(&name)).or_else(|| {
+            let path = own(&name).or_else(|| other(&name)).or_else(|| {
                 let (start, end) = kind(&name)?;
                 (0..10000)
                     .map(|i| format!("{start}{i:05}{end}"))
@@ -449,6 +455,7 @@ mod tests {
             "b.JPG",
             "xno_upgrade.bin",
             "My song.mp3",
+            "doom1.wad",
         ];
         let placed = placed(names.iter().map(|n| (n.to_string(), vec![])).collect());
         let placed: Vec<String> = placed.into_iter().map(|f| f.0).collect();
@@ -459,6 +466,7 @@ mod tests {
             "PHOTO/PHO00002.JPG",
             "xno_upgrade.bin",
             "MP3/My song.mp3",
+            "APPS/doom1.wad",
         ];
         assert_eq!(placed, expected);
     }
