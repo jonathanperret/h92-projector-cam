@@ -92,6 +92,7 @@ with their owners:
 - [dumps](dumps/README.md): the camera's stock firmware, with its pictures, sounds and games, and
   the processor's BootROM
 - [datasheets](datasheets): the data sheets of the processor (Generalplus) and of the flash (Puya)
+- [doom/shareware](doom/shareware/README.md): the data of the shareware DOOM (id Software), unmodified
 
-The emulator's web page loads the dumps too. Rights holders who want something removed can open an
+The emulator's web page loads the dumps and the DOOM data too. Rights holders who want something removed can open an
 issue. Names and trademarks belong to their owners.

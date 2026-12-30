@@ -31,8 +31,8 @@ as on the camera, and press it to switch on again. The page reloads itself when 
 changes. The server listens on this computer only.
 
 The same page is at <https://code.jonathanperret.net/h92-projector-cam/>. A push to `main` that
-changes the emulator, the dumps or the hardware reference publishes it again
-([page.yml](../.github/workflows/page.yml)),
+changes the emulator, the SDK, DOOM, the dumps or the hardware reference publishes it again
+([page.yml](../.github/workflows/page.yml)), with the apps built from their source, and
 with the dumps ([whose they are](../README.md#third-party-material)) and the
 [hardware reference](https://code.jonathanperret.net/h92-projector-cam/reference/);
 [site.sh](site.sh) puts the files together. On this computer the link to the reference works after
