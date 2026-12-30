@@ -20,8 +20,9 @@ socket. The camera lacks these resistors, so a USB-C port behaves as if nothing 
 plugged in. A USB-A port supplies 5 V all the time, and a USB-A to USB-C adapter has the resistor
 that the camera lacks.
 
-Neither the cable nor the camera is faulty, and turning the plug over does not help. Expect the same
-with a USB-C charger.
+This is a design fault of the camera: the USB-C specification requires these resistors. The cable is
+not to blame, and neither another USB-C to USB-C cable nor turning the plug over helps. Expect the
+same with a USB-C charger.
 
 ## What the computer sees
 
