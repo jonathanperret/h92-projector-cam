@@ -1,5 +1,5 @@
 """Runs the examples of docs/hardware/examples.md (ram/examples/) from the camera's RAM and prints what they find. Disk mode, patched firmware, broker running.
-    python3 tools/examples.py [NAME ...]     clock timer loop adc dma rtc square turn refresh sprite forget; all of them if none is named
+    python3 tools/examples.py [NAME ...]     clock timer loop adc dma rtc square turn refresh sprite invalidate; all of them if none is named
                                              sensor, projector, backlight, alternate and tone run only if named
                                              cache and cost likewise: they have not run on the camera yet
     python3 tools/examples.py --look         only reads: the state of the camera and where the code would go
@@ -172,12 +172,12 @@ def sprite(c,at):
         if bad: print('  rows: '+'; '.join(' '.join(f'{v:04x}' for v in p[y*TW:y*TW+12]) for y in range(4)))
         assert line()==before,'not put back'
         assert arg==3 or (r[0]==1 and not bad)
-def forget(c,at):
+def invalidate(c,at):
     assert any(a+0x10000<=0x700000 and b>=0x7ff000 for a,b in run_ram.gaps(c)),'the memory from 0x700000 on is not free'
     for n in(64,1024,4096):
         for arg,name in enumerate(('nothing','each line, four ways','the range of addresses','the four ways whole')):
             r=ask(c,n<<8|arg); assert r[0]==1,'result '+hex(r[0])
-            print(f'{n*4} bytes, {name}: {r[1]} of {n} words copied as written just before; then {r[2]} read wrong through the cache, {r[3]} without it; R_CACHE_CTRL {r[4]:#x}; {r[5]*256} cycles for the command')
+            print(f'{n*4} bytes, {name}: {r[1]} of {n} words copied as written just before; then {r[2]} stale through the cache, {r[3]} wrong without it; R_CACHE_CTRL {r[4]:#x}; {r[5]*256} cycles for the command')
             assert r[1]==n and r[3]==0 and (arg==0 or r[2]==0)
 def cache(c,at):
     say=('of 16 sets, those where A, B, C, D are still there after a fifth line (0 0 0 0 in turn, 16 0 0 0 the oldest use, 16 16 0 x a tree)',
@@ -191,7 +191,7 @@ def cost(c,at):
     for arg,name in enumerate(('empty','read, in the cache','read, a new line each time','read through 0xA0000000','write, in the cache','write, a new line each time','write through 0xA0000000','read of the internal RAM','read of R_CACHE_CTRL','read of a timer register','multiplication')):
         r=ask(c,arg); assert r[0]==1,'result '+hex(r[0]); base=base or r
         print(f'{name}: {r[1]} cycles, then {r[2]}; {(r[1]-base[1])/64:.2f} and {(r[2]-base[2])/64:.2f} each')
-ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square,turn=turn,refresh=refresh,sprite=sprite,forget=forget)
+ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square,turn=turn,refresh=refresh,sprite=sprite,invalidate=invalidate)
 NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate,tone=tone,cache=cache,cost=cost)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment, or make a sound
 def run(c,names,wait=1,look=False):
     failed=[]

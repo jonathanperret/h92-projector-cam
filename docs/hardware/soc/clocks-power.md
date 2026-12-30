@@ -173,9 +173,9 @@ values fit):
 |---|---|---|
 | 0x0 | `R_CACHE_CTRL` | 0 cache on, 1 write buffer on, 2 write back. It reads 3 with the stock firmware running (*seen*) |
 | 0x4 | `R_CACHE_CFG` | 2 opens the tags at `0xF7000000`; 0 bursts, not with write back; 1 single accesses (*SDK*) |
-| 0x8 | `R_CACHE_INVALID_LINE` | Command on a line: 31 go, 11:4 line, 3:2 way, 1 write it to memory, 0 forget it |
+| 0x8 | `R_CACHE_INVALID_LINE` | Command on a line: 31 go, 11:4 line, 3:2 way, 1 write it back to memory (*drain* in the *SDK*), 0 invalidate it |
 | 0xC | `R_CACHE_LOCKDOWN` | 31 keep the line of the address in 29:4, 3:2 way. No code of the stock firmware calls the routine that does it, `0x17DB8` (*read*) |
-| 0x10 | `R_CACHE_DRAIN_WRITE_BUFFER` | Write 1 to empty the write buffer |
+| 0x10 | `R_CACHE_DRAIN_WRITE_BUFFER` | Write 1 to drain the write buffer |
 | 0x14 | `R_CACHE_DRAIN_LINE` | *SDK* only: as +0x8 with bit 1 |
 | 0x18 | `R_CACHE_INVALID_BANK` | As +0x8, for a whole way |
 | 0x1C, 0x20 | `R_CACHE_INVALID_RANGE_SEZE`, `_ADDR` | The same for a range of addresses (*SDK*; spelt so): size, then bit 31, 29:4 address, 1 and 0 as in +0x8 |
@@ -187,18 +187,19 @@ values fit):
 
 A loop of two instructions, 1000 turns, took 4014 cycles with the cache and 68948 through
 `0xA0000000`, which bypasses it (*seen*). An ARM7TDMI makes 4 fetches a turn there, as it fetches
-two instructions more after each branch taken. That is 1 cycle for a fetch from the cache, and 17 for
-one past it (*inferred*). What a miss and a write cost is [open](../open-questions.md#chip).
+two instructions more after each branch taken. That is 1 cycle for a fetch from the cache, and 17
+for one past it (*inferred*). What a miss and a write cost is [open](../open-questions.md#chip).
 
 **Around DMA**, with +0x0 = 3 as the stock firmware leaves it:
 
 - What the CPU writes reaches the memory without a command: 64 words were copied right by a DMA
   started just after the last write (*seen*). This fits bit 2 = 0, no write back.
-- **What DMA writes is not seen through the cache** if the old contents were in it (*seen*). Read it
-  through `0xA0000000`, or forget the old lines first, after emptying the write buffer (+0x10 = 1).
+- **What DMA writes is not seen through the cache** if it holds those addresses: its lines are then
+  stale (*seen*). Read through `0xA0000000`, or invalidate the lines first, after draining the write
+  buffer (+0x10 = 1).
   All three ways work (*seen*, for 256, 4096 and 16384 bytes):
 
-| To forget | Write | CPU cycles, at most |
+| To invalidate | Write | CPU cycles, at most |
 |---|---|---|
 | **A range of addresses**: the simplest | Its size in +0x1C, then `0x80000001` + address in +0x20 | 1024, whatever the size |
 | Lines | For each line and each way: `0x80000001` + bits 11:4 of the address + way x 4 in +0x8 | 1280 for 256 bytes, 54016 for 16384 |
@@ -206,30 +207,30 @@ one past it (*inferred*). What a miss and a write cost is [open](../open-questio
 
 So one range is the best at every size tried; larger ones were not.
 
-The address is the normal one, from 0. While bit 2 of +0x0 is 0, forgetting loses nothing.
+The address is the normal one, from 0. While bit 2 of +0x0 is 0, invalidating loses nothing.
 
-**Which lines stay** (*inferred*): [forget](../examples.md#forget-see-what-dma-wrote) reads 16 KiB,
-the whole cache, then writes 16 KiB elsewhere, and still found 3728 words of 4096 in the cache. In
-the emulator the same program gives 3744 if a write brings no line in and each set replaces its
-lines in an order: in turn, the one not used for longest, or by a tree. It gives 0 to 1950 if writes
-bring lines in, and 740 to 3400 with a choice at random or one counter for all sets.
+**Which lines stay** (*inferred*): [invalidate](../examples.md#invalidate-see-what-dma-wrote) reads
+16 KiB, the whole cache, then writes 16 KiB elsewhere, and still found 3728 words of 4096 in the
+cache. In the emulator the same program gives 3744 if a write brings no line in and each set
+replaces its lines in an order: in turn, the one not used for longest, or by a tree. It gives 0 to
+1950 if writes bring lines in, and 740 to 3400 with a choice at random or one counter for all sets.
 
-**What the stock firmware does**: it starts with the cache off, forgets all four ways and sets +0x0
-to 3 (`0x18158`). `0x17FEC` forgets a range, `0x17F5C` writes one to the memory, which does nothing
-without write back. It forgets the destination before each DMA (`0x1A9AC`, `0x1AC04`, `0x1AEAC`,
-`0x1B200`, `0x1B3D4`), the sectors read from the card (`0xF4FC`, `0xF530`, `0xFB6C`) and the buffers
-of codec, scalers and sound (`0x9FE4`, `0xB688`, `0x32034`, `0x34510`, `0x78270`, `0x7BFF4`,
-`0x7D2C8`, `0x7D2FC`, `0x7D550`) (*read*; which buffer is whose is *inferred*). In the emulator it
-never reads old contents, and never reads through `0xA0000000`; with its forget commands ignored,
-photos, videos and music fail (*run*).
+**What the stock firmware does**: it starts with the cache off, invalidates all four ways and sets
++0x0 to 3 (`0x18158`). `0x17FEC` invalidates a range, `0x17F5C` writes one back to memory, which
+does nothing without write back. It invalidates the destination before each DMA (`0x1A9AC`,
+`0x1AC04`, `0x1AEAC`, `0x1B200`, `0x1B3D4`), the sectors read from the card (`0xF4FC`, `0xF530`,
+`0xFB6C`) and the buffers of codec, scalers and sound (`0x9FE4`, `0xB688`, `0x32034`, `0x34510`,
+`0x78270`, `0x7BFF4`, `0x7D2C8`, `0x7D2FC`, `0x7D550`) (*read*; which buffer is whose is
+*inferred*). In the emulator it never reads stale data, and never reads through `0xA0000000`; with
+its invalidate commands ignored, photos, videos and music fail (*run*).
 
 **A program of ours**: what it writes at an address from 0 can be run from there at once, as code
 and data share the cache (*data sheet*). Code that DMA, USB or a write through `0xA0000000` put
-there needs its lines forgotten first (*inferred*).
+there needs its lines invalidated first (*inferred*).
 
 **Example:** [loop](../examples.md#loop-with-the-cache-and-without),
 [dma](../examples.md#dma-a-copy-and-the-cache),
-[forget](../examples.md#forget-see-what-dma-wrote).
+[invalidate](../examples.md#invalidate-see-what-dma-wrote).
 
 **In the emulator**: the clock is modelled, with 2 cycles for each instruction (a *guess*); +0x3C
 reads 2 and bit 15 of +0x5C stays as written. The real-time clock and the power unit keep the time
@@ -245,10 +246,10 @@ are set (*guess*). The watchdog is modelled, with a period that doubles at each 
 
 The cache is modelled for its contents: DMA, codecs, scalers, microphone and USB write the memory
 only, so what was *seen* around DMA happens there too, and `h92emu` lists at its end the
-instructions that read old contents. Of its times only one is: a read through `0xA0000000` costs 16
+instructions that read stale data. Of its times only one is: a read through `0xA0000000` costs 16
 cycles more. A write that misses brings no line in (*inferred*). *Guesses*: each way is replaced in
-turn; with write back, a write does bring its line in; a forget command takes locked lines too; the
-lockdown command reads its line in; the write buffer is always empty. The two counters are not
+turn; with write back, a write does bring its line in; an invalidate command takes locked lines too;
+the lockdown command reads its line in; the write buffer is always empty. The two counters are not
 modelled.
 
 **Sources.** Stock firmware: `0x987DC` (clock), `0x15DF4` (clock change), `0x15284` (flash divider),
