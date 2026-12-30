@@ -22,6 +22,10 @@ pub trait Board {
     fn set_light(&mut self, on: bool);
     fn set_projector(&mut self, on: bool);
     fn projector(&self) -> bool;
+    /// Starts a note, and does not wait for its end.
+    fn tone(&mut self, hz: u32, ms: u32);
+    /// 0, silent, to 10
+    fn set_volume(&mut self, volume: u8);
     fn files(&mut self) -> &mut dyn Files;
     /// `None` while the clock is not set
     fn date(&self) -> Option<Date>;

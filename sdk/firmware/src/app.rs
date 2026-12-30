@@ -8,13 +8,15 @@ use crate::idle::{self, Idle};
 use crate::input::{Input, Inputs};
 use crate::screens::home::Home;
 use crate::screens::notice::{draw_farewell, Charging};
-use crate::screens::{Action, Context, Screen, BAR, BLACK, GREEN, GREY, NIGHT, RED, WHITE, YELLOW};
-use crate::settings::{self, Settings};
+use crate::screens::{Action, Context, Screen, View, BAR, BLACK, GREEN, GREY, NIGHT, RED, WHITE, YELLOW};
+use crate::settings::{self, Item, Settings};
 use alloc::{boxed::Box, format, vec, vec::Vec};
 use h92::keys::Key;
 use h92::Micros;
 
 const SAY_FOR: Micros = Micros::from_secs(2);
+/// The sound of a key: hertz, milliseconds
+const CLICK: (u32, u32) = (1200, 15);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
@@ -49,6 +51,7 @@ impl App {
         board.set_projector(false);
         let file = board.files().read(settings::FILE);
         let settings = file.as_deref().map(Settings::from_file).unwrap_or_default();
+        board.set_volume(settings.get(Item::Volume));
         let cable = board.cable();
         let mut screens: Vec<Box<dyn Screen>> = vec![Box::new(Home::default())];
         if cable == Cable::Charger {
@@ -119,7 +122,10 @@ impl App {
         match input {
             Input::Hold(Key::Power) => return State::Off,
             Input::Hold(Key::Projector) => self.switch_projector(board),
-            Input::Press(_) => self.woke = false,
+            Input::Press(_) => {
+                self.woke = false;
+                board.tone(CLICK.0, CLICK.1);
+            }
             _ => {}
         }
         // The key that lit the screen does nothing else, but for the two long presses above
@@ -130,15 +136,21 @@ impl App {
             Input::Click(Key::Power) => Action::Back,
             _ => self.with_top(board, |screen, cx| screen.input(input, cx)),
         };
+        board.set_volume(self.settings.get(Item::Volume));
         self.act(action, board);
         State::Running
     }
 
-    fn with_top(&mut self, board: &dyn Board, f: impl FnOnce(&mut Box<dyn Screen>, &mut Context) -> Action) -> Action {
+    fn with_top(
+        &mut self,
+        board: &mut dyn Board,
+        f: impl FnOnce(&mut Box<dyn Screen>, &mut Context) -> Action,
+    ) -> Action {
         let mut cx = Context {
-            settings: &mut self.settings,
             date: board.date(),
             now: board.now(),
+            settings: &mut self.settings,
+            board,
         };
         match self.screens.last_mut() {
             Some(screen) => f(screen, &mut cx),
@@ -226,6 +238,10 @@ impl App {
         if self.screens.last().is_some_and(|s| s.keeps_awake()) {
             self.active = now;
         }
+        if self.dark && self.screens.last().is_some_and(|s| s.wakes()) {
+            self.dark = false;
+            board.set_light(true);
+        }
         if self.words.is_some_and(|(_, until)| now >= until) {
             self.words = None;
             self.draw = true;
@@ -243,13 +259,12 @@ impl App {
         let (projector, date, now) = (board.projector(), board.date(), board.now());
         let mut c = Canvas(board.frame());
         c.clear(BLACK);
-        let cx = Context {
-            settings: &mut self.settings,
-            date,
+        let view = View {
+            settings: &self.settings,
             now,
         };
         if let Some(screen) = self.screens.last() {
-            screen.draw(&mut c, &cx);
+            screen.draw(&mut c, &view);
         }
         let middle = BAR / 2 + 1;
         if let Some(d) = date {

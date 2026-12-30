@@ -1,10 +1,12 @@
 //! The screens, a module each, and what they have in common.
+pub mod grid;
 pub mod home;
 pub mod notice;
 pub mod settings;
+pub mod tools;
 
 use crate::art::Picture;
-use crate::board::Date;
+use crate::board::{Board, Date};
 use crate::draw::{rgb, Canvas, Colour};
 use crate::input::Input;
 use crate::settings::Settings;
@@ -30,9 +32,20 @@ pub const PINK: Colour = rgb(255, 110, 190);
 /// Height of the bar with the time and the battery, which the app draws over each screen
 pub const BAR: i32 = 26;
 
+/// What a screen draws from, beside its own state.
+pub struct View<'a> {
+    pub settings: &'a Settings,
+    pub now: Micros,
+}
+impl View<'_> {
+    pub fn texts(&self) -> &'static Texts {
+        self.settings.texts()
+    }
+}
 /// What a screen can look at and change.
 pub struct Context<'a> {
     pub settings: &'a mut Settings,
+    pub board: &'a mut dyn Board,
     pub date: Option<Date>,
     pub now: Micros,
 }
@@ -56,7 +69,7 @@ pub enum Action {
 
 pub trait Screen {
     /// The whole picture; it is black when this is called.
-    fn draw(&self, c: &mut Canvas, cx: &Context);
+    fn draw(&self, c: &mut Canvas, v: &View);
     /// A key. The app itself takes the long presses of the projector's and the power key, and the short one of the power
     /// key, which goes back.
     fn input(&mut self, input: Input, cx: &mut Context) -> Action;
@@ -69,6 +82,10 @@ pub trait Screen {
     }
     /// While true, neither the light nor the camera goes off by itself.
     fn keeps_awake(&self) -> bool {
+        false
+    }
+    /// While true, a dark screen lights up.
+    fn wakes(&self) -> bool {
         false
     }
 }

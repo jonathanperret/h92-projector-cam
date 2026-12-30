@@ -79,8 +79,8 @@ const SHOWN: usize = 5;
 const TOP: i32 = 36;
 
 impl Screen for List {
-    fn draw(&self, c: &mut Canvas, cx: &Context) {
-        let t = cx.texts();
+    fn draw(&self, c: &mut Canvas, v: &View) {
+        let t = v.texts();
         c.centred(&art::TEXT, W / 2, 14, t.settings, self.look.colour);
         let first = first_shown(self.chosen, ROWS.len(), SHOWN);
         for (i, row) in ROWS.iter().enumerate().skip(first).take(SHOWN) {
@@ -93,7 +93,7 @@ impl Screen for List {
             c.picture(look.picture, PictureSize::Middle, 28, middle, faint);
             c.text(&art::TEXT, 50, middle - art::TEXT.height / 2, row.name(t), ink);
             if let Row::Choice(item) = row {
-                let value = item.label(cx.settings.get(*item), t);
+                let value = item.label(v.settings.get(*item), t);
                 c.ending(&art::TEXT, area.x + area.w - 12, middle, &value, faint);
             }
         }
@@ -145,9 +145,9 @@ struct Values {
     chosen: u8,
 }
 impl Screen for Values {
-    fn draw(&self, c: &mut Canvas, cx: &Context) {
+    fn draw(&self, c: &mut Canvas, v: &View) {
         const SHOWN: usize = 4;
-        let t = cx.texts();
+        let t = v.texts();
         title(c, self.row, t);
         let count = self.item.count() as usize;
         let first = first_shown(self.chosen as usize, count, SHOWN);
@@ -160,7 +160,7 @@ impl Screen for Values {
             c.round(area, 12, if chosen { self.row.look().colour } else { NIGHT });
             let ink = if chosen { BLACK } else { WHITE };
             c.centred(&art::TEXT, x, y, &self.item.label(value as u8, t), ink);
-            if value == cx.settings.get(self.item) as usize {
+            if value == v.settings.get(self.item) as usize {
                 c.picture(Picture::Check, PictureSize::Small, area.x + 20, y, ink);
             }
         }
@@ -189,9 +189,9 @@ struct Volume {
     row: Row,
 }
 impl Screen for Volume {
-    fn draw(&self, c: &mut Canvas, cx: &Context) {
-        title(c, self.row, cx.texts());
-        let volume = cx.settings.get(Item::Volume) as i32;
+    fn draw(&self, c: &mut Canvas, v: &View) {
+        title(c, self.row, v.texts());
+        let volume = v.settings.get(Item::Volume) as i32;
         for i in 1..=VOLUME_MAX as i32 {
             let height = 14 + 8 * i;
             let colour = if i <= volume { GREEN } else { NIGHT };
@@ -199,7 +199,7 @@ impl Screen for Volume {
         }
         c.picture(Picture::Left, PictureSize::Middle, 24, 206, WHITE);
         c.picture(Picture::Right, PictureSize::Middle, W - 24, 206, WHITE);
-        let value = Item::Volume.label(volume as u8, cx.texts());
+        let value = Item::Volume.label(volume as u8, v.texts());
         c.centred(&art::BIG, W / 2, 206, &value, GREEN);
     }
     fn input(&mut self, input: Input, cx: &mut Context) -> Action {
@@ -222,8 +222,8 @@ struct AskDefaults {
     yes: bool,
 }
 impl Screen for AskDefaults {
-    fn draw(&self, c: &mut Canvas, cx: &Context) {
-        let t = cx.texts();
+    fn draw(&self, c: &mut Canvas, v: &View) {
+        let t = v.texts();
         title(c, self.row, t);
         c.centred(&art::TEXT, W / 2, 104, t.ask_defaults, WHITE);
         for (yes, x, text, colour) in [(true, 20, t.yes, RED), (false, 170, t.no, GREEN)] {
@@ -259,8 +259,8 @@ struct About {
     row: Row,
 }
 impl Screen for About {
-    fn draw(&self, c: &mut Canvas, cx: &Context) {
-        let t = cx.texts();
+    fn draw(&self, c: &mut Canvas, v: &View) {
+        let t = v.texts();
         title(c, self.row, t);
         c.centred(
             &art::BIG,

@@ -467,6 +467,12 @@ pub enum Picture {
     Cone,
     NoCard,
     Bye,
+    Calculator,
+    StopWatch,
+    Hourglass,
+    Rub,
+    Up,
+    Shutter,
 }
 
 pub static PICTURES_18: &[u8] = include_bytes!("../assets/pictures18.bin");

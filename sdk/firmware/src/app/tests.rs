@@ -37,6 +37,8 @@ struct Fake {
     pictures: u32,
     light: bool,
     projector: bool,
+    tones: Vec<u32>,
+    volume: u8,
     files: Memory,
 }
 impl Board for Fake {
@@ -67,6 +69,12 @@ impl Board for Fake {
     fn projector(&self) -> bool {
         self.projector
     }
+    fn tone(&mut self, hz: u32, _: u32) {
+        self.tones.push(hz);
+    }
+    fn set_volume(&mut self, volume: u8) {
+        self.volume = volume;
+    }
     fn files(&mut self) -> &mut dyn Files {
         &mut self.files
     }
@@ -90,6 +98,8 @@ impl Test {
             pictures: 0,
             light: true,
             projector: true,
+            tones: vec![],
+            volume: 99,
             files: Memory { files, card },
         };
         let app = App::new(&mut b);
@@ -254,4 +264,31 @@ fn a_charger_at_the_start() {
     assert_eq!(t.depth(), 2);
     t.press(&[Key::Ok, Key::Ok]);
     assert_eq!(t.depth(), 1);
+}
+#[test]
+fn a_key_clicks_at_the_volume_chosen() {
+    let mut t = Test::new();
+    assert_eq!(t.b.volume, 5);
+    t.press(&TO_SETTINGS);
+    t.press(&[Key::Ok, Left, Left]);
+    assert_eq!((t.b.volume, t.b.tones.len()), (3, 6));
+}
+#[test]
+fn a_count_down_rings_and_keeps_the_camera_on() {
+    let mut t = Test::new();
+    // Tools, count down, 3 minutes and a half
+    t.press(&[Left, Left, Left, Key::Ok, Right, Right, Key::Ok, Right]);
+    t.press(&[Projector; 6]);
+    t.press(&[Key::Ok]);
+    t.b.tones.clear();
+    assert_eq!(t.run(209_000), State::Running);
+    assert!(t.b.tones.is_empty() && t.b.light);
+    t.run(3000);
+    assert!(t.b.tones.len() > 4, "{:?}", t.b.tones);
+    // A key stops it, and nothing else
+    t.press(&[Key::Ok]);
+    t.b.tones.clear();
+    t.run(3000);
+    assert!(t.b.tones.is_empty() && t.depth() == 3);
+    assert_eq!(t.run(310_000), State::Off);
 }

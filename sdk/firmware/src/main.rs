@@ -72,6 +72,12 @@ mod camera {
         fn projector(&self) -> bool {
             self.h.projector.is_on()
         }
+        fn tone(&mut self, hz: u32, ms: u32) {
+            self.h.sound.tone(hz, ms);
+        }
+        fn set_volume(&mut self, volume: u8) {
+            self.h.sound.set_volume(volume)
+        }
         fn files(&mut self) -> &mut dyn Files {
             &mut self.files
         }

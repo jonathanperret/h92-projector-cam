@@ -66,9 +66,20 @@ def back(d): arc(d,(56,58),28,-90,90,13); line(d,[(56,86),(30,86)],13); line(d,[
 def wrench_hat(d): poly(d,[(50,8),(74,82),(26,82)]); rr(d,(10,80,90,94),5); poly(d,[(41,40),(59,40),(63,54),(37,54)],0)
 def nocard(d): card(d); line(d,[(8,8),(92,92)],20,0); line(d,[(8,8),(92,92)],8)
 def bye(d): el(d,(50,50),46); arc(d,(32,42),9,10,170,6,0); arc(d,(68,42),9,10,170,6,0); arc(d,(50,56),17,20,160,7,0)
+def calculator(d):
+    rr(d,(14,4,86,96),11); rr(d,(24,14,76,34),4,0)
+    for i in range(3):
+        for j in range(3): rr(d,(24+19*i,44+16*j,38+19*i,55+16*j),3,0)
+def stopwatch(d): rr(d,(40,0,60,12),4); line(d,[(50,8),(50,20)],9); line(d,[(82,22),(88,28)],9); el(d,(50,58),40); el(d,(50,58),29,0); line(d,[(50,58),(64,42)],9)
+def hourglass(d):
+    rr(d,(16,2,84,14),5); rr(d,(16,86,84,98),5); poly(d,[(24,14),(76,14),(76,28),(54,50),(76,72),(76,86),(24,86),(24,72),(46,50),(24,28)])
+    poly(d,[(33,18),(67,18),(67,27),(33,27)],0); poly(d,[(50,56),(64,71),(36,71)],0)
+def rub(d): poly(d,[(4,50),(32,18),(32,82)]); rr(d,(26,18,96,82),10); line(d,[(50,38),(74,62)],9,0); line(d,[(74,38),(50,62)],9,0)
+def screen_key(d): rr(d,(6,6,94,18),4); rr(d,(14,14,86,66),3); rr(d,(22,24,78,58),2,0); line(d,[(50,66),(50,78)],8); line(d,[(50,76),(28,94)],8); line(d,[(50,76),(72,94)],8)
 PICTURES=[('Camera',camera),('Video',video),('Album',album),('Music',music),('Apps',apps),('Tools',tools),('Settings',gear),('Computer',computer),
     ('Language',speech),('Speaker',speaker),('Photo',picture),('Loop',loop),('Moon',moon),('Power',power),('Calendar',calendar),('Clock',clock),('Card',card),
-    ('Reset',reset),('Info',info),('Beam',beam),('Bolt',bolt),('Check',check),('Left',left),('Right',right),('Back',back),('Cone',wrench_hat),('NoCard',nocard),('Bye',bye)]
+    ('Reset',reset),('Info',info),('Beam',beam),('Bolt',bolt),('Check',check),('Left',left),('Right',right),('Back',back),('Cone',wrench_hat),('NoCard',nocard),('Bye',bye),('Calculator',calculator),
+    ('StopWatch',stopwatch),('Hourglass',hourglass),('Rub',rub),('Up',screen_key),('Shutter',camera)]
 SIZES=(18,26,48)
 def pack(im):
     w,h=im.size; px=im.load(); out=bytearray()
@@ -103,7 +114,7 @@ def main():
         rs.append(f'pub static PICTURES_{s}: &[u8] = include_bytes!("../assets/pictures{s}.bin");')
     (HERE/'src/art.rs').write_text('\n'.join(rs)+'\n')
     if len(sys.argv)>2:
-        sheet=Image.new('L',(7*110,4*110))
+        sheet=Image.new('L',(7*110,5*110))
         for i,im in enumerate(drawn): sheet.paste(im.resize((96,96),Image.LANCZOS),(i%7*110+7,i//7*110+7))
         sheet.save(sys.argv[2])
 main()

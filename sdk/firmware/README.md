@@ -14,8 +14,8 @@ cargo run --release -p firmware -- --camera    # on the camera, from RAM
 ```
 
 `--features mute` builds it silent. Every sound of the firmware (keys, start, shutter, alarm, music)
-goes through the SDK's `h.sound` and nothing else, so that this one switch is enough. The firmware
-makes no sound yet.
+goes through the SDK's `h.sound` and nothing else, so that this one switch is enough. A test
+listens to the silent build.
 
 ## Keys
 
@@ -51,7 +51,8 @@ means that it can be written now.
 | Album | Photos, videos, favourites (`SYSTEM/forva.bat`, same format), deletion, slide show after 20 s | | JPEG, card, sound |
 | Music | MP3 files of `MP3` | | Sound, card; an MP3 decoder fast enough for 144 MHz |
 | Alarm | A time, and days of the week | | Clock, sound |
-| Count down, stop watch, calculator, calendar | | | Nothing; the date for the calendar |
+| Count down, stop watch, calculator | The count down keeps the camera on and rings | Done | |
+| Calendar | | | Clock |
 | USB disk and webcam | From Computer in the home menu, and when a computer is connected | | USB device |
 
 ### Changed

@@ -215,8 +215,61 @@ fn empty_battery() {
 }
 
 #[test]
-fn makes_no_sound_yet() {
+fn tools() {
     let mut f = Firmware::app();
-    f.press(&[RIGHT, LEFT, OK]);
-    assert!(f.0.m.take_sound().is_empty());
+    f.press(&[LEFT, LEFT, LEFT, OK]);
+    f.picture("tools");
+    f.press(&[OK]);
+    // From 5: 5 x 8 =, along the keys on the screen
+    f.press(&[OK, RIGHT, RIGHT, OK, LEFT, LEFT, PROJECTOR, OK]);
+    f.press(&[LEFT, LEFT, PROJECTOR, OK]);
+    f.picture("calculator");
+    f.power(200);
+    f.press(&[RIGHT, OK]);
+    f.picture("stop-watch-0");
+    f.press(&[OK]);
+    f.run(3000);
+    f.picture("stop-watch");
+    f.press(&[OK]);
+    f.picture("stop-watch-stopped");
+    f.power(200);
+    f.press(&[RIGHT, OK]);
+    f.picture("count-down-set");
+    f.press(&[SHUTTER, SHUTTER, SHUTTER, RIGHT, PROJECTOR, OK]);
+    f.run(1000);
+    f.picture("count-down");
+    f.0.m.take_sound();
+    f.run(5000);
+    f.picture("count-down-rings");
+    let sound = f.0.m.take_sound();
+    assert!(sound.iter().any(|s| s.unsigned_abs() > 2000), "it rings");
+}
+
+/// As it goes to the camera when nobody is to be disturbed: every sound of the firmware, and none is heard.
+#[test]
+fn mute() {
+    let sdk = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut cargo = std::process::Command::new("cargo");
+    for (key, _) in std::env::vars() {
+        if key.starts_with("CARGO") || key.starts_with("RUSTUP_TOOLCHAIN") || key.starts_with("RUSTC") {
+            cargo.env_remove(key);
+        }
+    }
+    let options = ["build", "--release", "--quiet", "-p", "firmware", "--features", "mute"];
+    let folder = ["--target-dir", "target/mute"];
+    let done = cargo.current_dir(&sdk).args(options).args(folder).status().unwrap();
+    assert!(done.success());
+    let elf = std::fs::read(sdk.join("target/mute/armv4t-none-eabi/release/firmware")).unwrap();
+    let mut c = Camera::stock(None, 0);
+    c.start(&elf);
+    let mut f = Firmware(c);
+    f.run(700);
+    // To the count down, which rings
+    f.press(&[LEFT, LEFT, LEFT, OK, RIGHT, RIGHT, OK, SHUTTER, SHUTTER, SHUTTER]);
+    f.press(&[RIGHT, PROJECTOR, OK]);
+    f.run(6000);
+    const VOLUME: u32 = 0xC00E_002C;
+    let volume = f.0.m.bus.per.latched(VOLUME) & 63;
+    let sound = f.0.m.take_sound();
+    assert!(sound.len() > 10_000 && sound.iter().all(|s| *s == 0) && volume == 0);
 }

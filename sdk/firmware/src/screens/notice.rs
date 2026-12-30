@@ -10,13 +10,13 @@ pub struct Notice {
     title: fn(&Texts) -> &'static str,
 }
 impl Notice {
-    pub fn being_made(look: Look, title: fn(&Texts) -> &'static str) -> Notice {
-        Notice { look, title }
+    pub fn being_made(look: Look, title: fn(&Texts) -> &'static str) -> Box<dyn Screen> {
+        Box::new(Notice { look, title })
     }
 }
 impl Screen for Notice {
-    fn draw(&self, c: &mut Canvas, cx: &Context) {
-        let t = cx.texts();
+    fn draw(&self, c: &mut Canvas, v: &View) {
+        let t = v.texts();
         c.round(Area::new(W / 2 - 42, 42, 84, 84), 22, self.look.colour);
         c.picture(self.look.picture, PictureSize::Large, W / 2, 84, BLACK);
         c.centred(&art::BIG, W / 2, 156, (self.title)(t), self.look.colour);
@@ -51,10 +51,10 @@ const CELLS: i32 = 5;
 const CELL_TIME: u64 = 600;
 
 impl Screen for Charging {
-    fn draw(&self, c: &mut Canvas, cx: &Context) {
+    fn draw(&self, c: &mut Canvas, v: &View) {
         big_battery(c, self.filled, GREEN);
         c.picture(Picture::Bolt, PictureSize::Large, W / 2, 104, WHITE);
-        c.centred(&art::BIG, W / 2, 190, cx.texts().charging, GREEN);
+        c.centred(&art::BIG, W / 2, 190, v.texts().charging, GREEN);
     }
     fn input(&mut self, input: Input, _: &mut Context) -> Action {
         match input {

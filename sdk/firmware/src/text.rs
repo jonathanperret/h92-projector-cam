@@ -33,6 +33,18 @@ texts! {
     tools: "Tools", "Outils";
     settings: "Settings", "Réglages";
     computer: "Computer", "Ordinateur";
+    // Tools
+    calculator: "Calculator", "Calculatrice";
+    stop_watch: "Stop watch", "Chronomètre";
+    count_down: "Count down", "Minuteur";
+    alarm: "Alarm clock", "Réveil";
+    calendar: "Calendar", "Calendrier";
+    start: "Start", "Départ";
+    stop: "Stop", "Stop";
+    go_on: "Go on", "Continuer";
+    zero: "Zero", "Zéro";
+    time_is_up: "Time is up!", "C'est l'heure !";
+    no_result: "No result", "Pas de résultat";
     // Settings
     volume: "Volume", "Volume";
     photo_size: "Photo size", "Taille photo";
@@ -77,7 +89,17 @@ mod tests {
             let large = [
                 t.camera, t.video, t.album, t.music, t.apps, t.tools, t.settings, t.computer,
             ];
-            for text in large.into_iter().chain([t.charging, t.charge_me, t.bye]) {
+            for text in large.into_iter().chain([
+                t.calculator,
+                t.stop_watch,
+                t.count_down,
+                t.alarm,
+                t.calendar,
+                t.time_is_up,
+                t.charging,
+                t.charge_me,
+                t.bye,
+            ]) {
                 assert!(BIG.width(text) <= W - 16, "{text}");
             }
         }
