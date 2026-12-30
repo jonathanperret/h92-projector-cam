@@ -49,5 +49,8 @@ Start with [README.md](README.md), then [docs/notes/next-steps.md](docs/notes/ne
 - Never write only "the SDK", in documents, comments, messages or answers: say whose. **The H92
   SDK** is ours, in [sdk/](sdk/README.md); **the Generalplus SDK** is the chip maker's
   ([about it](docs/hardware/README.md#the-generalplus-sdk)).
-- Write in neutral, standard technical terms. Lines are at most 100 columns, but for tables and
+- Write in neutral, standard technical terms, never an everyday paraphrase: "frame", not "picture";
+  "peripheral", not "block". For the hardware reference, follow
+  [its writing rules](CONTRIBUTING.md#documentation) and
+  [glossary](docs/hardware/README.md#glossary). Lines are at most 100 columns, but for tables and
   links.

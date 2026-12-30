@@ -66,8 +66,35 @@ described mostly from the code of the stock firmware. The largest gap is the ima
 - The *Generalplus SDK*'s prefixes: `R_` a register, `P_` its address. Names without a prefix are
   members of its structures. For a repeated part, the name given is that of the first: `R_IOA_DIR`,
   `R_IOB_DIR`…
+- **"R = X" writes the whole register.** "Set bit n of R" and "clear bit n of R" read the register,
+  change that bit and write it back; "bits a:b of R = X" changes that field alone. "Write 1 to clear"
+  is said of flags that a write of 1 resets.
+- A *word* is 32 bits, a *halfword* 16. "High" and 1 are the same for a pin.
 - *BootROM*: the 32 KiB program in the chip. *Stock firmware*: what the camera was sold with.
   Code addresses in "Sources" are in the stock firmware in RAM, or `ROM` and an offset.
+
+## Glossary
+
+The term used in these pages, and others for the same thing.
+
+| In these pages | Also called |
+|---|---|
+| Backlight | Light of the screen |
+| Buttons | Keys, resistor ladder |
+| Encode, decode (JPEG) | Compress, decompress |
+| FIFO | Queue |
+| Frame | One image as sent to the panel, or as output by the image sensor |
+| Frame buffer | The memory that holds the frame sent to the panel |
+| Image | Pixels in memory, of any size |
+| Image processor | Image signal processor, ISP; `CDSP` |
+| Interrupt line | Interrupt request, IRQ |
+| Rotation engine | 2D engine, rotator |
+| Scaler | Resizer; it upscales and downscales |
+| Slice | Part of an image, some lines high, processed at once; strip, band |
+| Stride | Pitch: from the start of one line to the start of the next |
+| TE signal | Tearing effect output of a panel |
+| TFT controller | Display controller, LCD controller |
+| Tearing | Parts of two frames visible in one refresh |
 
 ## The hardware, not the stock firmware
 

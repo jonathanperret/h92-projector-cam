@@ -68,6 +68,20 @@ error and stops the publication.
   - what the emulator models, and its guesses: [emulator/hardware.md](emulator/hardware.md)
   - how to run the examples: [their README](tools/ram/examples/README.md)
   - our own software: beside it, or [our-software.md](docs/notes/our-software.md)
+- **The reference uses the standard technical term**, never an everyday paraphrase: "frame" and
+  "frames per second", not "picture" and "pictures a second"; "peripheral", not "block"; "rotate by
+  90°", not "a quarter turn"; "polling", not "reading in a loop". The
+  [glossary](docs/hardware/README.md#glossary) says which term these pages use where there are
+  several. The reader is a programmer who knows other microcontrollers.
+- **A register is written with its name and its offset** where a paragraph, a table row or a list of
+  steps first names it, `R_TFT2_CTRL` (+0x2C0), then with the name alone. One without a name keeps
+  its offset. What is done to it is said exactly:
+  [the wording](docs/hardware/README.md#how-things-are-written).
+- **A page starts with what the hardware is and does**, then the registers, then the sequences, as
+  numbered steps with every value. Addresses in the stock firmware's code go in the "Sources" line
+  at the foot of the page, each with what it shows, not in the text.
+- **Each fact has one home** in the reference; other pages link to it. A page holds the latest state
+  only: replace what was wrong or open, instead of adding to it.
 - **The reference and the emulator are kept in sync**: a hardware fact learned or corrected goes
   into both in the same piece of work. When they disagree, settle it on the camera.
 - Everything in the reference not marked *seen* is to be checked on the camera. Its test is in
