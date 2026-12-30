@@ -21,7 +21,8 @@ controllers, `TFT` from +0x140 and `TFT2` from +0x2C0. Our firmware uses the sec
 | 0x2EC | | The command or its data. `R_TFT_MEM_BUFF_WR` in the first controller, at the same distance | *read* |
 | 0x2F0 | | The value read, 16 bits. There, `R_TFT_MEM_BUFF_RD` | *read* |
 | 0x2F4, 0x2F8, 0x2FC | | Scaling: ratios, start, source size. The *SDK* has `R_TFT2_VS_START`, `R_TFT2_VS_END`, `R_TFT2_HS_START` there: **not the same use** | *read*; roles *inferred* |
-| 0x380 | `R_RANDOM0` | Written by the firmware to pass the time | *read* |
+| 0x380 | `R_RANDOM0` | Read for a random number (`0x70F7C`): the games' pieces and places, which of three tunes the alarm plays. Also written to pass the time | *read*; that it changes by itself *inferred* from this use and the name |
+| 0x384 | `R_RANDOM1` | A second one | *SDK* |
 
 | Mode, 7:4 of +0x2C0 | Name | What is sent |
 |---|---|---|
@@ -71,7 +72,9 @@ so this is probably the data sheet's rotation engine, and the mode the angle (*i
 **In the emulator**: the picture shown is the *source* of the image converter; nothing is written to
 its destination, so a program that draws straight into the frame buffer shows nothing there. A
 picture takes 16.04 ms, as on the camera. That the panel refreshes 60 times a second, and that a
-start during a picture is ignored, are *guesses*.
+start during a picture is ignored, are *guesses*. So is the random number: 15 bits, since the
+firmware divides it as a signed number and uses the remainder as a place in a table. With a register
+that kept its value, the falling-block game gave square pieces only (*run*).
 
 **Sources.** Firmware: `0x15F4C`, `0x16114` to `0x1626C`, `0x778D0`, `0x63E18` to `0x64004`,
 `0x77890`, `0x77924`, `0x77960`; converter `0x137A0` to `0x13AB8`.

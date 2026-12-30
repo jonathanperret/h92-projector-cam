@@ -3,7 +3,7 @@
 //!
 //! +0x00 control. Bit 0 ready, 10 the data goes out, 13 write done, 14 nothing to read yet, 15 done (write 1 to clear)
 //! +0x04 bits 7-0 command byte, bit 9 command alone. Writing it starts the transaction
-//! +0x08 bits 14-12 what follows the command: 2 address, 4 address and data, 5 data, 0 address and data on 4 wires
+//! +0x08 bit 12 no address, 13 no data, 14 no byte after the address (on 4 wires); 11-8 dummy clocks
 //! +0x0C, +0x10 address, low and high halves; +0x14 data to write (one byte); +0x18 data read (32 bits)
 //! +0x1C, +0x20 how many bytes to write and to read; +0x30 where in memory the bytes to write are
 //! +0x2C bit 0 on (set by the BootROM for this controller, cleared when it tries SPI0 on the same pins)
@@ -64,17 +64,10 @@ impl Spifc {
         }
     }
     fn begin(&self, f: &mut Flash) -> (bool, bool) {
-        let kind = if self.r[1] & 1 << 9 != 0 {
-            1
-        } else {
-            self.r[2] >> 12 & 7
-        };
-        let (addr, data) = match kind {
-            0 | 4 => (true, true),
-            2 => (true, false),
-            5 => (false, true),
-            _ => (false, false),
-        };
+        // Bits of their own, for the firmware leaves bit 14 as it was when it sets the other two (0x153DC)
+        let alone = self.r[1] & 1 << 9 != 0;
+        let addr = !alone && self.r[2] & 1 << 12 == 0;
+        let data = !alone && self.r[2] & 1 << 13 == 0;
         f.select(false);
         f.select(true);
         f.transfer(self.r[1] as u8);
