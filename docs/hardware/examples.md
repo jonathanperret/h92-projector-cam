@@ -56,7 +56,7 @@ python3 tools/examples.py alternate    # the same; lights the lamp: keep eyes aw
 python3 tools/examples.py tone         # the same; a soft sound for half a second
 python3 tools/examples.py cache cost   # the same; the first opens the cache's tags
 python3 tools/examples.py replace      # the same; not run on the camera yet
-python3 tools/tear.py                  # tear: three rounds of 8 s to watch; --projector for its panel
+python3 tools/tear.py                  # tear: 3 rounds of 8 s to watch; --projector for its panel
 python3 tools/ram/build.py             # after a change in a .s file
 ```
 
