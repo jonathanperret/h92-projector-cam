@@ -50,6 +50,12 @@ impl Play {
         self.m.hold(None);
         self.wait(0.1);
     }
+    fn hold_two(&mut self, keys: [Key; 2], seconds: f64) {
+        self.m.hold_two(keys.map(|k| k as u32));
+        self.wait(seconds);
+        self.m.hold(None);
+        self.wait(0.1);
+    }
     fn power(&mut self) {
         self.m.power_key(true);
         self.wait(0.1);
@@ -216,12 +222,10 @@ fn drive() {
     p.hold(Key::Ok, 0.1);
     p.wait(0.5);
     p.shot("start");
-    p.hold(Key::Up, 0.1);
-    p.hold(Key::Up, 0.1);
-    p.hold(Key::Up, 0.1);
+    p.m.hold(Some(Key::Up as u32));
     assert!(p.rate(6.0) > 30.0);
     p.shot("street");
-    p.hold(Key::Left, 0.5);
+    p.hold_two([Key::Up, Key::Left], 0.5);
     p.shot("left");
     p.hold(Key::Down, 1.0);
     p.shot("brake");
@@ -238,17 +242,20 @@ fn rocks() {
     p.hold(Key::Ok, 0.1);
     p.hold(Key::Up, 0.5);
     p.shot("up");
-    p.hold(Key::Down, 0.8);
-    p.shot("down");
+    p.hold_two([Key::Left, Key::Ok], 0.8);
+    p.shot("down-and-fire");
+    p.m.hold(Some(Key::Ok as u32));
     assert!(p.rate(6.0) > 45.0);
     p.shot("fire");
+    p.m.hold(None);
+    p.wait(0.1);
     // The rocks lie elsewhere each time, by the time that the start took: until one is hit, which is loud
     for _ in 0..30 {
         if p.loudest > 2000 {
             break;
         }
-        p.hold(Key::Down, 0.3);
-        p.wait(0.6);
+        p.hold_two([Key::Left, Key::Ok], 0.3);
+        p.hold(Key::Ok, 0.6);
     }
     p.power();
     p.shot("pause");

@@ -1,4 +1,4 @@
-//! Rocks is played by a script, one key at a time, and by random keys.
+//! Rocks is played by a script, two keys at a time, and by random keys.
 use games_kit::fixed::Rng;
 use games_kit::{HEIGHT, Held, Pixels, WIDTH};
 use rocks_core::{Cue, Game, Screen, colour};
@@ -53,8 +53,8 @@ fn a_player_does_better_than_nobody() {
                 key = first.map_or(0, |r| {
                     let (off, close) = ((r.y - g.y) / 32, r.x < 90 * 32);
                     match off {
-                        ..-4 => [Held::UP, Held::DOWN][close as usize],
-                        5.. => [Held::DOWN, Held::UP][close as usize],
+                        ..-4 => Held::OK | [Held::UP, Held::LEFT][close as usize],
+                        5.. => Held::OK | [Held::LEFT, Held::UP][close as usize],
                         _ => Held::OK,
                     }
                 });
@@ -67,7 +67,7 @@ fn a_player_does_better_than_nobody() {
         }
         assert!(g.lives == 0 && time > 64 * 10);
     }
-    println!("mean score {} by itself, {} played", idle / 20, played / 20);
+    println!("mean score {} idle, {} played", idle / 20, played / 20);
     assert!(played > 2 * idle);
 }
 
@@ -92,17 +92,20 @@ fn pause_and_leave() {
 }
 
 #[test]
-fn the_check_mark_fires_faster() {
-    let shots = |key| {
+fn fires_while_it_flies() {
+    let play = |key| {
         let mut g = begun(5);
-        (0..64 * 4)
-            .map(|_| {
-                g.step(Held(key));
-                g.cues.contains(&Some(Cue::Shot)) as u32
-            })
-            .sum::<u32>()
+        let (y, mut shots) = (g.y, 0);
+        for _ in 0..64 {
+            g.step(Held(key));
+            shots += g.cues.contains(&Some(Cue::Shot)) as u32;
+        }
+        (shots, (g.y - y).signum())
     };
-    assert!(shots(Held::OK) > 2 * shots(0), "{} {}", shots(Held::OK), shots(0));
+    assert_eq!(play(0), (0, 0));
+    assert_eq!(play(Held::OK), (6, 0));
+    assert_eq!(play(Held::OK | Held::UP), (6, -1));
+    assert_eq!(play(Held::OK | Held::LEFT), (6, 1));
 }
 
 #[test]
@@ -112,7 +115,7 @@ fn random_keys() {
         let (mut g, mut rng, mut key) = (Game::new(seed), Rng(seed * 99 + 1), 0);
         for t in 0..64 * 600 {
             if rng.below(12) == 0 {
-                key = [0, 1, 2, 4, 8, 16, 16, 32][rng.below(8) as usize];
+                key = [0, 1, 2, 4, 17, 20, 16, 32][rng.below(8) as usize];
             }
             g.step(Held(key));
             if t % 16 == 0 {

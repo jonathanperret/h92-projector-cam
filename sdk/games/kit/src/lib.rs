@@ -27,7 +27,8 @@ pub struct Picture(pub Pixels);
 /// Steps of the simulation per second.
 pub const STEPS: i32 = 64;
 
-/// The keys that are down, as bits. On the camera at most one of the first five.
+/// The keys that are down, as bits. On the camera at most two of the first five, and `DOWN` without
+/// another of them.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub struct Held(pub u8);
 impl Held {
