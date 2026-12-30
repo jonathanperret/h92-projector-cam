@@ -32,7 +32,7 @@ fn build(folder: &str, options: &[&str]) {
 }
 
 /// The ELF file of an example, with sound or without.
-fn elf(example: &str, mute: bool) -> Vec<u8> {
+pub fn elf(example: &str, mute: bool) -> Vec<u8> {
     static BUILT: [Once; 2] = [const { Once::new() }; 2];
     let (folder, options): (_, &[&str]) = match mute {
         true => ("mute", &["--features", "h92/mute"]),
@@ -78,6 +78,7 @@ impl App {
         assert_eq!(m.run_for(4.0), Stop::Limit);
         m.take_over(&elf).unwrap();
         m.take_sound();
+        m.bus.log.entries.clear();
         App { m, sound: vec![] }
     }
     /// Lets the camera's time pass.
@@ -86,6 +87,15 @@ impl App {
             assert_eq!(self.m.run_for(0.01), Stop::Limit, "{}", self.m.serial());
             self.sound.extend(self.m.take_sound());
         }
+    }
+    /// What was written to the sound output's registers since the app started: address and value.
+    pub fn output_writes(&self) -> Vec<(u32, u32)> {
+        let entries = self.m.bus.log.entries.iter();
+        let writes = entries.filter(|((a, write, ..), _)| *write && (0xC00E_0000..0xC00E_0040).contains(a));
+        let writes = writes.inspect(|(_, e)| assert!(!e.more_values, "values were left out: {e:?}"));
+        writes
+            .flat_map(|((a, ..), e)| e.values.iter().map(|v| (*a, *v)))
+            .collect()
     }
     /// Holds a key, by its code in the stock firmware, for 0.1 s, and gives the sound from then on for `seconds`.
     pub fn press(&mut self, key: u32, seconds: f64) -> Vec<i16> {
@@ -96,6 +106,17 @@ impl App {
         self.run(seconds - 0.1);
         std::mem::take(&mut self.sound)
     }
+}
+
+/// The content of a section of an ELF file.
+pub fn section<'a>(elf: &'a [u8], name: &str) -> Option<&'a [u8]> {
+    let word = |at: usize| u32::from_le_bytes(elf[at..at + 4].try_into().unwrap()) as usize;
+    let half = |at: usize| u16::from_le_bytes(elf[at..at + 2].try_into().unwrap()) as usize;
+    let header = |n: usize| word(0x20) + n * half(0x2E);
+    let content = |n: usize| &elf[word(header(n) + 0x10)..][..word(header(n) + 0x14)];
+    let names = content(half(0x32));
+    let named = |n: &usize| names[word(header(*n))..].split(|b| *b == 0).next() == Some(name.as_bytes());
+    (0..half(0x30)).find(named).map(content)
 }
 
 /// The part of a sound between its first and last sample that is not 0.

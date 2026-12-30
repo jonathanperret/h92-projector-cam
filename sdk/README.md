@@ -42,12 +42,16 @@ To run it on the camera, the camera needs the
 
 With the feature `mute` of the crate `h92`, off by default, an app runs as usual, with the same
 timings, but **the loudspeaker stays silent**: the converter gets only zeros, at volume 0, and its
-last stage stays off, whatever the app asks of `h.sound` or of the drivers. Only an app that writes
-the sound output's registers by itself could go around it.
+last stage is never switched on, whatever the app asks of `h.sound` or of the drivers. Only an app
+that writes the sound output's registers by itself could go around it.
 
 ```sh
 cargo run --release --example sound --features h92/mute -- --camera
 ```
+
+The section `.h92.sound` of the ELF file says how an app was built: it holds `mute` or `sound`.
+
+An app that plays nothing leaves the sound output alone, muted or not.
 
 ## Crates
 
