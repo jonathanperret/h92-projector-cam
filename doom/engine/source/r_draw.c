@@ -65,6 +65,46 @@ void R_SetDefaultDrawColumnVars(draw_column_vars_t *dcvars)
     dcvars->colormap = colormaps;
 }
 
+#if DOOM_WIDE
+/* Changed for the H92 port: the tables of tables.c for 320 columns, by the formulas of DOOM's R_InitTextureMapping. For 160 they give those of tables.c. */
+static void R_InitWideTables(void)
+{
+    const fixed_t center = (VIEWCOLUMNS / 2) << FRACBITS;
+    const fixed_t focal = FixedDiv(center, finetangent[FINEANGLES / 4 + FINEANGLES / 8]);
+    short* const tox = vram1_spare->viewangletox;
+
+    for (int i = 0; i < 4096; i++)
+    {
+        const fixed_t t = finetangent[i];
+
+        if (t > 2 * FRACUNIT)
+            tox[i] = -1;
+        else if (t < -2 * FRACUNIT)
+            tox[i] = VIEWCOLUMNS + 1;
+        else
+        {
+            const int x = (center - FixedMul(t, focal) + FRACUNIT - 1) >> FRACBITS;
+            tox[i] = x < -1 ? -1 : x > VIEWCOLUMNS + 1 ? VIEWCOLUMNS + 1 : x;
+        }
+    }
+
+    //The first angle, from the left, that is at column x or before it. The angles go on to the left as x goes down.
+    for (int x = VIEWCOLUMNS, i = 0; x >= 0; x--)
+    {
+        while (tox[i] > x)
+            i++;
+
+        vram1_spare->xtoviewangle[x] = ((angle_t)i << ANGLETOFINESHIFT) - ANG90;
+
+        if (x < VIEWCOLUMNS)
+            vram1_spare->distscale[x] = FixedDiv(FRACUNIT, D_abs(finecosine[vram1_spare->xtoviewangle[x] >> ANGLETOFINESHIFT]));
+    }
+
+    for (int i = 0; i < 4096; i++)
+        tox[i] = tox[i] < 0 ? 0 : tox[i] > VIEWCOLUMNS ? VIEWCOLUMNS : tox[i];
+}
+#endif
+
 //
 // R_InitBuffer
 // Creats lookup tables that avoid
@@ -80,19 +120,22 @@ void R_InitBuffer()
 
 
     //Copy lookup tables to fast VRAM.
+#if DOOM_WIDE
+    R_InitWideTables();
+#else
     BlockCopy(vram1_spare->xtoviewangle, xtoviewangle, sizeof(vram1_spare->xtoviewangle));
+    BlockCopy(vram1_spare->distscale, distscale, sizeof(vram1_spare->distscale));
+#endif
 
     BlockCopy(vram1_spare->yslope, yslope, sizeof(vram1_spare->yslope));
-
-    BlockCopy(vram1_spare->distscale, distscale, sizeof(vram1_spare->distscale));
 
     //All light level colormaps.
     BlockCopy(vram_tail->lightColormaps, colormaps, sizeof(vram_tail->lightColormaps));
 
-    for(int i = 0; i < SCREENWIDTH; i++)
+    for(int i = 0; i < VIEWCOLUMNS; i++)
         oam_spare->negonearray[i] = -1;
 
-    for(int i = 0; i < SCREENWIDTH; i++)
+    for(int i = 0; i < VIEWCOLUMNS; i++)
         oam_spare->screenheightarray[i] = viewheight;
 
     _g->tmbbox = oam_spare->tmpbbox;

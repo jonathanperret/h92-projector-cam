@@ -2,6 +2,7 @@
 """Plays DOOM in the emulator and looks at what comes out.
     python3 doom/test.py doom1.wad [folder]        the keys, one after the other, and a door; four minutes
     python3 doom/test.py doom1.wad [folder] --tour  the game plays all nine maps by itself; ten minutes
+With --wide, the build with 320 columns.
 Pictures (PPM) and texts go to the folder, build/test if none is given."""
 import os,re,subprocess,sys
 HERE=os.path.dirname(os.path.abspath(__file__)); TOP=os.path.dirname(HERE)
@@ -9,8 +10,10 @@ S=72_000_000                # instructions in a second of the camera's time
 PROJECTOR,RIGHT,LEFT,OK,SHUTTER,POWER=2,8,7,1,12,9
 START=[(.6,OK,.1),(3,OK,.1),(3.6,OK,.1),(4.2,OK,.1)]    # the start screen, the title, New Game, the skill: in E1M1 at 7.5 s
 
+WIDE=['--wide']*('--wide' in sys.argv)
+
 def run(build,name,seconds,presses,wad,folder):
-    out='%s/%s'%(folder,name)
+    out='%s/%s'%(folder,name); build+='-wide'*bool(WIDE)
     a=[TOP+'/emulator/target/release/h92emu','--app','%s/build/%s/doom.elf'%(HERE,build),'--power','0','--log','off','--summary','off',
        '--card-file',wad,'--limit',str(int(seconds*S)),'--screen',out+'.ppm']
     for at,key,time in presses: a+=['--press','%d:%d:%d'%(at*S,key,time*S)]
@@ -58,12 +61,12 @@ def tour(wad,folder):
     print('pictures a second: %.1f, at least %.1f; drawing one: %.1f ms, at most %.1f'%(sum(rate)/len(rate),min(rate),sum(d for d,_ in draw)/len(draw)/1000,max(w for _,w in draw)/1000))
 
 def main(a):
-    long='--tour' in a; a=[os.path.abspath(x) for x in a if x !='--tour']
+    long='--tour' in a; a=[os.path.abspath(x) for x in a if x not in ('--tour','--wide')]
     if not a: sys.exit(__doc__)
-    folder=a[1] if len(a)>1 else HERE+'/build/test'; os.makedirs(folder,exist_ok=True)
+    folder=a[1] if len(a)>1 else HERE+'/build/test'+'-wide'*bool(WIDE); os.makedirs(folder,exist_ok=True)
     env={k:v for k,v in os.environ.items() if not k.startswith(('CARGO','RUSTUP_TOOLCHAIN'))}
     subprocess.run(['cargo','build','--release','--quiet'],cwd=TOP+'/emulator',env=env,check=True)
-    build=lambda *o:subprocess.run([sys.executable,HERE+'/build.py',*o],check=True)
+    build=lambda *o:subprocess.run([sys.executable,HERE+'/build.py',*o,*WIDE],check=True)
     if long: build('--tour','8'); tour(a[0],folder)
     else: build('--stats'); keys(a[0],folder); build('--stats','--at',DOOR); door(a[0],folder)
     print('all is well')

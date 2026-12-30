@@ -27,6 +27,11 @@ python3 doom/build.py --run --card-file doom1.wad --screen a.ppm --limit 700M   
 | Power, 0.6 s | Menu | Close the menu |
 | Power, 3 s | Ends the game: back to the launcher, or the camera restarts | The same |
 
+With `--wide`, `build.py` makes a version with finer walls and creatures, in 320 columns instead of
+160 that are two pixels wide. In the emulator, over all nine maps, a picture takes 12.8 ms to draw
+instead of 11.1, and 25.6 instead of 20.3 at most: still 35 pictures a second nearly all the time. The
+detail setting in the options then changes nothing.
+
 The camera sees one key at a time, hence the tap that keeps the player going. He always runs, unless
 the options say otherwise. The map is in the menu. A saved game, in `doom.sav` beside `doom1.wad`,
 holds the map, the weapons and the ammunition, not the place on the map: it starts at the map's
@@ -57,7 +62,7 @@ nor anything made from it.
   the FM sound chip with the instruments of `doom1.wad`, in the SDK's sound interrupt.
 - Drawing calls `plat_poll` on its way: the keys must be looked at every few milliseconds.
 - `python3 doom/test.py doom1.wad` tries every key in the emulator, and opens a door; with `--tour` the
-  game plays all nine maps by itself.
+  game plays all nine maps by itself; `--wide` tests that version.
 - `DOOM_WAD=/path/to/doom1.wad cargo test --release --test doom`, in [sdk/tests](../sdk/tests), starts
   it from the launcher and makes sure that `--mute` leaves the sound output's analogue part alone.
 - `build.py --stats` prints pictures a second and the time to draw one. The emulator counts two clock
