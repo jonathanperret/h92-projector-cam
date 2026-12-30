@@ -1,6 +1,6 @@
 """Runs the examples of docs/hardware/examples.md (ram/examples/) from the camera's RAM and prints what they find. Disk mode, patched firmware, broker running.
     python3 tools/examples.py [NAME ...]     clock timer loop adc dma rtc square turn refresh lines sprite invalidate; all of them if none is named
-                                             sensor, projector, backlight, alternate, tone, handler and pace run only if named
+                                             sensor, projector, backlight, alternate, tone, handler, pace and rtcbits run only if named
                                              cache, cost and replace likewise
     python3 tools/examples.py --look         only reads: the state of the camera and where the code would go
 The code and the pointer are put back (see run_ram.py). Does not touch the flash."""
@@ -179,6 +179,73 @@ def pace(c,at):
             put(h,v); time.sleep(.5); a,b=rates(); print(f'0xB1 {h:#04x} {v:#04x} 0x04: screen {a:.3f} Hz, {1e3/a:.3f} ms; projector {b:.3f} Hz, {1e3/b:.3f} ms',flush=True); time.sleep(1)
     finally:
         put(*SETTINGS[0]); time.sleep(.5); print('stock values again: screen {:.3f} Hz, projector {:.3f} Hz'.format(*rates()))
+# Compared after rtcbits: control, interrupts and alarm of the real-time clock; its interrupt, 0x11
+RTC={0xc0040050:~0,0xc0040058:~0,0xc0040010:~0,0xc0040014:~0,0xc0040018:~0,0xd0100054:1<<15}
+def rtcbits(c,at):
+    regs=lambda:[run_ram.word(c,a)&m for a,m in RTC.items()]
+    day=lambda p:(p>>16)*3600+(p>>8&255)*60+(p&255); hms=lambda p:f'{p>>16:02}:{p>>8&255:02}:{p&255:02}'
+    def go(arg,ok=(1,2)):
+        r=ask(c,arg); assert r[0] in ok,'nothing done: '+(COMMON|{2:'time ran out',3:'the clock stayed busy, or midnight went by',4:"the stock firmware's copy of the time does not agree",0x11:'the clock is not as expected, its two times differ, midnight is near, or a start is missing or was not put back'}).get(r[0],hex(r[0]))
+        return r
+    def since(a,b):    # seconds between two moments: the ticks tell how often the 16 bits of timer D went round
+        d=(b[1]-a[1])&0xffff; return (d+65536*round(((b[0]-a[0])*5625-d)/65536))*UNIT
+    def edge():
+        for _ in range(6):
+            r=go(0x10000)
+            if r[0]==1 and since(r[5:7],r[1:3])<.01: return r
+        raise AssertionError('the seconds do not change')
+    def start(bit):
+        while go(0x10000)[3]&255>40: time.sleep(1)    # the write adds 10 seconds within the minute
+        for _ in range(4):
+            r=go(0x20000|bit)
+            if r[0]==1: return r
+        raise AssertionError('no new second came')
+    def watch(a,s):    # the changes of the time in s seconds after the moment a: when, how exactly known, from, to
+        found=[]
+        while True:
+            r=go(0x10000); t=since(a,r[1:3])
+            if r[0]==1: found.append((t,since(r[5:7],r[1:3]),r[4],r[3])); print(f'  {hms(r[4])} became {hms(r[3])} after {t:.4f} s'+(f', up to {found[-1][1]:.4f} s earlier' if found[-1][1]>.001 else ''))
+            if t>s: return found
+    def back():
+        for _ in range(5):
+            r=go(0x40000,(1,2,3,4,0x11))
+            if r[0]==0x11: print('  nothing to put back'); return
+            if r[0]==1: break
+        else: raise AssertionError(f'NOT PUT BACK, result {r[0]}: switching the camera off and on sets its clock again')
+        print(f'  put back: {hms(r[1])} once R_RTC_CTRL was back, {hms(r[2])} before the correction, {hms(r[3])} expected, {hms(r[4])} after; written: '+{0:'nothing',1:'the clock',2:"the stock firmware's copy",3:"the clock and the stock firmware's copy"}[r[6]])
+        assert day(r[4])-day(r[3]) in(0,1),'the time was not put back'
+    def test(bit,then):
+        try: return then(start(bit))
+        finally: back()    # also when an answer was lost
+    before=regs(); print('before: '+', '.join(f'{a:#x} = {v:#x}' for a,v in zip(RTC,before)))
+    first=edge(); print(f'the time: {hms(first[3])}')
+    def bits(r):
+        print(f'  R_RTC_CTRL {r[5]:#x}, R_RTC_BUSY {r[6]:#x}; {hms(r[3])}, then {hms(r[4])} just after')
+        f=watch(r[1:3],1.3); return any(day(b)==day(a)+1 and .9<t<1.3 for t,_,a,b in f),bool(f)
+    result={}
+    for bit in(0,0x8000,0x200):
+        print(f'bit {bit.bit_length()-1} of R_RTC_CTRL at 0:' if bit else 'R_RTC_CTRL as it is:'); moves,other=result[bit]=test(bit,bits)
+        print('  the seconds go on' if moves else '  the time changes, but not as usual' if other else '  the seconds stand still')
+        assert bit or moves,'the clock does not run as expected'
+    def written(n):
+        def then(r):
+            for _ in range(9):    # it waits 0.55 s at most, and answers 2 at once if there is more to wait
+                w=go(0x30000|n)
+                if w[0]==1: break
+                time.sleep(.05)
+            else: raise AssertionError('time ran out')
+            d=since(r[1:3],w[1:3]); print(f'  written {d:.4f} s after a new second: {hms(w[4])} became {hms(w[5])}; R_RTC_BUSY {w[6]:#x}, bit 15 at 1 for {w[3]*UNIT*1e6:.0f} us at most')
+            f=watch(w[1:3],1.4); assert f,'no change after the write'
+            t=f[0][0]; print('  a new second starts with the write' if abs(t-1)<.05 else '  the second goes on as before' if abs(t+d-1)<.05 else '  neither a new second nor the old one')
+        return then
+    for n in(30,70):
+        print(f'the seconds written {n/100} s after a new second:'); test(0,written(n))
+    last=edge(); lost=since(first[1:3],last[1:3])-(day(last[3])-day(first[3]))
+    print(f'the time: {hms(last[3])}; the clock '+('lost' if lost>=0 else 'gained')+f' {abs(lost):.3f} s in all')
+    p=c.read(0xccb50,8); print(f"the stock firmware's copy: {p[2]:02}:{p[3]:02}:{p[4]:02}")
+    assert p[2]*3600+p[3]*60+p[4]-day(last[3]) in(0,1),"the stock firmware's copy is not right"
+    now=regs(); assert now==before,'not put back: '+' '.join(map(hex,now))
+    assert abs(lost)<1.05,'the clock is off by more than a second'
 # Compared after tone, without the flags: the sound output, the volume, timer 4, the mask of the DMA's interrupt, the table of DMA channels taken
 SOUND={0xc00e0000:0x7fff,0xc00e0020:0x7fff,0xc00e002c:~0,0xc0020080:0x7fff,0xc0020088:~0,0xd0100030:1<<8,0xbc9b4:~0}
 def tone(c,at):
@@ -234,7 +301,7 @@ def cost(c,at):
         r=ask(c,arg); assert r[0]==1,'result '+hex(r[0]); base=base or r
         print(f'{name}: {r[1]} cycles, then {r[2]}; {(r[1]-base[1])/64:.2f} and {(r[2]-base[2])/64:.2f} each')
 ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square,turn=turn,refresh=refresh,lines=lines,sprite=sprite,invalidate=invalidate)
-NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate,tone=tone,handler=handler,pace=pace,cache=cache,replace=replace,cost=cost)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment, or make a sound
+NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate,tone=tone,handler=handler,pace=pace,rtcbits=rtcbits,cache=cache,replace=replace,cost=cost)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment, or make a sound
 def run(c,names,wait=1,look=False):
     failed=[]
     for n in names:

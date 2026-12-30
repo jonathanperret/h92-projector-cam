@@ -1,7 +1,7 @@
 # Examples
 
 Small programs for the camera's chip, in ARM assembly. Each was run in the
-[emulator](../../emulator/README.md) **and on the camera**, from the same file, but for the two that
+[emulator](../../emulator/README.md) **and on the camera**, from the same file, but for those that
 the table says have not. They run in RAM beside
 the stock firmware, put back what they change, and end by themselves. None touches the flash.
 
@@ -22,6 +22,7 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [adc](#adc-buttons-and-battery) | 512, a guess | 508 to 521 with no button held, in forty readings; each key's value is in [keys](camera/keys.md) |
 | [dma](#dma-a-copy-and-the-cache) | The same | Copy right; **all 64 words stale through the cache**. Channel 4 does not run |
 | [rtc](#rtc-the-time-of-day) | Beside the stock firmware, switched on at 01:11:41: 01:11:43, then 01:11:48 after 5.0 s | 01:11:41, then 01:11:46 after 5.0 s |
+| [rtcbits](#rtcbits-what-runs-the-real-time-clock) | Bit 15 alone runs the clock, and a write keeps the second: both guesses of the emulator | Not run yet |
 | [square](#square-draw-on-the-screen) | The same, corrected after the camera | The square blinks in the middle of the screen, inverting the USB logo behind it; a picture takes 16.0 ms to send |
 | [turn](#turn-a-picture-turned) | Its sequence only: the converter writes nothing there yet | All seven modes right, each pixel compared; 1792 to 2048 cycles for 32 x 16 pixels |
 | [refresh](#refresh-the-panels-pace) | 60 Hz, a guess; a second start is ignored | **49.76 Hz** one time, 48.84 Hz another; a second start 4.98 ms after the first is ignored, the picture takes 16.03 ms |
@@ -59,6 +60,7 @@ python3 tools/examples.py alternate    # the same; lights the lamp: keep eyes aw
 python3 tools/examples.py tone         # the same; a soft sound for half a second
 python3 tools/examples.py handler      # the same; an interrupt routine for a quarter of a second
 python3 tools/examples.py pace         # the same; slows both panels for some seconds
+python3 tools/examples.py rtcbits      # the same; stops the clock for some seconds, then corrects it
 python3 tools/examples.py cache cost   # the same; the first opens the cache's tags
 python3 tools/examples.py replace      # the same
 python3 tools/tear.py                  # tear: 3 rounds of 8 s to watch; --projector for its panel
@@ -195,6 +197,22 @@ The seconds are read twice, so that a change between two reads is noticed.
 The clock runs because the stock firmware started it: `R_RTC_CTRL` is then `0x8200` in the emulator,
 and `R_RTC_BUSY` is 0. In the emulator without the stock firmware the example reads 0:00:00 every
 time.
+
+## rtcbits: what runs the real-time clock
+
+Clears bit 15 of `R_RTC_CTRL`, then bit 9, for 1.3 s each, and looks whether the seconds go on; then
+writes the seconds 0.3 s and 0.7 s after a new one, and times the next change with timer D.
+[rtcbits.s](../../tools/ram/examples/rtcbits.s), [real-time clock](soc/clocks-power.md#real-time-clock)
+
+```asm
+        bicne   r0, r0, r9              @ the bit
+        strne   r0, [r4, #CTRL]
+```
+
+The time is put back from the ticks since the first start, 0.1 to 0.6 s after a whole second, so the
+error does not add up from one test to the next and stays under a second. The stock firmware counts
+the time a second time, in RAM at `0xCCB50`, from the interrupt of each second: a stopped clock stops
+this copy too, and both are corrected.
 
 ## square: draw on the screen
 

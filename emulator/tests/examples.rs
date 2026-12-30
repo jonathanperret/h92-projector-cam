@@ -1403,6 +1403,184 @@ fn pace() {
     assert_eq!(e.ask(0x1_0f02)[..2], [2, 0]);
 }
 
+const RTC: u32 = 0xc004_0000;
+const RTC_CTRL: u32 = RTC + 0x50;
+/// The stock firmware's copy of the time: days, 16 bits, then a byte each for hours, minutes, seconds
+const RTC_COPY: u32 = 0xc_cb50;
+
+/// Beside the stock firmware. That bit 15 alone runs the clock, and that a write keeps the second, are the emulator's
+/// guesses: this shows only that the program tells, and puts the clock and the stock firmware's copy back.
+#[test]
+fn rtcbits() {
+    let mut c = disk_mode("rtcbits");
+    let m = &mut c.m;
+    let regs = |m: &mut Machine| {
+        [0x50, 0x58, 0x10, 0x14, 0x18, 0xd010_0054 - RTC]
+            .map(|o| m.bus.per.read(RTC + o, m.cpu.steps).0)
+    };
+    let packed = |s: u64| ((s % 60) | ((s / 60 % 60) << 8) | ((s / 3600 % 24) << 16)) as u32;
+    // Both clocks and the copy, against the power unit's counter, which the program never touches
+    let right = |m: &mut Machine| {
+        let truth = packed(m.bus.per.pmu.seconds());
+        let rtc = [0, 4, 8].map(|o| m.bus.per.read(RTC + o, m.cpu.steps).0);
+        assert_eq!(rtc[0] | (rtc[1] << 8) | (rtc[2] << 16), truth);
+        let [_, _, h, min, s] = m.bus.peek(RTC_COPY, 5)[..] else {
+            panic!()
+        };
+        assert_eq!([s, min, h, 0], truth.to_le_bytes());
+    };
+    let since = |a: &[u32], b: &[u32]| {
+        let d = b[1].wrapping_sub(a[1]) as u16 as f64;
+        let ticks = (b[0] - a[0]) as f64 * 5625.0;
+        (d + 65536.0 * ((ticks - d) / 65536.0).round()) / UNITS
+    };
+    let before = regs(m);
+    // An hour ends during the first pause
+    let start = 9 * 3600 + 59 * 60 + 57;
+    m.bus.per.pmu.set_seconds(start);
+    for (i, v) in [57, 59, 9].into_iter().enumerate() {
+        let steps = m.cpu.steps;
+        m.bus.per.write(RTC + 4 * i as u32, v, !0, steps);
+        m.bus.poke(RTC_COPY + 4 - i as u32, &[v as u8]);
+    }
+    let begin = |m: &mut Machine, bit| {
+        for _ in 0..4 {
+            let r = ask_over_usb(m, 0x2_0000 | bit, |_| ());
+            if r[0] != 2 {
+                return r;
+            }
+        }
+        panic!("no new second");
+    };
+    // The changes of the time in the seconds after a moment
+    let watch = |m: &mut Machine, from: [u32; 2], seconds: f64| {
+        let mut found = vec![];
+        loop {
+            let r = ask_over_usb(m, 0x1_0000, |_| ());
+            assert!(r[0] == 1 || r[0] == 2);
+            let t = since(&from, &r[1..3]);
+            if r[0] == 1 {
+                found.push((t, r[4], r[3]));
+            }
+            if t > seconds {
+                return found;
+            }
+        }
+    };
+    for (bit, runs) in [(0, true), (0x8000, false), (0x200, true)] {
+        m.bus.log.entries.clear();
+        let r = begin(m, bit);
+        println!("rtcbits, bit {bit:#x}: {r:x?}");
+        assert_eq!((r[0], r[5], r[3]), (1, 0x8200 & !bit, r[4]));
+        assert_eq!(regs(m)[0], 0x8200 & !bit);
+        let found = watch(m, [r[1], r[2]], 3.2);
+        println!("  changes: {found:x?}");
+        assert_eq!(found.len(), if runs { 3 } else { 0 });
+        for (i, f) in found.iter().enumerate() {
+            assert!((f.0 - 1.0 - i as f64).abs() < 0.02);
+        }
+        let r = ask_over_usb(m, 0x4_0000, |_| ());
+        println!("  put back: {r:x?}");
+        assert_eq!(
+            (r[0], r[3], r[4], r[6]),
+            (1, r[4], r[4], if runs { 0 } else { 3 })
+        );
+        right(m);
+        assert_eq!(regs(m), before);
+        let mut touched = vec![];
+        if !runs {
+            touched.extend([RTC, RTC + 4, RTC + 8]);
+        }
+        if bit != 0 {
+            touched.push(RTC_CTRL);
+        }
+        assert_eq!(written_by_program(m), touched);
+        assert_eq!(ask_over_usb(m, 0x4_0000, |_| ())[0], 0x11);
+    }
+    for n in [30, 70] {
+        let start = begin(m, 0);
+        assert_eq!(start[0], 1);
+        let mut w = ask_over_usb(m, 0x3_0000 | n, |_| ());
+        if n > 55 {
+            assert_eq!(w[0], 2, "too early");
+            let steps = 144_000_000 / 5 / CYCLES_PER_INSTRUCTION;
+            assert_eq!(m.run(steps, &[], |_| ()), Stop::Limit);
+            w = ask_over_usb(m, 0x3_0000 | n, |_| ());
+        }
+        println!("rtcbits, written after {n} ticks: {w:x?}");
+        assert_eq!((w[0], w[5]), (1, w[4] + 10));
+        let after = since(&start[1..3], &w[1..3]);
+        assert!((after - n as f64 / 100.0).abs() < 0.02);
+        let found = watch(m, [w[1], w[2]], 1.4);
+        println!("  changes: {found:x?}");
+        assert!((found[0].0 + after - 1.0).abs() < 0.02);
+        // A new start must wait until the time is back
+        assert_eq!(ask_over_usb(m, 0x2_0000, |_| ())[0], 0x11);
+        let r = ask_over_usb(m, 0x4_0000, |_| ());
+        println!("  put back: {r:x?}");
+        assert_eq!(
+            (r[0], r[3], r[6]),
+            (1, r[4], 1),
+            "the copy went on by itself"
+        );
+        right(m);
+        assert_eq!(regs(m), before);
+    }
+}
+
+#[test]
+fn rtcbits_limits() {
+    let new = || beside_registers("rtcbits", &[(RTC_CTRL, 0x8200)]);
+    for arg in [
+        0, 1, 0x1_0001, 0x2_0001, 0x2_8200, 0x2_0400, 0x3_0009, 0x3_005b, 0x4_0001, 0x5_0000,
+    ] {
+        let mut e = new();
+        assert_eq!(e.ask(arg)[0], 0x10, "{arg:#x}");
+        assert_eq!(written(&e.m), []);
+    }
+    let start = 0x2_8000;
+    for (arg, a, v, result) in REFUSALS
+        .iter()
+        .flat_map(|r| [0x1_0000, start, 0x3_0020].map(|arg| (arg, r.0, r.1, r.2)))
+        .chain([
+            (start, RTC_CTRL, 0x8000, 0x11),
+            (start, RTC_CTRL, 0x200, 0x11),
+            (start, RTC_COPY + 4, 7, 0x11),
+            (0x3_0020, RTC_CTRL, 0x8200, 0x11),
+            (0x4_0000, RTC_CTRL, 0x8200, 0x11),
+        ])
+    {
+        let mut e = new();
+        if a >> 28 == 0 {
+            e.m.bus.poke32(a, v);
+        } else {
+            e.m.bus.per.write(a, v, !0, e.m.cpu.steps);
+        }
+        e.m.bus.log.entries.clear();
+        assert_eq!(e.ask(arg)[0], result, "{arg:#x}, {a:#x}");
+        assert_eq!(written(&e.m), []);
+    }
+    // Near midnight
+    let mut e = new();
+    for (o, v) in [(4, 50), (8, 23)] {
+        e.m.bus.per.write(RTC + o, v, !0, e.m.cpu.steps);
+    }
+    e.m.bus.poke(RTC_COPY + 2, &[23, 50, 0]);
+    e.m.bus.log.entries.clear();
+    assert_eq!(e.ask(start)[0], 0x11);
+    assert_eq!(written(&e.m), []);
+    // The ticks stand still: the number of turns ends each command, and the control register is back all the same
+    let mut e = beside_registers("rtcbits", &[(RTC_CTRL, 0x200)]);
+    assert_eq!(e.ask(0x1_0000)[0], 2);
+    let mut e = new();
+    let r = (0..4).map(|_| e.ask(start)).find(|r| r[0] != 2).unwrap();
+    println!("rtcbits, no ticks: {r:x?}");
+    assert_eq!((r[0], e.reg(RTC_CTRL)), (1, 0x200));
+    let r = e.ask(0x4_0000);
+    println!("rtcbits, put back without ticks: {r:x?}");
+    assert_eq!((r[0], e.reg(RTC_CTRL)), (2, 0x8200));
+}
+
 const DAC_CTRL: u32 = 0xc00e_0000;
 const DAC_CHB_CTRL: u32 = 0xc00e_0020;
 const DAC_PGA: u32 = 0xc00e_002c;
