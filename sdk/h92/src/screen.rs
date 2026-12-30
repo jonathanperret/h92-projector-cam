@@ -2,6 +2,7 @@
 //!
 //! What is drawn stays in memory until [`Screen::show`] or [`Screen::swap`] sends it.
 use crate::panel::Bus;
+use alloc::boxed::Box;
 use core::convert::Infallible;
 use embedded_graphics::pixelcolor::raw::{RawData, RawU16};
 use embedded_graphics::pixelcolor::Rgb565;
@@ -9,6 +10,7 @@ use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::Rectangle;
 use gpcv2247f::display::Display;
 use gpcv2247f::gpio::Output;
+use gpcv2247f::image_conv::{ImageConverter, Turn};
 use gpcv2247f::{peripherals, TimedOut};
 
 pub const WIDTH: usize = 320;
@@ -17,7 +19,7 @@ const PIXELS: usize = WIDTH * HEIGHT;
 
 /// A picture as the panel wants it. The panel is mounted a quarter turn round, so the pixels go **up the columns**:
 /// (x, y) is at `x * 240 + 239 - y`. Going along a column is therefore the fast way to draw.
-#[repr(C, align(16))]
+#[repr(C, align(64))]
 pub struct Frame(pub [u16; PIXELS]);
 
 impl Frame {
@@ -59,6 +61,18 @@ impl Frame {
     }
 }
 
+/// A picture in rows of 320 pixels, from the top left corner: (x, y) is at `y * 320 + x`. [`Screen::show_rows`] sends it.
+#[repr(C, align(64))]
+pub struct Rows(pub [u16; PIXELS]);
+
+impl Rows {
+    /// A black picture on the heap, made there: it is too large for the stack.
+    pub fn new() -> Box<Rows> {
+        // SAFETY: all zeros is a valid array of numbers
+        unsafe { Box::new_zeroed().assume_init() }
+    }
+}
+
 impl OriginDimensions for Frame {
     fn size(&self) -> Size {
         Size::new(WIDTH as u32, HEIGHT as u32)
@@ -88,7 +102,7 @@ impl DrawTarget for Frame {
         Ok(())
     }
 }
-fn raw(c: Rgb565) -> u16 {
+pub(crate) fn raw(c: Rgb565) -> u16 {
     RawU16::from(c).into_inner()
 }
 
@@ -98,6 +112,7 @@ pub struct Screen {
     display: Display,
     bus: Bus,
     light: Output,
+    converter: ImageConverter,
     /// Where the app draws
     back: &'static mut Frame,
     /// What the display controller sends
@@ -105,7 +120,12 @@ pub struct Screen {
 }
 
 impl Screen {
-    pub(crate) fn new(token: peripherals::Display, pins: &peripherals::Pins, light: Output) -> Screen {
+    pub(crate) fn new(
+        token: peripherals::Display,
+        converter: peripherals::ImageConv,
+        pins: &peripherals::Pins,
+        light: Output,
+    ) -> Screen {
         let mut display = Display::new(token);
         let mut bus = Bus::new(pins);
         bus.set_up();
@@ -116,6 +136,7 @@ impl Screen {
             display,
             bus,
             light,
+            converter: ImageConverter::new(converter),
             back,
             front,
         };
@@ -140,6 +161,17 @@ impl Screen {
         core::mem::swap(&mut self.back, &mut self.front);
         // SAFETY: a static picture, whole, not written until the next `wait` has returned
         unsafe { self.display.send(self.front.0.as_ptr()) }
+    }
+    /// Puts a whole picture held in rows in place of the one in memory, without sending it: draw over it, then
+    /// [`Screen::swap`]. The chip's image converter does it, in 2.7 ms.
+    pub fn draw_rows(&mut self, rows: &Rows) -> Result<(), TimedOut> {
+        self.converter
+            .turn(&rows.0, WIDTH, HEIGHT, &mut self.back.0, Turn::Right)
+    }
+    /// Sends a picture held in rows. What is drawn next goes on an older picture, as after [`Screen::swap`].
+    pub fn show_rows(&mut self, rows: &Rows) -> Result<(), TimedOut> {
+        self.draw_rows(rows)?;
+        self.swap()
     }
     /// Whether pictures wait for the panel's refresh, so that none is shown half old, half new; they do at first.
     pub fn set_in_step(&mut self, on: bool) {

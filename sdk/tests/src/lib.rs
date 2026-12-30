@@ -84,6 +84,16 @@ impl App {
         m.bus.log.entries.clear();
         App { m, sound: vec![] }
     }
+    /// The stock firmware alone, from the power key to its home menu, with all its accesses to registers in `log.record`.
+    pub fn stock_firmware_from_the_start() -> App {
+        let mut m = Machine::from_reset(dump("bootrom.bin"), dump("flash.bin"));
+        m.bus.log.record = Some(vec![]);
+        m.power_key(true);
+        assert_eq!(m.run_for(1.5), Stop::Limit);
+        m.power_key(false);
+        assert_eq!(m.run_for(4.0), Stop::Limit);
+        App { m, sound: vec![] }
+    }
     /// Lets the camera's time pass.
     pub fn run(&mut self, seconds: f64) {
         for _ in 0..(seconds * 100.0).round() as u32 {
@@ -147,4 +157,9 @@ pub fn amplitude(samples: &[i16], hz: f64, rate: f64) -> f64 {
         im += *s as f64 * a.sin();
     }
     2.0 * f64::hypot(re, im) / samples.len() as f64
+}
+
+/// Whether two colours differ by no more than `by` in red, green and blue.
+pub fn close(a: [u8; 3], b: [u8; 3], by: u8) -> bool {
+    a.iter().zip(&b).all(|(a, b)| a.abs_diff(*b) <= by)
 }

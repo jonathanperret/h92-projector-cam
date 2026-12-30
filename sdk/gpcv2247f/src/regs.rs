@@ -80,6 +80,16 @@ pub mod spifc {
         R_SPIFC_RX_RD = 0x18, R_SPIFC_TX_BC = 0x1C, R_SPIFC_RX_BC = 0x20, R_SPIFC_EXT_CTRL = 0x2C,
     );
 }
+pub mod image_conv {
+    //! `soc/display.md`, Image converter
+    regs!(0xC024_0000;
+        SOURCE = 0x0, TARGET = 0x4, WIDTH = 0x8, HEIGHT = 0xC, MODE = 0x10, START = 0x14, DONE = 0x18,
+        /// The stock firmware writes 1; role unknown
+        CONV_1C = 0x1C,
+        /// The source again
+        SOURCE2 = 0x20,
+    );
+}
 pub mod sdc {
     //! `soc/sd.md`
     regs!(0xC026_0000;
@@ -146,6 +156,43 @@ pub mod ppu {
         /// The stock firmware clears its bit 13 before it sets the screen up; role unknown
         PPU_3C8 = 0x3C8,
     );
+}
+pub mod scaler {
+    //! `soc/scaler.md`. Names from +0x28 on are ours; those with a number alone: role unknown, the stock firmware
+    //! writes them
+    regs!(0xD130_0000;
+        /// `SCALER0`; `SCALER1` is `STRIDE` further
+        R_SCALER_CTRL = 0x0, R_SCALER_OUT_BOND_COLOR = 0x4, R_SCALER_OUT_WIDTH = 0x8, R_SCALER_OUT_HEIGHT = 0xC,
+        R_SCALER_X_FACTOR = 0x10, R_SCALER_Y_FACTOR = 0x14, R_SCALER_X_START = 0x18, R_SCALER_Y_START = 0x1C,
+        R_SCALER_IN_WIDTH = 0x20, R_SCALER_IN_HEIGHT = 0x24, OUT_ADDR_A = 0x28, OUT_ADDR_B = 0x2C, OUT_LINES = 0x30,
+        SCALER_34 = 0x34, SCALER_38 = 0x38, FACTOR_CTRL = 0x3C, IN_ADDR = 0x48, OUT2_LINES = 0x4C, SCALER_50 = 0x50,
+        SCALER_60 = 0x60, OUT2_ADDR_A = 0x78, OUT2_ADDR_B = 0x7C, INT_CTRL = 0x80, INT_FLAG = 0x84,
+        SCALER_B0 = 0xB0, SCALER_B4 = 0xB4, SCALER_C0 = 0xC0, SCALER_C4 = 0xC4,
+        /// Where the input comes from
+        SOURCE = 0xC8, SCALER_D0 = 0xD0, SCALER_D4 = 0xD4,
+    );
+    pub const STRIDE: u32 = 0x10_0000;
+}
+pub mod jpeg {
+    //! `soc/jpeg.md`
+    regs!(0;
+        /// Offsets: the block has two addresses, `CODEC0` and `CODEC1`
+        P_JPG_QUANT_LUM = 0x0, P_JPG_QUANT_CHROM = 0x100,
+        /// The stock firmware writes 1; role unknown
+        JPG_1210 = 0x1210,
+        R_JPG_RESTART_MCU_NUM = 0x1220, R_JPG_PROGRESSIVE = 0x1238, R_JPG_HSIZE = 0x12C4, R_JPG_VSIZE = 0x12CC,
+        R_JPG_Y_FRAME_ADDR = 0x2380, R_JPG_U_FRAME_ADDR = 0x2384, R_JPG_V_FRAME_ADDR = 0x2388, R_JPG_READ_CTRL = 0x238C,
+        /// The stock firmware writes 0 before it decompresses; role unknown
+        JPG_23A0 = 0x23A0,
+        R_JPG_CTRL = 0x23C0, R_JPG_VLC_TOTAL_LEN = 0x23C4, R_JPG_VLC_ADDR = 0x23CC, ENLARGE = 0x23D0,
+        R_JPG_RING_FIFO = 0x23D4, R_JPG_IMAGE_SIZE = 0x23D8, R_JPG_RESET = 0x23DC, R_JPG_INT_CTRL = 0x23E0,
+        R_JPG_INT_FLAG = 0x23E4, R_JPG_ENCODE_VLC_CNT = 0x23F4,
+        P_JPG_DC_LUM = 0x3000, P_JPG_DC_CHROM = 0x3100, P_JPG_AC_LUM = 0x3200, P_JPG_AC_CHROM = 0x3280,
+        /// The values; for DC they come 0x80 after the codes
+        P_JPG_AC_LUM_HUFFVAL = 0x4000, P_JPG_AC_CHROM_HUFFVAL = 0x4400,
+    );
+    pub const CODEC0: u32 = 0xD070_0000;
+    pub const CODEC1: u32 = 0xD040_0000;
 }
 pub mod usb {
     //! `soc/usb.md`

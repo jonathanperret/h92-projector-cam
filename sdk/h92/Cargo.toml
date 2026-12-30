@@ -28,6 +28,18 @@ name = "hello"
 test = false
 
 [[example]]
+name = "jpeg"
+test = false
+
+[[example]]
+name = "photo"
+test = false
+
+[[example]]
+name = "rows"
+test = false
+
+[[example]]
 name = "card_reader"
 test = false
 
@@ -37,6 +49,10 @@ test = false
 
 [[example]]
 name = "sound"
+test = false
+
+[[example]]
+name = "viewfinder"
 test = false
 
 [[example]]
@@ -57,6 +73,10 @@ test = false
 
 [[example]]
 name = "check"
+test = false
+
+[[example]]
+name = "check_pictures"
 test = false
 
 [lints]

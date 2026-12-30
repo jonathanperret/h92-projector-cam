@@ -125,6 +125,9 @@ copies without a turn. The times are for a CPU at 144 MHz that waits meanwhile.
 +0x14; wait for bit 0 of +0x18; write 1 there. Addresses are those of the SDRAM, from `0x20000000`.
 Mind the [cache](clocks-power.md#cache) when the CPU reads the result.
 
+The one routine of the stock firmware that uses the converter prints `display:picture rotate` first
+(*read*, `0x78168`), and always has mode 0 (*run*).
+
 Interrupt `0x40`.
 
 **In the emulator**: the converter writes the turned picture to its destination, at once, for the

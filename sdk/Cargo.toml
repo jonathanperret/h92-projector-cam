@@ -1,5 +1,6 @@
 [workspace]
 members = ["fat", "gpcv2247f", "h92", "launcher", "test-apps"]
+exclude = ["tests"]
 resolver = "2"
 
 [workspace.package]

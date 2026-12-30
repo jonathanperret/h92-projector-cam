@@ -9,7 +9,7 @@
 //! +0x18 R_I2C_MISC: bit 7 queued mode; +0x20 the device's address; +0x24 bytes for the queue;
 //!    +0x28 bit 0 empties the queue
 //!
-//! The sensor. The stock firmware writes the settings at 0xB1E24 to device 0x80, pairs of a register and a value. It
+//! The sensor. The stock firmware writes the settings at 0xB1E22 to device 0x80, pairs of a register and a value. It
 //! reads
 //! each back, but does nothing with the answer: no identification number is checked. It is a JX-H63P of SOI (Silicon
 //! Optronics), 1280x720: registers 0x09 to 0x0B read 0x01, 0x08, 0x48 on the camera (seen), the last two its number in

@@ -322,6 +322,7 @@ pub(crate) fn start_stock_firmware() {
             return;
         }
         interrupt::disable();
+        exec::stop_drivers();
         interrupt::reset_controller();
         dma::reset_all();
         time::stop_all();
