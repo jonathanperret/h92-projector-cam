@@ -47,6 +47,24 @@ those of the SDRAM at `0x20000000`. **Mind the [cache](clocks-power.md#cache)**.
 
 **Example:** [dma](../examples.md#dma-a-copy-and-the-cache).
 
+## A channel stays on
+
+After a transfer with the card the control still has its start bit: `0x2698D` after a read, with the
+count at 0 (*seen*). **Writing the count then starts the channel at once**, as the old control says
+(*seen*): that is how a stream goes on, but it is wrong for a transfer in the other direction. For a
+write to the card after a read, control `0x2654D` written last:
+
+| CPU cycles from the count to the control | Result (*seen*) |
+|---|---|
+| 200 to 6400 | The whole count is done in the read's direction, with the target going up from `0xC0260000` to `0xC0260200`: the card gets no block |
+| About 100 | Part of it is done, then the channel stays busy for ever |
+| 0 to 3 instructions | Mostly one burst of 8 is spoilt: the card gets 8 zero words, but the source has moved on by fewer than 8 words, so that the data after them come late. One instruction more or less changes the result, and so does the place of the code in the memory |
+
+**Write `0x200` to the control first.** It puts the control to 0 and leaves the source, the target
+and the time allowed as they are (*seen*). Then 900 of 900 writes were right, whatever the time to
+the control (*seen*). The stock firmware does it when it takes a channel (`0x19AB4`) and when it
+frees one (`0x19C04`) (*read*).
+
 ## Copy a sprite
 
 A channel can copy a small picture into a larger one, and leave out the pixels of one colour
@@ -76,9 +94,10 @@ The stock firmware has code for four more channels from +0x200, and resets them 
 the *SDK*'s chips have these eight, the data sheet knows four in all. On the camera channel 4 does
 not run: no end, and nothing copied (*seen*); 5 to 7 were not tried.
 
-**In the emulator**: channels 0 to 3; a transfer is done at once, but for sound; copies of a sprite
-are not modelled yet, and come out as plain ones. For the next buffer of a channel that is on, the
-stock firmware writes source, target and count, in this order (*read*, `0x1AECC`); that the count
-starts it is a *guess*.
+**In the emulator**: channels 0 to 3; a transfer is done at once, but for sound; one to the card on
+a channel left on by a read is spoilt in one of the ways above ([sd](sd.md#sequences)); copies of a
+sprite are not modelled yet, and come out as plain ones. For the next buffer of a channel that is
+on, the stock firmware writes source, target and count, in this order (*read*, `0x1AECC`): the count
+starts it ([seen with the card](#a-channel-stays-on)).
 
 **Sources.** Stock firmware: `0x19A40` to `0x1AA80`. BootROM: `0x2610`, `0x29AA`.

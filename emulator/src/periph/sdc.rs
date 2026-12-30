@@ -32,12 +32,10 @@ const TRANSFER_OVER: u32 = 1 << 8;
 /// Card clocks until a command without an answer is over: the command's 48 bits, then the 64 clocks that the SD
 /// specification gives a card to begin its answer
 const UNANSWERED: u64 = 48 + 64;
-/// Card clocks from the command of a write until bit 2 of the status, "command over", comes. GUESS, both the time and
-/// that bit 0 reads 0 all along: the SD specification allows 160 clocks, but a driver of ours that went on when it saw
-/// either that 0 or bit 2 always wrote wrong blocks on the camera after a read, see `Sdc::give`, and here it needs up
-/// to 1000 CPU cycles until its DMA starts. The stock firmware takes some 2400 (run).
-const WRITE_COMMAND: u64 = 300;
-/// Bytes that the DMA moves at once, and that are lost but for the last word when it starts too early
+/// Card clocks from the command of a write until bit 2 of the status, "command over", comes, with bit 0 at 1 meanwhile
+/// (seen: 450 CPU cycles at 144 MHz, with the card at 36 MHz)
+const WRITE_COMMAND: u64 = 112;
+/// Bytes that the DMA moves at once
 const BURST: usize = 32;
 
 pub const BLOCK: usize = 512;
@@ -221,10 +219,8 @@ pub struct Sdc {
     wait: u64,
     /// The same until the command of a write is over
     asking: u64,
-    /// The last blocks moved were read
-    has_read: bool,
-    /// This write comes right after a read
-    turned: bool,
+    /// The next transfer to the card began while its DMA channel was still set for a read
+    pub late: bool,
     /// The stock firmware read the status during that time
     polled: bool,
     /// CPU clock cycles after CMD0 during which the card answers ACMD41 with "not ready yet". The SD specification allows a
@@ -277,6 +273,9 @@ impl Sdc {
                 let mut s = self.status | TRANSFER_OVER;
                 if self.wait > 0 {
                     self.polled = true;
+                    s |= BUSY;
+                }
+                if self.asking > 0 {
                     s |= BUSY;
                 }
                 if !self.response.is_empty() {
@@ -343,13 +342,12 @@ impl Sdc {
         out
     }
 
-    /// Bytes to the card, all that a DMA moves at once. If it starts before the command is over, and the card was read
-    /// before, the card gets 8 zero words, then the data from the eighth word on: all of the transfer is one word late,
-    /// the last word is missing, and there is no error. After another write nothing is wrong (all seen on the camera;
-    /// that the early start is the cause is inferred).
+    /// Bytes to the card, all that a DMA moves at once. If its channel was still on from a read when it got its count,
+    /// the card gets 8 zero words, then the data from the eighth word on: all of the transfer is one word late, the last
+    /// word is missing, and there is no error. On the camera that is one of several results, which depend on the few CPU
+    /// cycles until the control is written (seen): other shifts, a last block that is not written, a DMA that never ends.
     pub fn give(&mut self, d: &[u8]) {
-        if self.turned && self.asking > 0 && d.len() > BURST {
-            self.turned = false;
+        if std::mem::take(&mut self.late) && d.len() > BURST {
             let mut late = vec![0; BURST];
             late.extend(&d[BURST - 4..d.len() - 4]);
             return self.give(&late);
@@ -374,14 +372,9 @@ impl Sdc {
             Some(words) if kind != 0 => self.response.extend(words),
             _ => {}
         }
-        match self.transfer {
-            Transfer::Read(_) => self.has_read = true,
-            Transfer::Write(_) => {
-                self.turned = std::mem::take(&mut self.has_read);
-                self.asking = WRITE_COMMAND * self.divisor();
-                return;
-            }
-            _ => {}
+        if let Transfer::Write(_) = self.transfer {
+            self.asking = WRITE_COMMAND * self.divisor();
+            return;
         }
         self.status |= COMMAND_OVER;
     }

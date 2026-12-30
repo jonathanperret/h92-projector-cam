@@ -165,6 +165,8 @@ impl Channel {
     }
     fn go(&self, from: u32, to: u32, count: usize, ctrl: u32) {
         cache::drain();
+        // A channel stays on after a transfer with the card, and would start at the count, in the direction of before
+        self.reg(R_DMA0_CTRL).write(RESET);
         self.clear();
         self.reg(R_DMA0_SRC_ADDR).write(from);
         self.reg(R_DMA0_TAR_ADDR).write(to);
