@@ -165,7 +165,7 @@ fn flash_written_from_ram() {
     // The controller's registers, as something to be put back: +0, +4, +8, +2C
     let held = [(0, 0x35), (4, 0xeb), (8, 0x0040_00aa), (0x2c, 1)];
     for (o, v) in held {
-        s.m.bus.per.write(0xc001_0000 + o, v, !0, 0);
+        s.m.bus.per.write(0xc001_0000 + o, v, !0, s.m.cpu.steps);
     }
     let data: Vec<u8> = (0..512u32).map(|i| (i * 7 + i / 256) as u8).collect();
     s.m.bus.poke(BUFFER, &data);
@@ -184,7 +184,7 @@ fn flash_written_from_ram() {
         assert_eq!(s.sent[0].len(), 12);
         assert_eq!(s.sent[0][4..7], [0x85, 0x60, 0x17]);
         for (o, v) in held {
-            let now = s.m.bus.per.read(0xc001_0000 + o, 0).0;
+            let now = s.m.bus.per.read(0xc001_0000 + o, s.m.cpu.steps).0;
             // Bits 0 and 13 to 15 of +0 are the controller's own
             assert_eq!(now & !0xe001, v & !0xe001, "+{o:x}");
         }
