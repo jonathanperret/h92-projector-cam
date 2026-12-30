@@ -46,8 +46,8 @@ Start with [README.md](README.md), then [docs/notes/next-steps.md](docs/notes/ne
 - Before a push run `tools/check.py`, not the whole suites:
   [they run on GitHub afterwards](CONTRIBUTING.md#tests), and hold nothing up.
 - Write "the stock firmware", never only "the firmware", for the one the camera is sold with.
-- Never write only "the SDK", in documents, comments, messages or answers: say whose. **The H92 SDK**
-  is ours, in [sdk/](sdk/README.md); **the Generalplus SDK** is the chip maker's
+- Never write only "the SDK", in documents, comments, messages or answers: say whose. **The H92
+  SDK** is ours, in [sdk/](sdk/README.md); **the Generalplus SDK** is the chip maker's
   ([about it](docs/hardware/README.md#the-generalplus-sdk)).
 - Write in neutral, standard technical terms. Lines are at most 100 columns, but for tables and
   links.
