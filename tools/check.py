@@ -51,12 +51,13 @@ def command(folder,*a):
 def jobs(files):
     """What to run for these files: a name, and a function that gives the lines about what is wrong."""
     changed=lambda *start:any(f.startswith(start) and not f.endswith('.md') for f in files)
-    run=lambda folder,*a:(' '.join(a)+' in '+folder,lambda:command(folder,*a))
+    run=lambda folder,*a:(' '.join(a).replace(sys.executable,'python3')+' in '+folder,lambda:command(folder,*a))
     r=[('private details',private),('positions in photos',photos)]
     if changed('emulator/','dumps/'):
-        r+=[run('emulator','cargo','fmt','--all','--check'),
-            run('emulator','cargo','test','--release','--quiet','--lib','--test','cpu'),
-            run('emulator','cargo','test','--release','--quiet','--test','boot','home_menu_has_six_icons')]     # the stock firmware starts
+        r+=[run('emulator','cargo','fmt','--all','--check')]
+        # Neither optimised as a release nor with the window: built again in seconds after a change. The last one starts the stock firmware
+        r+=[run('emulator','cargo','test','--no-default-features','--quiet',*tests) for tests in
+            (('--lib','--test','cpu'),('--test','boot','home_menu_has_six_icons'))]
     if changed('sdk/'):
         r+=[run(f,'cargo','fmt','--all','--check') for f in ('sdk','sdk/tests')]
         r+=[run('.','cargo','test','--quiet','--manifest-path','sdk/Cargo.toml','--target-dir','sdk/target/host','--lib','--test','*')]
