@@ -37,7 +37,9 @@ use usb_device::bus::UsbBusAllocator;
 use usb_device::device::{StringDescriptors, UsbDevice, UsbDeviceBuilder, UsbDeviceState, UsbVidPid};
 use usbd_serial::SerialPort;
 
+mod composite;
 mod disk;
+mod link;
 mod loader;
 
 pub use disk::{Blocks, DiskEnd};
@@ -51,6 +53,8 @@ pub const TEST_ID: UsbVidPid = UsbVidPid(0x1209, 0x0001);
 
 /// What waits for the computer: a few screens of text
 const QUEUE: usize = 4096;
+/// Of the device that [`Usb::connect`] makes
+const SPEED: Speed = Speed::Full;
 type Port = SerialPort<'static, Bus, [u8; 512], [u8; 128]>;
 
 struct Device {
@@ -82,6 +86,23 @@ impl Usb {
         Some(UsbBusAllocator::new(Bus::new(self.token.take()?, speed)))
     }
 
+    /// Connects the camera to the computer, as one device that works in the interrupt from then on. A program on the
+    /// computer, `tools/usb_link.py`, can then read what is printed, and bring the loader for the next app. Does nothing
+    /// if it is connected already.
+    ///
+    /// # Panics
+    /// If [`Usb::bus`] or [`Usb::serial`] was called before.
+    pub fn connect(&mut self) {
+        if composite::with(|_| ()).is_none() {
+            let bus = self.bus(SPEED).expect("USB is in use");
+            composite::start(bus, SPEED);
+        }
+    }
+    /// Takes what a program on the computer has sent to the app, up to the length of `to`; 0 if nothing has come.
+    pub fn read(&mut self, to: &mut [u8]) -> usize {
+        composite::with(|d| d.functions.link.received().take(to)).unwrap_or(0)
+    }
+
     /// Makes the camera a serial port (CDC-ACM), which needs no driver on the computer. It works in the interrupt from
     /// then on. Takes a quarter of a second the first time.
     ///
@@ -102,7 +123,7 @@ impl Usb {
                     bus: address,
                     device,
                     port,
-                    out: Ring::new(),
+                    out: Ring::new(QUEUE),
                     open: false,
                     restart_at: None,
                 });
@@ -115,6 +136,10 @@ impl Usb {
     /// Ends the serial port, and leaves the bus. Whether there was one. [`Usb::serial`] and [`Usb::bus`] can then be called again;
     /// the [`Serial`]s of before do nothing, or serve the new port.
     pub fn stop(&mut self) -> bool {
+        if composite::stop() {
+            self.is_free();
+            return true;
+        }
         let Some(old) = critical_section::with(|cs| DEVICE.borrow(cs).borrow_mut().take()) else {
             return false;
         };
@@ -137,7 +162,9 @@ impl Usb {
 /// Whether a computer has set the camera up as its serial port ([`Usb::serial`]): a charger never does. A second or so after
 /// the cable or the call.
 pub fn is_connected() -> bool {
-    gpcv2247f::system::external_power() && with(|d| d.configured()).unwrap_or(false)
+    gpcv2247f::system::external_power() && {
+        with(|d| d.configured()).unwrap_or(false) || composite::with(|d| d.configured()).unwrap_or(false)
+    }
 }
 
 /// Who the camera says it is
@@ -160,6 +187,7 @@ fn with<T>(f: impl FnOnce(&mut Device) -> T) -> Option<T> {
 }
 
 pub(crate) fn serve() {
+    composite::serve();
     with(|d| {
         while d.device.poll(&mut [&mut d.port]) {}
         d.watch_touch();
@@ -195,6 +223,7 @@ impl Device {
 /// Every 10 ms, in the interrupt: a restart that the computer has asked for.
 #[cfg_attr(not(target_os = "none"), allow(dead_code))] // called by the runtime
 pub(crate) fn tick() {
+    composite::tick();
     let now = with(|d| d.restart_at.is_some_and(|t| Instant::now() >= t));
     if now == Some(true) {
         restart_to_loader()
@@ -208,9 +237,9 @@ struct Ring {
     len: usize,
 }
 impl Ring {
-    fn new() -> Ring {
+    fn new(size: usize) -> Ring {
         Ring {
-            bytes: alloc::vec![0; QUEUE].into(),
+            bytes: alloc::vec![0; size].into(),
             start: 0,
             len: 0,
         }
@@ -232,6 +261,18 @@ impl Ring {
     /// The oldest bytes, as far as they lie together
     fn front(&self) -> &[u8] {
         &self.bytes[self.start..(self.start + self.len).min(self.bytes.len())]
+    }
+    /// Moves the oldest to `to`: how many
+    fn take(&mut self, to: &mut [u8]) -> usize {
+        let mut n = 0;
+        while n < to.len() && !self.is_empty() {
+            let part = self.front();
+            let len = part.len().min(to.len() - n);
+            to[n..n + len].copy_from_slice(&part[..len]);
+            self.skip(len);
+            n += len;
+        }
+        n
     }
     fn skip(&mut self, n: usize) {
         let n = n.min(self.len);
@@ -294,6 +335,9 @@ pub(crate) fn print(args: Arguments) {
             Ok(())
         }
     }
+    composite::with(|d| {
+        let _ = Text(d.functions.link.printed()).write_fmt(args);
+    });
     if critical_section::with(|cs| PRINT_TOO.borrow(cs).get()) {
         with(|d| {
             let _ = Text(&mut d.out).write_fmt(args);
@@ -346,6 +390,7 @@ pub fn restart_to_download_mode() -> ! {
 #[cfg(target_os = "none")]
 pub(crate) fn forget() {
     core::mem::forget(critical_section::with(|cs| DEVICE.borrow(cs).take()));
+    composite::forget();
     print_too(false);
 }
 
@@ -357,7 +402,7 @@ mod tests {
     }
     #[test]
     fn newest_text_stays() {
-        let mut r = Ring::new();
+        let mut r = Ring::new(QUEUE);
         (0..QUEUE + 3).for_each(|i| r.push(i as u8));
         assert_eq!((r.room(), r.front()[0], r.front().len()), (0, 3, QUEUE - 3));
         r.skip(QUEUE - 3);

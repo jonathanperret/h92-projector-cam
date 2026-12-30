@@ -126,7 +126,8 @@ impl Run {
 }
 
 struct Probe<'a> {
-    interface: InterfaceNumber,
+    /// The device knows both speeds
+    both: bool,
     to_computer: EndpointIn<'a, Bus>,
     from_computer: EndpointOut<'a, Bus>,
     small: EndpointIn<'a, Bus>,
@@ -256,18 +257,38 @@ impl Probe<'_> {
             }
         }
     }
+    /// The configuration for a speed, as descriptor type `kind`. The interval of endpoint 6 is 10 ms at full speed; at
+    /// high speed 2^(7-1) microframes, 8 ms
+    fn configuration(kind: u8, speed: Speed) -> [u8; 39] {
+        let ([low, high], interval) = match speed {
+            Speed::Full => (64u16.to_le_bytes(), 10),
+            Speed::High => (512u16.to_le_bytes(), 7),
+        };
+        let mut d = [0; 39];
+        d[..9].copy_from_slice(&[9, kind, 39, 0, 1, 1, 0, 0x80, 50]);
+        d[9..18].copy_from_slice(&[9, 4, 0, 0, 3, 0xFF, 0, 0, 0]);
+        d[18..25].copy_from_slice(&[7, 5, 0x81, 2, low, high, 0]);
+        d[25..32].copy_from_slice(&[7, 5, 0x02, 2, low, high, 0]);
+        d[32..].copy_from_slice(&[7, 5, 0x86, 3, 8, 0, interval]);
+        d
+    }
+    /// The descriptors that depend on the speed: `usb_device` knows one speed only.
+    fn describe(&self, x: ControlIn<Bus>) {
+        let now = driver::speed();
+        let other = if now == Speed::High { Speed::Full } else { Speed::High };
+        let _ = match x.request().value >> 8 {
+            2 => x.accept_with(&Self::configuration(2, now)),
+            6 if self.both => x.accept_with(&[10, 6, 0x10, 2, 0, 0, 0, 64, 1, 0]),
+            7 if self.both => x.accept_with(&Self::configuration(7, other)),
+            _ => return,
+        };
+    }
     fn ours(&self, r: &control::Request) -> bool {
         r.request_type == RequestType::Vendor && r.recipient == Recipient::Device
     }
 }
 
 impl UsbClass<Bus> for Probe<'_> {
-    fn get_configuration_descriptors(&self, w: &mut DescriptorWriter) -> h92::usb::usb_device::Result<()> {
-        w.interface(self.interface, 0xFF, 0, 0)?;
-        w.endpoint(&self.to_computer)?;
-        w.endpoint(&self.from_computer)?;
-        w.endpoint(&self.small)
-    }
     fn reset(&mut self) {
         self.log.add(What::Reset, 0, 0);
         self.run = Run::default();
@@ -278,6 +299,9 @@ impl UsbClass<Bus> for Probe<'_> {
         let r = *x.request();
         if !self.ours(&r) {
             self.log.add(What::Request, r.request, (r.value >> 8) as u8);
+            if r.request_type == RequestType::Standard && r.request == control::Request::GET_DESCRIPTOR {
+                self.describe(x);
+            }
             return;
         }
         self.asked = Instant::now();
@@ -380,7 +404,7 @@ fn connect(settings: &Settings, log: &mut Log, found: &[[u8; 32]; 2], memory: &m
     let packet = if speed == Speed::High { 512 } else { 64 };
     let bulk = EndpointType::Bulk;
     let mut probe = Probe {
-        interface: bus.interface(),
+        both: speed == Speed::High,
         to_computer: bus.alloc(Some(0x81.into()), bulk, packet, 0).unwrap(),
         from_computer: bus.alloc(Some(2.into()), bulk, packet, 0).unwrap(),
         small: bus.interrupt(8, 10),

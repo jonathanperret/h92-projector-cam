@@ -30,7 +30,7 @@ the camera (*seen*). Registers: [usb](../hardware/soc/usb.md).
 | Speed at the start | as above | the app chooses; the same bit |
 | Transceiver's six registers | after the connection, read back | the same, not read back |
 | `rUDC_IRQ_ENABLE` at the start | `0x0F000000` (BootROM `0x0D000000`) | 0, and bit 25 during a DMA |
-| Descriptors at both speeds | yes | was missing, now there |
+| Descriptors at both speeds | yes | each device writes its own |
 | DMA | for multiples of 512 | was missing: `send_long`, `receive_long` |
 | Endpoint 2 | opened for one transfer | open all the time, or one packet at a time if a class asks |
 | Clocks | set by the stock firmware at its start | untouched after a take-over |
@@ -42,12 +42,13 @@ not known. Bit 11 of `0xD00000E0` is a clock of the camera.
 
 ## Descriptors
 
-The crate `usb-device` serves types 1, 2, 3 and 15 only, for one speed. The driver turns a question
-for type 6 or 7 into one for 1 or 2, and corrects the answer: type, bulk sizes, intervals of
-interrupt endpoints, which are powers of 2 of microframes at high speed. Isochronous endpoints are
-left to the class, with `described_speed`: the webcam needs 256, 512 and 1024 bytes in settings 1
-to 3 at high speed, and 512 in setting 3 at full speed. One sound packet each millisecond is an
-interval of 1 at full speed and 4 at high speed.
+The crate `usb-device` serves types 1, 2, 3 and 15 only, for one speed. So a device that allows high
+speed answers for 2, 6 and 7 itself, before the crate does, for the speed that the bus has when the
+computer asks. [composite.rs](../../sdk/h92/src/usb/composite.rs) does so for our one device: each
+function describes itself for a speed. The probe has its own answers. At high speed bulk packets are
+always 512 bytes, and intervals are powers of 2 of microframes: one packet each millisecond is an
+interval of 4, and of 1 at full speed. The webcam of the stock firmware has 256, 512 and 1024 bytes
+in settings 1 to 3 at high speed, and 512 in setting 3 at full speed (*read*).
 
 ## The probe
 
