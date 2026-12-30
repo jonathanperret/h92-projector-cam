@@ -40,6 +40,10 @@ pub mod adc {
     regs!(0xC00D_0000;
         R_ADC_SETUP = 0x0, R_ADC_MADC_CTRL = 0x4, R_ADC_MADC_DATA = 0x8, R_ADC_ASADC_CTRL = 0xC,
         R_ADC_ASADC_DATA = 0x10, R_ADC_TP_CTRL = 0x14, R_ADC_USELINEIN = 0x18, R_ADC_SH_WAIT = 0x1C,
+        /// The microphone's analogue part
+        R_MIC_SETUP = 0x40,
+        /// Its gain, bits 4:0
+        MIC_GAIN = 0x44,
     );
 }
 pub mod dac {
@@ -48,6 +52,10 @@ pub mod dac {
         R_DAC_CHA_CTRL = 0x0, R_DAC_CHA_DATA = 0x4, R_DAC_CHA_FIFO = 0x8,
         R_DAC_CHB_CTRL = 0x20, R_DAC_CHB_DATA = 0x24, R_DAC_CHB_FIFO = 0x28, R_DAC_PGA = 0x2C,
     );
+}
+pub mod mic {
+    //! `soc/audio.md`, Microphone
+    regs!(0xC020_0000; CTRL = 0x10, DATA = 0x14);
 }
 pub mod system {
     //! `soc/clocks-power.md`

@@ -22,6 +22,7 @@ extern crate alloc;
 
 pub mod keys;
 pub mod lamp;
+pub mod microphone;
 mod panel;
 #[cfg(target_os = "none")]
 mod rt;
@@ -73,6 +74,7 @@ pub struct H92 {
     /// The blue LED below the power button
     pub led: lamp::Led,
     pub sound: sound::Sound,
+    pub microphone: microphone::Microphone,
 }
 
 impl H92 {
@@ -93,6 +95,7 @@ impl H92 {
             projector: lamp::Projector::new(lamp),
             led: lamp::Led::new(led),
             sound: sound::Sound::new(p.dac, p.timer4, p.dma1),
+            microphone: microphone::Microphone::new(p.mic, p.dma2),
         }
     }
 }

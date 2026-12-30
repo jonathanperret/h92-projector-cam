@@ -28,5 +28,9 @@ test = false
 name = "sound"
 test = false
 
+[[example]]
+name = "microphone"
+test = false
+
 [lints]
 workspace = true

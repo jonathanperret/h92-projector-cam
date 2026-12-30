@@ -15,6 +15,7 @@ pub mod dma;
 pub mod gpio;
 pub mod interrupt;
 pub mod mem;
+pub mod mic;
 pub mod peripherals;
 pub mod reg;
 pub mod regs;
