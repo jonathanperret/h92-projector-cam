@@ -36,7 +36,9 @@ pub enum Event {
 pub struct KeySet(u8);
 
 impl KeySet {
-    const ALL: [Key; 6] = [Key::Projector, Key::Left, Key::Power, Key::Shutter, Key::Right, Key::Ok];
+    /// In the order of their events when they come at once. The power key is first: held since the camera was switched on, it
+    /// is then known before any other.
+    const ALL: [Key; 6] = [Key::Power, Key::Projector, Key::Left, Key::Shutter, Key::Right, Key::Ok];
 
     pub fn has(self, key: Key) -> bool {
         self.0 & KeySet::from(key).0 != 0
@@ -464,6 +466,15 @@ mod tests {
         assert_eq!(events(&[Right]), [Released(Shutter, ZERO), Pressed(Right)]);
         assert_eq!(events(&[Shutter, Power]).len(), 3);
         assert_eq!(events(&[Power]), [Released(Shutter, ZERO)]);
+    }
+    #[test]
+    fn switched_on_with_another_key_held() {
+        let mut i = Input::new(1.0, 5.0, 0.0, 5);
+        let got = i.hold(&[Projector, Power], 60.0);
+        assert!(
+            got.len() == 2 && got[0].0 == Pressed(Power) && got[1].0 == Pressed(Projector),
+            "{got:?}"
+        );
     }
     #[test]
     fn times_of_each_key() {

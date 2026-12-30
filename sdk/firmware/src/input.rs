@@ -118,6 +118,15 @@ mod tests {
         assert_eq!(i.step(None, MS(7000)), Some(Input::Hold(Key::Power)));
     }
     #[test]
+    fn switched_on_with_another_key_held() {
+        let mut i = Inputs::default();
+        assert_eq!(i.step(Some(Event::Pressed(Key::Power)), MS(300)), None);
+        i.step(Some(Event::Pressed(Key::Ok)), MS(300));
+        assert_eq!(i.step(None, MS(1250)), Some(Input::Hold(Key::Ok)));
+        assert_eq!(i.step(None, MS(5000)), None);
+        assert_eq!(i.step(Some(Event::Released(Key::Power, MS(5000))), MS(5300)), None);
+    }
+    #[test]
     fn of_two_keys_the_last_counts() {
         let mut i = Inputs::default();
         i.step(Some(Event::Pressed(Key::Left)), MS(0));
