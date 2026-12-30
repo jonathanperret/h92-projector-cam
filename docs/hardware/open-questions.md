@@ -8,13 +8,25 @@ goes to its page, marked *seen*, and into the emulator, in the same piece of wor
 program of ours in RAM ([run_ram.py](../../tools/run_ram.py)). *Bench*: a meter, an oscilloscope or
 the owner's hands. None needs the flash to be written. The USB broker passes few
 writes, so a test that writes a register needs a program in RAM. **Reading a register can change
-it** (queues, flags): look at its page first.
+it** (queues, flags): look at its page first. What is missing beside these questions, whole parts of
+peripherals included: [coverage.md](coverage.md).
 
 ## First, because others depend on them
 
 | Question | What is known | Test |
 |---|---|---|
 | How long does the watchdog leave, for each period? | [clocks-power](soc/clocks-power.md#watchdog): it is on, period 5 | RAM: with interrupts off, loop without feeding it and time the restart; then again with bit 15 clear |
+
+## For apps
+
+What a game needs first ([coverage](coverage.md#what-an-app-needs)). Of the questions below, those on
+external line 0 and on a start during a picture count too.
+
+| Question | What is known | Test |
+|---|---|---|
+| Which pairs of buttons can be told apart when held together? | [keys](camera/keys.md): five share one ADC input, so a pair gives one value, not known | Word or RAM: record the ADC while the owner holds each of the ten pairs, and each button with the power button |
+| Does our own code get sound out? | [audio](soc/audio.md): *read*, *run* | RAM: a tone of 440 Hz for half a second, at a low volume, with the DMA; the owner listens, or an oscilloscope on the loudspeaker |
+| Can the DMA copy a sprite with a transparent colour? | [dma](soc/dma.md): *SDK* | RAM: a small copy with +0x10, +0x14 and bit 12 of +0x18 set |
 
 ## Chip
 
@@ -34,13 +46,12 @@ it** (queues, flags): look at its page first.
 | How do the scalers interpolate? Does Cb come before Cr in packed 4:2:0? | [scaler](soc/scaler.md): *guesses* | RAM: scale a small picture of known pixels on `SCALER1`, in each format and with both outputs |
 | Does the alarm switch the camera on? Does it keep to its weekdays, and ring again the next day? | the code says no to all three ([clocks-power](soc/clocks-power.md#switching-off-and-on-again), [emulator](../../emulator/README.md#date-and-time)) | Owner: in Tool, Alarm clock, set an alarm two minutes ahead for today, switch off, wait; then one for another weekday, camera on; then leave it on until the same time the next day |
 | Does the power key restart a camera that was switched off on its charger, when the charger came while it was on? | yes when it was off as the charger came (*seen*, [clocks-power](soc/clocks-power.md#switching-off-and-on-again)); in the other case the emulator says no: another task still feeds the watchdog every 0.3 s, so it depends on the period | Owner: camera on, plug in the charger, switch off, press the key for a second |
-| Does `R_RANDOM0` change by itself, and has it 16 bits or more? | [display](soc/display.md): *inferred* | Word: read `0xD0500380` ten times |
 | Do all the registers of the power unit survive a power-off? | its time does, and starts from 0 when the battery has been unplugged (*seen*, [clocks-power](soc/clocks-power.md#power-unit)) | RAM: read the signature after a power-off, and after the battery was unplugged |
 | What do bits 1, 2 and 5 of `0xD0000068` mean? | a second power key (*SDK*), the charger (*inferred*), unknown; `0x24` with USB in, `0x25` with the power button held too | USB off: a program that keeps the reading in RAM |
 | What is bit 15 of `R_SYSTEM_PLLEN`? | set on the camera, not in the emulator | Code first: who writes it. RAM: write it 0 and read it back, without a change of the other bits |
+| Must the image converter's pictures start at a multiple of some number of bytes? | [display](soc/display.md#image-converter): all those tried start at a multiple of 64, and the SDK insists on it | RAM: [turn](examples.md#turn-a-picture-turned) with source and target moved by 2, 4, 8, 16 and 32 bytes |
 | What do `0xC0150000`'s words mean? | [memory-map](soc/memory-map.md#peripherals): two are not 0 | Code first: what the BootROM does with them |
 | How many pictures a second does the sensor give, and what do the image processor's other registers do? | [camera-input](soc/camera-input.md): 30 is a *guess* | A video made by the camera; then RAM, with the sensor on: count bit 4 of `0xD0800164` |
-| Does the image converter turn the picture, and what are its modes? | *inferred* | RAM: a small picture converted in each of the modes 0 to 6 |
 
 ## Camera
 

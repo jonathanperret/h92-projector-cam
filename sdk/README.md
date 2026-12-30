@@ -49,6 +49,9 @@ The drivers fit the usual crates: the screen is a `DrawTarget` of
 [embedded-graphics](https://docs.rs/embedded-graphics), pins and delays are those of
 [embedded-hal](https://docs.rs/embedded-hal). There is a heap: `alloc` works.
 
+A picture held in rows (`screen::Rows`) goes to the screen with `h.screen.show_rows`, turned by the
+chip in 2.7 ms ([example](h92/examples/rows.rs)).
+
 ## For those who change the SDK
 
 - A driver takes its peripheral's token from `Peripherals`, so that nothing is used twice. Register
@@ -63,3 +66,4 @@ The drivers fit the usual crates: the screen is a `DrawTarget` of
 - What does not touch registers has unit tests. They run on the computer, from the repository's main
   folder, where this folder's cargo settings do not apply:
   `cargo test --manifest-path sdk/Cargo.toml --target-dir sdk/target/host --lib`
+- [tests](tests) builds example apps and runs them in the emulator: `cd sdk/tests && cargo test`.

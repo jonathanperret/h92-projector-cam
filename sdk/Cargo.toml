@@ -1,5 +1,6 @@
 [workspace]
 members = ["gpcv2247f", "h92", "games/kit", "games/windup/core"]
+exclude = ["tests"]
 resolver = "2"
 
 [workspace.package]

@@ -12,6 +12,7 @@ pub mod clock;
 pub mod display;
 pub mod dma;
 pub mod gpio;
+pub mod image_conv;
 pub mod interrupt;
 pub mod mem;
 pub mod peripherals;

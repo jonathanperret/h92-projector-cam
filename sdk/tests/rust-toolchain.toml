@@ -1,0 +1,4 @@
+# Not the toolchain of ../rust-toolchain.toml
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
