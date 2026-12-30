@@ -1,5 +1,5 @@
 [workspace]
-members = ["gpcv2247f", "h92"]
+members = ["gpcv2247f", "h92", "games/kit", "games/windup/core"]
 resolver = "2"
 
 [workspace.package]
