@@ -12,6 +12,7 @@ mod board;
 mod draw;
 mod heap;
 mod printf;
+mod sound;
 mod stdlib;
 mod string;
 

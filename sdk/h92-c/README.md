@@ -17,6 +17,9 @@ When `main` returns, the camera restarts. Holding the power key for 3 seconds do
 [build.py](build.py), whose first lines list its options. The first program to try is
 [examples/hello.c](examples/hello.c).
 
+**Without sound**: with `--mute` the app runs as usual, but the loudspeaker stays silent, whatever the
+app asks for ([more](../README.md#without-sound)).
+
 ## The C library
 
 There is no full C library, only what the headers in [include](include) list: `string.h`,

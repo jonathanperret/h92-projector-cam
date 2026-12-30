@@ -1,5 +1,5 @@
 //! Apps in C.
-use h92_app_tests::App;
+use h92_app_tests::{frequency, heard, App};
 
 #[test]
 fn the_c_library_works() {
@@ -21,4 +21,27 @@ fn hello_shows_keys_and_ends() {
     app.press(7, 0.3);
     let said = app.m.serial();
     assert!(said.contains("Left pressed\r\nLeft held for "), "{said}");
+}
+
+#[test]
+fn a_tone_and_a_stream() {
+    let mut app = App::in_c("examples/sound.c");
+    app.run(1.0);
+    assert!((frequency(heard(&app.sound), 16_000.0) - 440.0).abs() < 1.0);
+    let scale = app.press(8, 1.5);
+    let scale = heard(&scale);
+    let length = scale.len() as f64 / 16_000.0;
+    assert!((length - 0.8).abs() < 0.02, "{length} s");
+    assert!(frequency(&scale[scale.len() - 1500..], 16_000.0) > 500.0);
+}
+
+#[test]
+fn a_muted_app_in_c_is_silent() {
+    let mut app = App::in_c_muted("examples/sound.c");
+    app.run(1.0);
+    app.press(1, 0.5);
+    app.run(0.1);
+    assert!(app.sound.iter().all(|s| *s == 0));
+    // The output's volume
+    assert_eq!(app.m.bus.per.latched(0xC00E_002C) & 63, 0);
 }

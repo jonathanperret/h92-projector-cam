@@ -3,7 +3,7 @@
  * The program is `int main(void)`. It has the whole camera: the stock firmware does not run beside it. When it returns,
  * the camera restarts with the program in its flash; so it does at any time when the power key is held for 3 seconds.
  *
- * There are no threads. Call these functions from the program only, never from an interrupt. What is wrong and can be
+ * There are no threads. Call these functions from the program only, never from an interrupt (the `fill` of a sound). What is wrong and can be
  * noticed (a bad address, a block freed twice, a failed assert) stops the program with a message on the screen; a key
  * then restarts the camera. */
 #ifndef H92_H
@@ -89,6 +89,32 @@ uint32_t h92_key_held_ms(void);
 /* Waits until a key is pressed; until none is held. */
 int h92_key_wait(void);
 void h92_key_wait_released(void);
+
+/* ---- Sound: up to 12 voices at a time, mixed in an interrupt every 10 ms. What is started is heard within 30 ms.
+ *
+ * Samples are signed, 16 bits, one channel. A volume is 256 as recorded, up to 1024. Each start gives the voice's
+ * number, or 0 if none was free; after the end of the sound the number is good for nothing and does no harm. */
+
+/* 0, silent, to 10; 5 at first. */
+void h92_sound_volume(int step);
+/* Samples a second of the output, 8000 to 48000; 16000 at first. 0 changes nothing. Gives the rate there is then. */
+uint32_t h92_sound_output_rate(uint32_t rate);
+/* A sine; does not wait for its end. */
+uint32_t h92_sound_tone(uint32_t hz, uint32_t ms);
+/* The samples are not copied: they must stay until the sound is over. */
+uint32_t h92_sound_play(const int16_t *samples, size_t count, uint32_t rate, int volume, bool looping);
+/* Sound made on the way. `fill` is called IN AN INTERRUPT, every 10 ms, with a block of zeros to fill at the output's
+ * rate; false: that was the last one. It must be quick, and may call nothing of this header. The program must be ready
+ * for it to come between any two of its instructions. */
+uint32_t h92_sound_stream(bool (*fill)(int16_t *samples, size_t count, void *data), void *data);
+/* Ends within 8 ms: at once would click. Samples may be freed once h92_sound_is_playing says false. */
+void h92_sound_stop(uint32_t voice);
+void h92_sound_stop_all(void);
+/* A rate of 0 leaves it as it is. */
+void h92_sound_set(uint32_t voice, uint32_t rate, int volume);
+bool h92_sound_is_playing(uint32_t voice);
+/* The part of the processor's time that mixing takes, in thousandths, over the last second. */
+uint32_t h92_sound_load(void);
 
 /* ---- Time */
 

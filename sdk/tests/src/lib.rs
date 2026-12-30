@@ -45,16 +45,20 @@ fn elf(example: &str, mute: bool) -> Vec<u8> {
     std::fs::read(sdk().join(examples).join(example)).unwrap()
 }
 /// Makes the ELF file of an app in C; `source` is its path from the folder `h92-c`.
-fn c_elf(source: &str) -> Vec<u8> {
+fn c_elf(source: &str, mute: bool) -> Vec<u8> {
     let c = sdk().join("h92-c");
     let name = Path::new(source).file_stem().unwrap().to_str().unwrap();
     // A folder of its own, away from the one of the test that runs beside it
-    let out = c.join("../target/c-tests").join(name).join("app.elf");
+    let out = c
+        .join("../target/c-tests")
+        .join(name)
+        .join(if mute { "mute.elf" } else { "app.elf" });
     let done = Command::new("python3")
         .arg(c.join("build.py"))
         .arg(c.join(source))
         .args(["-Werror", "-o"])
         .arg(&out)
+        .args(mute.then_some("--mute"))
         .status()
         .expect("python3 runs");
     assert!(done.success(), "{source} does not build");
@@ -81,7 +85,11 @@ impl App {
     }
     /// An app in C, by the path of its source from the folder `h92-c`.
     pub fn in_c(source: &str) -> App {
-        App::on_chip(&c_elf(source))
+        App::on_chip(&c_elf(source, false))
+    }
+    /// The same with `--mute`.
+    pub fn in_c_muted(source: &str) -> App {
+        App::on_chip(&c_elf(source, true))
     }
     fn on_chip(elf: &[u8]) -> App {
         let mut m = Machine::app(dump("bootrom.bin"), dump("flash.bin"), elf).unwrap();
