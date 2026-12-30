@@ -91,7 +91,11 @@ impl Example {
                 _ => assert_eq!(m.step(), Event::None),
             }
         }
-        panic!("the example did not return");
+        panic!(
+            "the example did not return, pc {:#x} cpsr {:#x}",
+            m.cpu.pc(),
+            m.cpu.cpsr()
+        );
     }
     fn reg(&mut self, a: u32) -> u32 {
         self.m.bus.per.read(a, self.m.cpu.steps).0
@@ -1667,6 +1671,250 @@ fn rtcbits_limits() {
     let r = e.ask(0x4_0000);
     println!("rtcbits, put back without ticks: {r:x?}");
     assert_eq!((r[0], e.reg(RTC_CTRL)), (2, 0x8200));
+}
+
+const TIMERF_CTRL: u32 = 0xc002_00a0;
+const TIMEBASEA_CTRL: u32 = 0xc003_0000;
+const IRQMASK_LOW: u32 = 0xd010_0054;
+
+/// What the timers example must put back: timers F to H, time bases A and B, and the masks. Not the overflow flags.
+fn timers_state(m: &mut Machine) -> Vec<u32> {
+    let timers = (0..3).flat_map(|i| [(i * 0x20, 0x7fff), (i * 0x20 + 8, !0)]);
+    let mut regs: Vec<_> = timers.map(|(o, mask)| (TIMERF_CTRL + o, mask)).collect();
+    regs.extend([(TIMEBASEA_CTRL, 0x7fff), (TIMEBASEA_CTRL + 4, 0x7fff)]);
+    regs.extend([(IRQMASK, !0), (IRQMASK_LOW, !0)]);
+    let read = |(a, mask)| m.bus.per.read(a, m.cpu.steps).0 & mask;
+    regs.into_iter().map(read).collect()
+}
+
+fn milliseconds(m: &Machine, start: u64) -> u64 {
+    (m.cpu.steps - start) * CYCLES_PER_INSTRUCTION / 144_000
+}
+
+/// Beside the stock firmware. The emulator ignores source B, has counts of 16 bits and lets the lowest IRQ win, all
+/// guesses, and it has no time bases: the test makes a gate and a time base itself. Shows that the program measures
+/// them and puts everything back, not what the chip does.
+#[test]
+fn timers() {
+    let mut c = disk_mode("timers");
+    let m = &mut c.m;
+    // So that what is put back is not only zeros
+    for i in 0..3 {
+        let a = TIMERF_CTRL + i * 0x20;
+        m.bus.per.write(a, 0x61 + i, !0, m.cpu.steps);
+        m.bus.per.write(a + 8, 0x1234_5600 + i, !0, m.cpu.steps);
+    }
+    m.bus.per.write(TIMEBASEA_CTRL + 4, 2, !0, m.cpu.steps);
+    let before = timers_state(m);
+
+    // Always on, then a gate of 256 Hz made by the test: source A 15 has the emulated timer stand still
+    for gate in [false, true] {
+        let start = m.cpu.steps;
+        let r = ask_over_usb(m, 0x112, |m| {
+            let ctrl = m.bus.per.read(TIMERF_CTRL, m.cpu.steps).0;
+            if gate && ctrl & 1 << 13 != 0 {
+                let open = (m.cpu.steps * CYCLES_PER_INSTRUCTION / 281_250).is_multiple_of(2);
+                let v = ctrl & 0x7ff0 | if open { 1 } else { 15 };
+                if v != ctrl & 0x7fff {
+                    m.bus.per.write(TIMERF_CTRL, v, !0, m.cpu.steps);
+                }
+            }
+        });
+        println!("timers, source B, gate {gate}: {r:x?}");
+        let part = r[1] as f64 / r[2] as f64;
+        assert_eq!(r[0], 1);
+        assert!((35156..35400).contains(&r[2]) && milliseconds(m, start) < 200);
+        if gate {
+            assert!((part - 0.5).abs() < 0.04, "{part}");
+            assert!((15..=17).contains(&r[3]) && r[4].abs_diff(1098) < 12);
+        } else {
+            assert!((part - 1.0).abs() < 0.001, "{part}");
+            assert_eq!((r[3], r[4], r[5] & 0x7fff), (0, 0, 0x2021));
+        }
+        assert_eq!(timers_state(m), before);
+    }
+    // Source A 5 is not modelled: the timer stands still
+    assert_eq!(ask_over_usb(m, 0x150, |_| ())[..2], [1, 0]);
+    assert_eq!(timers_state(m), before);
+
+    for arg in 0x200..=0x202 {
+        let r = ask_over_usb(m, arg, |_| ());
+        println!("timers, width: {r:x?}");
+        assert_eq!(r[..4], [1, 0xfff0, 0xffff, 0xfff0]);
+        // 16 counts at 4096 Hz
+        assert!(r[4].abs_diff(2197) < 30 && r[5].abs_diff(r[4]) < 2);
+        assert_eq!((r[6] & 0xffff, r[6] >> 16), (4, 0xa064));
+        assert_eq!(timers_state(m), before);
+    }
+
+    // Time base B at 32 Hz, then A, whose flag cannot be cleared. The mark is gone after each write of the program
+    const MARK: u32 = 1 << 31;
+    for (arg, a, stuck) in [
+        (0x312, TIMEBASEA_CTRL + 4, false),
+        (0x303, TIMEBASEA_CTRL, true),
+    ] {
+        let start = m.cpu.steps;
+        let (mut shown, mut flag, mut since) = (m.bus.per.read(a, start).0, false, None);
+        let r = ask_over_usb(m, arg, |m| {
+            let v = m.bus.per.read(a, m.cpu.steps).0;
+            if v != shown {
+                flag &= v & 1 << 15 == 0 || stuck;
+                since = (v & 1 << 13 != 0).then(|| since.unwrap_or(m.cpu.steps));
+            }
+            if let Some(s) = &mut since {
+                if (m.cpu.steps - *s) * CYCLES_PER_INSTRUCTION >= 4_500_000 {
+                    *s += 4_500_000 / CYCLES_PER_INSTRUCTION;
+                    flag = true;
+                }
+            }
+            flag &= since.is_some();
+            shown = v & 0x7fff | (flag as u32) << 15 | if since.is_some() { MARK } else { 0 };
+            if shown != v {
+                m.bus.per.write(a, shown, !0, m.cpu.steps);
+            }
+        });
+        println!("timers, time base: {r:x?}, {} ms", milliseconds(m, start));
+        assert_eq!((r[0], r[6] & 0x7fff), (1, 0x2000 | arg & 3));
+        assert!(milliseconds(m, start) < 600);
+        assert!(r[2].abs_diff(17578) < 30);
+        if stuck {
+            assert!(r[1] > 100 && r[4] == r[1]);
+        } else {
+            assert_eq!((r[1], r[4]), (8, 0));
+            assert!(r[3].abs_diff(7 * 17578) < 30);
+        }
+        assert_eq!(timers_state(m), before);
+    }
+
+    // The emulator's rule is the lowest number, whatever the order
+    for (arg, numbers) in [
+        (0x400, 0x001c_1817),
+        (0x401, 0x001c_1817),
+        (0x402, 0x0017_1717),
+        (0x403, 0x0017_1717),
+    ] {
+        m.bus.log.entries.clear();
+        let mut waiting = 0;
+        let r = ask_over_usb(m, arg, |m| {
+            let mut up =
+                |i: u32| m.bus.per.read(TIMERF_CTRL + i * 0x20, m.cpu.steps).0 & 0x4000 != 0;
+            if (0..3).any(&mut up) {
+                waiting += 1;
+                assert_eq!(m.cpu.cpsr() & 0xc0, 0xc0, "at {:#x}", m.cpu.pc());
+            }
+        });
+        println!("timers, which IRQ: {r:x?}");
+        assert!(waiting > 0);
+        assert_eq!((r[0], r[1], r[5]), (1, 0, 7));
+        assert_eq!((r[2], r[3]), (numbers, numbers));
+        assert!(r[4] < 20, "interrupts off for {} units", r[4]);
+        assert_eq!(timers_state(m), before);
+        let ours = written_by_program(m);
+        assert!(ours
+            .iter()
+            .all(|a| { *a == IRQMASK_LOW || (TIMERF_CTRL..TIMERF_CTRL + 0x60).contains(a) }));
+    }
+    // The stock firmware goes on: its ticks
+    let ticks = m.bus.peek32(TICKS);
+    c.run(0.1);
+    assert!(c.m.bus.peek32(TICKS) - ticks >= 9);
+}
+
+#[test]
+fn timers_limits() {
+    let new = || {
+        // The interrupt of external line 0 is masked: there is no handler
+        let set = [
+            (IRQMASK, 0xdeec_6650),
+            (IRQMASK_LOW, !0),
+            (0xd010_0038, 0),
+            (KECON, 9),
+        ];
+        beside_registers("timers", &set)
+    };
+    let groups = [0x116, 0x200, 0x310, 0x400];
+    for arg in [
+        0, 1, 0xff, 0x106, 0x126, 0x203, 0x210, 0x304, 0x320, 0x404, 0x500, 0x1_0116, 0xff_ffff,
+    ] {
+        let mut e = new();
+        assert_eq!(e.ask(arg)[0], 0x10, "argument {arg:#x}");
+        assert_eq!(written(&e.m), []);
+    }
+    let mut more = vec![
+        (IRQMASK, 0x9eec_6650, 0x11),
+        (0xd010_0038, 1, 0x11),
+        (TIMEBASEA_CTRL, 0x2000, 0x11),
+        (TIMEBASEA_CTRL + 4, 0x4000, 0x11),
+    ];
+    more.extend([4, 8, 9, 12].map(|b| (IRQMASK_LOW, !(1 << b), 0x11)));
+    for i in 0..3 {
+        more.extend([0x2061, 0x4061].map(|v| (TIMERF_CTRL + i * 0x20, v, 0x11)));
+    }
+    for (a, v, result) in REFUSALS.iter().chain(&more) {
+        for arg in groups {
+            let mut e = new();
+            if *a >> 28 == 0 {
+                e.m.bus.poke32(*a, *v);
+            } else {
+                e.m.bus.per.write(*a, *v, !0, e.m.cpu.steps);
+            }
+            e.m.bus.log.entries.clear();
+            assert_eq!(e.ask(arg)[0], *result, "{a:#x} = {v:#x}, {arg:#x}");
+            assert_eq!(written(&e.m), []);
+        }
+    }
+    let mut e = new();
+    let cpsr = e.m.cpu.cpsr();
+    e.m.cpu.set_cpsr(cpsr | 0x80);
+    assert_eq!(e.ask(0x400)[0], 0x13);
+    assert_eq!(written(&e.m), []);
+
+    // Timer D stands still once the program has begun: the ticks end it, or the number of turns
+    for arg in [0x116, 0x200, 0x310] {
+        for ticks in [true, false] {
+            let mut e = new();
+            let before = timers_state(&mut e.m);
+            let start = e.m.cpu.steps;
+            let r = e.ask_and(arg, |m| {
+                if ticks {
+                    tick(m);
+                }
+                let mut on = |a| m.bus.per.read(a, m.cpu.steps).0 & 1 << 13 != 0;
+                if on(TIMERF_CTRL) || on(TIMEBASEA_CTRL + 4) {
+                    m.bus.per.write(TIMERD_CTRL, 0, !0, m.cpu.steps);
+                }
+            });
+            let ms = milliseconds(&e.m, start);
+            println!("timers, {arg:#x}, timer D stopped, ticks {ticks}: {ms} ms");
+            assert_eq!(r[0], 2);
+            assert!(ms < 600);
+            assert_eq!(timers_state(&mut e.m), before);
+            assert_eq!(e.m.cpu.cpsr() & 0xc0, 0);
+        }
+    }
+    // Another interrupt waits, the external line 1's, and wins: its number is given, and all is put back
+    let mut e = new();
+    e.m.bus.per.write(KECON, 0xb, !0, e.m.cpu.steps);
+    e.m.bus.per.intc.edge(1);
+    let r = e.ask_and(0x400, |m| {
+        let ours = m.bus.per.read(IRQMASK_LOW, m.cpu.steps).0 | 1 << 10;
+        let other = if ours & 1 << 4 == 0 { 1 << 10 } else { 0 };
+        // The emulator looks at the controller every 64 instructions only, and there is no handler here
+        m.cpu.irq_line = false;
+        let mask = ours & !other;
+        m.bus.per.write(IRQMASK_LOW, mask, !0, m.cpu.steps);
+    });
+    assert_eq!((r[0], r[1], r[2], r[5]), (1, 0, 0x1616_1616, 7));
+    assert_eq!(e.reg(IRQMASK_LOW), !0);
+
+    // An edge of external line 0 waits and is never served: nothing raised
+    let mut e = new();
+    e.m.bus.per.write(KECON, 9, !0, e.m.cpu.steps);
+    e.m.bus.per.intc.edge(0);
+    e.m.bus.log.entries.clear();
+    assert_eq!(e.ask_and(0x400, tick)[0], 2);
+    assert_eq!(written(&e.m), []);
+    assert_eq!(e.m.cpu.cpsr() & 0xc0, 0);
 }
 
 const DAC_CTRL: u32 = 0xc00e_0000;

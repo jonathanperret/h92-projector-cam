@@ -24,6 +24,7 @@ flag; read +0x28 again, until it is 0. Nothing is written to the controller.
 | `0x11` | Real-time clock |
 | `0x15`, `0x16`, `0x26` | External lines 2, 1, 0. Lines 0 and 1 are the two panels' refreshes ([below](#external-lines)) |
 | `0x17`, `0x18`, `0x1C`, `0x32`, `0x29`, `0x2A`, `0x31`, `0x39` | Timers 7, 6, 5, 4, 3, 2, 1, 0 |
+| `0x22`, `0x14`, `0x13` | [Time bases](timers.md#time-bases) A, B, C |
 | `0x1F`, `0x20` | Scalers 1, 0 ([scaler](scaler.md)) |
 | `0x23` | External real-time clock ([clocks-power](clocks-power.md#power-unit)) |
 | `0x27` | Very probably a change on one of eight inputs, enabled in +0x24 (*inferred*): their routines are together, and the *SDK*'s number for `VIC_KEY_CHANGE`, 7, plus `0x20`, as holds for ten other lines, gives this one. Which pins they are is not known |
