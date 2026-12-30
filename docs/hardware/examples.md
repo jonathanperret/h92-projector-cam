@@ -1,10 +1,12 @@
 # Examples
 
-Small programs for the camera's chip, in ARM assembly. Each was run on the camera. They run in RAM
-beside the stock firmware, restore what they change, and end by themselves. None writes to the
-flash.
+Small programs for the camera's chip, in ARM assembly. Each answers a question about the hardware,
+or shows how to use a part of it, and was run on the camera. They run in RAM beside the stock
+firmware, and end by themselves. They restore what they change, unless their section says otherwise.
+None writes to the flash. Many read variables of the stock firmware, or call its routines, at
+addresses defined at the head of the source: these work only beside it.
 
-The code below is the part that matters; the whole is in
+Each section shows the part of the program that matters; the whole is in
 [tools/ram/examples](../../tools/ram/examples), with what all of them share in
 [example.inc](../../tools/ram/examples/example.inc). Register names are the *Generalplus SDK*'s
 ([about them](README.md#the-generalplus-sdk)).
@@ -15,14 +17,14 @@ The conditions: the stock firmware running, its USB disk connected to a computer
 
 | Example | Result |
 |---|---|
-| [clock](#clock-how-fast-is-the-cpu) | The CPU runs at 144 MHz, measured against three slow clocks, which then have 32757, 8191 and 4096 Hz |
+| [clock](#clock-how-fast-is-the-cpu) | **The CPU runs at 144 MHz**: with this value, the three slow clocks that it was compared with have 32757, 8191 and 4096 Hz, as expected |
 | [timer](#timer-preload-and-count) | Starting the timer loads the preload; writing the count has no effect; the preload register holds 32 bits |
 | [loop](#loop-with-the-cache-and-without) | **The loop takes 4014 cycles with the cache, 68948 without** |
 | [adc](#adc-buttons-and-battery) | Forty readings with no button held gave 508 to 521; each button's value is in [keys](camera/keys.md) |
 | [dma](#dma-a-copy-and-the-cache) | The copy is correct in memory, but **all 64 words read through the cache are stale**. Channel 4 does not run |
 | [rtc](#rtc-the-time-of-day) | The time read was 01:11:41, then 01:11:46 after 5.0 s |
 | [rtcbits](#rtcbits-what-runs-the-real-time-clock) | **Bit 15 alone enables the clock; a write does not reset the fraction of a second**: written 0.30 s after a new second, the next came 0.70 s later |
-| [extrtc](#extrtc-the-power-units-registers) | **The trim values are where the BootROM copies them**: they read `0x26`, 6, 0 and 1. An access takes 5 µs. After Reset and a restart every register was the same, and the counter had kept running |
+| [extrtc](#extrtc-the-power-units-registers) | **The trim values are where the BootROM copies them**: the registers `0x08`, `0x09`, `0x63` and `0x64` read `0x26`, 6, 0 and 1. An access takes 5 µs. After Reset and a restart every register was the same, and the counter had kept running |
 | [alarmflags](#alarmflags-the-alarms-flag) | **Writing 0 clears the flag, writing 1 leaves it. An alarm time already past does not trigger. The alarm is not on time**: set 0.25 s ahead, it came after 0.03, 0.09 and 0.11 s, and once not within 0.4 s |
 | [wake](#wake-an-alarm-left-on) | Nothing lit up at the time of the alarm, which is inconclusive |
 | [pllen](#pllen-bit-15-of-r_system_pllen) | **Bit 15 is a read/write bit**: the register read back `0x171D` at once, with no visible effect, then `0x971D` again after it was restored |
@@ -38,8 +40,8 @@ The conditions: the stock firmware running, its USB disk connected to a computer
 | [tone](#tone-a-sound) | The output takes 16000.1 samples per second, and everything is restored afterwards. **The tone is audible**, softly |
 | [sprite](#sprite-a-small-image-into-a-larger-one) | **The rectangle, the transparent colour and the fill are all correct**, with each of 864 pixels compared. They take 10752 to 13568 cycles for 512 pixels |
 | [invalidate](#invalidate-see-what-dma-wrote) | Without an invalidate command, 64 words of 64 are stale, 996 of 1024 and 3728 of 4096; **none are stale after any of the three commands** |
-| [cache](#cache-how-it-works) | **There is no write-allocate. `0x20000000` and address 0 use separate lines. The cache is unified for code and data.** The result 16 0 16 16 means that a line fill replaces the [way after the last used one](soc/clocks-power.md#cache) |
-| [replace](#replace-which-way-a-line-fill-replaces) | The results are 16 16 0 16, 16 0 16 16, 16 0 16 16 and 8 0, twice the same: **an invalid way is filled first; a write hit counts as a use of the way, the line fill of a read does not; instruction prefetches allocate lines** |
+| [cache](#cache-how-it-works) | **There is no write-allocate. `0x20000000` and address 0 use separate lines. The cache is unified for code and data.** A line fill replaces the [way after the last used one](soc/clocks-power.md#cache) |
+| [replace](#replace-which-way-a-line-fill-replaces) | **An invalid way is filled first; a write hit counts as a use of the way, the line fill of a read does not; instruction prefetches allocate lines.** Two runs gave the same |
 | [cost](#cost-of-an-access) | **A read hit takes 3 cycles, a read miss 20.6, an uncached read 19.4. A write takes 2, an uncached write 8. An access to the on-chip RAM or to a timer takes 8** |
 | [single, tags, writeback, lock](#the-cache-more-of-it) | **A prefetched word does not count as a use of the way, only a hit does. An invalid tag holds the page of the program that invalidated it. Write back works, without write-allocate. A locked line stays until its range is invalidated** |
 | [cost2, window, sram, flashcache](#the-cache-more-of-it) | **In the on-chip RAM a write takes 7 cycles and a fetch 6. In the flash, words 16 bytes apart take 610 cycles each, and a line fill 860.** A [second read](#readahead-the-flash-after-a-first-word) soon after the first takes 560 |
@@ -53,46 +55,83 @@ The conditions: the stock firmware running, its USB disk connected to a computer
 
 ## How they are called
 
-An example is a routine that takes its argument in `r6` and the address of its results, seven words,
-in `r5`. How to load and start them is beside [their source](../../tools/ram/examples/README.md).
+An example is a routine, `example`. Its caller puts the argument in `r6` and the address of the
+results in `r5`. The routine may change every register but `sp`, and returns with `bx lr`. How to
+load and start one is beside [their source](../../tools/ram/examples/README.md).
+
+**The argument** is one number of 24 bits. It selects which variant of the test to run, or gives the
+test a value, such as a number of iterations; some arguments have fields for both. One program can
+so hold several related tests, and a call runs one of them. A program without variants ignores its
+argument, or accepts only 1. Each section lists the values; "no argument" means that it is ignored.
+
+**The results** are seven words, all 0 before the call. The first is the status:
+
+| Status | Meaning |
+|---|---|
+| 1 | Done: the other words hold the results |
+| 0, or `0x10` and above | Nothing was changed: the argument is not known, a timer or a DMA channel is in use, or the hardware is not in the state that the program expects |
+| 2 to 6 | Something went wrong on the way, in most cases a time limit reached |
+
+The head of each source gives the exact meaning of each status and of the other six words.
+
+In the code below:
+
+- `irq_off r2` saves the CPSR in `r2` and disables interrupts; `irq_back r2` restores it.
+- `UNCACHED` is `0xA0000000`: added to an address of the SDRAM, it gives the same memory without the
+  [cache](soc/clocks-power.md#cache).
+- Many programs take the time from timer D, which the stock firmware leaves running at the CPU clock
+  / 256; they only read it. Its unit is 256 cycles, 1.78 µs at 144 MHz.
+- A *tick* is 10 ms: the stock firmware counts them in RAM. Several programs use this count as a
+  second time limit, and a number of iterations as a third.
 
 ## clock: how fast is the CPU?
 
-Timer F counts the CPU clock / 256 while timer G counts a clock of known frequency; the ratio gives
-the CPU clock. [clock.s](../../tools/ram/examples/clock.s), [timers](soc/timers.md)
+Measures the CPU clock: timer F counts CPU clock / 256 while timer G counts a slow clock of known
+frequency. [clock.s](../../tools/ram/examples/clock.s), [timers](soc/timers.md)
+
+The argument is source A of timer G, 2, 3 or 4: a clock of 32768, 8192 or 4096 Hz. In the code, `r4`
+is the address of timer F's control register, and `r6` the argument:
 
 ```asm
         ldr     r0, =0x2061             @ run, source B 6 (always on), source A 1 (clock / 256)
-        str     r0, [r4, #CTRL]
+        str     r0, [r4, #CTRL]         @ start timer F
         bic     r0, r0, #15
-        orr     r0, r0, r6
-        str     r0, [r4, #G + CTRL]
+        orr     r0, r0, r6              @ the same, but source A from the argument
+        str     r0, [r4, #G + CTRL]     @ start timer G
 ```
 
-Then it waits for G to increment, reads F, waits for 1/128 s of G, and reads F again. Interrupts are
-disabled meanwhile, for 8 ms. On the camera:
+The program then waits for G to increment, reads F, waits for 1/128 s of G, and reads F again. The
+results are the counts of both timers in that time, and `R_SYSTEM_PLLEN`. From them:
 
-| Source A of G | Counts of G | CPU cycles | Frequency, if the CPU is at 144 MHz |
+    CPU clock = 256 x counts of F x frequency of G / counts of G
+
+Timers F and G must be stopped before. Interrupts are disabled for 8 ms. *Seen*:
+
+| Source A of G | Counts of G | CPU cycles (256 x counts of F) | Frequency of G, if the CPU is at 144 MHz |
 |---|---|---|---|
 | 2 | 256 | 1125376 | 32757 Hz |
 | 3 | 64 | 1125120 | 8191 Hz |
 | 4 | 32 | 1125120 | 4096 Hz |
 
 `R_SYSTEM_PLLEN` (`0xD000005C`) was `0x971D`: 144 MHz by [the
-formula](soc/clocks-power.md#cpu-clock).
+formula](soc/clocks-power.md#cpu-clock), which the three clocks confirm.
 
 ## timer: preload and count
 
-[timer.s](../../tools/ram/examples/timer.s), [timers](soc/timers.md)
+What does a timer do with its preload and its count when it starts, and can the count be written? No
+argument. [timer.s](../../tools/ram/examples/timer.s), [timers](soc/timers.md)
+
+The program writes different values to the two registers of timer F, which must be stopped, starts
+it, and reads the count at once. `r4` is the address of the timer's control register:
 
 ```asm
         mov     r0, #0x8000
         str     r0, [r4, #PRELOAD]
         ldr     r0, =0x1234
-        str     r0, [r4, #UPCOUNT]
+        str     r0, [r4, #UPCOUNT]      @ another value in the count
         ldr     r0, =0x2064             @ run, source B 6 (always on), source A 4 (4096 Hz)
-        str     r0, [r4, #CTRL]
-        ldr     r0, [r4, #UPCOUNT]
+        str     r0, [r4, #CTRL]         @ start
+        ldr     r0, [r4, #UPCOUNT]      @ 0x8000 or 0x1234?
 ```
 
 The count is then `0x8000`, not `0x1234`: **starting the timer loads the preload**. With the timer
@@ -101,8 +140,11 @@ preload reads back unchanged.
 
 ## loop: with the cache and without
 
-The same loop of two instructions, at its address and through `0xA0000000`.
+How much does the cache speed up code? Times the same loop of two instructions, run at its own
+address, then through `0xA0000000`, the same memory without the cache.
 [loop.s](../../tools/ram/examples/loop.s), [cache](soc/clocks-power.md#cache)
+
+The argument is the number of iterations, 1 to 2000, in `r0` here:
 
 ```asm
 count:  subs    r0, r0, #1
@@ -110,51 +152,64 @@ count:  subs    r0, r0, #1
         bx      lr
 ```
 
-1000 iterations take 4014 cycles with the cache, 4 per iteration, and 68948 without, 69 per
-iteration: **17 times slower**.
+The results are the CPU cycles of both runs, taken from timer F, which must be stopped before. 1000
+iterations take 4014 cycles with the cache, 4 per iteration, and 68948 without, 69 per iteration:
+**17 times slower**.
 
 ## adc: buttons and battery
 
-One conversion of input 0, between two of the stock firmware's own.
+Reads ADC input 0 once: the voltage of the battery, or of the button that is held. No argument.
 [adc.s](../../tools/ram/examples/adc.s), [adc](soc/adc.md), [keys](camera/keys.md)
+
+The stock firmware uses the converter too, so the program waits until none of its conversions is in
+progress, then keeps interrupts disabled until its own is over. `r4` is the address of
+`R_ADC_SETUP`; `r8` is what `R_ADC_MADC_CTRL` (+0x4) held, with channel 0 selected and the
+converter's interrupt disabled:
 
 ```asm
         str     r0, [r4, #MADC_CTRL]    @ clear the flags
         orr     r0, r8, #STRCNV
         str     r0, [r4, #MADC_CTRL]    @ start
-        mov     r2, #0x4000
+        mov     r2, #0x4000             @ reads of the register, at most
 poll:   ldr     r1, [r4, #MADC_CTRL]
-        tst     r1, #ADCRIF
+        tst     r1, #ADCRIF             @ conversion complete?
         bne     over
         subs    r2, r2, #1
         bne     poll
 over:   str     r1, [r5, #12]
-        ldr     r0, [r4, #MADC_DATA]
+        ldr     r0, [r4, #MADC_DATA]    @ the result
         lsl     r0, r0, #16
         lsr     r0, r0, #20             @ bits 15:4
 ```
 
-With no button held the value is the battery's, 510 on average, above the stock firmware's highest
-threshold, 495. The camera was then plugged into USB. Run repeatedly while the buttons were pressed,
-it gave the values of [each button](camera/keys.md).
+The value is from 0 to 4095. With no button held it is the battery's, 510 on average, above the
+stock firmware's highest threshold, 495; the camera was then plugged into USB. With a button held,
+it is that of [the button](camera/keys.md).
 
 ## dma: a copy, and the cache
 
-256 bytes on channel 3, which the stock firmware was not using.
+Copies 64 words with DMA, and checks what the cache does to such a copy: does DMA read what the CPU
+has just written, and does the CPU read what DMA has written?
 [dma.s](../../tools/ram/examples/dma.s), [dma](soc/dma.md)
+
+The argument is the channel, 0 to 7. The stock firmware must not be using it: 3 was free. In the
+code, `r4` is the address of the channel's control register, `r7` the source and `r8` the
+destination, both at their addresses from 0:
 
 ```asm
         orr     r0, r7, #0x20000000     @ DMA wants the SDRAM's own address
         str     r0, [r4, #SRC_ADDR]
         orr     r0, r8, #0x20000000
         str     r0, [r4, #TAR_ADDR]
-        mov     r0, #WORDS
+        mov     r0, #WORDS              @ 64
         str     r0, [r4, #TX_COUNT]
         ldr     r0, =0x22109            @ words, bursts of 8, interrupt, start: as the BootROM does
-        str     r0, [r4]
+        str     r0, [r4]                @ the control register: the copy starts
 ```
 
-What the cache does (`R_CACHE_CTRL` (+0x0) = 3, as the stock firmware sets it):
+The program then polls `R_DMA_INT` (+0x1FC) until the channel's flag is set, and counts the right
+words in the destination, read without the cache and with it. Interrupts are disabled meanwhile.
+What it shows, with `R_CACHE_CTRL` (+0x0) = 3, as the stock firmware sets it:
 
 - **Source**: written through the cache just before, and DMA copied the new values, with no cache
   maintenance. [invalidate](#invalidate-see-what-dma-wrote) shows it with a copy that starts at
@@ -168,221 +223,397 @@ datasheet's four channels.
 
 ## rtc: the time of day
 
-[rtc.s](../../tools/ram/examples/rtc.s), [real-time clock](soc/clocks-power.md#real-time-clock)
+Reads the time of day. No argument. [rtc.s](../../tools/ram/examples/rtc.s), [real-time
+clock](soc/clocks-power.md#real-time-clock)
+
+Hours, minutes and seconds are three registers, so a new second between two reads could give a wrong
+time, such as 11:00:59 for 10:59:59. The program reads the seconds before and after the others, and
+starts again if they differ. `r4` is the address of `R_RTC_SEC`:
 
 ```asm
-again:  ldr     r3, [r4]
-        ldr     r2, [r4, #MIN]
-        ldr     r1, [r4, #HOUR]
-        ldr     r0, [r4]
+again:  ldr     r3, [r4]                @ seconds
+        ldr     r2, [r4, #MIN]          @ minutes
+        ldr     r1, [r4, #HOUR]         @ hours
+        ldr     r0, [r4]                @ seconds again
         cmp     r0, r3
-        beq     same
+        beq     same                    @ no new second between the two reads
+        subs    r7, r7, #1              @ 100 attempts at most
+        bne     again
 ```
 
-The seconds are read twice, to detect a change between two reads.
-
-The clock runs because the stock firmware started it: until it is started it reads 0:00:00 every
-time (*inferred*).
+The results are the hours, the minutes, the seconds, `R_RTC_CTRL` and `R_RTC_BUSY`. The clock runs
+because the stock firmware started it: until it is started it reads 0:00:00 every time (*inferred*).
 
 ## rtcbits: what runs the real-time clock
 
-Clears bit 15 of `R_RTC_CTRL` (+0x50), then bit 9, for 1.3 s each, and checks whether the seconds
-advance; then writes the seconds 0.3 s and 0.7 s after a new one, and times the next change with
-timer D. [rtcbits.s](../../tools/ram/examples/rtcbits.s), [real-time
+Which bit of `R_RTC_CTRL` (+0x50) makes the real-time clock run, and does writing the seconds start
+a new second? [rtcbits.s](../../tools/ram/examples/rtcbits.s), [real-time
 clock](soc/clocks-power.md#real-time-clock)
 
+A test takes several calls, as each waits about half a second at most. The argument selects the
+step:
+
+| Argument | What it does |
+|---|---|
+| `0x10000` | Waits for the time to change, and gives the time before and after, and the moment. Status 2: no change in 0.5 s, call it again |
+| `0x20000` + b | Starts a test: waits for a new second, then clears the bits b of `R_RTC_CTRL`: `0x8000` for bit 15, `0x200` for bit 9, 0 for none |
+| `0x30000` + n | After a start: n x 10 ms after that new second, n from 10 to 90, writes the seconds, 10 more than they are |
+| `0x40000` | Ends the test: restores `R_RTC_CTRL`, then the time |
+
+**Always end with `0x40000`**: until then the clock is stopped or wrong. The code of `0x20000` + b,
+with `r4` the address of `R_RTC_SEC` and b in `r9`:
+
 ```asm
-        bicne   r0, r0, r9              @ the bit
+1:      ldr     r0, [r4, #CTRL]
+        str     r0, [r10, #OLD_CTRL]    @ for argument 0x40000
+        mov     r1, #1
+        str     r1, [r10, #ACTIVE]      @ a test is in progress
+        cmp     r9, #0
+        bicne   r0, r0, r9              @ the bit given in the argument
         strne   r0, [r4, #CTRL]
 ```
 
-The time is restored from the ticks since the first start, 0.1 to 0.6 s after a whole second, so the
-error does not accumulate from one test to the next and stays under a second. The stock firmware
-keeps a second copy of the time in RAM, updated by the interrupt of each second: a stopped clock
-stops this copy too, and both are corrected.
+*Seen*, with calls of `0x10000` after it to see whether the seconds advance:
+
+- With bit 15 at 0 they stop; with bit 9 at 0 they go on. So bit 15 alone enables the clock.
+- With the seconds written 0.30 s after a new second, the next one came 0.70 s later: **a write does
+  not restart the current second**.
+
+The last step calculates the time from the ticks since the first start, and writes it 0.1 to 0.6 s
+after a whole second, so the error does not accumulate from one test to the next and stays under a
+second. The stock firmware keeps a second copy of the time in RAM, updated by the interrupt of each
+second: a stopped clock stops this copy too, and both are corrected.
 
 ## square: draw on the screen
 
-Inverts 64 x 64 pixels in the middle of the framebuffer and sends the frame; a second call restores
-them. [square.s](../../tools/ram/examples/square.s), [screen](camera/screen.md),
-[display](soc/display.md)
+Draws on the screen: inverts 64 x 64 pixels in the middle of the framebuffer, then sends the frame.
+No argument: a second call inverts them again, which restores them.
+[square.s](../../tools/ram/examples/square.s), [screen](camera/screen.md), [display](soc/display.md)
+
+The pixel (x, y) of the screen is the halfword x * 240 + 239 - y of the
+[framebuffer](camera/screen.md#framebuffer), so consecutive halfwords go up a column of the screen,
+and the next column is 240 halfwords further. `r1` is the address of the framebuffer, from
+`R_TV_FBI_ADDR` (+0x1E0):
 
 ```asm
+        ldr     r0, =(128 * 240 + 239 - 151) * 2        @ offset of the pixel (128, 151)
         add     r1, r1, r0
-        mov     r2, #64
-column: mov     r3, #64
+        mov     r2, #64                                 @ 64 columns of the screen, each
+column: mov     r3, #64                                 @ 64 pixels in a row in memory
 pixel:  ldrh    r0, [r1]
-        mvn     r0, r0
+        mvn     r0, r0                                  @ invert the colour
         strh    r0, [r1], #2
         subs    r3, r3, #1
         bne     pixel
-        add     r1, r1, #(240 - 64) * 2
+        add     r1, r1, #(240 - 64) * 2                 @ the same place in the next column
         subs    r2, r2, #1
         bne     column
 ```
 
+To send the frame, with `r4` the address of `R_TFT2_CTRL` (+0x2C0), `r10` that of
+`R_PPU_IRQ_STATUS` (+0x18C) and `r7` that of timer F, which times the transfer and must be stopped
+before:
+
 ```asm
+        irq_off r11
+        mov     r0, #SENT
+        str     r0, [r10]               @ clear the end-of-frame flag
+        mov     r0, #0
+        str     r0, [r7, #PRELOAD]
+        ldr     r0, =0x2061             @ run, source B 6 (always on), source A 1 (clock / 256)
+        str     r0, [r7, #CTRL]         @ timer F starts at 0
         ldr     r0, [r4]
         orr     r0, r0, #1
         str     r0, [r4]                @ send
 ```
 
-The frame transfer is complete when bit 19 of `R_PPU_IRQ_STATUS` (+0x18C) is set: 2309120 cycles
-after the start, 16.04 ms, twice the same. **Bit 0 of `R_TFT2_CTRL` (+0x2C0) does not show it**: it
-was 0 again at the first read.
+Interrupts are disabled during the transfer, as the stock firmware's handler would clear the flag.
+The transfer is complete when bit 19 of `R_PPU_IRQ_STATUS`, `SENT` here, is 1 again: 2309120 cycles
+after the start, 16.04 ms, twice the same. **Bit 0 of `R_TFT2_CTRL` does not show it**: it was 0
+again at the first read.
 
 ## sensor: which image sensor is it?
 
-Reads the sensor's registers `0x09` to `0x0B`, byte by byte.
-[sensor.s](../../tools/ram/examples/sensor.s), [I2C](soc/i2c.md),
-[image sensor](camera/board.md#image-sensor)
+Reads the registers `0x09` to `0x0B` of the image sensor over I2C; two of them hold its
+identification number. [sensor.s](../../tools/ram/examples/sensor.s), [I2C](soc/i2c.md), [image
+sensor](camera/board.md#image-sensor)
+
+The sensor does not answer until it [has been woken up](camera/board.md#image-sensor) once. The
+argument says what to enable for this during the reads; all is restored after them:
+
+| Argument | Enables |
+|---|---|
+| 0 | Nothing: enough if the sensor was woken up before |
+| Bit 0 = 1 | Its clock |
+| Bit 1 = 1 | The image processor's input |
+| Bit 2 = 1 | The MIPI input, which is not needed |
+
+So 3 is enough after power-on. The code reads one register, whose number is in `r6`, with `r4` the
+address of `R_I2C_ICCR`. `start`, `go_on` and `stop` each wait for the end of their step; `start`
+and `ack` return with Z set if the sensor has acknowledged the byte, which `r12` records:
 
 ```asm
+        mov     r0, #CLOCK >> 8         @ high part of the clock divider
         mov     r1, #MASTER_TX
         mov     r2, #SENSOR
-        bl      start                   @ address to write, 0x80
-        orreq   r12, r12, #1
-        str     r6, [r4, #IDSR]         @ number of the register
-        bl      go_on
+        bl      start                   @ START, address 0x80: write
+        orreq   r12, r12, #1            @ acknowledged
+        str     r6, [r4, #IDSR]         @ number of the sensor's register
+        bl      go_on                   @ send it
         bl      ack
+        orreq   r12, r12, #2
+        mov     r1, #MASTER_TX
+        bl      stop                    @ STOP
+        mov     r0, #ACKEN
+        orr     r0, r0, #CLOCK >> 8
+        mov     r1, #MASTER_RX
+        mov     r2, #SENSOR | 1
+        bl      start                   @ START, address 0x81: read
+        orreq   r12, r12, #4
+        bl      go_on                   @ without ACKEN: the only byte is the last one
+        ldr     r3, [r4, #IDSR]         @ the value of the register
 ```
 
-After a stop condition, a second start condition with address `0x81` reads the value. Nothing else
-is sent.
+The results are the three values and which bytes were acknowledged. They were `0x01`, `0x08` and
+`0x48`: the sensor is a JX-H63P.
 
-The sensor must be woken up first ([how](camera/board.md#image-sensor)). The program uses the I2C
-only while the stock firmware does not, and leaves it with the FIFO disabled, as the stock firmware
-does after a read of its own. Do not run it during a live preview.
+Nothing is written to the sensor but the number of the register. The program uses the I2C only while
+the stock firmware does not, and leaves it with the FIFO disabled, as the stock firmware does after
+a read of its own. Do not run it during a live preview.
 
 ## projector: lamp and fan
 
-Switches the projector on for 0.2 s, then for 1 s.
-[projector.s](../../tools/ram/examples/projector.s), [projector](camera/screen.md#the-projector)
+Switches the projector on for a limited time, by setting `IOC6` to 1. The argument is 1 for 0.2 s, 2
+for 1 s. [projector.s](../../tools/ram/examples/projector.s),
+[projector](camera/screen.md#the-projector)
+
+**Do not look into the lens.** If the lamp stays on, press Reset.
+
+The program itself ends the time, before it returns, so the lamp goes off even if the computer that
+started it stops. Three limits end the wait, in case one of them fails: the time from timer D, `r9`,
+reaches `r10`; the count of ticks reaches `r11`, at most 0.02 s later; or the iterations in `r6` are
+used up. `r4` is the address of `R_IOC_I_DATA`:
 
 ```asm
-off:    bl      levels
+wait:   bl      turn                    @ wait 4000 cycles
+        bl      count                   @ r9 = time since the lamp was lit
+        mov     r3, #1
+        cmp     r9, r10                 @ 1: the time is over
+        bhs     off
+        mov     r3, #2
+        ldr     r0, [r8, #TICKS]
+        subs    r0, r0, r11             @ 2: the tick that ends it is reached
+        bpl     off
+        mov     r3, #3
+        subs    r6, r6, #1              @ 3: no iterations left
+        bne     wait
+off:    bl      levels                  @ r1 = levels of the pins
         str     r1, [r5, #16]
         irq_off r2
         ldr     r0, [r4, #O_DATA]
         bic     r0, r0, #IOC6
         str     r0, [r4, #O_DATA]       @ off
-        irq_back r2
 ```
 
-**Do not look into the lens.** The program itself limits the time, so the lamp goes off even if the
-computer stops. Timer D measures it; the stock firmware's ticks, then an iteration count, end it if
-that timer stops. The program does nothing if the projector is on already. If the lamp stays on,
-press Reset.
+The status is the limit that ended the wait: 1 the time, 2 the ticks, 3 the iterations. The program
+does nothing if the projector is on already.
 
-While on, the pin's input register reads 1, and 0 after the end.
-
-To project another image, draw it first. The projection shows it upright (*seen*).
+*Seen*: the lamp lights, the fan runs, and the projection shows the same image as the screen. The
+pin's input register reads 1 while it is on, and 0 after the end. To project another image,
+[send it as a frame](#square-draw-on-the-screen) first. The projection shows it upright (*seen*).
 
 ## backlight: the screen's light
 
-Sets `IOC5` to 0 or to 1. [backlight.s](../../tools/ram/examples/backlight.s),
-[pins](camera/board.md#pins)
+Switches the screen's backlight off or on, by setting `IOC5`. The argument is 1 for off, 2 for on.
+[backlight.s](../../tools/ram/examples/backlight.s), [pins](camera/board.md#pins)
+
+`r4` is the address of `R_IOC_I_DATA`. Interrupts are disabled so that no handler changes another
+pin of the port between the read and the write:
 
 ```asm
         irq_off r2
-        ldr     r7, [r4, #O_DATA]       @ again: interrupts were on
-        cmp     r6, #1
-        biceq   r7, r7, #IOC5
-        orrne   r7, r7, #IOC5
+        ldr     r7, [r4, #O_DATA]       @ read again: interrupts are off now
+        cmp     r6, #1                  @ the argument
+        biceq   r7, r7, #IOC5           @ 1: off
+        orrne   r7, r7, #IOC5           @ 2: on
         str     r7, [r4, #O_DATA]
         irq_back r2
 ```
 
-The computer waits 2 s between the two, and sets the pin to 1 at the end. If the backlight stays
-off, press a button. The program does nothing if the backlight is off already.
+The pin keeps its level when the program returns: after 1, call it with 2. If the backlight stays
+off, press a button. *Seen*: the screen goes dark at once and the projection stays; with 2 the
+screen shows its last frame again.
 
 ## alternate: screen and projection in turn
 
-Sets `IOC5` and `IOC6` in one write, so that only the screen, only the projector or both are lit.
+Sets the backlight, `IOC5`, and the projector, `IOC6`, in one write, so that the two can alternate.
 [alternate.s](../../tools/ram/examples/alternate.s), [projector](camera/screen.md#the-projector)
+
+The argument is 1 for the screen alone, 2 for the projector alone, 3 for both. Its two bits are the
+levels of the two pins; `r4` is the address of `R_IOC_I_DATA`:
 
 ```asm
         irq_off r2
-        ldr     r7, [r4, #O_DATA]       @ again: interrupts were on
+        ldr     r7, [r4, #O_DATA]       @ read again: interrupts are off now
         bic     r7, r7, #BOTH
-        orr     r7, r7, r6, lsl #5
+        orr     r7, r7, r6, lsl #5      @ the argument's bits 1:0 to IOC6 and IOC5
         str     r7, [r4, #O_DATA]
         irq_back r2
 ```
 
-**Do not look into the lens.** The computer waits 2 s between two changes, five rounds, and restores
-the initial state. If the projector stays on, hold the top left button, or switch the camera off.
+**Do not look into the lens. Nothing limits the time here**: after 2 or 3 the lamp stays on until a
+call with 1. If the projector stays on, hold the top left button, or switch the camera off.
+
+*Seen*, with a change every 2 s: the two pins change together, the screen and the projection
+alternate, and the fan starts and stops with the lamp each time.
 
 ## turn: rotate an image
 
-Transforms an image of 32 x 16 pixels, each one different, in the seven modes of the rotation
-engine. [turn.s](../../tools/ram/examples/turn.s), [display](soc/display.md#rotation-engine)
+Rotates or mirrors a small image with the rotation engine, to check what each of its modes does.
+[turn.s](../../tools/ram/examples/turn.s), [display](soc/display.md#rotation-engine)
+
+The argument is the value of the engine's control register, +0x10: `0x12800` + mode, 0 to 6. The
+image has 32 x 16 pixels, each one different: pixel n is `0x100` + n. In the code, `r4` is the
+address of the engine, `0xC0240000`, `r7` that of the image, `0x700000`, and `r8` that of the
+result, `0x704000`; this memory must be free:
 
 ```asm
         orr     r0, r7, #0x20000000     @ the SDRAM's own address
-        str     r0, [r4]
-        str     r0, [r4, #SOURCE2]
+        str     r0, [r4]                @ source
+        str     r0, [r4, #SOURCE2]      @ the same, as the stock firmware does
         orr     r0, r8, #0x20000000
-        str     r0, [r4, #TARGET]
+        str     r0, [r4, #TARGET]       @ destination
+        mov     r0, #W
+        str     r0, [r4, #WIDTH]
+        mov     r0, #H
+        str     r0, [r4, #HEIGHT]
+        mov     r0, r6
+        str     r0, [r4, #MODE]         @ 0x12800 + mode
+        ldr     r0, [r4, #MODE]         @ as it reads back, for the results
+        str     r0, [r5, #20]
+        ldr     r10, =R_TIMERD_UPCOUNT
+        ldr     r9, [r10]               @ the time at the start
+        mov     r0, #1
+        str     r0, [r4, #START]        @ start
 ```
 
-The image is written, and the result read, through `0xA0000000`, uncached.
+The program then polls bit 0 of +0x18. The results give the address of the image and of its rotated
+copy, and the time in units of 256 cycles; the caller compares the pixels. The CPU writes the image
+and reads the result through `0xA0000000`, so no [cache](soc/clocks-power.md#cache) line is stale.
+Interrupts are disabled meanwhile, for less than 1 ms.
+
+[The table of the modes](soc/display.md#rotation-engine) has the result: all seven were as described
+there, each pixel compared.
 
 ## refresh: the panel's refresh rate
 
-Times 24 refreshes of the panel, then starts a frame transfer while another is in progress.
-[refresh.s](../../tools/ram/examples/refresh.s), [display](soc/display.md#timing)
+Measures the panel's refresh rate, or checks what a frame transfer does when it is started while
+another is in progress. [refresh.s](../../tools/ram/examples/refresh.s),
+[display](soc/display.md#timing)
+
+| Argument | What it does |
+|---|---|
+| 1 | Times 25 rising edges of the screen's TE signal, by the flag of external line 0: 24 periods. The rate is 24 / time from the first edge to the last |
+| 2 | Starts a transfer, starts another 5 ms later, and records for 60 ms each time that the end-of-frame flag is set; then sends one more frame as usual |
+
+For 1, the program polls `R_INT_KECON`, whose bits 8:6 are the flags of the three external lines,
+and clears that of line 0 after each edge. A 1 written to a flag clears it, so the register cannot
+simply be written back as it was read:
 
 ```asm
 ack:    irq_off r2                      @ the flag of line 0 and no other
         ldr     r0, [r4]
-        and     r0, r0, #0x3f
-        orr     r0, r0, #LINE0
+        and     r0, r0, #0x3f           @ 0 in the three flags leaves them
+        orr     r0, r0, #LINE0          @ 1 in this one clears it
         str     r0, [r4]
         irq_back r2
         bx      lr
 ```
 
-The stock firmware's handlers clear the flags that the program polls, so it masks their two
-interrupts meanwhile, in the interrupt controller. The flags are still set. At each edge it also
-reads `IOC12` and `IOC13`: the first was at 1 at all 25, the second at none, though it rose 24
-times.
+The stock firmware's handlers would clear the flags that the program polls, so it masks their
+interrupts in the interrupt controller: `0x26`, external line 0, and for 2 also `0x3B`, end of
+frame. The flags are set all the same. The stock firmware shows no new frame meanwhile.
+
+*Seen*:
+
+- The rate was 49.76 Hz in one run and 48.84 Hz in another: it [is not
+  fixed](soc/display.md#timing).
+- `IOC12` was at 1 just after all 25 edges, `IOC13` after none, though it rose 24 times. So line 0
+  follows `IOC12`.
+- **The second start is ignored**: the end-of-frame flag was set once, 16.03 ms after the first.
 
 ## lines: the external interrupt lines
 
-Enables external lines 1 and 2 for 0.25 s, and records which edge of `IOC12` or `IOC13` comes with
-each flag. Then the same with the other edge selected. [lines.s](../../tools/ram/examples/lines.s),
-[interrupts](soc/interrupts.md#external-lines)
+Which pin feeds external interrupt lines 1 and 2, and which edge do their edge bits select?
+[lines.s](../../tools/ram/examples/lines.s), [interrupts](soc/interrupts.md#external-lines)
+
+The program enables both lines for 0.25 s, polls their flags, and records which edge of `IOC12` or
+`IOC13`, the TE signals of the screen and of the projector, comes with each flag. The argument is 1
+to set the edge bits of the two lines to 1, 2 to set them to 0. `r4` is the address of
+`R_INT_KECON`: bits 2:0 enable the lines, bits 5:3 select the edge, bits 8:6 are the flags:
 
 ```asm
+        ldr     r0, [sp, #OLD]          @ bits 5:0 of R_INT_KECON as found
+        bic     r0, r0, #0x30           @ lines 1 and 2: falling edge
+        cmp     r6, #1
+        orreq   r0, r0, #0x30           @ argument 1: rising edge
         str     r0, [r4]                @ the edges first
         orr     r0, r0, #6
         str     r0, [r4]                @ then the lines
         orr     r0, r0, #FLAGS
-        str     r0, [r4]                @ what this may have caused is not counted
+        str     r0, [r4]                @ clear the flags that this may have set
 ```
 
-Interrupts `0x15` and `0x16` stay masked, and `0x26` is masked meanwhile: the stock firmware's
-handler for it would clear the flags of the other lines too.
+The results count, for each line, its flags and those that came with each of the four edges. *Seen*:
+
+| Argument | Flags of line 1 | Flags of line 2 |
+|---|---|---|
+| 1 | 13, each with one of the 13 rising edges of `IOC13` | None |
+| 2 | 12, each with one of the 12 falling edges of `IOC13` | None |
+
+So **line 1 follows `IOC13`**, and an edge bit of 1 selects the rising edge.
+
+Interrupts `0x15` and `0x16`, those of the two lines, stay masked, and `0x26` is masked meanwhile:
+the stock firmware's handler for it would clear the flags of the other lines too.
 
 ## handler: an interrupt at each projector refresh
 
-Installs an interrupt handler that is called at each rising edge of `IOC13` for 0.25 s, beside the
-stock firmware. [handler.s](../../tools/ram/examples/handler.s),
-[interrupts](soc/interrupts.md#external-lines)
+Installs an interrupt handler of its own beside the stock firmware: for 0.25 s, a routine is called
+at each rising edge of `IOC13`, the projector's TE signal. The argument is 1.
+[handler.s](../../tools/ram/examples/handler.s), [interrupts](soc/interrupts.md#external-lines)
+
+The stock firmware has one handler for the three external lines, at `0x1B520`. It clears their flags
+and calls a callback for each line, whose address it reads from RAM. Line 1 has neither a callback
+nor an entry in the table of handlers, so the program writes both, then enables the line and its
+interrupt. `rise` is the callback, `r4` the address of `R_INT_KECON`; interrupts are disabled:
 
 ```asm
-        ldr     r0, =ROUTINE            @ 0xBCA10
+        ldr     r0, =ROUTINE            @ 0xBCA10: line 1's callback
         adr     r1, rise
         str     r1, [r0]
-        ldr     r0, =HANDLER            @ 0xBCA70
+        ldr     r0, =HANDLER            @ 0xBCA70: IRQ 0x16's handler
         ldr     r1, =STOCK_HANDLER      @ 0x1B520
         str     r1, [r0]
+        ldr     r0, [r4]
+        and     r0, r0, #0x3f           @ 0 for a flag leaves it
+        orr     r0, r0, #LINE1          @ enable line 1, rising edge
+        str     r0, [r4]
+        orr     r0, r0, #FLAG1          @ an old edge does not count
+        str     r0, [r4]
+        ldr     r0, [r4, #IRQMASK_LOW]
+        bic     r0, r0, #LINE1_IRQ      @ unmask IRQ 0x16
+        str     r0, [r4, #IRQMASK_LOW]
 ```
 
-The line and its interrupt are enabled after that, and disabled before the two pointers are set back
-to 0. The handler may change `r0` to `r3` only. It disables the line after 100 calls, so that a
-signal of much too high a frequency cannot take all the CPU time.
+Both places must hold 0 before. At the end the program disables the interrupt and the line first,
+then sets the two places back to 0.
+
+**The callback may change `r0` to `r3` only**, and runs in IRQ mode. It counts its calls, and
+disables the line after 100, so that a signal of much too high a frequency cannot take all the CPU
+time.
+
+The results count the calls, the calls with `IOC13` at 1, and the rising edges that the program saw
+by polling. *Seen*: 13 calls for 13 edges, then 12 for 12, each time with the pin at 1.
 
 ## pace: the panels' refresh rate
 
@@ -418,127 +649,202 @@ went dim for some minutes (*seen*; the cause is not known).
 
 ## timers: source B, width, time bases, which IRQ
 
-Four tests of parts that the stock firmware does not use: timers F, G, H and time bases A, B.
+Four tests of the timers and of the interrupt controller, on parts that the stock firmware does not
+use: timers F, G and H, and the time bases A and B.
 [timers.s](../../tools/ram/examples/timers.s), [timers](soc/timers.md),
 [interrupts](soc/interrupts.md)
 
-- What each value of source B does, with source A 1, then 5: the counts against timer D.
-- Whether a preload of `0xFFF0`, `0x1FFF0` or `0xFFFFFFF0` overflows after 16 counts.
-- How often bit 15 of a time base is set, and whether writing 1 clears it.
-- Which number `R_INT_IRQNUM` (+0x28) gives when three timers' interrupts are pending, then two,
-  then one.
+| Argument | Question | What it does |
+|---|---|---|
+| `0x100` + a x `0x10` + b | What does source B do? | Runs timer F for 62.5 ms with source A = a, 1 or 5, and source B = b, 0 to 15. Gives its counts, and how often and how long it paused |
+| `0x200`, `0x201`, `0x202` | How many bits does the count have? | Runs timer F at 4096 Hz from a preload of `0xFFF0`, `0x1FFF0` or `0xFFFFFFF0`. Gives the first and the highest count, and that after the overflow |
+| `0x300` + b x `0x10` + s | What rate has a time base? | Runs time base A (b = 0) or B (b = 1) with setting s, 0 to 3, for 0.26 s. Counts how often its flag, bit 15, is set, and clears it each time by writing 1 |
+| `0x400` to `0x403` | Which of several pending interrupts is served first? | Makes the interrupts of timers F, G and H pending, and reads `R_INT_IRQNUM` (+0x28); then removes one after the other, and reads it after each. Bit 0 of the argument reverses the order in which they are raised, bit 1 that in which they are removed |
 
-*Seen*: [the table of source B](soc/timers.md), a count of 16 bits, 7.999 to 63.993 Hz for time base
-B, whose bit 15 is cleared at once by writing 1, and the [highest number first](soc/interrupts.md),
-in the four orders tried. Time base A runs on the camera, so its rate is not measured.
+`0x500` is [panel](#panel-counting-the-projectors-refreshes).
+
+*Seen*:
+
+- Source B gates the count: [its table](soc/timers.md).
+- The count has 16 bits: it overflowed after 16 counts with each of the three preloads.
+- Time base B runs at 7.999, 15.998, 31.996 and 63.993 Hz, and writing 1 clears its flag at once.
+  Time base A runs on the camera already, so its rate is not measured.
+- [The highest number is served first](soc/interrupts.md), in the four orders tried.
+
+The start of the last test, with `r10` the address of the interrupt controller. The CPU's interrupts
+are disabled, so the three are unmasked in the controller but never reach the CPU:
 
 ```asm
-        ldr     r0, [r10, #IRQMASK_LOW] @ the CPU's interrupts are off
-        bic     r0, r0, r11
+3:      ldr     r12, [r7, #UPCOUNT]     @ from here to irq_back no interrupt reaches the CPU
+        ldr     r0, [r10, #IRQNUM]      @ the number before the test
+        str     r0, [r5, #4]
+        ldr     r11, =TIMER_IRQS        @ the bits of IRQs 0x1C, 0x18 and 0x17
+        ldr     r0, [r10, #IRQMASK_LOW]
+        bic     r0, r0, r11             @ unmask the three
         str     r0, [r10, #IRQMASK_LOW]
 ```
 
-For the last test, the three are unmasked in the controller only while the CPU's interrupts are
-disabled; they are stopped, cleared and masked again before that ends. Run this part alone: if
-reading the number had an unknown side effect, the camera could hang.
+They are stopped, cleared and masked again before the CPU's interrupts are enabled. Run this test
+alone: if the controller did not behave as expected, the camera could hang.
 
 ## panel: counting the projector's refreshes
 
-Has timer F count the rising edges of source B 7 for 0.25 s, and polls `IOC12` and `IOC13` in the
-same loop: which edge comes just before each count? [timers.s](../../tools/ram/examples/timers.s),
-argument `0x500`, [timers](soc/timers.md)
+Which signal does source B 7 of the timers carry? It turned out to be the projector's TE signal, so
+a timer can count that panel's refreshes. [timers.s](../../tools/ram/examples/timers.s), argument
+`0x500`, [timers](soc/timers.md)
+
+Timer F runs for 0.25 s with source B 7 and source A 5, which counts the rising edges of source B:
+its control register (+0x0) is `0xA075`, of which bit 15 clears the overflow flag. Meanwhile the
+program polls the count and the two TE signals, `IOC12` (screen) and `IOC13` (projector). `r7` is
+the address of timer D, `r4` that of timer F, `r10` that of `R_IOC_I_DATA`:
 
 ```asm
-        ldr     r3, =0xa075             @ clear the flag, run, source B 7, source A 5
-        str     r3, [r4]
-        ldr     r3, [r4, #UPCOUNT]
+refresh_look:
+        irq_off r2                      @ the count before the pins: they then show its edge
+        ldr     r0, [r7, #UPCOUNT]      @ the time, from timer D
+        ldr     r3, [r4, #UPCOUNT]      @ the count of timer F
+        ldr     lr, [r10]               @ the pins
+        irq_back r2
 ```
 
-The phase between the two panels' refreshes drifts, so eight runs rule out an edge that is close by
-coincidence. *Seen*: 99 counts, all just after a falling edge of `IOC13`, none just after another
-edge.
+For each of the four edges, rising or falling, of the two pins, the results tell how many counts
+came less than 4 units, 7 µs, after it. The phase between the two panels' refreshes drifts, so eight
+runs rule out an edge that is close by coincidence. *Seen*: 99 counts, **all just after a falling
+edge of `IOC13`**, none just after another edge.
 
 ## extrtc: the power unit's registers
 
-Reads the documented registers behind the window `EXT_RTC`, each twice, and the words at
-`0xC0150000`. [extrtc.s](../../tools/ram/examples/extrtc.s),
-[power unit](soc/clocks-power.md#power-unit)
+Reads the 8-bit registers of the [power unit](soc/clocks-power.md#power-unit), which are not in the
+address space: a program reaches them one at a time through the window `EXT_RTC`, `0xC0050000`.
+[extrtc.s](../../tools/ram/examples/extrtc.s)
+
+| Argument | What it reads |
+|---|---|
+| `0x10000` | The six registers of the window itself |
+| `0x20000` + c x `0x100` + r | c registers of the power unit, 1 to 8, from number r on, each twice. Gives also the longest access |
+| `0x30000` | The words at `0xC0150004`, `0xC0150008` and `0xC015000C`, from which the BootROM copies some of the registers |
+
+One access, a read or a write, with `r4` the address of the window, `r5` the number of the register,
+and `r6` the value to write + `0x100`, or 0 for a read:
 
 ```asm
-        ldr     r2, [r4, #ADDR]
-        str     r5, [r4, #ADDR]
-        moveq   r0, #2
-        str     r0, [r4, #REQ]
-        bl      done                    @ bit 0 of R_EXT_RTC_READY
-        ldr     r0, [r4, #RD_DATA]
+ours:   ldr     r2, [r4, #ADDR]         @ the index and the value found, to restore
+        ldr     r12, [r4, #WR_DATA]
+        str     r5, [r4, #ADDR]         @ the index of the register
+        tst     r6, #0x100              @ ne: a write; eq: a read
+        andne   r0, r6, #0xff
+        strne   r0, [r4, #WR_DATA]      @ write: the value
+        ldrne   r0, [r4, #REQ]
+        orrne   r0, r0, #1              @ write: set bit 0
+        moveq   r0, #2                  @ read
+        str     r0, [r4, #REQ]          @ start the access
+        bl      done                    @ poll bit 0 of R_EXT_RTC_READY
+        bne     late
+        ldr     r0, [r4, #RD_DATA]      @ the value read
         and     r5, r0, #0xff
-        str     r2, [r4, #ADDR]
+        ldr     r0, [r4, #ADDR]         @ does the index read back?
+        str     r0, [r10, #BACK]
+        str     r2, [r4, #ADDR]         @ the old index
 ```
 
-The stock firmware uses the window as well, in several steps and with interrupts on (*read*). So the
-program makes each access atomic, with interrupts disabled, and only while the semaphore of the
-stock firmware's tasks is free and no access is in progress. Afterwards it writes the old number
+The stock firmware uses the window as well, in several steps and with interrupts enabled (*read*).
+So the program makes each access atomic, with interrupts disabled, and only while the semaphore of
+the stock firmware's tasks is free and no access is in progress. Afterwards it writes the old number
 back and has that register read again, so that a preempted task finds the window as it left it. This
-requires that `R_EXT_RTC_ADDR` (+0x4) can be read, which the program checks and prints. Interrupts
-are disabled for 6 ms at most, and only if the unit is that slow.
+requires that `R_EXT_RTC_ADDR` (+0x4) can be read, which the results show. Interrupts are disabled
+for 6 ms at most, and only if the unit is that slow: an access took 5 µs (*seen*).
 
-The program writes no register of the unit: only `R_EXT_RTC_ADDR`, and `R_EXT_RTC_REQ` (+0xC) = 2,
-to read. To see what survives a power-off, compare two runs. Registers that are the same afterwards
-may have been written again, by the stock firmware at each start or by the BootROM after a loss.
+With these arguments the program writes no register of the unit: only `R_EXT_RTC_ADDR`, and
+`R_EXT_RTC_REQ` (+0xC) = 2, to read. To see what survives a power-off, compare a run before it with
+one after it. Registers that are the same afterwards may have been written again, by the stock
+firmware at each start or by the BootROM after a loss.
 
 ## alarmflags: the alarm's flag
 
-Sets the alarm of the power unit 0.25 s ahead, then 2 s in the past, and polls bit 1 of
-`R_EXTRTC_INT_STATUS` (`0x40`) for 0.4 s; when it is set, writes 1 to it, then 0.
+How is the flag of the power unit's alarm cleared, and does an alarm time already past trigger it?
 [extrtc.s](../../tools/ram/examples/extrtc.s), [power unit](soc/clocks-power.md#power-unit)
+
+| Argument | What it does |
+|---|---|
+| `0x40000` | Sets the alarm 0.25 s ahead, polls its flag, bit 1 of `R_EXTRTC_INT_STATUS` (`0x40`), for 0.4 s at most, then tries to clear it |
+| `0x40001` | The same with the alarm 2 s in the past |
+| `0x40002` | Restores what one of these two could not, after status 4 |
+
+Once the flag is set, the program writes 1 to it, then 0 if that has not cleared it. `r0` holds what
+the register reads, and `RINGS` is bit 1; `put` writes a register of the unit and `rd` reads one,
+through [the window](#extrtc-the-power-units-registers), and both return with Z clear if it failed:
 
 ```asm
         orr     r1, r0, #RINGS          @ a 1; the other bits as they are
         mov     r0, #INT_STATUS
+        bl      put                     @ write r1 to the register r0
+        bne     undo
+        mov     r0, #INT_STATUS
+        bl      rd                      @ read it back
+        bne     undo
+        strb    r0, [r5, #7]
+        tst     r0, #RINGS
+        beq     rung                    @ the 1 has cleared it
+        bic     r1, r0, #RINGS          @ a 0; the other bits as they are
+        mov     r0, #INT_STATUS
         bl      put
 ```
+
+*Seen*: **writing 0 clears the flag, writing 1 leaves it**. An alarm 2 s in the past does not
+trigger. One set 0.25 s ahead came after 0.03, 0.09 and 0.11 s, and once
+not within 0.4 s: [the alarm is not exact](soc/clocks-power.md#power-unit).
 
 IRQ `0x23` is masked meanwhile, and only bit 1 of `R_EXTRTC_INT_ENABLE` (`0x50`) is set: the stock
 firmware sets bit 2 as well for the alarm that is to switch the camera on (*read*). The program does
 nothing if an alarm is set already. The alarm, the enable bits and the mask are restored; if that
-fails, the IRQ stays masked: run it again.
+fails, the IRQ stays masked until a call with `0x40002` succeeds.
 
 **Stay beside the camera**, and do not press its buttons: nothing read shows that a running camera
 stays on after an alarm, and the stock firmware's code for the alarm does not take the semaphore.
 
 ## wake: an alarm left on
 
-Sets the alarm of the power unit 90 s ahead, enables it and leaves it on, for a camera that is then
-switched off. [extrtc.s](../../tools/ram/examples/extrtc.s), argument `0x6005A`,
-[switching off](soc/clocks-power.md#switching-off-and-on-again)
+Does the power unit's alarm switch the camera on? Sets the alarm ahead, enables it, and **leaves it
+set** when the program returns, for a camera that is then switched off.
+[extrtc.s](../../tools/ram/examples/extrtc.s), [switching
+off](soc/clocks-power.md#switching-off-and-on-again)
+
+The argument is `0x60000` + the number of seconds, 1 to 3600: `0x6005A` for 90 s. `0x60000` alone
+disables the alarm again; so does a start of the stock firmware (*read*). The program writes the
+counter's value plus 128 per second to `R_EXTRTC_ALARM0` to `4`, then enables the alarm:
 
 ```asm
         mov     r0, #INT_ENABLE
-        mov     r1, #RINGS
-        bl      put
+        mov     r1, #RINGS              @ bit 1: the alarm
+        bl      put                     @ write r1 to the register r0
 ```
 
-Eject the camera's disk, and pull the cable: the stock firmware then switches off, and sets bit 2 of
+Then eject the camera's disk and pull the cable: the stock firmware switches off, and sets bit 2 of
 `R_EXTRTC_INT_ENABLE` (`0x50`) as well (*run*). Nothing lit up at the alarm's time (*seen*), so
-whether it started is [not known](open-questions.md#chip). `wakeoff` disables the alarm again; so
-does a start of the stock firmware (*read*).
+whether it started is [not known](open-questions.md#chip).
 
 ## pllen: bit 15 of R_SYSTEM_PLLEN
 
-Clears bit 15 of the register (`0xD000005C`), reads it back twice, and restores the old value.
+Can bit 15 of `R_SYSTEM_PLLEN` (`0xD000005C`), whose role is not known, be written, and does
+clearing it change anything? The argument is `0x50000`.
 [extrtc.s](../../tools/ram/examples/extrtc.s), [CPU clock](soc/clocks-power.md#cpu-clock)
 
+The program clears the bit, reads the register back twice, and restores the old value, `r6`. It runs
+this code twice: first `r9` is the old value itself, a write that the stock firmware also makes
+while it runs, so that the code is in the cache the second time, when bit 15 of `r9` is 0. `r4` is
+`0xD0000000`, and the macro `powered` polls `R_SYSTEM_POWER_STATE` (+0x3C):
+
 ```asm
-        str     r9, [r4, #PLLEN]
-        ldr     r1, [r4, #PLLEN]
+        str     r9, [r4, #PLLEN]        @ its own value, then with bit 15 = 0
+        ldr     r1, [r4, #PLLEN]        @ read back at once
         powered r12                     @ until R_SYSTEM_POWER_STATE is not 0
-        ldr     r2, [r4, #PLLEN]
-        str     r6, [r4, #PLLEN]
+        ldr     r2, [r4, #PLLEN]        @ and again
+        str     r6, [r4, #PLLEN]        @ the old value
 ```
 
-It first does the same with the bit unchanged, which the stock firmware also does while it runs, so
-that the code is in the cache the second time. Interrupts are disabled, and the program does nothing
-if the register is not `0x971D`.
+*Seen*: the register read `0x171D` at once, so **bit 15 is a read/write bit**, and nothing else
+changed; it read `0x971D` again after the old value was written. Interrupts are disabled meanwhile,
+and the program does nothing if the register is not `0x971D`.
 
 **Stay beside the camera**: if the bit controls the PLL that the CPU clock comes from, the camera
 can hang before the old value is restored. The watchdog should then restart it, if it still has a
@@ -546,56 +852,119 @@ clock (*inferred*); if not, unplug USB and switch the camera off. Neither happen
 
 ## tear: a moving bar
 
-Moves a white bar up and down, and sends the frames at each TE signal of the screen or of the
-projector, without synchronisation, or with a delay. [tear.s](../../tools/ram/examples/tear.s),
+When must a frame be sent to avoid tearing? Moves a white bar up and down at 300 pixels per second,
+and starts each frame transfer at a moment that the argument selects; whoever watches the screen or
+the projection sees whether the bar is broken. [tear.s](../../tools/ram/examples/tear.s),
 [display](soc/display.md#timing)
 
+Bits 7:0 of the argument say what to do, bits 23:8 hold a number n:
+
+| Bits 7:0 | What it does |
+|---|---|
+| 1 | Clears the two framebuffers, puts the bar at the top, and draws n white squares, 0 to 9, at the bottom, to tell one run from another |
+| 2 | Moves the bar for 1.4 s; each transfer starts at an edge of the screen's TE signal, or n x 256 cycles after it, n up to 2000 |
+| 3 | The same without synchronisation: each transfer starts when the one before is complete |
+| 4 | Sends the stock firmware's frame again |
+| 5 | As 2, at the rising edges of the projector's TE signal |
+
+Call it with 1 first, and with 4 at the end. The two framebuffers are at `0x700000` and `0x740000`,
+which must be free: one is drawn while the other is sent. For 2, once the frame is drawn and the
+transfer before is complete, with `r4` the address of `R_INT_KECON` and `r7` that of timer D:
+
 ```asm
-1:      bl      limit
+1:      bl      limit                   @ ne when the time is over
         bne     late
         ldr     r0, [r4]
-        tst     r0, #LINE0
+        tst     r0, #LINE0              @ the flag of line 0: an edge of IOC12
         beq     1b
+        ldr     r1, [r7, #UPCOUNT]      @ the time of the edge
+        push    {r1}
+        bl      ack                     @ clear the flag
+        pop     {r1}
+later:  ldr     r2, [sp, #LATER]        @ the delay, 0 for none
+2:      ldr     r0, [r7, #UPCOUNT]
+        sub     r0, r0, r1
+        lsl     r0, r0, #16
+        cmp     r2, r0, lsr #16
+        bhi     2b
+now:    ldr     r0, [r9, #WHICH]        @ the framebuffer just drawn, 0 or 1
+        ldr     r1, =BUFFER
+        add     r0, r1, r0, lsl #18     @ they are 0x40000 apart
+        bl      start                   @ send it
 ```
 
-White squares at the bottom number the rounds. The two framebuffers are at `0x700000` and
-`0x740000`. A frame takes 0.88 ms to draw, as only the bar changes. The stock firmware's frame is
-sent again at the end.
+*Seen*: **there is no tearing on the panel whose TE signal the transfers are synchronised with**,
+the screen or the projector. The other shows tearing, and so do both without synchronisation: [the
+table](soc/display.md#timing). A frame takes 0.88 ms to draw, as only the bar changes.
+
+The stock firmware's interrupts `0x26` (external line 0) and `0x3B` (end of frame) are masked during
+each call, so it sends no frame of its own.
 
 ## tone: a sound
 
-Plays 440 Hz for 0.5 s, more softly than a button's sound at the lowest volume.
-[tone.s](../../tools/ram/examples/tone.s), [audio](soc/audio.md#output)
+Plays a triangle wave of 440 Hz for 0.5 s through the loudspeaker, more softly than a button's sound
+at the lowest volume. The argument is 1. [tone.s](../../tools/ram/examples/tone.s),
+[audio](soc/audio.md#output)
+
+The sound output takes one sample at every second overflow of timer 4, so for 16000 samples per
+second the timer overflows 32000 times: its preload is `0x10000` - 72000000 / 32000, as it counts
+the CPU clock / 2. This code starts the timer and the output; `r7` is the address of timer 4's
+control register, `r4` that of `R_DAC_CHA_CTRL`:
 
 ```asm
-        ldr     r0, =RATE
+        ldr     r0, =RATE               @ 0xF736: 32000 overflows per second
         str     r0, [r7, #PRELOAD]
-        ldr     r0, =0x2060             @ run, no interrupt, always on, clock / 2
-        str     r0, [r7]
+        ldr     r0, =0x2060             @ run, source B 6 (always on), source A 0 (clock / 2)
+        str     r0, [r7]                @ start timer 4
         ldr     r0, [r4]
-        orr     r0, r0, #0xf
-        bic     r0, r0, #0x40
+        orr     r0, r0, #0xf            @ bits 3:0 = 0xF and bit 6 = 0, as the stock
+        bic     r0, r0, #0x40           @ firmware does for each sound
         str     r0, [r4]
 ```
 
-The program does nothing while another sound plays. The DMA channel is allocated by the stock
-firmware's driver, as its tasks share the channels. The CPU writes the samples through the cache,
-with no cache maintenance.
+DMA then feeds the output, from buffers of 400 samples; the next one must be started within 1 ms of
+the end of one, as the output's FIFO holds 16 samples. The program allocates the DMA channel with
+the stock firmware's own driver, as that firmware's tasks share the channels. The CPU writes the
+samples through the cache, with no cache maintenance.
+
+*Seen*: the tone is audible, and the output takes 16000.1 samples per second. The program does
+nothing while another sound plays. The volume, the timer and the output are restored at the end.
 
 ## sprite: a small image into a larger one
 
-Copies 32 x 16 pixels into an image of 48 x 18, all of them, then without the transparent colour,
-then fills the same rectangle. [sprite.s](../../tools/ram/examples/sprite.s),
-[dma](soc/dma.md#copy-a-sprite)
+Copies an image of 32 x 16 pixels into one of 48 x 18 with DMA channel 3, as for a sprite, at the
+position (8, 1). [sprite.s](../../tools/ram/examples/sprite.s), [dma](soc/dma.md#copy-a-sprite)
+
+| Argument | What it does |
+|---|---|
+| 1 | Copies the whole rectangle |
+| 2 | Copies all but the pixels of the transparent colour, a third of them here |
+| 3 | Fills the rectangle with one pixel of the source |
+
+Beyond a [normal copy](#dma-a-copy-and-the-cache), the channel needs the strides of both images and
+the transparent colour. `r4` is the address of the channel's control register, `r9` what
+`R_DMA3_MISC` (+0x18) held, `r6` the argument:
 
 ```asm
-        mov     r0, #W                          @ both in pixels
+        mov     r0, #W                          @ stride of the source, in pixels
         str     r0, [r4, #SPRITE_SIZE]
-        mov     r0, #TW
+        mov     r0, #TW                         @ stride of the destination, in pixels
         str     r0, [r4, #LINE_LEN]
-        ldr     r0, =KEY
+        ldr     r0, =KEY                        @ the transparent colour, 0xF81F
         str     r0, [r4, #TRANSPARENT]
+        bic     r0, r9, #0xff0                  @ no time limit
+        bic     r0, r0, #1 << 12
+        cmp     r6, #2
+        orreq   r0, r0, #1 << 12                @ transparent colour on
+        str     r0, [r4, #MISC]
 ```
+
+The count is then in pixels, and the control register `0x1109`: single halfwords; for the fill,
+bit 7 too, which keeps the source address fixed. Interrupts are disabled meanwhile, for less than 1
+ms.
+
+The results give the address of the larger image, whose pixels the caller compares, and the time.
+*Seen*: all three are correct, and take 10752 to 13568 cycles for the 512 pixels.
 
 ## invalidate: see what DMA wrote
 

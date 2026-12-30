@@ -1,6 +1,6 @@
 @ A white bar that moves up and down, 300 pixels a second, sent to the panel in step with its refresh or not: is it broken anywhere?
 @ Two pictures of our own, at 0x700000 and 0x740000, which must be free: one is sent while the other is drawn.
-@ Argument: what to do in bits 3:0, a number in 23:8:
+@ Argument: what to do in bits 7:0, a number in 23:8:
 @ - 1 clears both pictures, puts the bar at the top and draws as many small squares as the number, 0 to 9;
 @ - 2 moves the bar for 1.4 s; each picture starts at an edge of external line 0, or later by the number, in units of 256 cycles, to 2000;
 @ - 3 the same, but each picture starts as soon as the one before is sent;
