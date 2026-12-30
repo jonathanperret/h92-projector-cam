@@ -1,0 +1,224 @@
+# All tests, after each push to main. Nothing waits for them, neither a push nor the publication in page.yml.
+# Before a push: tools/check.py.
+# Not run here:
+# - tools/test_ram_write.py: it needs a camera
+# - every_sample_as_the_original in sdk/tests/tests/mp3.rs (ignored): it needs a library that is not in the repository
+# - the cartridges of gba-tests in sdk/tests/tests/gba.rs: they are not in the repository, and the test does without
+name: Tests
+on:
+  push:
+    branches: [main]
+    paths: [emulator/**, sdk/**, doom/**, gba/**, dumps/**, tools/**, .github/workflows/tests.yml, '!**.md']
+  workflow_dispatch:
+    inputs:
+      card_update:
+        description: Also run the stock firmware's whole card update, which is very slow
+        type: boolean
+permissions:
+  contents: read
+# A run that has begun goes on to its end; of those that wait, only the newest stays
+concurrency:
+  group: tests-${{ github.event_name }}
+  cancel-in-progress: false
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+defaults:
+  run:
+    shell: bash
+jobs:
+  lint:
+    name: rustfmt and clippy
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            emulator/target
+            sdk/target
+            sdk/tests/target
+          key: lint-${{ hashFiles('**/Cargo.lock', 'sdk/rust-toolchain.toml') }}
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+      - run: rustup update stable && rustup default stable && rustup component add rustfmt clippy
+      - name: Every crate, as the pre-commit hook does
+        run: |
+          failed=0
+          for manifest in $(git ls-files '*Cargo.toml'); do
+            grep -q '^\[package\]' "$manifest" || continue
+            crate=$(dirname "$manifest")
+            echo "== $crate"
+            (cd "$crate" && cargo fmt --check) || { echo "::error::rustfmt: $crate"; failed=1; }
+            (cd "$crate" && cargo clippy --quiet --all-targets -- -D warnings) || { echo "::error::clippy: $crate"; failed=1; }
+          done
+          exit $failed
+
+  emulator:
+    name: Emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            emulator/target
+          key: emulator-${{ hashFiles('emulator/Cargo.lock') }}
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+      - run: rustup update stable && rustup default stable
+      - run: cargo test --release --workspace --no-fail-fast
+        working-directory: emulator
+
+  card-update:
+    name: The stock firmware's card update
+    if: inputs.card_update
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup update stable && rustup default stable
+      - run: cargo test --release --no-default-features --test boot -- --ignored
+        working-directory: emulator
+
+  sdk-units:
+    name: SDK, unit tests and rules of the games
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            sdk/target/host
+          key: sdk-units-${{ hashFiles('sdk/Cargo.lock') }}
+      - run: rustup update stable && rustup default stable
+      # From the main folder: the settings of sdk/.cargo are for the camera
+      - run: cargo test --manifest-path sdk/Cargo.toml --target-dir sdk/target/host --lib --test '*' --no-fail-fast
+
+  sdk:
+    name: SDK in the emulator, part ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            sdk/target
+            sdk/tests/target
+          key: sdk-${{ hashFiles('sdk/Cargo.lock', 'sdk/tests/Cargo.lock', 'sdk/rust-toolchain.toml') }}
+      # The checker of volumes that `files` and `firmware` use
+      - run: sudo apt-get update && sudo apt-get install -y dosfstools
+      - run: rustup update stable && rustup default stable
+      - name: Tests
+        working-directory: sdk/tests
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          export DOOM_WAD=$GITHUB_WORKSPACE/doom/shareware/doom1.wad
+          # The slow files. The last part runs all others, so a new file needs no change here
+          slow=('boot usb' 'loader rescue' 'remote firmware')
+          options=()
+          if ((PART < ${#slow[@]})); then
+            for name in ${slow[PART]}; do options+=(--test "$name"); done
+          else
+            options=(--lib)
+            for file in tests/*.rs; do
+              name=$(basename "$file" .rs)
+              [[ " ${slow[*]} " == *" $name "* ]] || options+=(--test "$name")
+            done
+          fi
+          echo "${options[@]}"
+          cargo test --no-fail-fast "${options[@]}"
+
+  doom:
+    name: DOOM, ${{ matrix.what }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - what: keys and a door
+            option: ''
+          - what: all nine maps
+            option: --tour
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            emulator/target
+            sdk/target
+          key: doom-${{ hashFiles('emulator/Cargo.lock', 'sdk/Cargo.lock', 'sdk/rust-toolchain.toml') }}
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+      - run: rustup update stable && rustup default stable
+      - run: python3 doom/test.py doom/shareware/doom1.wad ${{ matrix.option }}
+
+  python:
+    name: Tools in Python
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            emulator/target
+          key: python-${{ hashFiles('emulator/Cargo.lock') }}
+      - run: rustup update stable && rustup default stable
+      # test_write_flash.py uses its program usbhost
+      - run: cargo build --release --no-default-features
+        working-directory: emulator
+      - run: python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install unicorn
+      - name: Every tools/test_*.py but the one that needs a camera
+        run: |
+          failed=0
+          for test in tools/test_*.py; do
+            [ "$test" != tools/test_ram_write.py ] || continue
+            echo "== $test"
+            "$RUNNER_TEMP/venv/bin/python" "$test" || { echo "::error::$test"; failed=1; }
+          done
+          exit $failed
+
+  page:
+    name: Emulator page and hardware reference
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            emulator/target
+            sdk/target
+          key: page-${{ hashFiles('emulator/Cargo.lock', 'sdk/Cargo.lock', 'sdk/rust-toolchain.toml') }}
+      - run: rustup update stable && rustup default stable && rustup target add wasm32-unknown-unknown
+      - run: emulator/build-web.sh
+      - run: python3 emulator/build-apps.py
+      # As in page.yml
+      - name: Install mdBook
+        run: |
+          curl -sSfLo mdbook.tar.gz https://github.com/rust-lang/mdBook/releases/download/v0.5.4/mdbook-v0.5.4-x86_64-unknown-linux-musl.tar.gz
+          echo "5222beabd3e37dc5be0d18ff99b79058469354db5c220153a1b92db5ba12be89  mdbook.tar.gz" | sha256sum --check
+          tar -xzf mdbook.tar.gz -C ~/.cargo/bin mdbook
+      - run: emulator/site.sh site
