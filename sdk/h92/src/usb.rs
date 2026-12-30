@@ -41,6 +41,7 @@ mod composite;
 mod disk;
 mod link;
 mod loader;
+mod sound_input;
 
 pub use disk::{Blocks, DiskEnd};
 pub use driver::{disconnect, Speed, Usb as Bus};

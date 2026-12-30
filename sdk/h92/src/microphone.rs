@@ -9,10 +9,26 @@
 //!     let n = listening.read(&mut block); // what has come since the last time; never waits
 //! }
 //! ```
+//!
+//! **The computer can listen too**, over USB, once [`crate::usb::Usb::connect`] was called: the camera is then a sound input. It hears
+//! silence until the app shows on the screen that the microphone is on, and whenever the app itself listens:
+//!
+//! ```ignore
+//! if h92::microphone::sign_is_due() {          // it must come, or go
+//!     draw_the_picture(&mut h.screen);
+//!     h92::microphone::draw_sign(&mut h.screen); // last, in every picture; draws nothing when nobody listens
+//!     h.screen.show()?;
+//! }
+//! ```
 use alloc::boxed::Box;
 use core::cell::RefCell;
 use core::marker::PhantomData;
 use critical_section::Mutex;
+use embedded_graphics::mono_font::{ascii::FONT_9X15_BOLD, MonoTextStyle};
+use embedded_graphics::pixelcolor::Rgb565;
+use embedded_graphics::prelude::*;
+use embedded_graphics::primitives::Rectangle;
+use embedded_graphics::text::{Baseline, Text};
 use gpcv2247f::dma::Token;
 use gpcv2247f::mic::Mic;
 use gpcv2247f::time::{Instant, Micros};
@@ -27,6 +43,16 @@ const ROOM: usize = 4096;
 /// Longer than this without a sample, and there is something wrong
 const PATIENCE: Micros = Micros(200_000);
 
+type Ring = Box<[i16; ROOM]>;
+
+/// Whose the samples are
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Listener {
+    Nobody,
+    App,
+    Computer,
+}
+
 /// The two buffers that the DMA fills in turn. Read past the cache only.
 #[repr(C, align(16))]
 struct Blocks([[u32; MAX_BLOCK]; 2]);
@@ -37,7 +63,13 @@ struct State {
     words: usize,
     /// The block that is being filled
     now: usize,
-    ring: Option<Box<[i16; ROOM]>>,
+    listener: Listener,
+    ring: Option<Ring>,
+    /// The computer's, while it is not in use: nothing is allocated or freed in an interrupt
+    spare: Option<Ring>,
+    /// When the computer last took samples
+    heard: Option<Instant>,
+    sign: Sign,
     /// Samples ever put in the ring, and taken out
     came: u32,
     gone: u32,
@@ -49,7 +81,14 @@ static STATE: Mutex<RefCell<State>> = Mutex::new(RefCell::new(State {
     blocks: Blocks([[0; MAX_BLOCK]; 2]),
     words: 0,
     now: 0,
+    listener: Listener::Nobody,
     ring: None,
+    spare: None,
+    heard: None,
+    sign: Sign {
+        asked: None,
+        drawn: false,
+    },
     came: 0,
     gone: 0,
     lost: 0,
@@ -59,9 +98,53 @@ fn with<R>(f: impl FnOnce(&mut State) -> R) -> R {
     critical_section::with(|cs| f(&mut STATE.borrow(cs).borrow_mut()))
 }
 
+impl State {
+    /// `ring` is there.
+    fn begin(&mut self, rate: u32, listener: Listener) -> Result<(), TimedOut> {
+        (self.came, self.gone, self.lost, self.now) = (0, 0, 0, 0);
+        self.words = ((rate / BLOCKS_PER_SECOND / 2) as usize).next_multiple_of(4);
+        let State { mic, blocks, words, .. } = self;
+        let [a, b] = &mut blocks.0;
+        let mic = mic.as_mut().ok_or(TimedOut)?;
+        // SAFETY: `block_full` reads a block only while the other is being filled
+        unsafe { mic.begin([a.as_mut_ptr(), b.as_mut_ptr()], *words, rate) }?;
+        self.listener = listener;
+        Ok(())
+    }
+    fn stop(&mut self) {
+        if let Some(mic) = &self.mic {
+            mic.stop();
+        }
+        self.listener = Listener::Nobody;
+    }
+    fn stop_computer(&mut self) {
+        if self.listener == Listener::Computer {
+            self.stop();
+            self.spare = self.ring.take();
+        }
+    }
+    fn waiting(&self) -> usize {
+        self.came.wrapping_sub(self.gone) as usize
+    }
+    /// Takes samples out of the ring, and says how many.
+    fn take(&mut self, to: &mut [i16]) -> usize {
+        let n = to.len().min(self.waiting());
+        let Some(ring) = &self.ring else { return 0 };
+        for sample in &mut to[..n] {
+            *sample = ring[self.gone as usize % ROOM];
+            self.gone = self.gone.wrapping_add(1);
+        }
+        n
+    }
+}
+
 /// The interrupt: a block is full.
 fn block_full() {
     with(|s| {
+        if s.listener == Listener::Computer && s.heard.is_none_or(|t| t.elapsed() > PATIENCE) {
+            // The cable is out, or the computer sleeps
+            return s.stop_computer();
+        }
         let State { mic, ring, blocks, .. } = s;
         let (Some(mic), Some(ring)) = (mic, ring) else { return };
         let block = blocks.0[s.now].as_mut_ptr();
@@ -124,18 +207,16 @@ impl Microphone {
     /// higher ones: see [`Listening::millihertz`].
     pub fn listen(&mut self, rate: u32) -> Result<Listening<'_>, TimedOut> {
         let rate = rate.clamp(*RATES.start(), *RATES.end());
-        let ring = alloc::vec![0; ROOM].into_boxed_slice().try_into().ok();
+        let mut ring = Some(new_ring());
+        // What is left of a failure is freed outside
         with(|s| {
-            (s.came, s.gone, s.lost, s.now) = (0, 0, 0, 0);
-            s.words = ((rate / BLOCKS_PER_SECOND / 2) as usize).next_multiple_of(4);
-            s.ring = ring;
-            let State { mic, blocks, words, .. } = s;
-            let [a, b] = &mut blocks.0;
-            match mic {
-                // SAFETY: `block_full` reads a block only while the other is being filled
-                Some(mic) => unsafe { mic.begin([a.as_mut_ptr(), b.as_mut_ptr()], *words, rate) },
-                None => Err(TimedOut),
+            s.stop_computer();
+            core::mem::swap(&mut s.ring, &mut ring);
+            let begun = s.begin(rate, Listener::App);
+            if begun.is_err() {
+                core::mem::swap(&mut s.ring, &mut ring);
             }
+            begun
         })?;
         Ok(Listening {
             rate,
@@ -156,15 +237,7 @@ impl Listening<'_> {
         let mut n = 0;
         // In small parts, so that interrupts do not wait
         for part in samples.chunks_mut(64) {
-            let taken = with(|s| {
-                let Some(ring) = &s.ring else { return 0 };
-                let taken = part.len().min(s.came.wrapping_sub(s.gone) as usize);
-                for sample in &mut part[..taken] {
-                    *sample = ring[s.gone as usize % ROOM];
-                    s.gone = s.gone.wrapping_add(1);
-                }
-                taken
-            });
+            let taken = with(|s| s.take(part));
             n += taken;
             if taken < part.len() {
                 break;
@@ -174,7 +247,7 @@ impl Listening<'_> {
     }
     /// How many samples there are to read.
     pub fn len(&self) -> usize {
-        with(|s| s.came.wrapping_sub(s.gone) as usize)
+        with(|s| s.waiting())
     }
     pub fn is_empty(&self) -> bool {
         self.len() == 0
@@ -185,17 +258,112 @@ impl Listening<'_> {
     }
     /// The samples that really come in a second, in thousandths: the clock divides by whole numbers only.
     pub fn millihertz(&self) -> u64 {
-        let hz = gpcv2247f::clock::cpu_hz();
-        hz as u64 * 1000 / 64 / (gpcv2247f::mic::pace(hz, self.rate) as u64 + 1)
+        millihertz(self.rate)
     }
 }
 impl Drop for Listening<'_> {
     fn drop(&mut self) {
         let _ring = with(|s| {
-            if let Some(mic) = &s.mic {
-                mic.stop();
-            }
+            s.stop();
             s.ring.take()
         });
     }
+}
+
+fn new_ring() -> Ring {
+    // A vector of that length always becomes the array
+    alloc::vec![0; ROOM]
+        .into_boxed_slice()
+        .try_into()
+        .unwrap_or_else(|_| unreachable!())
+}
+/// See [`Listening::millihertz`].
+pub(crate) fn millihertz(rate: u32) -> u64 {
+    let hz = gpcv2247f::clock::cpu_hz();
+    hz as u64 * 1000 / 64 / (gpcv2247f::mic::pace(hz, rate) as u64 + 1)
+}
+
+/// The microphone for the computer, which the USB interrupt serves. Nothing here waits for samples, or uses the heap but
+/// to make and to drop it. The app comes first: while it listens, the computer cannot.
+pub(crate) struct ForComputer(());
+impl ForComputer {
+    pub fn new() -> ForComputer {
+        let mut ring = Some(new_ring());
+        with(|s| core::mem::swap(&mut s.spare, &mut ring));
+        ForComputer(())
+    }
+    /// Takes `samples` if there are that many, else none. Starts the microphone if it is off; it goes off by itself when
+    /// this has not been called for `PATIENCE`. An error if it does not start.
+    pub fn read(&mut self, rate: u32, samples: &mut [i16]) -> Result<bool, TimedOut> {
+        with(|s| {
+            s.heard = Some(Instant::now());
+            if s.listener == Listener::Nobody && s.spare.is_some() {
+                s.ring = s.spare.take();
+                if let Err(e) = s.begin(rate, Listener::Computer) {
+                    s.spare = s.ring.take();
+                    return Err(e);
+                }
+            }
+            let enough = s.listener == Listener::Computer && s.waiting() >= samples.len();
+            Ok(enough && s.take(samples) == samples.len())
+        })
+    }
+    /// Samples that wait, and how many come at once; `None` while the microphone is off or the app's.
+    pub fn waiting(&self) -> Option<(usize, usize)> {
+        with(|s| (s.listener == Listener::Computer).then(|| (s.waiting(), 2 * s.words)))
+    }
+    pub fn stop(&mut self) {
+        with(State::stop_computer)
+    }
+    /// The computer takes what the microphone gives, now, or no more. Whether the app shows it.
+    pub fn listens(&mut self, on: bool) -> bool {
+        with(|s| {
+            s.sign.asked = on.then(Instant::now);
+            s.sign.drawn
+        })
+    }
+}
+impl Drop for ForComputer {
+    fn drop(&mut self) {
+        let _ring = with(|s| {
+            s.stop_computer();
+            s.sign.asked = None;
+            s.spare.take()
+        });
+    }
+}
+
+/// What tells the people in the room that the computer listens
+struct Sign {
+    /// The computer had the sound input open and not muted
+    asked: Option<Instant>,
+    drawn: bool,
+}
+impl Sign {
+    fn wanted(&self) -> bool {
+        // Longer than the microphone takes to go off by itself
+        self.asked.is_some_and(|t| t.elapsed() < Micros(2 * PATIENCE.0))
+    }
+}
+/// Whether the picture must be drawn again: the computer has begun to listen or has ended, and [`draw_sign`] was not
+/// called since.
+pub fn sign_is_due() -> bool {
+    with(|s| s.sign.wanted() != s.sign.drawn)
+}
+/// Draws the sign that the microphone is on in the top right corner, if the computer listens. It hears nothing before
+/// this was called, so show the picture at once.
+pub fn draw_sign<D: DrawTarget<Color = Rgb565>>(on: &mut D) -> Result<(), D::Error> {
+    const TEXT: &str = "MIC ON";
+    const SIZE: Size = Size::new(9 * TEXT.len() as u32 + 10, 23);
+    if !with(|s| s.sign.wanted()) {
+        with(|s| s.sign.drawn = false);
+        return Ok(());
+    }
+    let screen = on.bounding_box();
+    let corner = screen.top_left + Point::new(screen.size.width as i32 - SIZE.width as i32, 0);
+    on.fill_solid(&Rectangle::new(corner, SIZE), Rgb565::RED)?;
+    let style = MonoTextStyle::new(&FONT_9X15_BOLD, Rgb565::WHITE);
+    Text::with_baseline(TEXT, corner + Point::new(5, 4), style, Baseline::Top).draw(on)?;
+    with(|s| s.sign.drawn = true);
+    Ok(())
 }
