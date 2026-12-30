@@ -1,0 +1,257 @@
+//! The whole firmware on a camera that is only memory.
+use super::*;
+use crate::board::{Date, Files};
+use crate::settings::Item;
+use alloc::collections::BTreeMap;
+use alloc::string::{String, ToString};
+use h92::keys::Event;
+use h92::screen::{Frame, HEIGHT, WIDTH};
+use Key::{Left, Power, Projector, Right};
+
+struct Memory {
+    files: BTreeMap<String, Vec<u8>>,
+    card: bool,
+}
+impl Files for Memory {
+    fn read(&mut self, path: &str) -> Result<Vec<u8>, FileError> {
+        if !self.card {
+            return Err(FileError::NoCard);
+        }
+        self.files.get(path).cloned().ok_or(FileError::NotFound)
+    }
+    fn write(&mut self, path: &str, content: &[u8]) -> Result<(), FileError> {
+        if !self.card {
+            return Err(FileError::NoCard);
+        }
+        self.files.insert(path.to_string(), content.to_vec());
+        Ok(())
+    }
+}
+
+struct Fake {
+    now: Micros,
+    event: Option<Event>,
+    raw: u16,
+    cable: Cable,
+    frame: Box<Frame>,
+    pictures: u32,
+    light: bool,
+    projector: bool,
+    files: Memory,
+}
+impl Board for Fake {
+    fn now(&self) -> Micros {
+        self.now
+    }
+    fn key(&mut self) -> Option<Event> {
+        self.event.take()
+    }
+    fn battery(&self) -> u16 {
+        self.raw
+    }
+    fn cable(&self) -> Cable {
+        self.cable
+    }
+    fn frame(&mut self) -> &mut Frame {
+        &mut self.frame
+    }
+    fn show(&mut self) {
+        self.pictures += 1;
+    }
+    fn set_light(&mut self, on: bool) {
+        self.light = on;
+    }
+    fn set_projector(&mut self, on: bool) {
+        self.projector = on;
+    }
+    fn projector(&self) -> bool {
+        self.projector
+    }
+    fn files(&mut self) -> &mut dyn Files {
+        &mut self.files
+    }
+    fn date(&self) -> Option<Date> {
+        None
+    }
+}
+
+struct Test {
+    app: App,
+    b: Fake,
+}
+impl Test {
+    fn with(cable: Cable, card: bool, files: BTreeMap<String, Vec<u8>>) -> Test {
+        let mut b = Fake {
+            now: Micros::from_millis(500),
+            event: None,
+            raw: 510,
+            cable,
+            frame: Box::new(Frame([0; WIDTH * HEIGHT])),
+            pictures: 0,
+            light: true,
+            projector: true,
+            files: Memory { files, card },
+        };
+        let app = App::new(&mut b);
+        Test { app, b }
+    }
+    fn new() -> Test {
+        Test::with(Cable::None, true, BTreeMap::new())
+    }
+    fn run(&mut self, ms: u64) -> State {
+        for _ in 0..ms / 10 {
+            self.b.now = self.b.now + Micros::from_millis(10);
+            if self.app.step(&mut self.b) == State::Off {
+                return State::Off;
+            }
+        }
+        State::Running
+    }
+    fn hold(&mut self, key: Key, ms: u64) -> State {
+        self.b.event = Some(Event::Pressed(key));
+        if self.run(ms) == State::Off {
+            return State::Off;
+        }
+        self.b.event = Some(Event::Released(key, Micros::from_millis(ms)));
+        self.run(50)
+    }
+    fn press(&mut self, keys: &[Key]) {
+        for key in keys {
+            assert_eq!(self.hold(*key, 100), State::Running);
+        }
+    }
+    fn depth(&self) -> usize {
+        self.app.screens.len()
+    }
+    fn get(&self, item: Item) -> u8 {
+        self.app.settings.get(item)
+    }
+}
+const TO_SETTINGS: [Key; 3] = [Left, Left, Key::Ok];
+
+#[test]
+fn starts_in_the_home_menu_with_the_projector_off() {
+    let mut t = Test::new();
+    t.run(500);
+    assert!(!t.b.projector && t.depth() == 1 && t.b.pictures > 0);
+    let drawn = t.b.pictures;
+    t.run(5000);
+    assert_eq!(t.b.pictures, drawn, "it draws though nothing changes");
+}
+#[test]
+fn a_setting_is_kept_on_the_card() {
+    let mut t = Test::new();
+    t.press(&TO_SETTINGS);
+    t.press(&[Right, Key::Ok, Right, Right, Key::Ok]);
+    assert_eq!((t.depth(), t.get(Item::PhotoSize)), (2, 2));
+    let files = t.b.files.files;
+    assert!(String::from_utf8(files[settings::FILE].clone())
+        .unwrap()
+        .contains("photo=5M"));
+    assert_eq!(Test::with(Cable::None, true, files).get(Item::PhotoSize), 2);
+}
+#[test]
+fn a_volume_left_with_the_power_key_is_kept_too() {
+    let mut t = Test::new();
+    t.press(&TO_SETTINGS);
+    t.press(&[Key::Ok, Right, Right, Power]);
+    assert_eq!(t.depth(), 2);
+    assert_eq!(
+        Settings::from_file(&t.b.files.files[settings::FILE]).get(Item::Volume),
+        7
+    );
+}
+#[test]
+fn without_a_card_it_says_so_once() {
+    let mut t = Test::with(Cable::None, false, BTreeMap::new());
+    t.press(&TO_SETTINGS);
+    t.press(&[Key::Ok, Right, Key::Ok]);
+    assert!(t.app.words.is_some() && t.app.no_card);
+    t.run(2500);
+    t.press(&[Power]);
+    assert!(t.app.words.is_none() && t.get(Item::Volume) == 6);
+}
+#[test]
+fn defaults_ask_first() {
+    let mut t = Test::new();
+    t.app.settings.set(Item::PhotoSize, 3);
+    t.app.settings.set(Item::Language, 1);
+    t.press(&TO_SETTINGS);
+    t.press(&[Left, Left, Key::Ok, Key::Ok]);
+    assert_eq!(t.get(Item::PhotoSize), 3);
+    t.press(&[Key::Ok, Left, Key::Ok]);
+    assert_eq!((t.get(Item::PhotoSize), t.get(Item::Language)), (0, 1));
+}
+#[test]
+fn the_projector_key() {
+    let mut t = Test::new();
+    t.hold(Projector, 300);
+    assert!(!t.b.projector);
+    t.hold(Projector, 1000);
+    assert!(t.b.projector);
+    t.hold(Projector, 1000);
+    assert!(!t.b.projector);
+    t.b.cable = Cable::Computer;
+    t.hold(Projector, 1000);
+    assert!(t.b.projector);
+    t.b.cable = Cable::Charger;
+    t.run(20);
+    assert!(!t.b.projector);
+    t.hold(Projector, 1000);
+    assert!(!t.b.projector);
+}
+#[test]
+fn switches_off_with_the_projector_off() {
+    let mut t = Test::new();
+    t.hold(Projector, 1000);
+    assert!(t.b.projector);
+    assert_eq!(t.hold(Power, 1100), State::Off);
+    assert!(!t.b.projector);
+}
+#[test]
+fn time_outs() {
+    let mut t = Test::new();
+    t.hold(Projector, 1000);
+    t.run(119_000);
+    assert!(t.b.light);
+    t.run(2000);
+    assert!(!t.b.light && t.b.projector);
+    // The first key only lights the screen
+    t.press(&[Key::Ok]);
+    assert!(t.b.light && t.depth() == 1);
+    t.press(&[Key::Ok]);
+    assert_eq!(t.depth(), 2);
+    assert_eq!(t.run(310_000), State::Off);
+    assert!(!t.b.projector);
+}
+#[test]
+fn in_the_dark_the_long_presses_work_at_once() {
+    let mut t = Test::new();
+    t.hold(Projector, 1000);
+    t.run(121_000);
+    t.hold(Projector, 1000);
+    assert!(t.b.light && !t.b.projector);
+    t.run(181_000);
+    assert!(!t.b.light);
+    assert_eq!(t.hold(Power, 1100), State::Off);
+}
+#[test]
+fn an_empty_battery_but_not_on_a_cable() {
+    let mut t = Test::new();
+    t.run(100);
+    t.b.raw = 400;
+    assert_eq!(t.run(2000), State::Running);
+    assert_eq!(t.run(2000), State::Off);
+    let mut t = Test::new();
+    t.b.cable = Cable::Charger;
+    t.b.raw = 400;
+    assert_eq!(t.run(5000), State::Running);
+}
+#[test]
+fn a_charger_at_the_start() {
+    let mut t = Test::with(Cable::Charger, true, BTreeMap::new());
+    t.run(400_000);
+    assert_eq!(t.depth(), 2);
+    t.press(&[Key::Ok, Key::Ok]);
+    assert_eq!(t.depth(), 1);
+}

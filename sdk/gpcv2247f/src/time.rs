@@ -21,6 +21,19 @@ impl Micros {
         self.0 / 1000
     }
 }
+impl Add for Micros {
+    type Output = Micros;
+    fn add(self, other: Micros) -> Micros {
+        Micros(self.0 + other.0)
+    }
+}
+/// 0 at least.
+impl Sub for Micros {
+    type Output = Micros;
+    fn sub(self, other: Micros) -> Micros {
+        Micros(self.0.saturating_sub(other.0))
+    }
+}
 impl From<core::time::Duration> for Micros {
     fn from(d: core::time::Duration) -> Micros {
         Micros(d.as_micros() as u64)

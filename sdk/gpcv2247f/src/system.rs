@@ -41,6 +41,23 @@ pub fn power_off() -> ! {
     restart()
 }
 
+/// Switches the camera off for good, for the program that the flash holds. With a charger or a computer on USB the chip
+/// keeps its supply: it then waits for the power key, and restarts. Put out the lights first.
+pub fn stand_by() -> ! {
+    crate::interrupt::disable();
+    R_SYSTEM_POWER_CTRL0.clear(1);
+    // The key must come up first, then stay down for 21 looks, as in the stock firmware
+    let (mut was_up, mut looks) = (false, 0);
+    while looks < 21 {
+        feed_watchdog();
+        crate::time::sleep(crate::time::Micros(2700));
+        let held = power_key();
+        was_up |= !held;
+        looks = if held && was_up { looks + 1 } else { 0 };
+    }
+    restart()
+}
+
 /// Whether the power key is held.
 pub fn power_key() -> bool {
     R_SYSTEM_POWER_CTRL1.any(1)

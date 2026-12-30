@@ -13,6 +13,10 @@ cargo run --release -p firmware                # in the emulator
 cargo run --release -p firmware -- --camera    # on the camera, from RAM
 ```
 
+`--features mute` builds it silent. Every sound of the firmware (keys, start, shutter, alarm, music)
+goes through the SDK's `h.sound` and nothing else, so that this one switch is enough. The firmware
+makes no sound yet.
+
 ## Keys
 
 | Key | In the menus | Held |
