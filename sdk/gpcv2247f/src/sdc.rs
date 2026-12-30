@@ -89,6 +89,10 @@ const ON: u32 = 1 << 11;
 /// Error bits of the card's status that concern the data (SD specification, Card Status): address, block length, write
 /// protection, card locked, error correction, controller, unknown. Not those of a command before.
 const REFUSALS: u32 = 0x6638_0000;
+/// Its state, and the one of a selected card that does nothing
+const STATE: u32 = 0xF << 9;
+const TRANSFER: u32 = 4 << 9;
+const READY_FOR_DATA: u32 = 1 << 8;
 /// CMD55's answer: the next command is taken as an application command
 const APP: u32 = 1 << 5;
 
@@ -410,10 +414,15 @@ impl Sdc {
         let several = count > 1;
         self.ready(READY)?;
         let command = if several { 25 | SEVERAL } else { 24 };
-        self.command(command | R1 | DATA | OUT, self.address(block))?;
-        self.over()?;
-        // SAFETY: `write` lends the memory until the end of this function, and an error stops the channel
-        unsafe { self.dma.send(from, count * BLOCK / 4, Unit::Word, Request::CARD_WRITE) };
+        self.idle()?;
+        // No interrupt between the command and its data: what the controller sends until they come is not known
+        critical_section::with(|_| {
+            self.command(command | R1 | DATA | OUT, self.address(block))?;
+            self.over()?;
+            // SAFETY: `write` lends the memory until the end of this function, and an error stops the channel
+            unsafe { self.dma.send(from, count * BLOCK / 4, Unit::Word, Request::CARD_WRITE) };
+            Ok::<(), Error>(())
+        })?;
         self.transferred(count)?;
         self.settled()?;
         let mut said = 0;
@@ -422,7 +431,7 @@ impl Sdc {
             said = self.ask(12 | R1, 0)?;
         }
         self.ready(READY)?;
-        said |= self.status(self.card.map_or(0, |c| c.rca))?;
+        said |= self.finished()?;
         match said & REFUSALS {
             0 => Ok(()),
             bits => Err(Error::Refused(bits)),
@@ -437,9 +446,13 @@ impl Sdc {
         }
         Ok(())
     }
-    /// Waits until the controller has passed on the last data, and looks at their check code.
+    /// Waits until the last data and their check code are over, and looks whether it was right. The controller says only
+    /// that it has room for more: the last two words, the check code and the card's answer to it (89 clocks) may
+    /// still be on their way.
     fn settled(&self) -> Result<(), Error> {
         R_SDC_STATUS.wait_set(ROOM, Micros::from_millis(1000))?;
+        let cycles = 128 * 2 * ((R_SDC_CTRL.read() & 0xFF) as u64 + 1);
+        sleep(Micros(cycles.div_ceil(clock::cpu_hz() as u64 / 1_000_000) + 1));
         if R_SDC_STATUS.any(BAD_DATA) {
             return Err(Error::Damaged);
         }
@@ -497,7 +510,12 @@ impl Sdc {
         self.idle()?;
         R_SDC_STATUS.write(ALL);
         R_SDC_CMMAND.write(CLOCKS);
-        self.over()
+        // Here bit 2 is not known to come for sure
+        wait_until(SHORT, || {
+            let s = R_SDC_STATUS.read();
+            s & BUSY == 0 || s & (COMMAND_OVER | ERRORS) != 0
+        })?;
+        fault(R_SDC_STATUS.read())
     }
     /// Waits until the card is not busy.
     fn ready(&self, limit: Micros) -> Result<(), Error> {
@@ -520,12 +538,10 @@ impl Sdc {
         R_SDC_CMMAND.write(command | GO);
         Ok(())
     }
-    /// Waits for the end of a command whose answer is not read.
+    /// Waits for the end of a command whose answer is not read. That the controller is not busy does not tell it: it may
+    /// not have begun.
     fn over(&self) -> Result<(), Error> {
-        wait_until(SHORT, || {
-            let s = R_SDC_STATUS.read();
-            s & BUSY == 0 || s & (COMMAND_OVER | ERRORS) != 0
-        })?;
+        R_SDC_STATUS.wait_set(COMMAND_OVER | ERRORS, SHORT)?;
         fault(R_SDC_STATUS.read())
     }
     /// 32 bits of the answer to a command.
@@ -543,6 +559,20 @@ impl Sdc {
             return Err(Error::Unusable);
         }
         self.ask(command, arg)
+    }
+    /// Waits until the card itself says that it has written everything; its status, with the errors of the write.
+    fn finished(&self) -> Result<u32, Error> {
+        let (rca, start, mut said) = (self.card.map_or(0, |c| c.rca), Instant::now(), 0);
+        loop {
+            let now = self.status(rca)?;
+            said |= now & REFUSALS;
+            if now & (STATE | READY_FOR_DATA) == TRANSFER | READY_FOR_DATA {
+                return Ok(said);
+            }
+            if start.elapsed() > READY {
+                return Err(Error::TimedOut);
+            }
+        }
     }
     /// CMD13: the card's status.
     fn status(&self, rca: u32) -> Result<u32, Error> {

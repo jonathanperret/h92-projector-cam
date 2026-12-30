@@ -15,12 +15,14 @@
 //! needs clocks to change.
 //!
 //! Commands and transfers take no time, but for a command that nothing answers, see `UNANSWERED`, and the card's own
-//! start after its reset, if a test asks for it: `Sdc::wake_up`. The card is an SDHC
+//! start after its reset, if a test asks for it: `Sdc::wake_up`. The end of a written block takes time only if a test asks
+//! for it, too: `Sdc::block_end` and `Sdc::programming`. The card is an SDHC
 //! card: its answers follow the SD specification, for the commands that this firmware sends.
 use crate::log::Model;
 use std::collections::VecDeque;
 
 const BUSY: u32 = 1;
+const CARD_BUSY: u32 = 1 << 1;
 const COMMAND_OVER: u32 = 1 << 2;
 /// The timeout bit of the SDK of related chips. The stock firmware treats the three error bits alike.
 const NO_ANSWER: u32 = 1 << 9;
@@ -117,6 +119,18 @@ pub struct Sdc {
     /// second; 0 here, unless a test sets it.
     pub wake_up: u64,
     waking: u64,
+    /// Card clocks that the end of a written block takes after its last word is in the controller: the word itself, the
+    /// check code, the card's answer to it. A command, a stop or clocks before that lose the block. What the
+    /// camera's controller does then is not known; 0 here, unless a test sets it.
+    pub block_end: u64,
+    /// CPU clock cycles until that is over, where the block is, and what was there before
+    ending: u64,
+    last: (usize, Vec<u8>),
+    /// CPU clock cycles that the card is busy after the end of a write; 0 here, unless a test sets it.
+    pub programming: u64,
+    busy: u64,
+    /// Blocks lost, and commands with data sent to a busy card
+    pub spoilt: u32,
     /// Commands that the card does not know: (number, after CMD55)
     pub unknown: Vec<(u32, bool)>,
     pub bytes_read: u64,
@@ -126,6 +140,8 @@ pub struct Sdc {
 impl Sdc {
     pub fn advance(&mut self, cycles: u64) {
         self.waking = self.waking.saturating_sub(cycles);
+        self.busy = self.busy.saturating_sub(cycles.saturating_sub(self.ending));
+        self.ending = self.ending.saturating_sub(cycles);
         if self.wait > 0 {
             self.wait = self.wait.saturating_sub(cycles);
             if self.wait == 0 {
@@ -147,6 +163,16 @@ impl Sdc {
         2 * (self.ctrl as u64 & 0xff) + 2
     }
 
+    /// Something is sent to the card: the block that is still on its way is lost.
+    fn cut(&mut self) {
+        let early = std::mem::take(&mut self.ending) > 0;
+        if let (true, Some(card)) = (early, &mut self.card) {
+            let (at, before) = &self.last;
+            card.data[*at..at + BLOCK].copy_from_slice(before);
+            self.spoilt += 1;
+        }
+    }
+
     pub fn read(&mut self, o: u32) -> Option<(u32, Model)> {
         let v = match o {
             4 => u32::from_le_bytes(self.take(4).try_into().unwrap()),
@@ -165,6 +191,9 @@ impl Sdc {
                 if self.has_data() {
                     s |= DATA;
                 }
+                if self.busy > 0 {
+                    s |= CARD_BUSY;
+                }
                 s
             }
             0x18 => self.ctrl,
@@ -178,6 +207,7 @@ impl Sdc {
         match o {
             0 => self.give(&v.to_le_bytes()),
             8 => {
+                self.cut();
                 self.command = v & !0xc0; // "go" and "end" fall at once
                 if v & 0x40 != 0 {
                     self.transfer = Transfer::None;
@@ -228,8 +258,22 @@ impl Sdc {
 
     /// Bytes to the card.
     pub fn give(&mut self, d: &[u8]) {
+        let block_end = self.block_end * self.divisor();
         if let (Transfer::Write(at), Some(card)) = (&mut self.transfer, &mut self.card) {
             let end = *at + d.len();
+            if block_end > 0 && end <= card.size {
+                let first = (end - 1) / BLOCK * BLOCK;
+                if *at <= first {
+                    let there = card.data.get(first..).unwrap_or_default();
+                    let mut before = there[..there.len().min(BLOCK)].to_vec();
+                    before.resize(BLOCK, 0);
+                    self.last = (first, before);
+                }
+                if end.is_multiple_of(BLOCK) {
+                    self.ending = block_end;
+                }
+            }
+            self.busy = self.programming;
             if end <= card.size {
                 if card.data.len() < end {
                     card.data.resize(end, 0);
@@ -262,7 +306,12 @@ impl Sdc {
         let arg = self.arg;
         let card = self.card.as_mut()?;
         let app = std::mem::take(&mut card.app);
-        let status = card.status();
+        let programming = self.busy > 0;
+        if programming && !matches!(n, 0 | 12 | 13) {
+            self.spoilt += 1;
+        }
+        // State 7, not ready for data
+        let status = if programming { 7 << 9 } else { card.status() };
         let words = |d: [u8; 16]| -> Vec<u32> {
             d.chunks(4)
                 .map(|c| u32::from_be_bytes(c.try_into().unwrap()))

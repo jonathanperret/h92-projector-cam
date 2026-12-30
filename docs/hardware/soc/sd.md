@@ -66,12 +66,30 @@ write `0x40` and wait until the bit falls, then `0x100C`, then clocks until bit 
 `0x2654D`. The stock firmware waits for the card to finish before its next command, not after the
 transfer.
 
+**A block written wrong** (*seen* once in a folder, after a program of ours had saved a file): the
+block on the card began with 8 zero words, then came word 7 of the data and all that follow it. So
+everything was one word late and the last word was missing. Eight words are one burst of the DMA.
+The program was told of no error. The file's data, written in the same way, and the block of the FAT
+before it were right. Which wait or which interrupt leads to it is
+[open](../open-questions.md#chip). Until that is known our driver
+
+- waits for bit 2 before it starts the DMA, never only for bit 0 to be 0, and lets no interrupt come
+  between the command and the start of the DMA;
+- goes on 128 clocks of the card after bit 8: "room for data" does not say that the last two words,
+  the check code and the card's answer to it (89 clocks) are over (*inferred*);
+- asks the card with command 13 until it is in its state 4 and ready for data.
+
+The file system reads back each block of its own that it writes, and writes it again if it is wrong.
+
 **Without a card** the stock firmware looks for one every 1.5 s, and for 1.4 s of them repeats
 command 1, until 0.4 s and then 1 s are over (*read*, `0xCF1C`, `0xC5C8`; *run*). It polls the
 status meanwhile, so the camera's processor is busy too (*inferred*).
 
 **In the emulator**: modelled, with an SDHC card; commands take no time, but for one that nothing
 answers: 48 clocks of the card for the command, and the 64 that the SD specification gives a card to
-begin its answer. The emulator lets that time pass without running the polling loop.
+begin its answer. The emulator lets that time pass without running the polling loop. A test can give
+the end of a written block and the card's work after it a time, and then a command that comes too
+early loses the block (a *guess*). The block that begins with zeros is not modelled, as its cause is
+not known.
 
 **Sources.** Stock firmware: `0x10FA4` to `0x11870`, `0xBB38` to `0xD54C`, pins `0x11D14`.

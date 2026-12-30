@@ -24,6 +24,11 @@ test = false
 bench = false
 
 [[bin]]
+name = "card_write"
+test = false
+bench = false
+
+[[bin]]
 name = "files"
 test = false
 bench = false
