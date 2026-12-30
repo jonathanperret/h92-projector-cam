@@ -167,13 +167,13 @@ fn sprite() {
 }
 
 #[test]
-fn forget() {
-    let mut e = Example::new("forget");
-    // Words that read wrong without a command. On the camera 64, 996 and 3728: the difference is not explained
+fn invalidate() {
+    let mut e = Example::new("invalidate");
+    // Stale words without a command. On the camera 64, 996 and 3728: the difference is not explained
     for (words, stale) in [(64, 64), (1024, 1024), (4096, 3744)] {
         for arg in 0..4 {
             let r = e.ask(words << 8 | arg);
-            println!("forget {words} {arg}: {r:?}");
+            println!("invalidate {words} {arg}: {r:?}");
             // None after each of the three commands, as on the camera
             let stale = if arg == 0 { stale } else { 0 };
             assert_eq!(r[..4], [1, words, stale, 0]);

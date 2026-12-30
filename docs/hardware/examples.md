@@ -20,14 +20,14 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [timer](#timer-preload-and-count) | The same, corrected after the camera | A start loads the preload; writing the count has no effect; the preload keeps 32 bits |
 | [loop](#loop-with-the-cache-and-without) | 4010 cycles with the cache, 68906 without: the second set by the camera | **4014 cycles with the cache, 68948 without** |
 | [adc](#adc-buttons-and-battery) | 512, a guess | 508 to 521 with no button held, in forty readings; each key's value is in [keys](camera/keys.md) |
-| [dma](#dma-a-copy-and-the-cache) | The same | Copy right; **all 64 words read wrong through the cache**. Channel 4 does not run |
+| [dma](#dma-a-copy-and-the-cache) | The same | Copy right; **all 64 words stale through the cache**. Channel 4 does not run |
 | [rtc](#rtc-the-time-of-day) | Beside the stock firmware, switched on at 01:11:41: 01:11:43, then 01:11:48 after 5.0 s | 01:11:41, then 01:11:46 after 5.0 s |
 | [square](#square-draw-on-the-screen) | The same, corrected after the camera | The square blinks in the middle of the screen, inverting the USB logo behind it; a picture takes 16.0 ms to send |
 | [turn](#turn-a-picture-turned) | The same, corrected after the camera; 1792 to 2560 cycles | All seven modes right, each pixel compared; 1792 to 2048 cycles for 32 x 16 pixels |
 | [refresh](#refresh-the-panels-pace) | The same, corrected after the camera | **49.76 Hz**, every 20.10 ms; a second start 4.98 ms after the first is ignored, the picture takes 16.03 ms |
 | [tone](#tone-a-sound) | 8000 samples, each as computed, at 16000 a second | 16000.1 samples a second; everything put back. **Not listened to yet** |
 | [sprite](#sprite-a-small-picture-into-a-larger-one) | Its sequence only: rectangles are not modelled yet | **Rectangle, transparent colour and fill all right**, each of 864 pixels compared; 10752 to 13568 cycles for 512 pixels |
-| [forget](#forget-see-what-dma-wrote) | The same, but 1024 of 1024 and 3744 of 4096 | With nothing done, 64 words of 64 read wrong, 996 of 1024, 3728 of 4096; **none after each of the three commands** |
+| [invalidate](#invalidate-see-what-dma-wrote) | The same, but 1024 of 1024 and 3744 of 4096 | With nothing done, 64 words of 64 are stale, 996 of 1024, 3728 of 4096; **none after each of the three commands** |
 | [cache](#cache-how-it-works) | What the [emulator's guesses](../../emulator/README.md#guesses) say | **Not run yet** |
 | [cost](#cost-of-an-access) | 2 cycles for each instruction, 16 more for a read past the cache | **Not run yet** |
 | [sensor](#sensor-which-image-sensor-is-it) | The same, corrected after the camera | Registers `0x09` to `0x0B`: `0x01`, `0x08`, `0x48`, a JX-H63P |
@@ -161,7 +161,7 @@ values of [each key](camera/keys.md).
 What the cache does (`R_CACHE_CTRL` = 3, as the stock firmware sets it):
 
 - **Source**: written through the cache just before, and DMA copied the new values, with no command
-  to the cache. [forget](#forget-see-what-dma-wrote) shows it with a copy that starts at once.
+  to the cache. [invalidate](#invalidate-see-what-dma-wrote) shows it with a copy that starts at once.
 - **Destination**: read before the copy, so it was in the cache, and **a normal read after the copy
   gave the old contents**, all 64 words. Read what DMA wrote through `0xA0000000`, or invalidate its
   cache lines first.
@@ -370,11 +370,11 @@ fills the same rectangle. [sprite.s](../../tools/ram/examples/sprite.s),
         str     r0, [r4, #TRANSPARENT]
 ```
 
-## forget: see what DMA wrote
+## invalidate: see what DMA wrote
 
-Reads a copy made by DMA through the cache, which holds the old contents, after each of the three
-commands that make it forget them, and after none.
-[forget.s](../../tools/ram/examples/forget.s), [cache](soc/clocks-power.md#cache)
+Reads a copy made by DMA through the cache, whose lines are stale, after each of the three commands
+that invalidate them, and after none.
+[invalidate.s](../../tools/ram/examples/invalidate.s), [cache](soc/clocks-power.md#cache)
 
 ```asm
 range:  ldr     r0, words
