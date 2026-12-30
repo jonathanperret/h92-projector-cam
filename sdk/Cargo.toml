@@ -9,6 +9,7 @@ members = [
     "h92-c",
     "launcher",
     "mp3",
+    "rescue",
     "test-apps",
     "usb-link",
     "versions",

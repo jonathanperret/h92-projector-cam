@@ -1,0 +1,29 @@
+[package]
+name = "rescue"
+description = "Repairs the flash over USB, whatever has become of our firmware: a program of its own"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+bench = false
+test = false
+
+[[bin]]
+name = "rescue"
+test = false
+bench = false
+doc = false
+
+[dependencies]
+gpcv2247f = { path = "../gpcv2247f", features = ["flash-write"] }
+usb-link = { path = "../usb-link" }
+versions = { path = "../versions" }
+usb-device.workspace = true
+embedded-graphics.workspace = true
+
+[dev-dependencies]
+versions = { path = "../versions", features = ["chip"] }
+
+[lints]
+workspace = true

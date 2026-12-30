@@ -65,6 +65,9 @@ comes back every millisecond.
 | [launcher](launcher) | The launcher, and its parts for other programs | |
 | [gpcv2247f](gpcv2247f) | The chip: one module for each peripheral | [hardware/soc](../docs/hardware/soc) |
 | [boot](boot) | The first stage for the flash, which chooses a program and checks it | [firmware](firmware/README.md#in-the-flash) |
+| [rescue](rescue) | Repairs the flash over USB when no version of our firmware works | [below](#the-rescue-program) |
+| [usb-link](usb-link) | What our tools on the computer ask of an app or of the rescue program | [wire.rs](usb-link/src/wire.rs) |
+| [versions](versions) | How our firmware lies in the flash, and the format of its updates | |
 | [firmware](firmware) | A replacement for the stock firmware, in progress | [its README](firmware/README.md) |
 
 A picture held in rows (`screen::Rows`) goes to the screen with `h.screen.show_rows`, turned by the
@@ -233,7 +236,11 @@ The camera is then a USB serial port, which needs no driver: `/dev/cu.usbmodem..
 `/dev/ttyACM0` on Linux. Nothing waits for the computer; while nobody reads, the last 4 KiB of
 printed text are kept.
 
-**The next app, without touching the camera**: `python3 ../tools/run_app.py APP.elf` finds the
+**An app with `h.usb.connect()` takes the next app itself**: `../.venv/bin/python
+../tools/run_app.py APP.elf` sends it into the memory beside the one that runs, which checks it and
+starts it. Neither the broker nor root is needed. Tested in the emulator only.
+
+**With the serial port**, `python3 ../tools/run_app.py APP.elf` finds the
 port, asks the app that runs to leave, sends the next one, checks it and starts it. The sign to
 leave is the port opened at 1200 bauds and closed; any program can give it (`stty -f
 /dev/cu.usbmodem... 1200`). What comes then depends on what the flash holds:
@@ -269,6 +276,34 @@ emulator only.
 
 The camera identifies itself as `1209:0001`, which [pid.codes](https://pid.codes/1209/0001/) keeps for
 tests of one's own. A device that is given to others needs an identity of its own.
+
+## The rescue program
+
+[rescue](rescue) is a program of its own, with a place of its own in the flash. The first stage
+starts it by a key, whatever has become of our firmware; it uses no setting, no card and nothing of
+the firmware. On the computer, [rescue.py](../tools/rescue.py), which needs neither the broker nor
+root:
+
+```sh
+../.venv/bin/python ../tools/rescue.py status        # the versions in the flash, and whether they are whole
+../.venv/bin/python ../tools/rescue.py save FILE     # a copy of the whole flash
+../.venv/bin/python ../tools/rescue.py write H92.UPD # a new version of our firmware, which then starts
+../.venv/bin/python ../tools/rescue.py first 1       # the version in slot 1 starts from now on
+../.venv/bin/python ../tools/rescue.py run APP.elf   # starts an app from the memory
+```
+
+It writes the two slots and the settings, nothing else, and only if the flash is laid out for our
+firmware. The whole file is checked in the memory first; a version that was cut short does not
+start, the other one does. With no computer it switches off after a minute. A short press of the
+power key leaves it; held for 3 seconds, the key leads to the BootROM's USB mode, as does a fault in
+the program itself. Everything can be done without its screen.
+
+**To try it without the flash**, start it from RAM like any app (`cargo build --release -p rescue`,
+then `run_app.py`). Beside the stock firmware it refuses to write. The way back to that
+firmware's disk is the app `to_disk` (`cargo build --release --example to_disk`): `rescue.py run
+to_disk`, or, with `--after 60`, by itself once no request has come for a minute.
+
+Tested in the emulator only.
 
 ## A disk of the computer
 
