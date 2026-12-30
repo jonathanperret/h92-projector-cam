@@ -305,6 +305,10 @@ void h92_print(const char *text);
 uint32_t h92_random(void);
 /* Bytes of the heap that are free: malloc (stdlib.h) has all the memory that the program leaves, of 8 MiB. */
 size_t h92_heap_free(void);
+/* For a program that needs more: the heap also gets the place where the menu that started the program waits for its end.
+ * Gives how many bytes that is. 0, and no change, unless that menu is the firmware in the flash. The program then ends as
+ * always, and the menu comes back where it was, read from the flash: some 0.3 s later. The call takes as long. */
+size_t h92_heap_take_homes(void);
 
 /* What the launcher shows for the app; without it, the file's name. At the top of one source file:
  *     H92_ABOUT("Snake");

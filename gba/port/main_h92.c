@@ -75,6 +75,7 @@ static bool load(int game) {
     words(110, "Loading", 0xFFFF);
     h92_show();
     gba_screen_pixels = picture;
+    plat_make_room(game);
     init_gamepak_buffer();
     init_sound();
     plat_start_sound();
