@@ -15,6 +15,49 @@ macro_rules! texts {
     };
 }
 
+/// Months, and days of the week from Monday, for each language
+static MONTHS: [[&str; 12]; 2] = [
+    [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ],
+    [
+        "janvier",
+        "février",
+        "mars",
+        "avril",
+        "mai",
+        "juin",
+        "juillet",
+        "août",
+        "septembre",
+        "octobre",
+        "novembre",
+        "décembre",
+    ],
+];
+static DAYS: [[&str; 7]; 2] = [
+    ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
+    ["lu", "ma", "me", "je", "ve", "sa", "di"],
+];
+/// `month`: 1 to 12
+pub fn month_name(language: u8, month: u8) -> &'static str {
+    MONTHS[language as usize % MONTHS.len()][(month as usize + 11) % 12]
+}
+pub fn day_names(language: u8) -> &'static [&'static str; 7] {
+    &DAYS[language as usize % DAYS.len()]
+}
+
 impl Texts {
     pub fn of(language: u8) -> &'static Texts {
         &LANGUAGES[language as usize % LANGUAGES.len()]
@@ -39,6 +82,7 @@ texts! {
     count_down: "Count down", "Minuteur";
     alarm: "Alarm clock", "Réveil";
     calendar: "Calendar", "Calendrier";
+    no_date: "Set the date first", "Règle d'abord la date";
     start: "Start", "Départ";
     stop: "Stop", "Stop";
     go_on: "Go on", "Continuer";
@@ -53,6 +97,10 @@ texts! {
     screen_off: "Screen goes dark", "Écran éteint";
     auto_off: "Switches off", "S'éteint après";
     language: "Language", "Langue";
+    date: "Date and time", "Date et heure";
+    set: "Set", "Régler";
+    no_such_date: "There is no such day", "Ce jour n'existe pas";
+    clock_fails: "The clock does not work", "L'horloge ne marche pas";
     defaults: "Reset settings", "Réinitialiser";
     about: "About", "À propos";
     off: "Never", "Jamais";
@@ -69,6 +117,10 @@ texts! {
     card_fails: "Cannot read the card", "Carte illisible";
     app_fails: "This app does not start", "L'appli ne démarre pas";
     one_moment: "One moment", "Un instant";
+    // Computer
+    plug_in: "Plug me into a computer", "Branche-moi à un ordinateur";
+    eject: "Eject the disk, then press a key", "Éjecte, puis une touche";
+    off_and_on: "Switch me off and on first", "Éteins-moi et rallume-moi";
     // Anywhere
     being_made: "Still being made", "Encore en travaux";
     eyes: "Do not look into the lamp", "Ne regarde pas la lampe";
@@ -101,6 +153,7 @@ mod tests {
                 t.count_down,
                 t.alarm,
                 t.calendar,
+                t.date,
                 t.time_is_up,
                 t.charging,
                 t.charge_me,

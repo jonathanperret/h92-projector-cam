@@ -5,13 +5,14 @@
 #[cfg(target_os = "none")]
 mod camera {
     use firmware::app::{App, State};
-    use firmware::board::{AppFile, Board, Cable, Date, FileError, Files};
+    use firmware::board::{AppFile, Board, Cable, FileError, Files};
     use h92::card;
     use h92::chip::system;
     use h92::exec;
     use h92::keys::Event;
     use h92::prelude::*;
     use h92::screen::Frame;
+    use h92::usb::DiskEnd;
 
     // The apps come back to it
     h92::entry!(main, home);
@@ -34,7 +35,13 @@ mod camera {
 
     struct Camera {
         h: H92,
+        /// The clock's last answer, and when: it takes a while to ask
+        date: Option<DateTime>,
+        asked: Option<Instant>,
     }
+    const ASK_CLOCK: Micros = Micros::from_millis(250);
+    /// How long the card is lent without a cable in the socket
+    const LEND_ALONE: Micros = Micros::from_secs(120);
 
     impl Board for Camera {
         fn now(&self) -> Micros {
@@ -97,8 +104,29 @@ mod camera {
         fn returned(&self) -> Option<u32> {
             exec::returned()
         }
-        fn date(&self) -> Option<Date> {
-            None
+        fn date(&mut self) -> Option<DateTime> {
+            if self.asked.is_none_or(|t| t.elapsed() >= ASK_CLOCK) {
+                self.asked = Some(Instant::now());
+                self.date = self.h.clock.now().ok();
+            }
+            self.date
+        }
+        fn set_date(&mut self, date: DateTime) -> bool {
+            self.asked = None;
+            self.h.clock.set(date).is_ok()
+        }
+        fn lend_card(&mut self) -> bool {
+            let H92 { usb, card, keys, .. } = &mut self.h;
+            let mut with_cable = Instant::now();
+            let why = usb.disk(card, || {
+                if h92::external_power() {
+                    with_cable = Instant::now();
+                }
+                let key = matches!(keys.poll(), Some(Event::Pressed(_)));
+                key || with_cable.elapsed() > LEND_ALONE || keys.battery_level().is_none() && !h92::external_power()
+            });
+            println!("card lent: {why:?}");
+            why != DiskEnd::InUse
         }
     }
 
@@ -152,7 +180,11 @@ mod camera {
                 system::stand_by()
             }
         }
-        let mut camera = Camera { h };
+        let mut camera = Camera {
+            h,
+            date: None,
+            asked: None,
+        };
         let mut app = App::new(&mut camera);
         while app.step(&mut camera) == State::Running {}
         println!("switching off");

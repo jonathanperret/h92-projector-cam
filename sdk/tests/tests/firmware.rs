@@ -259,7 +259,7 @@ fn settings_on_the_card() {
     let mut f = Firmware::with(Some(card(&[])), false, 0);
     f.run(700);
     f.picture("home-card");
-    f.press(&[LEFT, LEFT, OK, LEFT, LEFT, LEFT, OK, RIGHT, OK]);
+    f.press(&[LEFT, LEFT, OK, LEFT, LEFT, LEFT, LEFT, OK, RIGHT, OK]);
     f.picture("settings-saved");
     let mut after = f.0.card().to_vec();
     let content = read(&files(&mut after), "SYSTEM/H92.CFG");
@@ -312,6 +312,56 @@ fn apps() {
         f.power(200);
         f.picture("home-after-apps");
     }
+}
+
+#[test]
+fn date_and_calendar() {
+    let mut f = Firmware::app();
+    // From 1 January 2026, the emulator's date: to 3 July 2027, 1:00
+    f.press(&[LEFT, LEFT, OK, LEFT, LEFT, LEFT, OK]);
+    f.picture("date");
+    f.press(&[PROJECTOR, PROJECTOR, RIGHT]);
+    f.press(&[PROJECTOR; 6]);
+    f.press(&[RIGHT, PROJECTOR, RIGHT, PROJECTOR]);
+    f.picture("date-set");
+    f.press(&[OK]);
+    f.run(2500);
+    f.picture("settings-with-time");
+    f.power(200);
+    f.press(&[LEFT, OK, LEFT, OK]);
+    let month = f.picture("calendar");
+    f.press(&[RIGHT]);
+    assert!(f.picture("calendar-next") != month);
+    f.press(&[OK]);
+    assert!(f.picture("calendar") == month);
+    // The clock keeps it over a power-off
+    f.power(1100);
+    f.end(3000);
+    f.0.m.restart();
+    f.0.m.bus.per.sys.power = 0;
+    f.0.m.start_app(elf()).unwrap();
+    f.run(700);
+    f.press(&[LEFT, LEFT, LEFT, OK, LEFT, OK]);
+    assert!(f.picture("calendar") == month);
+}
+
+#[test]
+fn the_card_for_a_computer() {
+    let mut f = Firmware::with(Some(card(&[("PHOTO/x.txt", b"x")])), false, CABLE);
+    f.0.m.plug_in_computer();
+    f.run(700);
+    f.press(&[LEFT, OK]);
+    f.picture("computer");
+    let device = f.0.m.enumerated(3.0).unwrap();
+    assert_eq!(device.id(), (0x1209, 1));
+    // The question for a disk's units: one
+    assert_eq!(f.0.m.control_in([0xA1, 0xFE, 0, 0, 0, 0, 1, 0]).unwrap(), [0]);
+    f.press(&[OK]);
+    f.run(500);
+    f.picture("computer-after");
+    f.press(&[OK]);
+    f.run(500);
+    f.picture("computer-again");
 }
 
 #[test]

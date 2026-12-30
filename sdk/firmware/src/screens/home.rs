@@ -1,5 +1,6 @@
 //! The home menu.
 use super::apps::Apps;
+use super::computer::Computer;
 use super::grid::{entry, Entry, Grid};
 use super::notice::Notice;
 use super::settings::List;
@@ -27,7 +28,12 @@ static ENTRIES: [Entry; 8] = [
         |t| t.settings,
         |look, _| Box::new(List::new(look)),
     ),
-    entry(Picture::Computer, PINK, |t| t.computer, Notice::being_made),
+    entry(
+        Picture::Computer,
+        PINK,
+        |t| t.computer,
+        |look, _| Box::new(Computer::new(look)),
+    ),
 ];
 
 pub struct Home(Grid);

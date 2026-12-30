@@ -1,5 +1,6 @@
 //! Small tools.
 pub mod calculator;
+pub mod calendar;
 pub mod countdown;
 pub mod stopwatch;
 
@@ -30,9 +31,14 @@ static ENTRIES: [Entry; 5] = [
         |t| t.count_down,
         |_, _| Box::new(countdown::CountDown::default()),
     ),
-    // These need the date
+    // Whether it can switch the camera on is not known yet
     entry(Picture::Clock, YELLOW, |t| t.alarm, Notice::being_made),
-    entry(Picture::Calendar, TEAL, |t| t.calendar, Notice::being_made),
+    entry(
+        Picture::Calendar,
+        TEAL,
+        |t| t.calendar,
+        |_, _| Box::new(calendar::Calendar::default()),
+    ),
 ];
 
 pub fn menu() -> Grid {

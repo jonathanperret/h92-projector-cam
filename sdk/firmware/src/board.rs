@@ -1,8 +1,7 @@
 //! What the firmware needs from the camera. `main.rs` has the real one.
-//!
-//! A part whose driver does not exist yet says so with its answer (no date): the screens are made for that case anyway.
 use alloc::string::String;
 use alloc::vec::Vec;
+use h92::clock::DateTime;
 use h92::keys::Event;
 use h92::program::Icon;
 use h92::screen::Frame;
@@ -32,8 +31,13 @@ pub trait Board {
     /// `state`. Comes back from here only if the app cannot start.
     fn start_app(&mut self, path: &str, state: u32);
     fn returned(&self) -> Option<u32>;
-    /// `None` while the clock is not set
-    fn date(&self) -> Option<Date>;
+    /// `None` if the clock does not know it
+    fn date(&mut self) -> Option<DateTime>;
+    /// Whether the clock has taken it
+    fn set_date(&mut self, date: DateTime) -> bool;
+    /// Shows the card to a computer as a disk, until the computer ejects it or a key is pressed: returns only then. False
+    /// if USB cannot do it now.
+    fn lend_card(&mut self) -> bool;
 }
 
 /// What is in the USB socket.
@@ -42,16 +46,6 @@ pub enum Cable {
     None,
     Charger,
     Computer,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Date {
-    pub year: u16,
-    pub month: u8,
-    pub day: u8,
-    pub hour: u8,
-    pub minute: u8,
-    pub second: u8,
 }
 
 /// The memory card. Paths are like `SYSTEM/H92.CFG`.

@@ -1,4 +1,5 @@
 //! Settings: a list, and a page for each choice. The app itself keeps what was changed, on the way back.
+use super::date::SetDate;
 use super::rows::{self, draw_list, first_shown, round_trip, Mark, ROW};
 use super::*;
 use crate::art;
@@ -10,11 +11,12 @@ use h92::keys::Key;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Row {
     Choice(Item),
+    Date,
     Defaults,
     About,
 }
 
-const ROWS: [Row; 9] = [
+const ROWS: [Row; 10] = [
     Row::Choice(Item::Volume),
     Row::Choice(Item::PhotoSize),
     Row::Choice(Item::VideoSize),
@@ -22,6 +24,7 @@ const ROWS: [Row; 9] = [
     Row::Choice(Item::ScreenOff),
     Row::Choice(Item::AutoOff),
     Row::Choice(Item::Language),
+    Row::Date,
     Row::Defaults,
     Row::About,
 ];
@@ -36,6 +39,7 @@ impl Row {
             Row::Choice(Item::ScreenOff) => t.screen_off,
             Row::Choice(Item::AutoOff) => t.auto_off,
             Row::Choice(Item::Language) => t.language,
+            Row::Date => t.date,
             Row::Defaults => t.defaults,
             Row::About => t.about,
         }
@@ -49,6 +53,7 @@ impl Row {
             Row::Choice(Item::ScreenOff) => (Picture::Moon, BLUE),
             Row::Choice(Item::AutoOff) => (Picture::Power, TEAL),
             Row::Choice(Item::Language) => (Picture::Language, PINK),
+            Row::Date => (Picture::Clock, WHITE),
             Row::Defaults => (Picture::Reset, VIOLET),
             Row::About => (Picture::Info, GREY),
         };
@@ -95,6 +100,7 @@ impl Screen for List {
                 item,
                 chosen: cx.settings.get(item),
             }),
+            Row::Date => Box::new(SetDate::new(row.look(), cx.date)),
             Row::Defaults => Box::new(AskDefaults { row, yes: false }),
             Row::About => Box::new(About { row }),
         })

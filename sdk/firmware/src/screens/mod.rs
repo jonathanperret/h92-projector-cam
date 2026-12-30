@@ -1,5 +1,7 @@
 //! The screens, a module each, and what they have in common.
 pub mod apps;
+pub mod computer;
+pub mod date;
 pub mod grid;
 pub mod home;
 pub mod notice;
@@ -8,13 +10,14 @@ pub mod settings;
 pub mod tools;
 
 use crate::art::Picture;
-use crate::board::{Board, Date};
+use crate::board::Board;
 use crate::draw::{rgb, Canvas, Colour};
 use crate::input::Input;
 use crate::settings::Settings;
 use crate::text::Texts;
 use alloc::boxed::Box;
 use alloc::string::String;
+use h92::clock::DateTime;
 use h92::Micros;
 
 /// Black is no light: in the projection only the shapes are seen, on the wall itself.
@@ -38,6 +41,7 @@ pub const BAR: i32 = 26;
 /// What a screen draws from, beside its own state.
 pub struct View<'a> {
     pub settings: &'a Settings,
+    pub date: Option<DateTime>,
     pub now: Micros,
 }
 impl View<'_> {
@@ -49,7 +53,7 @@ impl View<'_> {
 pub struct Context<'a> {
     pub settings: &'a mut Settings,
     pub board: &'a mut dyn Board,
-    pub date: Option<Date>,
+    pub date: Option<DateTime>,
     pub now: Micros,
     /// Another number after each change of the memory card
     pub card: u32,

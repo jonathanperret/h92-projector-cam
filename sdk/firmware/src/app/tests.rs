@@ -1,9 +1,10 @@
 //! The whole firmware on a camera that is only memory.
 use super::*;
-use crate::board::{AppFile, Date, Files};
+use crate::board::{AppFile, Files};
 use crate::settings::Item;
 use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
+use h92::clock::DateTime;
 use h92::keys::Event;
 use h92::screen::{Frame, HEIGHT, WIDTH};
 use Key::{Left, Power, Projector, Right};
@@ -62,6 +63,8 @@ struct Fake {
     files: Memory,
     started: Option<(String, u32)>,
     returned: Option<u32>,
+    date: Option<DateTime>,
+    lent: u32,
 }
 impl Board for Fake {
     fn now(&self) -> Micros {
@@ -106,8 +109,16 @@ impl Board for Fake {
     fn returned(&self) -> Option<u32> {
         self.returned
     }
-    fn date(&self) -> Option<Date> {
-        None
+    fn date(&mut self) -> Option<DateTime> {
+        self.date
+    }
+    fn set_date(&mut self, date: DateTime) -> bool {
+        self.date = Some(date);
+        true
+    }
+    fn lend_card(&mut self) -> bool {
+        self.lent += 1;
+        self.lent == 1
     }
 }
 
@@ -131,6 +142,8 @@ impl Test {
             files: Memory { files, card },
             started: None,
             returned: None,
+            date: None,
+            lent: 0,
         };
         let app = App::new(&mut b);
         Test { app, b }
@@ -359,4 +372,25 @@ fn the_settings_of_a_card_put_in_later() {
     t.b.files.card = true;
     t.run(1500);
     assert!(t.get(Item::Language) == 1 && !t.app.no_card);
+}
+#[test]
+fn the_date() {
+    let mut t = Test::new();
+    t.b.date = DateTime::new(2028, 2, 1, 9, 5, 0);
+    t.press(&TO_SETTINGS);
+    // The 31st of February is refused, the 29th is there in 2028
+    t.press(&[Left, Left, Left, Key::Ok, Key::Shutter, Key::Ok]);
+    assert!(t.depth() == 3 && t.app.words.is_some());
+    t.press(&[Key::Shutter, Key::Shutter, Right, Right, Right, Projector, Key::Ok]);
+    assert_eq!((t.depth(), t.b.date), (2, DateTime::new(2028, 2, 29, 10, 5, 0)));
+}
+#[test]
+fn the_card_is_lent_once() {
+    let mut t = Test::new();
+    t.press(&[Left, Key::Ok]);
+    t.run(100);
+    assert_eq!((t.b.lent, t.depth()), (1, 1));
+    t.press(&[Key::Ok]);
+    t.run(1000);
+    assert_eq!((t.b.lent, t.depth()), (2, 2));
 }

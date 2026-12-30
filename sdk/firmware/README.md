@@ -45,16 +45,17 @@ code ([notes](../../docs/notes/firmware.md)). *Waits for*: the driver that must 
 | Screen time-out | Off, 1, 2 or 3 minutes. With the projector on, the screen goes dark after 2 minutes and the projection stays | Done | |
 | Switching off | Power key, time-out (off, 1, 3 or 5 minutes), empty battery. The projector always goes out first | Done | |
 | Battery, charger screen | Battery steps of the stock firmware; "Charging" when switched on with the charger in | Done | USB, to tell a charger from a computer |
-| Settings | Date and time, volume, photo size, video size, loop recording, time-outs, language, defaults, version, format | Done, but for the date and formatting | Clock; formatting a card is not in the SDK's interface |
+| Settings | Date and time, volume, photo size, video size, loop recording, time-outs, language, defaults, version, format | Done, but for formatting | Formatting a card in the SDK's interface |
 | Photos | `PHOTO/PHOnnnnn.JPG`, 1M to 48M, burst of 3 and 5, self-timer of 3, 5 and 10 s, zoom, colour effects | | Image sensor, scaler, JPEG, card |
 | Video | `VIDEO/MOVnnnnn.AVI`, Motion JPEG with sound, 720P and 1080P, loop recording | | The same, and microphone |
 | Album | Photos, videos, favourites (`SYSTEM/forva.bat`, same format), deletion, slide show after 20 s | | JPEG, card, sound |
 | Music | MP3 files of `MP3` | | Sound, card; an MP3 decoder fast enough for 144 MHz |
-| Alarm | A time, and days of the week | | Clock, sound |
+| Alarm | A time, and days of the week | | A trial on the camera: can an alarm switch it on? ([open questions](../../docs/hardware/open-questions.md)) |
 | Count down, stop watch, calculator | The count down keeps the camera on and rings | Done | |
-| Calendar | | | Clock |
+| Calendar | A month at a time, today marked | Done | |
 | Apps | The files `APPS/*.elf` of the card, in place of the built-in games. The list is ours, reading and starting them is the SDK's [launcher](../README.md#the-launcher). An app that ends brings the list back | Done | |
-| USB disk and webcam | From Computer in the home menu, and when a computer is connected | | USB device |
+| USB disk | From Computer in the home menu, once after each start; not by itself when a cable comes, since a charger and a computer look the same until USB is on | Done | |
+| Webcam | | | Image sensor; USB with isochronous endpoints |
 
 ### Changed
 
@@ -133,6 +134,7 @@ it goes to the BootROM's USB mode.
 | Room for ours | 1008 KiB | 3 MiB for each version |
 | Changed in the flash | The header, our 1008 KiB, the first stage, and one instruction of the stock firmware | Everything |
 | The stock firmware's photos without a card | 18 in place of 34 | |
+| Date | Kept | Lost: the clock takes its year from the stock firmware's settings, which are not there |
 | Security registers | Not touched | Not touched |
 
 The instruction: the stock firmware fills the end of the flash with

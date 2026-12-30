@@ -295,6 +295,7 @@ impl App {
         c.clear(BLACK);
         let view = View {
             settings: &self.settings,
+            date,
             now,
         };
         if let Some(screen) = self.screens.last() {
