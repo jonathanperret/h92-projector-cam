@@ -61,7 +61,7 @@
 
 #define MAXDRAWSEGS   192
 
-#define MAXOPENINGS (SCREENWIDTH*16)
+#define MAXOPENINGS (VIEWCOLUMNS*16)
 
 #define MAXVISSPRITES 96
 
@@ -460,7 +460,7 @@ typedef struct visplane
 
   byte pad1[3];
 
-  visplane_limits_t limits[SCREENWIDTH];
+  visplane_limits_t limits[VIEWCOLUMNS];
 
   unsigned int pad2;
 

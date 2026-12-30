@@ -4,6 +4,8 @@
     python3 doom/build.py --mute                   with a loudspeaker that stays silent: build/mute/doom.elf
     python3 doom/build.py --stats                  prints pictures a second
     python3 doom/build.py --tour 8                 plays by itself, 8 seconds in each map, for tests
+    python3 doom/build.py --wide                   draws walls and things in 320 columns, not 160: finer and slower
+    python3 doom/build.py --at 1490,-2496,0        starts each map at that place, facing that angle, for tests
     python3 doom/build.py --run --card-file doom1.wad --screen a.ppm --limit 700M
                                                    and runs it: what follows --run goes to sdk/run.py
 Needs what sdk/h92-c/build.py needs. The game's data, doom1.wad, is not in it: README.md."""
@@ -21,13 +23,14 @@ HOT=['-O3']
 def main(a):
     run=None
     if '--run' in a: run=a[a.index('--run')+1:]; a=a[:a.index('--run')]
-    mute,stats,tour='--mute' in a,'--stats' in a,0
-    a=[x for x in a if x not in ('--mute','--stats')]
+    mute,stats,wide,tour,at='--mute' in a,'--stats' in a,'--wide' in a,0,None
+    a=[x for x in a if x not in ('--mute','--stats','--wide')]
     if '--tour' in a: i=a.index('--tour'); tour=int(a[i+1]); del a[i:i+2]
+    if '--at' in a: i=a.index('--at'); at=','.join(str(int(x)) for x in a[i+1].split(',')); del a[i:i+2]
     if a: sys.exit(__doc__)
-    name='-'.join(['tour']*bool(tour)+['stats']*stats+['mute']*mute)
+    name='-'.join(['tour']*bool(tour)+['at']*bool(at)+['stats']*stats+['wide']*wide+['mute']*mute)
     out=os.path.join(HERE,'build',name,'doom.elf')
-    flags=FLAGS+['-DDOOM_TOUR=%d'%tour,'-DDOOM_STATS=%d'%(stats or tour>0)]
+    flags=FLAGS+['-DDOOM_TOUR=%d'%tour,'-DDOOM_STATS=%d'%(stats or tour>0),'-DDOOM_WIDE=%d'%wide]+['-DDOOM_AT=%s'%at]*bool(at)
     sources=[(p,ENGINE+(HOT if 'hotpath' in p else [])+(['-Dmain=doom_main'] if p.endswith('i_main.c') else [])) for p in sorted(glob.glob(HERE+'/engine/source/*.c'))]
     sources+=[(p,['-Wall','-Wextra','-Wno-unused-parameter','-Wno-sign-compare']) for p in sorted(glob.glob(HERE+'/port/*.c'))]
     if not c.build(sources,out,flags,['mute'] if mute else ()): return 1

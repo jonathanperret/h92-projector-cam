@@ -42,8 +42,11 @@ typedef struct vram1_spare_s
     //VRAM copies of ROM tables (VRAM is faster than ROM).
     //Sized from the ROM tables so the copies always match.
     fixed_t yslope[sizeof(yslope) / sizeof(yslope[0])];
-    fixed_t distscale[sizeof(distscale) / sizeof(distscale[0])];
-    angle_t xtoviewangle[sizeof(xtoviewangle) / sizeof(xtoviewangle[0])];
+    fixed_t distscale[VIEWCOLUMNS];
+    angle_t xtoviewangle[VIEWCOLUMNS + 1];
+#if DOOM_WIDE
+    short viewangletox[4096];
+#endif
 
     short wipe_y_lookup[SCREENWIDTH];
     vissprite_t* vissprite_ptrs[MAXVISSPRITES];
@@ -70,7 +73,7 @@ typedef struct vram_tail_s
     //R_DrawSprite can reject most drawsegs without reading them
     //from EWRAM. Filled by R_DrawMasked each frame. Separate arrays
     //(plus vram1_spare->dsclipInfo) so an entry indexes by a shift.
-    unsigned int dsclipXkey[MAXDRAWSEGS];   //x2 << 16 | (255 - x1). See R_DrawSprite.
+    unsigned int dsclipXkey[MAXDRAWSEGS];   //x2 << 16 | (1023 - x1). See R_DrawSprite.
     fixed_t dsclipLowscale[MAXDRAWSEGS];    //min of scale1, scale2.
     fixed_t dsclipScale[MAXDRAWSEGS];       //max of scale1, scale2.
 
@@ -84,10 +87,10 @@ typedef struct vram_tail_s
 //OAM: 0x07000000.
 typedef struct oam_spare_s
 {
-    short screenheightarray[SCREENWIDTH];
-    short negonearray[SCREENWIDTH];
-    short floorclip[SCREENWIDTH];
-    short ceilingclip[SCREENWIDTH];
+    short screenheightarray[VIEWCOLUMNS];
+    short negonearray[VIEWCOLUMNS];
+    short floorclip[VIEWCOLUMNS];
+    short ceilingclip[VIEWCOLUMNS];
     fixed_t tmpbbox[4];
 } oam_spare_t;
 

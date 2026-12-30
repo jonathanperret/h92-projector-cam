@@ -81,6 +81,9 @@ static_assert(sizeof(yslope) / sizeof(yslope[0]) >= SCREENHEIGHT - ST_SCALED_HEI
 #define yslope (vram1_spare->yslope)
 #define distscale (vram1_spare->distscale)
 #define xtoviewangle (vram1_spare->xtoviewangle)
+#if DOOM_WIDE
+#define viewangletox (vram1_spare->viewangletox)
+#endif
 
 //*****************************************
 //Flat cache stuff.
@@ -119,9 +122,9 @@ fixed_t  viewx, viewy, viewz;
 
 angle_t  viewangle;
 
-static byte solidcol[MAX_SCREENWIDTH];
+static byte solidcol[VIEWCOLUMNS];
 
-static byte spanstart[MAX_SCREENHEIGHT];                // killough 2/8/98
+static short spanstart[MAX_SCREENHEIGHT];               // killough 2/8/98
 
 /* Changed for the JT5295 port: line portals. Boom's silent line teleporter (type 244) shows what is behind its other line. Such a line is drawn as an opening
  * that hides what is behind it, and the rows it leaves free in each column are kept; then the map is drawn again in them, from where the teleporter would put the
@@ -137,7 +140,7 @@ typedef struct portal_s
 {
     const line_t* line;
     int minx, maxx;
-    short top[SCREENWIDTH], bottom[SCREENWIDTH];    // the rows between them are free, as with ceilingclip and floorclip
+    short top[VIEWCOLUMNS], bottom[VIEWCOLUMNS];    // the rows between them are free, as with ceilingclip and floorclip
 } portal_t;
 
 static portal_t portals[MAXPORTALS];
@@ -248,19 +251,19 @@ bool highDetail = false;
 
 const int viewheight = SCREENHEIGHT-ST_SCALED_HEIGHT;
 const int centery = (SCREENHEIGHT-ST_SCALED_HEIGHT)/2;
-static const int centerxfrac = (SCREENWIDTH/2) << FRACBITS;
+static const int centerxfrac = (VIEWCOLUMNS/2) << FRACBITS;
 static const int centeryfrac = ((SCREENHEIGHT-ST_SCALED_HEIGHT)/2) << FRACBITS;
 
-const fixed_t projection = (SCREENWIDTH/2) << FRACBITS;
+const fixed_t projection = (VIEWCOLUMNS/2) << FRACBITS;
 
 //Vertical projection, in whole units (Doom's is 160, centerx at 320 wide).
 //Wall and sprite (vis->scale) scales use it.
-#define PROJECTIONY_INT (((SCREENHEIGHT * (SCREENWIDTH/2) * 320) / 200) / SCREENWIDTH)
+#define PROJECTIONY_INT (((SCREENHEIGHT * (VIEWCOLUMNS/2) * 320) / 200) / VIEWCOLUMNS)
 
 static const fixed_t projectiony = PROJECTIONY_INT * FRACUNIT;
 
-static const fixed_t pspritescale = FRACUNIT*SCREENWIDTH/320;
-static const fixed_t pspriteiscale = FRACUNIT*320/SCREENWIDTH;
+static const fixed_t pspritescale = FRACUNIT*VIEWCOLUMNS/320;
+static const fixed_t pspriteiscale = FRACUNIT*320/VIEWCOLUMNS;
 
 static const fixed_t pspriteyscale = (SCREENHEIGHT << FRACBITS) / 200;
 static const fixed_t pspriteyiscale = FRACUNIT*200/SCREENHEIGHT;
@@ -281,6 +284,17 @@ static const fixed_t skyiscale = FRACUNIT*200/SCREENHEIGHT;
     typedef byte pixel;
 #else
     typedef unsigned short pixel;
+#endif
+
+/* Changed for the H92 port: what a column of the view is wide in the buffer, one or two pixels, and how far it is to the next row. */
+#if DOOM_WIDE
+    typedef byte columndot;
+    #define COLUMNPITCH (SCREENPITCH * 2)
+    #define HALFCOLUMNS false //Sprites have the full detail anyway.
+#else
+    typedef unsigned short columndot;
+    #define COLUMNPITCH SCREENPITCH
+    #define HALFCOLUMNS highDetail
 #endif
 
 //********************************************
@@ -529,8 +543,11 @@ static inline __attribute__((always_inline)) const lighttable_t* R_ScaleColormap
 #define COLEXTRABITS 9
 #define COLBITS (FRACBITS + COLEXTRABITS)
 
-inline static void R_DrawColumnPixel(unsigned short* dest, const byte* source, const byte* colormap, unsigned int frac)
+inline static void R_DrawColumnPixel(columndot* dest, const byte* source, const byte* colormap, unsigned int frac)
 {
+#if DOOM_WIDE
+    *dest = colormap[source[frac]];
+#else
     pixel* d = (pixel*)dest;
 
 #ifdef GBA
@@ -539,6 +556,7 @@ inline static void R_DrawColumnPixel(unsigned short* dest, const byte* source, c
     unsigned int color = colormap[source[frac]];
 
     *d = (color | (color << 8));
+#endif
 #endif
 }
 
@@ -562,7 +580,7 @@ static void __attribute__((flatten)) HOT_CODE R_DrawColumn (const draw_column_va
     const byte *source = dcvars->source;
     const byte *colormap = dcvars->colormap;
 
-    unsigned short* dest = drawvars.byte_topleft + ScreenYToOffset(dcvars->yl) + dcvars->x;
+    columndot* dest = (columndot*)drawvars.byte_topleft + dcvars->yl*COLUMNPITCH + dcvars->x;
 
     const unsigned int        fracstep = (dcvars->iscale << COLEXTRABITS);
     unsigned int frac = (dcvars->texturemid + (dcvars->yl - centery)*dcvars->iscale) << COLEXTRABITS;
@@ -575,45 +593,45 @@ static void __attribute__((flatten)) HOT_CODE R_DrawColumn (const draw_column_va
 
     while(l--)
     {
-        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep;
-        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep;
-        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep;
-        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep;
+        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep;
+        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep;
+        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep;
+        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep;
 
-        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep;
-        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep;
-        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep;
-        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep;
+        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep;
+        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep;
+        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep;
+        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep;
 
-        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep;
-        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep;
-        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep;
-        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep;
+        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep;
+        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep;
+        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep;
+        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep;
 
-        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep;
-        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep;
-        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep;
-        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep;
+        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep;
+        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep;
+        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep;
+        R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep;
     }
 
     unsigned int r = (count & 15);
 
     switch(r)
     {
-        case 15:    R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep; [[fallthrough]];
-        case 14:    R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep; [[fallthrough]];
-        case 13:    R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep; [[fallthrough]];
-        case 12:    R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep; [[fallthrough]];
-        case 11:    R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep; [[fallthrough]];
-        case 10:    R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep; [[fallthrough]];
-        case 9:     R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep; [[fallthrough]];
-        case 8:     R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep; [[fallthrough]];
-        case 7:     R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep; [[fallthrough]];
-        case 6:     R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep; [[fallthrough]];
-        case 5:     R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep; [[fallthrough]];
-        case 4:     R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep; [[fallthrough]];
-        case 3:     R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep; [[fallthrough]];
-        case 2:     R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=SCREENPITCH; frac+=fracstep; [[fallthrough]];
+        case 15:    R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep; [[fallthrough]];
+        case 14:    R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep; [[fallthrough]];
+        case 13:    R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep; [[fallthrough]];
+        case 12:    R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep; [[fallthrough]];
+        case 11:    R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep; [[fallthrough]];
+        case 10:    R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep; [[fallthrough]];
+        case 9:     R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep; [[fallthrough]];
+        case 8:     R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep; [[fallthrough]];
+        case 7:     R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep; [[fallthrough]];
+        case 6:     R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep; [[fallthrough]];
+        case 5:     R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep; [[fallthrough]];
+        case 4:     R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep; [[fallthrough]];
+        case 3:     R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep; [[fallthrough]];
+        case 2:     R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS); dest+=COLUMNPITCH; frac+=fracstep; [[fallthrough]];
         case 1:     R_DrawColumnPixel(dest, source, colormap, frac >> COLBITS);
     }
 }
@@ -666,7 +684,7 @@ static void R_DrawColumnHiRes(const draw_column_vars_t *dcvars)
 
 }
 
-#define FUZZOFF (SCREENPITCH)
+#define FUZZOFF (COLUMNPITCH)
 #define FUZZTABLE 64
 
 static const short fuzzoffset[FUZZTABLE] =
@@ -711,14 +729,14 @@ static void R_DrawFuzzColumn (const draw_column_vars_t *dcvars)
 
     const byte* colormap = vram_tail->lightColormaps[6];
 
-    unsigned short* dest = drawvars.byte_topleft + ScreenYToOffset(dc_yl) + dcvars->x;
+    columndot* dest = (columndot*)drawvars.byte_topleft + dc_yl*COLUMNPITCH + dcvars->x;
 
     unsigned int fuzzpos = _g->fuzzpos;
 
     do
     {
         R_DrawColumnPixel(dest, (const byte*)(&dest[fuzzoffset[fuzzpos]]), colormap, 0);
-        dest += SCREENPITCH;
+        dest += COLUMNPITCH;
         fuzzpos++;
 
         fuzzpos &= (FUZZTABLE-1);
@@ -866,7 +884,7 @@ static void R_DrawVisSprite(const vissprite_t *vis)
     sprtopscreen = centeryfrac - FixedMul(dcvars.texturemid, spryscale);
 
     //Shadows are always low detail (see R_SpriteSamples).
-    if (highDetail && dcvars.colormap)
+    if (HALFCOLUMNS && dcvars.colormap)
     {
         R_DrawVisSpriteHiRes(vis, &dcvars);
         return;
@@ -1074,7 +1092,7 @@ static void R_BuildDrawsegClip(void)
         if (!ds->silhouette && !ds->maskedtexturecol)
             continue;
 
-        vram_tail->dsclipXkey[n] = ((unsigned int)ds->x2 << 16) | (255 - ds->x1);
+        vram_tail->dsclipXkey[n] = ((unsigned int)ds->x2 << 16) | (1023 - ds->x1);
 
         if (ds->scale1 > ds->scale2)
         {
@@ -1099,7 +1117,7 @@ static void R_BuildDrawsegClip(void)
 // that overlaps the sprite, or NULL.
 // Both halves of (xkey - skey) are >= 0 only if the drawseg
 // overlaps the sprite: the high half is dx2 - sx1 and the
-// low half is sx2 - dx1. Values are < 256, so a negative half
+// low half is sx2 - dx1. Values are < 1024, so a negative half
 // sets bit 31 or bit 15. (A borrow from the low half only
 // happens when the low test has already failed.)
 // Kept out of line so the scan loop has registers to itself.
@@ -1140,7 +1158,7 @@ static void R_DrawSprite (const vissprite_t* spr)
     // Scan the summary (R_BuildDrawsegClip) rather than the
     // drawsegs, and only read a drawseg if it covers the sprite.
 
-    const unsigned int skey = ((unsigned int)sx1 << 16) | (255 - sx2);
+    const unsigned int skey = ((unsigned int)sx1 << 16) | (1023 - sx2);
 
     const drawseg_t* drawsegs  =_g->drawsegs;
     const unsigned int* dsxkey = vram_tail->dsclipXkey;
@@ -1151,7 +1169,7 @@ static void R_DrawSprite (const vissprite_t* spr)
         const unsigned int i = xk - dsxkey;
         const unsigned int xkey = *xk;
 
-        const int dx1 = 255 - (int)(xkey & 0xffff);
+        const int dx1 = 1023 - (int)(xkey & 0xffff);
         const int dx2 = xkey >> 16;
 
         const unsigned int info = (unsigned short)vram1_spare->dsclipInfo[i];
@@ -1248,7 +1266,7 @@ static void R_DrawPSprite (pspdef_t *psp, int lightlevel)
     const bool shadow = _g->player.powers[pw_invisibility] > 4*32 || _g->player.powers[pw_invisibility] & 8;
 
     fixed_t sample1, sample2;
-    R_SpriteSamples(highDetail && !shadow, &sample1, &sample2);
+    R_SpriteSamples(HALFCOLUMNS && !shadow, &sample1, &sample2);
 
     // Columns with a sample within [xl, xr).
     const int x1 = (xl - sample2 + FRACUNIT - 1) >> FRACBITS;
@@ -1260,7 +1278,7 @@ static void R_DrawPSprite (pspdef_t *psp, int lightlevel)
 
 
     // off the side
-    if (x2 < 0 || x1 >= SCREENWIDTH || x2 < x1)
+    if (x2 < 0 || x1 >= VIEWCOLUMNS || x2 < x1)
         return;
 
     // store information in a vissprite
@@ -1268,7 +1286,7 @@ static void R_DrawPSprite (pspdef_t *psp, int lightlevel)
     vis.mobjflags = 0;
     vis.texturemid = (BASEYCENTER<<FRACBITS) - (psp->sy-topoffset);
     vis.x1 = max(x1, 0);
-    vis.x2 = min(x2, SCREENWIDTH-1);
+    vis.x2 = min(x2, VIEWCOLUMNS-1);
     // proff 11/06/98: Added for high-res
     vis.scale = pspriteyscale;
     vis.iscale = pspriteyiscale;
@@ -1408,15 +1426,40 @@ inline static void R_DrawSpanPixel(unsigned short* dest, const byte* source, con
     *dest = (p1 | (p2 << 8));
 }
 
-static void R_DrawSpan(unsigned int y, unsigned int x1, const unsigned int count, const draw_span_vars_t *dsvars)
+static void R_DrawSpan(unsigned int y, unsigned int x1, const unsigned int dots_wide, const draw_span_vars_t *dsvars)
 {
     const byte *source = dsvars->source;
     const byte *colormap = dsvars->colormap;
 
-    unsigned short* dest = drawvars.byte_topleft + ScreenYToOffset(y) + x1;
-
     const unsigned int step = dsvars->step;
     unsigned int position = dsvars->position;
+
+#if DOOM_WIDE
+    //A pixel on its own at either end; the rest in pairs, as below.
+    byte* const dots = (byte*)drawvars.byte_topleft + y*COLUMNPITCH;
+    const unsigned int end = x1 + dots_wide;
+
+    if (x1 & 1)
+    {
+        dots[x1++] = colormap[source[((position >> 4) & 0x0fc0) | (position >> 26)]];
+        position += step;
+    }
+
+    const unsigned int count = (end - x1) >> 1;
+
+    if (end & 1)
+    {
+        const unsigned int last = position + step*2*count;
+
+        if (end > x1)
+            dots[end - 1] = colormap[source[((last >> 4) & 0x0fc0) | (last >> 26)]];
+    }
+
+    unsigned short* dest = (unsigned short*)(dots + x1);
+#else
+    const unsigned int count = dots_wide;
+    unsigned short* dest = drawvars.byte_topleft + ScreenYToOffset(y) + x1;
+#endif
 
     //Keep the mask in a register so the shift folds into the AND.
     //(and rd, rmask, rpos, lsr #4) instead of (lsr) + (and #imm).
@@ -1854,10 +1897,10 @@ static void R_ProjectSprite (mobj_t* thing, int lightlevel)
     const fixed_t xl = (centerxfrac + FixedMul(tx,xscale));
 
     fixed_t sample1, sample2;
-    R_SpriteSamples(highDetail && !(thing->flags & MF_SHADOW), &sample1, &sample2);
+    R_SpriteSamples(HALFCOLUMNS && !(thing->flags & MF_SHADOW), &sample1, &sample2);
 
     // off the side?
-    if(xl > ((SCREENWIDTH << FRACBITS) - (FRACUNIT - sample2)))
+    if(xl > ((VIEWCOLUMNS << FRACBITS) - (FRACUNIT - sample2)))
         return;
 
 
@@ -1892,7 +1935,7 @@ static void R_ProjectSprite (mobj_t* thing, int lightlevel)
     vis->gz = fz;
     vis->texturemid = (fz + (patch->topoffset << FRACBITS)) - viewz;
     vis->x1 = max(x1, 0);
-    vis->x2 = min(x2, SCREENWIDTH-1);
+    vis->x2 = min(x2, VIEWCOLUMNS-1);
 
     const fixed_t iscale = FixedReciprocal(xscale);
 
@@ -1992,7 +2035,7 @@ static R_BSP_OPT visplane_t *R_FindPlane(fixed_t height, int picnum, int lightle
     check->height = height;
     check->picnum = picnum;
     check->lightlevel = lightlevel;
-    check->minx = SCREENWIDTH; // Was SCREENWIDTH -- killough 11/98
+    check->minx = VIEWCOLUMNS; // Was SCREENWIDTH -- killough 11/98
     check->maxx = -1;
     check->modified = false;
 
@@ -2793,10 +2836,10 @@ static __attribute__((noinline)) portal_t* R_PortalOfLine(const line_t* line)
 
     portal_t* p = &portals[num_portals++];
     p->line = line;
-    p->minx = SCREENWIDTH;
+    p->minx = VIEWCOLUMNS;
     p->maxx = -1;
 
-    for (int x = 0; x < SCREENWIDTH; x++)
+    for (int x = 0; x < VIEWCOLUMNS; x++)
     {
         p->top[x] = viewheight;
         p->bottom[x] = -1;
@@ -3144,7 +3187,7 @@ static void R_ClearDrawSegs(void)
 
 static void R_ClearClipSegs (void)
 {
-    BlockSet(solidcol, 0, SCREENWIDTH);
+    BlockSet(solidcol, 0, VIEWCOLUMNS);
 }
 
 //
@@ -3268,7 +3311,7 @@ static void R_RenderPortals(void)
         portal_depth++;
         _g->validcount++;       // the sprites of a sector once for each view
 
-        for (int x = 0; x < SCREENWIDTH; x++)
+        for (int x = 0; x < VIEWCOLUMNS; x++)
         {
             solidcol[x] = p->top[x] + 1 >= p->bottom[x];
             oam_spare->ceilingclip[x] = p->top[x];

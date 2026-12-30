@@ -1,5 +1,5 @@
 //! The example `sound`: what comes out of the converter.
-use h92_app_tests::{App, Silence, amplitude, elf, frequency, heard, section};
+use h92_app_tests::{App, Silence, amplitude, elf, frequency, heard, run, section};
 use h92emu::cpu::Memory;
 
 const RATE: f64 = 16_000.0;
@@ -72,48 +72,29 @@ fn a_stream_has_no_gaps() {
     }
 }
 
-/// Bits of the control registers that belong to the last stage, its level and the reference voltage
-const ANALOGUE: u32 = 0x107F;
-const SUPPLY: u32 = 0xD000_0064;
-
 /// With the feature `mute` the samples keep coming, all of them 0, at volume 0, and the analogue part stays as it was.
 #[test]
 fn a_muted_app_is_silent() {
     for mut app in [App::muted("sound"), App::after_stock_firmware("sound", true)] {
-        let before = app.m.bus.per.latched(CONTROL) & ANALOGUE;
-        let supply = app.m.bus.per.latched(SUPPLY) & 0x100;
-        let mut samples = vec![];
+        let m = &mut app.m;
+        let mut silence = Silence::from_now_on(m);
+        // The volume that the stock firmware has left goes down in steps of 50 microseconds: every one is looked at
+        for _ in 0..10_000 {
+            if silence.volume == 0 {
+                break;
+            }
+            run(m, 0.0001);
+            silence.check(m);
+        }
+        assert_eq!(silence.volume, 0);
         for step in 0..300 {
             // The first tone, then the keys: chord, tune, blow, tone, engine
             let key = [RIGHT, OK, 12, 7, 2][step / 60];
-            app.m.hold((step % 60 > 40).then_some(key));
-            app.run(0.02);
-            samples.append(&mut app.sound);
-            if !samples.is_empty() {
-                assert_eq!(app.m.bus.per.latched(VOLUME) & 63, 0);
-            }
+            m.hold((step % 60 > 40).then_some(key));
+            run(m, 0.02);
+            silence.check(m);
         }
-        assert!(samples.len() > 60_000, "{}", samples.len());
-        assert!(samples.iter().all(|s| *s == 0));
-        assert_eq!(app.m.bus.per.latched(SUPPLY) & 0x100, supply);
-        let fade = app
-            .m
-            .bus
-            .log
-            .entries
-            .iter()
-            .filter(|((a, write, ..), _)| *a == VOLUME && *write);
-        assert!(fade.flat_map(|(_, e)| &e.values).all(|v| v & 0x3F < 31));
-        let control = app
-            .m
-            .bus
-            .log
-            .entries
-            .iter()
-            .filter(|((a, write, ..), _)| *a == CONTROL && *write);
-        for v in control.flat_map(|(_, e)| &e.values) {
-            assert_eq!(v & ANALOGUE, before, "{v:#x}");
-        }
+        assert!(silence.samples > 60_000, "{}", silence.samples);
     }
 }
 

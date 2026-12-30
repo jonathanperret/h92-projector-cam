@@ -116,6 +116,13 @@ typedef enum {
 /* Changed for the JT5295 port: the screen's 320 x 240 (it was the GBA's 240 x 160). A word holds two dots side by side, so there are 160. */
 #define SCREENWIDTH 160
 #define SCREENHEIGHT 240
+/* Changed for the H92 port: how many columns the view of the world has. 160, each two pixels wide, or with build.py --wide 320 of one pixel. The rest of the
+ * picture has 320 in any case. */
+#if DOOM_WIDE
+#define VIEWCOLUMNS 320
+#else
+#define VIEWCOLUMNS SCREENWIDTH
+#endif
 /* In shorts, from the Makefile (ROW, in bytes). 8 more than are shown: with 160, a row would start every 20 lines of the processor's cache, and a column
  * of the picture would find room for 128 rows only. 21 has no divisor in common with the cache's 256 lines, and the whole column fits. */
 #ifndef SCREENPITCH

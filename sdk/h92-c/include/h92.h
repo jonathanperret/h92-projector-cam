@@ -4,7 +4,8 @@
  * whoever started it comes back: the launcher, or else the camera restarts with the program in its flash. So it does at
  * any time when the power key is held for 3 seconds.
  *
- * There are no threads. Call these functions from the program only, never from an interrupt (the `fill` of a sound).
+ * There are no threads. Call these functions from the program only, never from an interrupt (the `fill` of a sound,
+ * the `call` of a timer).
  * What is wrong and can be noticed (a bad address, a block freed twice, a failed assert) stops the program with a
  * message on the screen; a key then ends it. */
 #ifndef H92_H
@@ -108,7 +109,8 @@ uint32_t h92_sound_play(const int16_t *samples, size_t count, uint32_t rate, int
  * rate; false: that was the last one. It must be quick, and may call nothing of this header. The program must be ready
  * for it to come between any two of its instructions. */
 uint32_t h92_sound_stream(bool (*fill)(int16_t *samples, size_t count, void *data), void *data);
-/* Around a change of several variables that `fill` reads: no interrupt comes in between. For some microseconds only.
+/* Around a change of several variables that an interrupt reads too, in `fill` or the `call` of a timer: none comes
+ * in between. For some microseconds only.
  *     bool on = h92_interrupts_off();  ...  h92_interrupts_restore(on); */
 bool h92_interrupts_off(void);
 void h92_interrupts_restore(bool on);
@@ -120,6 +122,21 @@ void h92_sound_set(uint32_t voice, uint32_t rate, int volume);
 bool h92_sound_is_playing(uint32_t voice);
 /* The part of the processor's time that mixing takes, in thousandths, over the last second. */
 uint32_t h92_sound_load(void);
+
+/* ---- Microphone: signed samples of 16 bits, 8000 to 48000 a second. At 16000 the rate can be off by 0.3 percent, at
+ * higher ones by more. */
+
+/* Records `count` samples and waits for the end. False: the microphone did not answer. */
+bool h92_mic_record(int16_t *samples, size_t count, uint32_t rate);
+/* Records from now on, beside the program, until h92_mic_stop. */
+bool h92_mic_start(uint32_t rate);
+/* Takes the samples that have come, up to `count`, and says how many. Never waits. New ones come every 10 ms, and up to
+ * 4096 are kept: what comes when there is no room is lost, and counted in h92_mic_lost. */
+size_t h92_mic_read(int16_t *samples, size_t count);
+uint32_t h92_mic_lost(void);
+void h92_mic_stop(void);
+/* 0 to 31, 15 at first; for the next recording. */
+void h92_mic_gain(int gain);
 
 /* ---- Memory card: FAT16, FAT32 and exFAT, with folders and long names in UTF-8.
  *
@@ -202,6 +219,59 @@ uint64_t h92_micros(void);
 uint32_t h92_millis(void);
 void h92_sleep_ms(uint32_t ms);
 void h92_sleep_us(uint32_t us);
+
+/* ---- Timers: a function called at a steady pace, beside the program
+ *
+ * There are three, numbers 0 to 2. `call` is called IN AN INTERRUPT, for the first time after one period, and with
+ * `data`. It must be quick, and may call nothing of this header; one that takes longer than a period misses calls. */
+
+/* A period of 1 to 16000000 microseconds. Stops what the timer did before. False: there is no such timer or period. */
+bool h92_timer_every(int timer, uint32_t us, void (*call)(void *data), void *data);
+/* The same, `hz` times a second. */
+bool h92_timer_at_hz(int timer, uint32_t hz, void (*call)(void *data), void *data);
+void h92_timer_stop(int timer);
+
+/* ---- Date and time, kept while the camera is off. The stock firmware uses the same clock. */
+
+/* The functions that give an int give 0, or one of these. */
+enum h92_clock_problem {
+    H92_CLOCK_FAILS = -20,
+    H92_NO_YEAR = -21,    /* the stock firmware's settings, with the year in them, are not in the flash */
+    H92_WRONG_DATE = -22, /* there is no such date, or the clock cannot hold it: it has 11 years */
+};
+typedef struct {
+    int year, month, day; /* from 1 */
+    int hour, minute, second;
+    int weekday; /* 0 Monday to 6 Sunday; not looked at when a date is given to a function */
+} h92_date;
+
+int h92_clock_now(h92_date *date);
+/* For the stock firmware too. */
+int h92_clock_set(const h92_date *date);
+/* One at a time. It does not switch the camera on: h92_clock_rang says whether it has come since the last call. */
+int h92_clock_set_alarm(const h92_date *date);
+int h92_clock_clear_alarm(void);
+bool h92_clock_rang(void);
+/* To calculate with dates: seconds since 1970 began, in the same time zone; -1 for a date that does not exist. */
+int64_t h92_date_seconds(const h92_date *date);
+h92_date h92_date_from_seconds(int64_t seconds);
+
+/* ---- USB: the camera as a serial port of the computer, without a driver
+ *
+ * Nothing here waits for the computer. When the port is opened at 1200 bauds and closed, the stock firmware's USB mode
+ * starts, ready for the next app. */
+
+/* The first call of any of these functions takes a quarter of a second. `print_too`: printf and h92_print go to the
+ * computer too; when nobody listens, the last 4 KiB wait. */
+void h92_usb_start(bool print_too);
+/* Whether a program on the computer has the port open. */
+bool h92_usb_is_open(void);
+/* Takes what has come, up to `size` bytes, and says how many; the rest waits. */
+size_t h92_usb_read(void *to, size_t size);
+/* Sends, or keeps for later, as much as there is room for, up to 4 KiB, and says how much. */
+size_t h92_usb_write(const void *from, size_t size);
+/* The bytes that h92_usb_write would take now. */
+size_t h92_usb_room(void);
 
 /* ---- Battery */
 

@@ -156,5 +156,8 @@ void I_ProcessKeyEvents(void) {
 #if DOOM_TOUR
     keys = tour_keys();
 #endif
+#ifdef DOOM_AT
+    place_player();
+#endif
     plat_post_keys(keys);
 }
