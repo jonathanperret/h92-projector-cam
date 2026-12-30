@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Local server for the emulator page: emulator/serve.py [--port 8692]
 
-Serves web/ and the dumps that the emulator needs, on 127.0.0.1 only: the dumps hold the maker's firmware and are not
-for publication. /__reload is a server-sent event stream with a fingerprint of web/, sent again whenever it changes;
-the page then reloads itself. Python standard library only. Stop it with Ctrl-C.
+Serves web/ and the dumps that the emulator needs, on 127.0.0.1 only. /__reload is a server-sent event stream with a
+fingerprint of web/, sent again whenever it changes; the page then reloads itself. Python standard library only. Stop it with Ctrl-C.
 """
 import argparse
 import hashlib

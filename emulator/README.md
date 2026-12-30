@@ -27,8 +27,12 @@ while it is off. The controls and the messages are beside the camera, or below i
 narrower than 1000 pixels; the longer explanations are folded. The camera's clock
 starts at this computer's local time, and goes on while the camera is off. Hold Power to switch off,
 as on the camera, and press it to switch on again. The page reloads itself when a file of [web](web)
-changes. The server listens on this computer only, since it hands the dumps to the page: do not
-publish them.
+changes. The server listens on this computer only.
+
+The same page is at <https://jonathanperret.github.io/h92-projector-cam/>. A push to `main` that
+changes the emulator or the dumps publishes it again ([page.yml](../.github/workflows/page.yml)),
+with the dumps ([whose they are](../README.md#third-party-material)); [site.sh](site.sh) puts its
+files together.
 
 ### The camera's back
 
