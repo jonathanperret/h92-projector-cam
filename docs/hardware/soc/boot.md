@@ -88,6 +88,19 @@ BootROM looks at bits `0x1D` (*read*):
 All were 0 at the camera's own start (*seen*, in the copy that the BootROM leaves at `0xF80001EC`).
 Which pins they are is not known; probably among `IOA0` to `IOA7` (*inferred*).
 
+## A program of ours in the flash
+
+**The BootROM starts a program at another place than the stock firmware's** (*seen*): with `0x20300000`
+as the address to copy to and `0x300000` as the one to start at in the
+[header](#image-header), it loaded our first stage of 4 KiB from the end of the flash and started it.
+That one started the stock firmware from its old place, or our rescue program.
+
+What the stock firmware sets up, and a program started by the BootROM has to do itself (*seen*, each
+by a start that failed without it):
+
+- [bits 6 and 7 of `0xD0000074`](clocks-power.md#register-0x74-the-screen), or the screen is blank;
+- waiting for [the keys' input](../camera/keys.md) to come to rest.
+
 ## Download mode from a program
 
 The mode is a function of the BootROM, `0xF00037E7` (Thumb), called with `0x11` and a second

@@ -168,6 +168,16 @@ which decides nothing: [open questions](../open-questions.md#chip). In passing: 
 switches itself off again after such a start ([how it switches off and
 on](../../notes/firmware.md#switching-off-and-on)).
 
+## Register 0x74: the screen
+
+**Bits 6 and 7 of `0xD0000000+0x74` must be 1 for the screen** (*seen*): after a reset, a program that
+sets up the panel and the display controller but not these bits has a lit, blank screen; with `0xC0`
+there, the same program shows its pictures. The stock firmware sets both before its first picture
+(*read*, `0x63F6C` and `0xDF68`), and leaves them on, so a program started after it never sees the
+difference. What each does alone is not known. The register is not in the *SDK*.
+
+**In the emulator**: without both bits the pictures are blank (a *guess* for one bit alone).
+
 ## Power inputs
 
 `R_SYSTEM_POWER_CTRL1`, `0xD0000000+0x68`, read only (*read*; roles of bits 0 and 1 from the *SDK*,

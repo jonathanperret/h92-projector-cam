@@ -98,6 +98,8 @@ const CAREFUL: usize = 4;
 const ALIKE: u16 = 20;
 const ALIKE_NEAR_SHUTTER: u16 = 8;
 const PACE: Micros = Micros(4000);
+/// The slowest time constant of the input is 9.7 ms, without a key.
+const RISE: Micros = Micros::from_millis(50);
 
 /// The battery's value when those of the keys were measured.
 const MEASURED_AT: u32 = 512;
@@ -368,6 +370,8 @@ pub struct Keys {
 impl Keys {
     pub(crate) fn new(token: peripherals::Adc) -> Keys {
         let mut adc = Adc::new(token);
+        // After a reset the input rises from below, so that a full battery would look empty: five time constants
+        sleep(RISE);
         let value = look(&mut adc).filter(|v| *v <= NO_KEY);
         Keys {
             adc,

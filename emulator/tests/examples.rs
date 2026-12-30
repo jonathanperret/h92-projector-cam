@@ -140,6 +140,7 @@ fn run_loop() {
 #[test]
 fn adc() {
     let mut e = Example::new("adc");
+    e.m.bus.per.adc.settle();
     e.m.bus.per.write(0xc00d_0004, 0x4003, !0, e.m.cpu.steps);
     let r = e.ask(0);
     println!("adc: {r:x?}");

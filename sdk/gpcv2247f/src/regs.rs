@@ -116,6 +116,8 @@ pub mod system {
         R_SYSTEM_CLK_CTRL0 = 0x10, R_SYSTEM_CLK_CTRL1 = 0x14,
         SYSTEM_1C = 0x1C, R_SYSTEM_WATCHDOG_CTRL = 0x28, R_SYSTEM_WATCHDOG_CLEAR = 0x2C, R_SYSTEM_POWER_STATE = 0x3C,
         R_SYSTEM_PLLEN = 0x5C, R_SYSTEM_POWER_CTRL0 = 0x64, R_SYSTEM_POWER_CTRL1 = 0x68,
+        /// Bits 6 and 7: without them no picture reaches the screen (`soc/clocks-power.md`)
+        SYSTEM_74 = 0x74,
         /// Pace of the microphone
         MIC_CLOCK = 0x70,
         /// Two words that unlock the watchdog's registers

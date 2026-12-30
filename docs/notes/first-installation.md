@@ -2,8 +2,8 @@
 
 The steps for the owner's camera, from what runs there now to [our firmware in the
 flash](../../sdk/firmware/README.md#in-the-flash), and back. State on 2026-12-30: prepared, and
-[gone through in the emulator](#what-the-emulator-showed) (*run*). **Nothing of it was written to
-the camera.** *Seen*, *read*, *run* and *inferred* are those of the [hardware
+[gone through in the emulator](#what-the-emulator-showed) (*run*). **Step 2, the trial, is in the
+camera's flash since 19:19 that day** ([what it showed](#what-the-trial-showed)). *Seen*, *read*, *run* and *inferred* are those of the [hardware
 reference](../hardware/README.md).
 
 **Each write needs the owner's go-ahead** ([AGENTS.md](../../AGENTS.md)): there are two, [the
@@ -153,6 +153,24 @@ not tried on the camera; the needle gives the BootROM no valid header either (*s
 
 The camera without a header stays on with a dark screen, on its battery too, until it is switched
 off (*read*, `0x39C4` and `0x37A8` of the BootROM).
+
+## What the trial showed
+
+On 2026-12-30, each write with the owner's go-ahead (*seen*):
+
+1. Step 1a failed twice: the program touched the USB controller while its transceiver was off, and
+   stopped. Corrected; then `1b3f:8006` came and stayed, and 0 sectors differed.
+2. The first trial image: the stock firmware started through our first stage at once. The check mark
+   was not recognised, three times: the compiler had left out the empty loop between two readings of
+   the keys, whose input was still rising. An image with notes in the internal RAM showed it.
+3. With real waits the rescue program came, with a blank screen: two bits that the stock firmware sets
+   were missing. Corrected; the final image shows "Rescue", and `rescue.py bootrom` led from there to
+   `1b3f:8006`.
+4. Our whole firmware, sent to RAM by that rescue program, shows its home menu: so it starts without
+   the stock firmware having run since the reset.
+
+Steps 1c to 1f were left out, by the owner's decision. The check mark needs to be held only when the
+power key is pressed, not during the reset.
 
 ## What the emulator showed
 

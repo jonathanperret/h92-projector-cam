@@ -30,7 +30,14 @@ pub struct Adc {
     pub battery: u32,
     /// For tests: it never finishes a conversion
     pub dead: bool,
+    /// Bit 15 of +0
+    on: bool,
+    /// What the input is at now, on its way to `value`. It starts from 0 when the converter is switched on. GUESS: on the camera it
+    /// was still rising some ms after the reset; from when on is not known
+    level: f64,
 }
+/// Seconds. Seen: 9.7 ms when all the keys are let go; with a key, by the conductances (`docs/hardware/camera/keys.md`)
+const TIME_CONSTANT: f64 = 9.7e-3;
 
 impl Default for Adc {
     fn default() -> Self {
@@ -41,6 +48,8 @@ impl Default for Adc {
             // GUESS: a full battery (above the highest step of the stock firmware's table at 0xB12C0, 495)
             battery: 512,
             dead: false,
+            on: false,
+            level: 0.0,
         }
     }
 }
@@ -59,15 +68,41 @@ impl Adc {
             (None, None) => self.battery,
         }
     }
+    /// For tests: the converter has been on for long.
+    pub fn settle(&mut self) {
+        (self.on, self.level) = (true, f64::from(self.value()));
+    }
+    /// The input goes to its value exponentially, the faster the more its keys conduct.
+    pub fn advance(&mut self, cycles: u64, hz: u64) {
+        if !self.on {
+            return;
+        }
+        let to = f64::from(self.value());
+        let left = self.level - to;
+        if left == 0.0 {
+            return;
+        }
+        if left.abs() < 0.5 {
+            self.level = to;
+            return;
+        }
+        // 1 + G = (4096 - battery) / (4096 - value)
+        let faster = f64::from(4096 - self.battery) / f64::from(4096 - self.value());
+        let seconds = cycles as f64 / hz as f64;
+        self.level = to + left * (-seconds * faster / TIME_CONSTANT).exp();
+    }
     pub fn read(&self, o: u32) -> Option<(u32, Model)> {
         match o {
             4 => Some((self.ctrl, Model::Modelled)),
-            8 => Some((self.value() << 4, Model::Guess)),
+            8 => Some(((self.level.round() as u32) << 4, Model::Guess)),
             _ => None,
         }
     }
     /// Conversions take no time.
     pub fn write(&mut self, o: u32, v: u32) -> Model {
+        if o == 0 {
+            self.on = v & 1 << 15 != 0;
+        }
         if o != 4 {
             return Model::Unmodelled;
         }
@@ -112,5 +147,22 @@ mod tests {
                 assert!(adc.value().abs_diff(v) <= 1, "{a} {b}: {}", adc.value());
             }
         }
+    }
+
+    /// As the first stage saw it on the camera, the check mark held at power-on: from 1505 to 2107 in some 1.7 ms
+    #[test]
+    fn rises() {
+        let mut adc = Adc {
+            button: Some(3),
+            on: true,
+            level: 1505.0,
+            ..Adc::default()
+        };
+        adc.advance(1_700 * 144, 144_000_000);
+        assert!((2050.0..2150.0).contains(&adc.level), "{}", adc.level);
+        for _ in 0..100 {
+            adc.advance(144_000, 144_000_000);
+        }
+        assert_eq!(adc.level, 2938.0);
     }
 }

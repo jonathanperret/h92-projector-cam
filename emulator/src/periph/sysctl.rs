@@ -14,6 +14,8 @@ pub struct SysCtl {
     /// +0x3C. The code waits for "not 0" around clock changes (BootROM 0x3B70, firmware 0x15DF4). 2 on the camera, with
     /// the stock firmware running (seen); tests of programs that wait set 0.
     pub power_state: u32,
+    /// +0x74
+    screen: u32,
 }
 
 /// Inputs of `power` that keep the camera supplied by themselves
@@ -44,6 +46,7 @@ impl Default for SysCtl {
             watchdog: 0,
             hungry: 0,
             power_state: 2,
+            screen: 0,
         }
     }
 }
@@ -51,6 +54,11 @@ impl Default for SysCtl {
 type R = Option<(u32, Model)>;
 
 impl SysCtl {
+    /// Bits 6 and 7 of +0x74, 0 after a reset: without them a program had a blank, lit screen (seen on the camera). GUESS: both are
+    /// needed, and the panel gets no picture, but its commands.
+    pub fn screen_on(&self) -> bool {
+        self.screen & 0xc0 == 0xc0
+    }
     /// Read in the BootROM (0x24D4) and the stock firmware (0x987DC): (18 MHz * n + 54 MHz) / 4, n = +0x5C bits 5-0.
     pub fn cpu_hz(&self) -> u64 {
         ((self.pll & 0x3f) as u64 * 18_000_000 + 54_000_000) / 4
@@ -83,6 +91,7 @@ impl SysCtl {
         match o {
             0x3c => Some((self.power_state, Model::Modelled)),
             0x5c => Some((self.pll, Model::Modelled)),
+            0x74 => Some((self.screen, Model::Modelled)),
             0x68 => Some((self.power, Model::Guess)),
             _ => None,
         }
@@ -91,6 +100,10 @@ impl SysCtl {
         match o {
             0x5c => {
                 self.pll = v;
+                Model::Modelled
+            }
+            0x74 => {
+                self.screen = v;
                 Model::Modelled
             }
             0x28 => {
