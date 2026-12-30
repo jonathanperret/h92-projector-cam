@@ -187,7 +187,7 @@ fn sample(sum: Q) -> i16 {
 
 /// 32 samples from the last 16 transforms. This takes about 40 % of the decoder's time.
 #[inline(never)]
-#[optimize(size)]
+#[cfg_attr(target_os = "none", optimize(size))]
 fn filter(memory: &[Q; 512], out: &mut [i16], step: usize) {
     let mut put = |at: usize, sum: Q| {
         if let Some(out) = out.get_mut(at * step) {

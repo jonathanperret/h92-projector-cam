@@ -374,6 +374,11 @@ mod camera {
     impl Speaker for Camera {
         fn open(&mut self, rate: u32) {
             Speaker::close(self);
+            // As it is in the file, but for what the keys' sounds need
+            let output = rate.max(avi::RATE);
+            if self.h.sound.output_rate() != output {
+                self.h.sound.set_output_rate(output);
+            }
             self.speaker = Some(self.h.sound.queue(rate as usize / 2, rate));
         }
         fn room(&self) -> usize {

@@ -895,3 +895,130 @@ fn a_file_that_is_no_video() {
         (3, Some(Settings::default().texts().not_played))
     );
 }
+
+/// Music, with three songs of 12 s, one that is none, and a story
+fn music() -> Test {
+    let song = crate::song::tests::a_song(20);
+    let files = [
+        ("MP3/b.mp3", &song[..]),
+        ("MP3/A.MP3", &song),
+        ("MP3/._A.MP3", &song),
+        ("MP3/c.Mp3", b"no song"),
+        ("MP3/notes.txt", b"no song"),
+        ("STORY/a story.mp3", &song),
+    ];
+    let files = files.map(|(n, d)| (n.to_string(), d.to_vec()));
+    let mut t = Test::with(Cable::None, true, files.into());
+    t.press(&[Right, Right, Right, Key::Ok]);
+    t.run(100);
+    assert_eq!((t.depth(), t.b.loud.opened), (2, 0));
+    t
+}
+const TWELVE: usize = 20 * 44_100 * 6 / 10;
+#[test]
+fn a_song_is_heard_whole_across_pauses() {
+    let mut t = music();
+    t.press(&[Key::Ok]);
+    for pause in [700, 1230, 4000] {
+        t.run(pause);
+        t.press(&[Key::Ok]);
+        let heard = t.b.loud.heard.len();
+        t.run(2000);
+        assert_eq!((t.b.loud.rate, t.b.loud.heard.len()), (0, heard));
+        t.press(&[Key::Ok]);
+    }
+    let mut whole = crate::song::tests::all(&crate::song::tests::a_song(20));
+    assert!(whole.len() >= TWELVE);
+    t.run(3000);
+    let heard = &t.b.loud.heard;
+    assert!(heard.len() > 9 * 44_100 && whole.starts_with(heard));
+    // Then the next one
+    t.run(5000);
+    whole.extend_from_within(..);
+    assert!(t.b.loud.heard.len() > TWELVE + 44_100 && whole.starts_with(&t.b.loud.heard));
+    assert_eq!((t.depth(), t.b.loud.rate), (3, 44_100));
+}
+#[test]
+fn from_song_to_song() {
+    let mut t = music();
+    t.press(&[Key::Ok]);
+    t.run(500);
+    let opened = t.b.loud.opened;
+    // Past the one that is none, to the story, which is the last
+    t.press(&[Right]);
+    t.run(200);
+    assert_eq!(t.b.loud.opened, opened + 1);
+    t.press(&[Right]);
+    t.run(1500);
+    assert_eq!((t.b.loud.opened, t.b.loud.rate), (opened + 1, 0));
+    t.run(700);
+    assert_eq!((t.b.loud.opened, t.b.loud.rate), (opened + 2, 44_100));
+    t.run(TWELVE as u64 / 44 + 1000);
+    assert_eq!((t.depth(), t.b.loud.rate), (2, 0));
+    // The list is at the last one played. Left: to the start of a song, or to the one before
+    t.press(&[Key::Ok]);
+    t.run(4000);
+    t.press(&[Left]);
+    t.run(300);
+    assert_eq!((t.b.loud.opened, t.b.loud.rate), (opened + 4, 44_100));
+    t.press(&[Left]);
+    t.run(300);
+    assert_eq!((t.b.loud.opened, t.b.loud.rate), (opened + 4, 0));
+    t.press(&[Power]);
+    assert_eq!(t.depth(), 2);
+}
+#[test]
+fn moves_in_a_song() {
+    let mut t = music();
+    t.press(&[Key::Ok]);
+    let heard = |t: &Test| t.b.loud.heard.len();
+    // One jump, and the key let go: the same song, 5 s further on
+    t.hold(Right, 560);
+    let before = heard(&t);
+    t.run(TWELVE as u64 / 44 - 5700);
+    assert!(heard(&t) - before > 5 * 44_100, "{}", heard(&t) - before);
+    assert_eq!(t.depth(), 3);
+    // Held for long: to the end and no further, then back to the start
+    let mut t = music();
+    t.press(&[Key::Ok]);
+    t.hold(Right, 2000);
+    t.hold(Left, 2000);
+    let before = heard(&t);
+    t.run(11_500);
+    assert!(heard(&t) - before > 11 * 44_100);
+    // The volume
+    let volume = t.get(Item::Volume);
+    t.press(&[Projector, Projector, Key::Shutter]);
+    assert_eq!(t.b.volume, volume + 1);
+}
+#[test]
+fn music_in_the_dark() {
+    let mut t = music();
+    let long: Vec<u8> = crate::song::tests::a_song(700);
+    t.b.files.files.insert("MP3/A.MP3".into(), long);
+    t.press(&[Key::Ok]);
+    assert_eq!(t.run(390_000), State::Running);
+    assert!(!t.b.light && t.b.loud.rate > 0);
+    // The key only lights the screen; a pause lets the camera go off
+    t.press(&[Key::Ok]);
+    assert!(t.b.light && t.b.loud.rate > 0);
+    t.press(&[Key::Ok]);
+    assert_eq!(t.run(301_000), State::Off);
+    assert_eq!(t.b.loud.rate, 0);
+}
+#[test]
+fn music_without_a_card() {
+    let mut t = music();
+    t.press(&[Key::Ok]);
+    t.run(500);
+    t.b.files.card = false;
+    t.run(1500);
+    assert_eq!((t.depth(), t.b.loud.rate), (2, 0));
+    t.press(&[Key::Ok]);
+    assert_eq!(t.depth(), 2);
+    t.b.files.card = true;
+    t.b.files.files.clear();
+    t.run(1500);
+    t.press(&[Key::Ok, Right]);
+    assert_eq!(t.depth(), 2);
+}

@@ -855,6 +855,112 @@ fn the_album_with_a_photo_of_48m() {
     shows_the_scene(&f, (0, 0), (320, 240));
 }
 
+fn mp3(name: &str) -> Vec<u8> {
+    std::fs::read(format!("{}/tests/mp3/{name}.mp3", env!("CARGO_MANIFEST_DIR"))).unwrap()
+}
+/// `times` times the sound of 0.6 s, without the first frame, which tells the length
+fn song(times: usize) -> Vec<u8> {
+    let sound = mp3("44k-stereo");
+    let first = mp3::Header::new(*sound.first_chunk().unwrap()).unwrap().bytes;
+    sound[first..].repeat(times)
+}
+/// Decoded here, for one loudspeaker
+fn decoded(song: &[u8]) -> Vec<i16> {
+    let (mut decoder, mut out) = (mp3::Decoder::new(), [0; 2304]);
+    let (mut at, mut all) = (0, vec![]);
+    while let Some(header) = song
+        .get(at..at + 4)
+        .and_then(|f| mp3::Header::new(f.try_into().unwrap()))
+    {
+        decoder.frame(&song[at..], &mut out).unwrap();
+        all.extend(
+            out.as_chunks::<2>()
+                .0
+                .iter()
+                .map(|[l, r]| ((*l as i32 + *r as i32) >> 1) as i16),
+        );
+        at += header.bytes;
+    }
+    all
+}
+
+/// Every sample of a song reaches the output as the decoder on the computer gives it
+#[test]
+fn music() {
+    let long = song(20);
+    let on_it = [
+        ("MP3/02 Un titre bien trop long pour l'écran.mp3", &long[..]),
+        ("MP3/01 Été.mp3", &long),
+        ("MP3/03 Broken.mp3", b"no song"),
+        ("MP3/04 Varies.mp3", &mp3("48k-joint-vbr")),
+        ("MP3/05 Tags.mp3", &mp3("16k-mono-tags")),
+        ("MP3/06 Low.mp3", &mp3("8k-mono")),
+        ("STORY/The fox.mp3", &long),
+    ];
+    let mut f = Firmware::with(Some(card(&on_it)), false, 0);
+    f.run(700);
+    f.press(&[RIGHT, RIGHT, RIGHT, OK]);
+    f.run(300);
+    f.picture("music-list");
+    f.0.m.take_sound();
+    f.press(&[OK]);
+    // The emulator keeps less than a second
+    let mut sound = vec![];
+    for _ in 0..12 {
+        f.run(250);
+        sound.extend(f.0.m.take_sound());
+    }
+    f.picture("music-plays");
+    // The timer's nearest
+    let near = |rate: u64, wanted: u64| rate.abs_diff(wanted) < wanted / 200;
+    assert!(near(f.0.m.bus.per.sound_rate().unwrap(), 44_100));
+    let expected = decoded(&long);
+    // From a moment at which the click of the key and the rise of the volume are over
+    let (from, count) = (22_050, 44_100);
+    let start = expected[from..from + 64].to_vec();
+    let at = sound
+        .windows(64)
+        .position(|w| w == start)
+        .expect("the song is not heard");
+    assert!(sound[at..at + count] == expected[from..from + count]);
+
+    f.press(&[OK]);
+    f.picture("music-paused");
+    f.run(300);
+    f.0.m.take_sound();
+    f.run(500);
+    assert!(f.0.m.take_sound().iter().all(|s| *s == 0));
+    f.press(&[OK]);
+    f.press(&[RIGHT]);
+    f.run(1000);
+    f.picture("music-long-title");
+    f.press(&[RIGHT]);
+    f.run(300);
+    f.picture("music-broken");
+    // By itself through the short ones, each at its rate
+    let mut rates = vec![];
+    for _ in 0..80 {
+        f.run(100);
+        rates.extend(f.0.m.bus.per.sound_rate());
+    }
+    rates.dedup();
+    println!("{rates:?}\n{}", f.0.said());
+    let last = &rates[rates.len() - 3..];
+    assert!(last.iter().zip([48_000, 16_000, 44_100]).all(|(r, w)| near(*r, w)));
+    f.picture("music-story");
+    f.power(200);
+    f.picture("music-list-after");
+    f.0.m.bus.per.sdc.card = Some(h92emu::periph::sdc::Card::new(card(&[])));
+    f.power(200);
+    f.press(&[OK]);
+    f.run(500);
+    let mut f = Firmware::with(Some(card(&[])), false, 0);
+    f.run(700);
+    f.press(&[RIGHT, RIGHT, RIGHT, OK]);
+    f.run(300);
+    f.picture("music-none");
+}
+
 #[test]
 fn apps_without_a_card() {
     let mut f = Firmware::app();
@@ -905,6 +1011,15 @@ fn mute() {
     f.run(1500);
     f.picture("mute-video");
     shows_the_scene(&f, (0, 0), (320, 240));
+    silent(&mut f);
+    // Music
+    let mut f = Firmware(Camera::with_app(Some(card(&[("MP3/A.MP3", &song(20))])), &elf));
+    f.run(700);
+    f.press(&[RIGHT, RIGHT, RIGHT, OK]);
+    f.run(300);
+    f.press(&[OK]);
+    f.run(1500);
+    f.picture("mute-music");
     silent(&mut f);
 }
 /// Sound was sent, and all of it was silence.

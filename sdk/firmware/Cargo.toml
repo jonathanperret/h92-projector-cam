@@ -24,6 +24,7 @@ mute = ["h92/mute", "launcher/mute"]
 critical-section.workspace = true
 h92 = { path = "../h92" }
 launcher = { path = "../launcher" }
+mp3 = { path = "../mp3" }
 
 [lints]
 workspace = true
