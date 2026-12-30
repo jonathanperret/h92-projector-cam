@@ -54,8 +54,7 @@ firmware. With that firmware running, turn interrupts off meanwhile, or its hand
 first (*read*).
 
 Sending takes **16.04 ms** (*seen*, twice), so 62 pictures a second at most. A program of ours
-started 91 a second by waiting for bit 0 of +0x2C0: it did not wait for the end of any. What a start
-does while a picture is on its way is not known.
+started 91 a second by waiting for bit 0 of +0x2C0: it did not wait for the end of any.
 
 **Example:** [square](../examples.md#square-draw-on-the-screen).
 
@@ -73,8 +72,23 @@ look the same.
 
 ## Timing
 
-The stock firmware starts a picture on each edge of external interrupt line 0, probably the panel's
-tearing-effect output (*inferred*). It has three frame buffers.
+**The panel refreshes 49.76 times a second**, every 20.10 ms, and tells it on `IOC12`, its
+tearing-effect output: the pin rises once per refresh and stays at 1 for 1.9 ms. External interrupt
+line 0 gets an edge each time, with the pin at 1 (*seen*, 24 periods, 20.08 to 20.10 ms; that the
+line is fed by this pin is *inferred* from it). The flag is bit 6 of `R_INT_KECON`
+([interrupts](interrupts.md)), and is set with the line's interrupt masked too (*seen*).
+
+The stock firmware starts a picture on each of these edges (*read*). It has three frame buffers.
+
+A picture takes 16.03 ms to send, less than a refresh. So one started at each edge gives 49.76
+pictures a second, probably without tearing (*inferred*, not looked at). More can be sent without
+waiting for the edge, up to 62 a second, but the panel does not show them all.
+
+**A start while a picture is on its way is ignored** (*seen*): a second one 4.98 ms after the first
+changed nothing, bit 19 of `R_PPU_IRQ_STATUS` came once, at 16.03 ms, and the next picture was sent
+as usual. To send another, wait for that bit.
+
+**Example:** [refresh](../examples.md#refresh-the-panels-pace).
 
 ## Image converter
 
@@ -127,8 +141,10 @@ and `R_PPU_ENABLE`, which the stock firmware also writes, are not looked at, nor
 program that leaves them out works there and may fail on the camera. Modes `0x8` and `0xA` do
 nothing.
 
-*Guesses*: the panel refreshes 60 times a second; the picture is read whole at the start; a start
-during a picture is ignored; mode `0xC` sets bit 19 after each picture. So is the random number: 15
+The panel refreshes 60 times a second there, **not 49.76 as on the camera**: to be corrected. A
+start during a picture is ignored, as on the camera.
+
+*Guesses*: the picture is read whole at the start; mode `0xC` sets bit 19 after each picture. So is the random number: 15
 bits, since the stock firmware divides it as a signed number and uses the remainder as a place in a
 table. With a register that kept its value, the falling-block game gave square pieces only (*run*).
 

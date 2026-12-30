@@ -16,6 +16,8 @@ const FROM_PERIPHERAL: u32 = 1 << 11 | 1 << 7 | 1 << 2;
 const PACED: u32 = 1 << 14;
 /// Bit 8, interrupt; bit 3 is set with it in every transfer of the stock firmware
 const INTERRUPT: u32 = 1 << 8 | 1 << 3;
+/// The longest time allowed, in `R_DMA0_MISC`; the BootROM's
+const PATIENCE: u32 = 0xFF << 4;
 const BURST_4: u32 = 1 << 16;
 const BURST_8: u32 = 2 << 16;
 
@@ -91,7 +93,7 @@ fn source(from: u32, to: u32, count: usize) -> u32 {
 
 type Handler = Cell<Option<fn()>>;
 static HANDLERS: Mutex<[Handler; 4]> = Mutex::new([const { Cell::new(None) }; 4]);
-/// Transfers whose end the interrupt has seen, on channels without a handler: [`Channel::done`] still tells it.
+/// Bits of `R_DMA_INT` that the interrupt has seen, for channels without a handler: [`Channel::done`] still tells them.
 static SEEN: Mutex<Cell<u8>> = Mutex::new(Cell::new(0));
 
 /// The interrupt of all channels.
@@ -103,7 +105,7 @@ fn serve() {
             let handler = HANDLERS.borrow(cs)[n].get();
             if handler.is_none() {
                 let seen = SEEN.borrow(cs);
-                seen.set(seen.get() | 1 << n);
+                seen.set(seen.get() | (status & 0x11 << n) as u8);
             }
             handler
         });
@@ -138,13 +140,26 @@ impl Channel {
     }
     /// Whether the transfer is over. Stays so until [`Channel::clear`] or the next start.
     pub fn done(&self) -> bool {
-        R_DMA_INT.any(1 << self.n) || critical_section::with(|cs| SEEN.borrow(cs).get() & 1 << self.n != 0)
+        self.status(0x11)
+    }
+    /// Whether the transfer that is over ran out of time ([`Channel::allow_longest`]).
+    pub fn failed(&self) -> bool {
+        self.status(0x10)
+    }
+    fn status(&self, bit: u8) -> bool {
+        let bit = bit << self.n;
+        // The register first: the interrupt moves the bits from there to the variable
+        R_DMA_INT.any(bit as u32) || critical_section::with(|cs| SEEN.borrow(cs).get() & bit != 0)
+    }
+    /// Gives each transfer the longest time that the channel can allow.
+    pub(crate) fn allow_longest(&self) {
+        self.reg(R_DMA0_MISC).modify(|v| v & !0xFF0 | PATIENCE);
     }
     pub fn clear(&self) {
         R_DMA_INT.write(0x11 << self.n);
         critical_section::with(|cs| {
             let seen = SEEN.borrow(cs);
-            seen.set(seen.get() & !(1 << self.n));
+            seen.set(seen.get() & !(0x11 << self.n));
         })
     }
     /// Calls `handler` in the interrupt at the end of each transfer. [`Channel::done`] tells nothing any more then.

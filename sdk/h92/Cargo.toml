@@ -14,11 +14,14 @@ test = false
 mute = ["gpcv2247f/mute"]
 
 [dependencies]
+fat = { path = "../fat" }
 gpcv2247f = { path = "../gpcv2247f" }
 critical-section.workspace = true
 embedded-hal.workspace = true
 embedded-graphics.workspace = true
 embedded-alloc.workspace = true
+usb-device.workspace = true
+usbd-serial.workspace = true
 
 [[example]]
 name = "hello"
@@ -34,6 +37,14 @@ test = false
 
 [[example]]
 name = "rows"
+test = false
+
+[[example]]
+name = "card_reader"
+test = false
+
+[[example]]
+name = "usb_serial"
 test = false
 
 [[example]]

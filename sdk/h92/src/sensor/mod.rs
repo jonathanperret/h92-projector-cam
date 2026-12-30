@@ -48,15 +48,22 @@ pub fn is_awake(i2c: &mut I2c) -> bool {
 /// Gives it its clock and switches the image processor's input on, for 20 ms. It answers from then on, until the camera
 /// is switched off. To read its registers only: [`Sensor::start`] does it by itself.
 pub fn awaken(i2c: &mut I2c) -> Result<(), I2cError> {
-    let old = [R_SYSTEM_CTRL, R_CSI_TG_CTRL1, R_SYSTEM_MIPI_CTRL].map(|r| (r, r.read()));
-    R_SYSTEM_CTRL.set(0x2900);
-    R_CSI_TG_CTRL1.set(0x4800);
-    // The bits above belong to the USB
-    R_SYSTEM_MIPI_CTRL.modify(|v| v & !0x1F | 0x19);
+    // The rest of the last one belongs to the USB, whose interrupt may change it meanwhile
+    let wake = [
+        (R_SYSTEM_CTRL, 0x2900, 0x2900),
+        (R_CSI_TG_CTRL1, 0x4800, 0x4800),
+        (R_SYSTEM_MIPI_CTRL, 0x1F, 0x19),
+    ];
+    let set = |r: Reg, mask: u32, v: u32| critical_section::with(|_| r.modify(|old| old & !mask | v));
+    let old = wake.map(|(r, mask, v)| {
+        let was = r.read() & mask;
+        set(r, mask, v);
+        (r, mask, was)
+    });
     sleep(Micros::from_millis(20));
     let answer = i2c.write(ADDRESS, &[]);
-    for (register, value) in old {
-        register.write(value);
+    for (register, mask, value) in old {
+        set(register, mask, value);
     }
     answer
 }

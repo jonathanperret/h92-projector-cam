@@ -5,6 +5,7 @@
 
 pub mod bus;
 pub mod cardimage;
+pub mod computer;
 pub mod cpu;
 pub mod debug;
 pub mod elf;

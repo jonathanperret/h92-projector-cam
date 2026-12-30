@@ -1,0 +1,13 @@
+[package]
+name = "fat"
+description = "Reads and writes FAT12, FAT16, FAT32 and exFAT volumes. No std, no heap, no dependencies"
+version.workspace = true
+edition = "2024"
+publish.workspace = true
+
+[lib]
+bench = false
+test = false
+
+[lints]
+workspace = true

@@ -23,6 +23,10 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [rtc](#rtc-the-time-of-day) | Beside the stock firmware, switched on at 01:11:41: 01:11:43, then 01:11:48 after 5.0 s | 01:11:41, then 01:11:46 after 5.0 s |
 | [square](#square-draw-on-the-screen) | The same, corrected after the camera | The square blinks in the middle of the screen, inverting the USB logo behind it; a picture takes 16.0 ms to send |
 | [turn](#turn-a-picture-turned) | Its sequence only: the converter writes nothing there yet | All seven modes right, each pixel compared; 1792 to 2048 cycles for 32 x 16 pixels |
+| [refresh](#refresh-the-panels-pace) | 60 Hz, a guess; a second start is ignored | **49.76 Hz**, every 20.10 ms; a second start 4.98 ms after the first is ignored, the picture takes 16.03 ms |
+| [tone](#tone-a-sound) | 8000 samples, each as computed, at 16000 a second | 16000.1 samples a second; everything put back. **Not listened to yet** |
+| [sprite](#sprite-a-small-picture-into-a-larger-one) | Its sequence only: rectangles are not modelled yet | **Rectangle, transparent colour and fill all right**, each of 864 pixels compared; 10752 to 13568 cycles for 512 pixels |
+| [forget](#forget-see-what-dma-wrote) | Nothing stale: it has no cache | With nothing done, 64 words of 64 read wrong, 996 of 1024, 3728 of 4096; **none after each of the three commands** |
 | [sensor](#sensor-which-image-sensor-is-it) | The same, corrected after the camera | Registers `0x09` to `0x0B`: `0x01`, `0x08`, `0x48`, a JX-H63P |
 | [projector](#projector-lamp-and-fan) | `IOC6` at 1 for 0.2000 s, then 1.0000 s | The same times; **the lamp lights, the fan turns, and the USB logo is projected** |
 | [backlight](#backlight-the-screens-light) | `IOC5` at 0, then at 1 again | The same, the pin reads as it is set; **the screen goes dark and comes back, the projection stays** |
@@ -44,6 +48,7 @@ python3 tools/examples.py sensor       # runs only when named
 python3 tools/examples.py projector    # the same; lights the lamp: keep eyes away from the lens
 python3 tools/examples.py backlight    # the same; the screen goes dark for 2 s, three times
 python3 tools/examples.py alternate    # the same; lights the lamp: keep eyes away from the lens
+python3 tools/examples.py tone         # the same; a soft sound for half a second
 python3 tools/ram/build.py             # after a change in a .s file
 ```
 
@@ -152,8 +157,7 @@ values of [each key](camera/keys.md).
 What the cache does (`R_CACHE_CTRL` = 3, as the stock firmware sets it):
 
 - **Source**: written through the cache just before, and DMA copied the new values, with no command
-  to the cache. The program makes other memory accesses before the copy starts, so this does not
-  show that a write is in the RAM at once: it may wait a little in the write buffer.
+  to the cache. [forget](#forget-see-what-dma-wrote) shows it with a copy that starts at once.
 - **Destination**: read before the copy, so it was in the cache, and **a normal read after the copy
   gave the old contents**, all 64 words. Read what DMA wrote through `0xA0000000`, or invalidate its
   cache lines first.
@@ -307,3 +311,74 @@ Turns a picture of 32 x 16 pixels, each one different, in the seven modes of the
 ```
 
 The picture is written, and the result read, through `0xA0000000`, without the cache.
+
+## refresh: the panel's pace
+
+Times 24 refreshes of the panel, then starts a picture while another is on its way.
+[refresh.s](../../tools/ram/examples/refresh.s), [display](soc/display.md#timing)
+
+```asm
+ack:    irq_off r2                      @ the flag of line 0 and no other
+        ldr     r0, [r4]
+        and     r0, r0, #0x3f
+        orr     r0, r0, #LINE0
+        str     r0, [r4]
+        irq_back r2
+        bx      lr
+```
+
+The stock firmware's handlers clear the flags that the program looks at, so it masks their two
+interrupts meanwhile, in the interrupt controller. The flags still come. At each edge it also reads
+`IOC12` and `IOC13`: the first was at 1 at all 25, the second at none, though it rose 24 times.
+
+## tone: a sound
+
+Plays 440 Hz for half a second, more softly than a key at the lowest volume.
+[tone.s](../../tools/ram/examples/tone.s), [audio](soc/audio.md#output)
+
+```asm
+        ldr     r0, =RATE
+        str     r0, [r7, #PRELOAD]
+        ldr     r0, =0x2060             @ run, no interrupt, always on, clock / 2
+        str     r0, [r7]
+        ldr     r0, [r4]
+        orr     r0, r0, #0xf
+        bic     r0, r0, #0x40
+        str     r0, [r4]
+```
+
+It refuses while another sound plays. The DMA channel is asked from the stock firmware's driver, as
+its tasks share the channels. The CPU writes the samples through the cache, with nothing done to it.
+`examples.py` plays it only when it is named.
+
+## sprite: a small picture into a larger one
+
+Copies 32 x 16 pixels into a picture of 48 x 18, whole, then without the transparent colour, then
+fills the same rectangle. [sprite.s](../../tools/ram/examples/sprite.s),
+[dma](soc/dma.md#copy-a-sprite)
+
+```asm
+        mov     r0, #W                          @ both in pixels
+        str     r0, [r4, #SPRITE_SIZE]
+        mov     r0, #TW
+        str     r0, [r4, #LINE_LEN]
+        ldr     r0, =KEY
+        str     r0, [r4, #TRANSPARENT]
+```
+
+## forget: see what DMA wrote
+
+Reads a copy made by DMA through the cache, which holds the old contents, after each of the three
+commands that make it forget them, and after none.
+[forget.s](../../tools/ram/examples/forget.s), [cache](soc/clocks-power.md#cache)
+
+```asm
+range:  ldr     r0, words
+        lsl     r0, r0, #2
+        str     r0, [r10, #INVALID_RANGE_SIZE]
+        orr     r0, r8, #GO
+        orr     r0, r0, #1
+        str     r0, [r10, #INVALID_RANGE_ADDR]
+```
+
+The copy also starts right after the last write of its source, and is right.

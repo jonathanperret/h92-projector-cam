@@ -2,13 +2,13 @@
 //! ../tools/test_write_flash.py. One request a line on standard input, one answer a line on standard output.
 use h92emu::image;
 use h92emu::machine::{Machine, Stop};
-use h92emu::periph::usb::In;
+use h92emu::periph::usb_host::{Failure, Outcome, Transfer};
 use std::io::{BufRead, Write};
 
 const USAGE: &str = "\
 usbhost FLASH [ROM]
   out HEX      a packet to the camera; answers: ok, or timeout if it does not take it
-  in N         up to N bytes from the camera; answers: ok HEX, stall, or timeout
+  in N         up to N bytes from the camera; answers: ok HEX, stall (which it clears), or timeout
   peek A N     N bytes of memory at A (hexadecimal numbers), without the camera's knowledge
   poke A HEX   changes the memory, likewise
   save FILE    the flash as it is now
@@ -20,6 +20,9 @@ const LOOP: u32 = 0xf000_37a8;
 /// The stock firmware's idle task (read)
 const IDLE: u32 = 0xb80;
 const PATIENCE: u64 = 400_000_000;
+/// The disk's endpoints (read)
+const TO_HOST: u8 = 0x81;
+const TO_DEVICE: u8 = 2;
 
 struct Host {
     m: Machine,
@@ -44,42 +47,45 @@ impl Host {
         }
         true
     }
+    /// Does a transfer, or gives it up: what had come by then.
+    fn transfer(&mut self, address: u8, t: Transfer) -> Outcome {
+        let id = self.m.bus.per.usb.host.submit(address, t);
+        if self.until(|m| m.bus.per.usb.host.done(id)) {
+            return self.m.bus.per.usb.host.outcome(id).unwrap();
+        }
+        let got = self.m.bus.per.usb.host.cancel(id);
+        Some(got).filter(|d| !d.is_empty()).ok_or(Failure::Timeout)
+    }
     fn receive(&mut self, n: usize) -> String {
-        let mut got = vec![];
-        loop {
-            if !self.until(|m| !m.bus.per.usb.to_host.is_empty()) {
-                return "timeout".into();
-            }
-            let q = &mut self.m.bus.per.usb.to_host;
-            match q.pop_front() {
-                Some(In::Packet(d)) => {
-                    let short = d.len() < 512;
-                    got.extend(d);
-                    if short || got.len() >= n {
-                        return format!("ok {}", hex(&got));
-                    }
-                }
-                _ if got.is_empty() => return "stall".into(),
-                _ => {
-                    q.push_front(In::Stall);
-                    return format!("ok {}", hex(&got));
+        match self.transfer(TO_HOST, Transfer::In(n)) {
+            Ok(d) => format!("ok {}", hex(&d)),
+            Err(Failure::Stall) => {
+                let clear = [2, 1, 0, 0, TO_HOST, 0, 0, 0];
+                match self.transfer(0, Transfer::Control(clear, vec![])) {
+                    Ok(_) => "stall".into(),
+                    Err(e) => format!("{e:?}"),
                 }
             }
+            Err(e) => format!("{e:?}").to_lowercase(),
+        }
+    }
+    /// Until the computer has configured the device
+    fn enumerate(&mut self) -> Result<(), String> {
+        self.m.plug_in_computer();
+        let done = |m: &Machine| m.bus.per.usb.host.device.is_some();
+        match self.until(done) {
+            true => Ok(()),
+            false => Err("the computer does not see the camera".into()),
         }
     }
     fn answer(&mut self, line: &str) -> Result<String, String> {
         let w: Vec<&str> = line.split_whitespace().collect();
         let number = |s: &str| u32::from_str_radix(s, 16).map_err(|e| e.to_string());
         Ok(match w[..] {
-            ["out", d] => {
-                self.m.bus.per.usb.send(&bytes(d)?);
-                self.m.bus.usb_transfer();
-                if self.until(|m| m.bus.per.usb.all_taken()) {
-                    "ok".into()
-                } else {
-                    "timeout".into()
-                }
-            }
+            ["out", d] => match self.transfer(TO_DEVICE, Transfer::Out(bytes(d)?, false)) {
+                Ok(_) => "ok".into(),
+                Err(e) => format!("{e:?}").to_lowercase(),
+            },
             ["in", n] => self.receive(n.parse().map_err(|_| "in N")?),
             ["peek", a, n] => {
                 let d = self.m.bus.peek(number(a)?, number(n)? as usize);
@@ -144,7 +150,7 @@ fn main() -> Result<(), String> {
     if h.m.run(PATIENCE, &[LOOP], |_| {}) != Stop::Breakpoint(LOOP) {
         return Err("the BootROM did not come to its USB mode: is the flash header valid?".into());
     }
-    h.m.bus.per.usb.connect();
+    h.enumerate()?;
     say("ready")?;
     for line in std::io::stdin().lock().lines() {
         let line = line.map_err(|e| e.to_string())?;

@@ -1,5 +1,5 @@
 //! Apps that work on pictures.
-use h92_app_tests::{close, App};
+use h92_app_tests::{App, close};
 
 /// Checks some pixels of the screen, each with its colour, within a tolerance.
 fn check(app: &App, pixels: &[(i32, i32, [u8; 3])], by: u8) {

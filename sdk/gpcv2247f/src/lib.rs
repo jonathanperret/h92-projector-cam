@@ -25,10 +25,12 @@ pub mod reg;
 pub mod regs;
 pub mod rtc;
 pub mod scaler;
+pub mod sdc;
 pub mod system;
 pub mod time;
 pub mod timer;
 pub mod uart;
+pub mod usb;
 
 pub use peripherals::Peripherals;
 

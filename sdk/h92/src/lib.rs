@@ -20,6 +20,7 @@
 #![cfg_attr(target_os = "none", no_std)]
 extern crate alloc;
 
+pub mod card;
 pub mod clock;
 pub mod image;
 pub mod keys;
@@ -32,6 +33,7 @@ pub mod screen;
 pub mod sensor;
 pub mod serial;
 pub mod sound;
+pub mod usb;
 
 pub use embedded_graphics;
 pub use gpcv2247f as chip;
@@ -42,7 +44,7 @@ pub use gpcv2247f::TimedOut;
 
 use gpcv2247f::i2c::I2c;
 use gpcv2247f::timer::Timer;
-use gpcv2247f::{gpio, Peripherals};
+use gpcv2247f::{dma, gpio, Peripherals};
 #[cfg(target_os = "none")]
 pub use rt::heap_free;
 
@@ -82,6 +84,9 @@ pub struct H92 {
     pub sensor: sensor::Sensor,
     /// The blue LED below the power button
     pub led: lamp::Led,
+    /// The socket, as a device of the computer at the other end of the cable
+    pub usb: usb::Usb,
+    pub card: card::Card,
     pub sound: sound::Sound,
     pub microphone: microphone::Microphone,
     /// Date and time
@@ -105,6 +110,7 @@ impl H92 {
             )
         };
         serial::start(p.uart1);
+        let card = card::Card::new(p.sdc0, dma::Channel::new(p.dma0), &p.pins);
         H92 {
             screen: screen::Screen::new(p.display, p.image_conv, &p.pins, light),
             keys: keys::Keys::new(p.adc),
@@ -112,6 +118,8 @@ impl H92 {
             images: image::Images::new(p.codec1, p.scaler0),
             sensor: sensor::Sensor::new(p.scaler1, p.codec0, (p.cdsp, p.mipi), sensor),
             led: lamp::Led::new(led),
+            usb: usb::Usb::new(p.usb),
+            card,
             sound: sound::Sound::new(p.dac, p.timer4, p.dma1),
             microphone: microphone::Microphone::new(p.mic, p.dma2),
             clock: clock::Clock::new(p.rtc, p.ext_rtc),

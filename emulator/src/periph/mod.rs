@@ -25,6 +25,7 @@ pub mod sysctl;
 pub mod timer;
 pub mod uart;
 pub mod usb;
+pub mod usb_host;
 
 use crate::log::Model;
 pub use dma::{Dma, End};
@@ -198,7 +199,12 @@ impl Peripherals {
         }
         let o = a & 0xffff;
         match a >> 16 {
-            0xd000 => self.sys.write(o, v),
+            0xd000 => {
+                if o == 8 {
+                    self.usb.transceiver(v);
+                }
+                self.sys.write(o, v)
+            }
             0xd010 => self.intc.write(o, v),
             0xd020 => {
                 if o == 0x304 && v & 1 != 0 {
