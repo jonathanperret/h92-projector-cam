@@ -28,11 +28,10 @@ python3 tools/check.py
 It looks for private details and for positions in photos, and runs rustfmt and the essential tests of
 what the commits change. [All tests](.github/workflows/tests.yml) run on GitHub after the push. They
 do not hold up a push or the publication of the pages: correct a failure there in a later push.
-GitHub sends no e-mail about one, and marks the run as successful all the same. Look at its jobs, or
-at the list of failures in its summary; `--log-failed` after `gh run view` prints what they say:
+A run with a failure shows as failed. This prints what failed in the latest finished run:
 
 ```bash
-gh run view "$(gh run list -w tests.yml -s completed -L 1 --json databaseId -q '.[].databaseId')"
+gh run view --log-failed "$(gh run list -w tests.yml -s completed -L 1 --json databaseId -q '.[].databaseId')"
 ```
 
 ## Documentation

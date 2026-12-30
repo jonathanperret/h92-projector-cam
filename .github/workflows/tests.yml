@@ -1,7 +1,5 @@
 # All tests, after each push to main. Nothing waits for them, neither a push nor the publication in page.yml.
 # Before a push: tools/check.py.
-# continue-on-error: a failure is shown in the run, but does not make the run fail, so nobody gets an e-mail.
-# The job `failures` lists the jobs that failed.
 # Not run here:
 # - tools/test_ram_write.py: it needs a camera
 # - every_sample_as_the_original in sdk/tests/tests/mp3.rs (ignored): it needs a library that is not in the repository
@@ -34,7 +32,6 @@ jobs:
   lint:
     name: rustfmt and clippy
     runs-on: ubuntu-latest
-    continue-on-error: true
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -64,7 +61,6 @@ jobs:
   emulator:
     name: Emulator
     runs-on: ubuntu-latest
-    continue-on-error: true
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -84,7 +80,6 @@ jobs:
     name: The stock firmware's card update
     if: inputs.card_update
     runs-on: ubuntu-latest
-    continue-on-error: true
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
@@ -95,7 +90,6 @@ jobs:
   sdk-units:
     name: SDK, unit tests and rules of the games
     runs-on: ubuntu-latest
-    continue-on-error: true
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -113,7 +107,6 @@ jobs:
   sdk:
     name: SDK in the emulator, part ${{ matrix.part }}
     runs-on: ubuntu-latest
-    continue-on-error: true
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -154,7 +147,6 @@ jobs:
   doom:
     name: DOOM, ${{ matrix.what }}
     runs-on: ubuntu-latest
-    continue-on-error: true
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -181,7 +173,6 @@ jobs:
   python:
     name: Tools in Python
     runs-on: ubuntu-latest
-    continue-on-error: true
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -210,7 +201,6 @@ jobs:
   page:
     name: Emulator page and hardware reference
     runs-on: ubuntu-latest
-    continue-on-error: true
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -232,26 +222,3 @@ jobs:
           echo "5222beabd3e37dc5be0d18ff99b79058469354db5c220153a1b92db5ba12be89  mdbook.tar.gz" | sha256sum --check
           tar -xzf mdbook.tar.gz -C ~/.cargo/bin mdbook
       - run: emulator/site.sh site
-
-  failures:
-    name: List of failures
-    # Every job above. Their results in `needs` may be without the failures, because of continue-on-error: the steps have them
-    needs: [lint, emulator, card-update, sdk-units, sdk, doom, python, page]
-    if: always()
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    timeout-minutes: 5
-    steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq '
-            .jobs[] | select(.status == "completed")
-            | select((.conclusion | IN("success", "skipped") | not) or any(.steps[]; .conclusion == "failure"))
-            | "- [\(.name)](\(.html_url)): \([.steps[] | select(.conclusion == "failure") | .name] | join(", "))"')
-          if [ -n "$jobs" ]; then
-            printf '## Failed\n\n%s\n' "$jobs" >> "$GITHUB_STEP_SUMMARY"
-            echo "::warning::Some jobs failed: see the summary"
-          else
-            echo 'All jobs ended well.' >> "$GITHUB_STEP_SUMMARY"
-          fi
