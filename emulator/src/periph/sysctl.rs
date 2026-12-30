@@ -50,6 +50,14 @@ impl SysCtl {
     pub fn advance(&mut self, cycles: u64) {
         self.hungry += cycles;
     }
+    /// The firmware has given up the 3.3 V supply: the camera is off to its owner, even if the chip still runs.
+    pub fn given_up(&self) -> bool {
+        self.off
+    }
+    /// Something in the USB socket gives power
+    pub fn plugged_in(&self) -> bool {
+        self.power & CHARGER != 0
+    }
     pub fn watchdog_on(&self) -> bool {
         self.watchdog & WATCHDOG_ON != 0
     }

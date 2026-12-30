@@ -274,9 +274,15 @@ fn main() {
     );
     let state = |pin| if m.bus.per.drives(pin) { "on" } else { "off" };
     eprintln!(
-        "screen light {}, projector {}",
+        "screen light {}, projector {}, power light {}",
         state(pins::BACKLIGHT),
-        state(pins::PROJECTOR)
+        state(pins::PROJECTOR),
+        match (m.bus.per.blue_led(), m.bus.per.red_led()) {
+            (true, true) => "purple",
+            (true, false) => "blue",
+            (false, true) => "red",
+            (false, false) => "off",
+        }
     );
     let sdc = &m.bus.per.sdc;
     if sdc.card.is_some() {

@@ -251,6 +251,7 @@ pub extern "C" fn h92_cable(kind: u32) {
         w.cable = if kind == 0 { 0 } else { CABLE };
         if let Some(m) = &mut w.machine {
             m.bus.per.usb.computer = kind == 2;
+            m.bus.per.sys.power = m.bus.per.sys.power & !CABLE | w.cable;
         }
     })
 }
@@ -295,13 +296,18 @@ pub extern "C" fn h92_pictures() -> u32 {
     with(|w| w.machine.as_ref().map_or(0, |m| m.bus.screen.count as u32))
 }
 
-/// What is lit: bit 0 the screen, bit 1 the projector, which shows the same picture
+/// What is lit: bit 0 the screen, bit 1 the projector, which shows the same picture; bits 2 and 3 the blue and the red
+/// LED. The red one counts while the camera is off, too.
 #[no_mangle]
 pub extern "C" fn h92_lights() -> u32 {
     with(|w| {
         w.machine.as_ref().map_or(0, |m| {
-            let lit = |pin| m.bus.per.drives(pin) as u32;
-            lit(pins::BACKLIGHT) | lit(pins::PROJECTOR) << 1
+            let per = &m.bus.per;
+            let lit = |pin| per.drives(pin) as u32;
+            lit(pins::BACKLIGHT)
+                | lit(pins::PROJECTOR) << 1
+                | (per.blue_led() as u32) << 2
+                | (per.red_led() as u32) << 3
         })
     })
 }

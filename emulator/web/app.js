@@ -28,6 +28,9 @@ const show = {
       $(id).classList.toggle("unlit", !lit);
       $(id + "-state").textContent = lit ? "on" : "off";
     });
+    const led = lights >> 2;   // bit 0 blue, bit 1 red
+    document.querySelector(".skin").dataset.led = ["dark", "blue", "red", "purple"][led];
+    $("led-state").textContent = ["dark", "blue (on)", "red (charging)", "purple (on, charging)"][led];
   },
   log(m) {
     const e = $("log"), follow = e.scrollTop + e.clientHeight > e.scrollHeight - 20;

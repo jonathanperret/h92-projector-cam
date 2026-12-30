@@ -106,6 +106,52 @@ fn key_restarts_a_camera_on_its_charger() {
     c.run_to("deamon : usb DCIN", 4.0);
 }
 
+/// Blue follows the firmware, red the charger, with the camera on or off.
+#[test]
+fn power_light() {
+    let light = |c: &Camera| (c.m.bus.per.blue_led(), c.m.bus.per.red_led());
+    let mut c = Camera::new(DATE, Some(&[]));
+    c.switch_on();
+    assert_eq!(light(&c), (true, false));
+    // A recording: the blue one changes every second
+    c.press(&[RIGHT]);
+    c.open();
+    c.press(&[12]);
+    let mut changes = 0;
+    let mut before = light(&c).0;
+    for _ in 0..100 {
+        c.run(0.05);
+        changes += (light(&c).0 != before) as u32;
+        before = light(&c).0;
+    }
+    assert!((4..=5).contains(&changes), "{changes}");
+    c.press(&[12]);
+    c.run(1.0);
+    c.m.bus.per.sys.power = CHARGER;
+    c.run(3.0);
+    assert_eq!(light(&c), (true, true));
+    // Off with the charger in, and then without
+    c.m.bus.per.sys.power = CHARGER | 1;
+    c.run(3.0);
+    c.m.bus.per.sys.power = CHARGER;
+    c.run(1.0);
+    assert_eq!(light(&c), (false, true));
+    c.m.bus.per.sys.power = 0;
+    assert_eq!(c.go(1.0), Stop::Off);
+    assert_eq!(light(&c), (false, false));
+
+    // The charger comes while the camera is off
+    let mut c = Camera::new(DATE, None);
+    c.m.bus.per.sys.power = CHARGER;
+    c.run(1.0);
+    assert_eq!(light(&c), (false, true));
+    // Off without a charger
+    let mut c = Camera::new(DATE, None);
+    c.switch_on();
+    c.switch_off();
+    assert_eq!(light(&c), (false, false));
+}
+
 #[test]
 fn empty_battery_switches_off() {
     let mut c = Camera::new(DATE, None);

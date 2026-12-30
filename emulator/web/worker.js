@@ -23,10 +23,16 @@ const pace = () => { start = performance.now() / 1000; begun = h.h92_seconds(); 
 function now(state, more) {
   if (on && !state) passed += h.h92_seconds();
   on = state;
-  shown = lights = 0;
+  shown = lights = 0;   // as the page takes them to be
   pace();
   log();
   postMessage({ on, ...more });
+  shine();
+}
+const RED = 8;   // the only light of a camera that is off
+function shine() {
+  const lit = on ? h.h92_lights() : h.h92_lights() & RED;
+  if (lit !== lights) postMessage({ lights: lights = lit });
 }
 // Its clock catches up with this computer's, also with what it lost by running too slowly
 function sleep() {
@@ -56,6 +62,7 @@ const actions = {
     if (!h) return;
     h.h92_cable(cable);
     if (cable && !on) power(true, 0);
+    shine();
   },
   sound: (m) => { sounding = m.sound; },
   card(m) {
@@ -99,8 +106,7 @@ function loop() {
     const picture = get(0);
     if (picture.length === 320 * 240 * 4) postMessage({ picture }, [picture.buffer]);
   }
-  const lit = h.h92_lights();
-  if (lit !== lights) postMessage({ lights: lights = lit });
+  shine();
   log();
   const sound = get(2);
   if (sounding && sound.length) postMessage({ sound, rate: h.h92_sound_rate() }, [sound.buffer]);

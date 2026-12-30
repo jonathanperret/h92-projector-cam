@@ -3,40 +3,45 @@
        its measurements come from is in ../README.md. The screen's place is x 347, y 252, 344 by 258. -->
   <defs>
     <linearGradient id="shell" x2="0" y2="1">
-      <stop offset="0" stop-color="#e6eef4"/><stop offset=".55" stop-color="#d9e4ec"/><stop offset="1" stop-color="#c2d1dc"/>
+      <stop offset="0" stop-color="#dde9ee"/><stop offset=".55" stop-color="#cddde4"/><stop offset="1" stop-color="#b2c6d0"/>
     </linearGradient>
     <linearGradient id="cap">
-      <stop offset="0" stop-color="#17389a"/><stop offset=".6" stop-color="#2450c4"/><stop offset="1" stop-color="#1b40ab"/>
+      <stop offset="0" stop-color="#142f86"/><stop offset=".6" stop-color="#2047b4"/><stop offset="1" stop-color="#193b9d"/>
     </linearGradient>
     <g id="side">
       <path d="M69 187Q40 190 22 240Q-15 390 14 510Q24 560 38 568H80V230Z" fill="url(#cap)"/>
-      <path d="M69 187Q44 206 34 262Q12 400 34 530Q38 556 42 568H80V230Z" fill="#15338a"/>
-      <!-- strap lug: its hole is not seen from behind -->
+      <path d="M69 187Q44 206 34 262Q12 400 34 530Q38 556 42 568H80V230Z" fill="#122c78"/>
+      <!-- strap lug, open at the top -->
       <path d="M78 200Q98 190 97 172Q90 162 91 150Q92 138 104 138H163Q175 138 176 150V170Q180 184 196 184L190 210H78Z"
-        fill="#d3dfe8" stroke="#a9bccb" stroke-width="1.5"/>
-      <path d="M104 138H163Q175 138 176 150Q134 160 91 150Q92 138 104 138Z" fill="#e4ecf2"/>
-      <path d="M112 143H156" stroke="#97abba" stroke-width="5" stroke-linecap="round"/>
+        fill="#c8d9e0" stroke="#9db3be" stroke-width="1.5"/>
+      <path d="M104 138H163Q175 138 176 150Q134 160 91 150Q92 138 104 138Z" fill="#dfeaef"/>
+      <ellipse cx="134" cy="146" rx="25" ry="5.5" fill="#8ea9b5"/>
+      <path d="M111 148Q134 156 157 148Q134 152 111 148Z" fill="#6f8b98"/>
     </g>
   </defs>
   <use href="#side"/>
   <use href="#side" transform="matrix(-1 0 0 1 1040 0)"/>
   <!-- vented dome -->
-  <path d="M430 42L434 20Q437 3 458 3H582Q603 3 606 20L610 42Z" fill="#d0dce5" stroke="#a9bccb" stroke-width="1.5"/>
-  <path d="M435 16Q440 3 458 3H582Q600 3 605 16Z" fill="#e4ecf2" stroke="#a9bccb" stroke-width="1.5"/>
-  <path d="M444 21V36M458 20V36M472 20V36M486 19V36M500 19V36M513 19V36M527 19V36M540 19V36M554 19V36M568 20V36M582 20V36M596 21V36"
-    stroke="#7f96a7" stroke-width="5.5" stroke-linecap="round"/>
+  <path d="M430 42L434 20Q437 3 458 3H582Q603 3 606 20L610 42Z" fill="#c6d7df" stroke="#9db3be" stroke-width="1.5"/>
+  <path d="M435 16Q440 3 458 3H582Q600 3 605 16Z" fill="#dfeaef" stroke="#9db3be" stroke-width="1.5"/>
+  <path d="M443 22V36M454 21V36M468 20V36M572 20V36M586 21V36M597 22V36" stroke="#a3b9c4" stroke-width="5"/>
+  <path d="M484 19V37M502 19V37M520 19V37M538 19V37M556 19V37" stroke="#3c4e58" stroke-width="5.5" stroke-linecap="round"/>
   <!-- body -->
-  <path fill="url(#shell)" stroke="#a9bccb" stroke-width="1.5" d="M68 188C120 196 160 194 188 184C240 166 296 132 342 110C364 100 368 92 372 80L382 52
+  <path fill="url(#shell)" stroke="#9db3be" stroke-width="1.5" d="M68 188C120 196 160 194 188 184C240 166 296 132 342 110C364 100 368 92 372 80L382 52
     Q387 38 406 38H634Q653 38 658 52L668 80C672 92 676 100 698 110C744 132 800 166 852 184C880 194 920 196 972 188
     Q997 290 997 380Q997 480 1002 571Q920 573 832 577C720 590 640 615 520 615C400 615 320 590 208 577Q120 573 38 571
     Q43 480 43 380Q43 290 68 188Z"/>
-  <path d="M382 52Q387 38 406 38H634Q653 38 658 52Q520 44 382 52Z" fill="#e4ecf2"/>
-  <path d="M372 82C450 102 590 102 668 82" fill="none" stroke="#b3c4d0" stroke-width="4" stroke-linecap="round"/>
+  <path d="M382 52Q387 38 406 38H634Q653 38 658 52Q520 44 382 52Z" fill="#dfeaef"/>
+  <path d="M372 82C450 102 590 102 668 82" fill="none" stroke="#a6bcc7" stroke-width="4" stroke-linecap="round"/>
   <path d="M39 555Q120 558 208 562C320 575 400 600 520 600C640 600 720 575 832 562Q920 558 1001 555L1002 571
-    Q920 573 832 577C720 590 640 615 520 615C400 615 320 590 208 577Q120 573 38 571Z" fill="#a5b8c6" opacity=".6"/>
-  <!-- the rear cover's raised frame and its glass -->
-  <rect x="257" y="208" width="526" height="352" rx="34" fill="#bccbd7"/>
-  <rect x="260" y="209" width="520" height="343" rx="31" fill="#f1f6fa"/>
-  <rect x="270" y="221" width="500" height="320" rx="20" fill="#0b0c10"/>
-  <path d="M290 221H460L382 541H290Q270 541 270 521V241Q270 221 290 221Z" fill="#fff" opacity=".07"/>
+    Q920 573 832 577C720 590 640 615 520 615C400 615 320 590 208 577Q120 573 38 571Z" fill="#96acb8" opacity=".6"/>
+  <!-- where the rear part meets the shell -->
+  <path d="M54 225C130 220 210 198 290 168C370 136 440 114 520 114S670 136 750 168C830 198 910 220 986 225"
+    fill="none" stroke="#8fa7b3" stroke-width="2"/>
+  <!-- its raised frame and its glass -->
+  <path d="M250 214C330 190 420 178 520 178S710 190 790 214Z" fill="#e3edf1" opacity=".55"/>
+  <rect x="256" y="213" width="526" height="348" rx="32" fill="#a9bec9"/>
+  <rect x="259" y="214" width="520" height="339" rx="29" fill="#e3edf1"/>
+  <rect x="266" y="220" width="506" height="327" rx="22" fill="#0b0c10"/>
+  <path d="M288 220H458L380 547H288Q266 547 266 525V242Q266 220 288 220Z" fill="#fff" opacity=".06"/>
 </svg>

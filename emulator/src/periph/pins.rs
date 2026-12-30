@@ -11,10 +11,20 @@
 //! The firmware knows one panel only: one table of commands (up to 0xB219C), sent once at the start with one chip
 //! select, and one stream of pictures. So the projector's panel is on the same bus (inferred); it shows what the
 //! screen shows (seen).
+//!
+//! IOC7, the device "led" (0x20130, 0x20160): 1 from 0.3 s after the start, 0 for 0.4 s when a photo is taken, one
+//! second 0 and one second 1 while a video is recorded (run); it blinks during an update too (read). The blue LED at
+//! the power key (inferred). The firmware leaves the pin at 1 when it switches off (run), and with a charger in, the
+//! chip still runs then; on the camera only the red LED is lit (seen). So the blue one needs the 3.3 V too (inferred).
+//!
+//! The red LED: no pin changes when a charger comes or goes (run), and it is lit with the camera off (seen). So the
+//! charger chip drives it (inferred): the TP4056's data sheet has a red LED on its output CHRG, lit while it charges.
+//! GUESS: the battery here never fills up, so the red LED stays lit; and a computer charges like a charger.
 use super::Peripherals;
 
 pub const BACKLIGHT: u32 = 0x25;
 pub const PROJECTOR: u32 = 0x26;
+pub const LED: u32 = 0x27;
 
 const OUTPUT: u32 = 0xc000_0004;
 const DIRECTION: u32 = 0xc000_0008;
@@ -24,5 +34,12 @@ impl Peripherals {
     pub fn drives(&self, pin: u32) -> bool {
         let port = 0x20 * (pin >> 4);
         (self.latched(OUTPUT + port) & self.latched(DIRECTION + port)) >> (pin & 15) & 1 != 0
+    }
+    /// The two LEDs shine through one hole, purple when both are lit (seen).
+    pub fn blue_led(&self) -> bool {
+        self.drives(LED) && !self.sys.given_up()
+    }
+    pub fn red_led(&self) -> bool {
+        self.sys.plugged_in()
     }
 }
