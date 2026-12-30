@@ -29,7 +29,7 @@
 - [Sound](soc/audio.md)
 - [Camera input](soc/camera-input.md)
 - [JPEG codecs](soc/jpeg.md)
-- [Picture scalers](soc/scaler.md)
+- [Scalers](soc/scaler.md)
 
 # Use and checks
 

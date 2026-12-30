@@ -13,10 +13,10 @@ and one of its header files names the registers. Many are the same here, but not
 [the Generalplus SDK](#the-generalplus-sdk).
 
 **How far it goes.** Most of what a game needs is checked on the camera: drawing, buttons, sound,
-time, copying pictures, the projector, the memory card. The JPEG codecs and the scalers are
-described mostly from the code of the stock firmware. The largest gap is the image processor.
-[coverage](coverage.md) says it need by need and peripheral by peripheral, and
-[open-questions](open-questions.md) lists what is left to test.
+time, copying images, the projector, the memory card. The JPEG codecs and the scalers are described
+mostly from the code of the stock firmware. The largest gap is the image processor.
+[coverage](coverage.md) lists it by need and by peripheral, and [open-questions](open-questions.md)
+lists what is left to test.
 
 ## What is where
 
@@ -29,12 +29,12 @@ described mostly from the code of the stock firmware. The largest gap is the ima
 | [boot](soc/boot.md) | BootROM, image header, startup straps |
 | [clocks-power](soc/clocks-power.md) | CPU clock, watchdog, SDRAM, real-time clock, power inputs, cache |
 | [interrupts](soc/interrupts.md) | Controller, list of the lines |
-| [gpio](soc/gpio.md) | Pins |
+| [gpio](soc/gpio.md) | GPIO, pin multiplexing |
 | [timers](soc/timers.md), [dma](soc/dma.md), [adc](soc/adc.md), [uart](soc/uart.md), [i2c](soc/i2c.md) | The small peripherals |
 | [spi-flash](soc/spi-flash.md), [sd](soc/sd.md), [usb](soc/usb.md) | Flash, memory card, USB |
-| [display](soc/display.md), [audio](soc/audio.md) | Picture and sound output |
-| [camera-input](soc/camera-input.md) | MIPI input, image processor, how photos and videos are made |
-| [jpeg](soc/jpeg.md), [scaler](soc/scaler.md) | JPEG codecs, picture scalers and their pixel formats |
+| [display](soc/display.md), [audio](soc/audio.md) | TFT controller and rotation engine; sound output and input |
+| [camera-input](soc/camera-input.md) | MIPI input, image processor, exposure and white balance |
+| [jpeg](soc/jpeg.md), [scaler](soc/scaler.md) | JPEG codecs, scalers and their pixel formats |
 
 **The camera**: what is true of the H92. Another device with this chip has other parts and pins.
 
@@ -135,10 +135,10 @@ Trees of the maker's software kit are public on GitHub, put there by users. Each
 
 | | |
 |---|---|
-| Same address, same use | Pins, flash controller, timers, time bases, real-time clock, serial port 1, I2C, system (clock, watchdog, power keys), interrupts, DMA, display, cache, JPEG codec (one there, `0xD0700000`) |
-| Same registers at another address | ADC (`0xC00C0000` there), sound output (`0xC00D0000`), SPI (`0xC0080000`, `0xC0090000`), memory card (`0xC00A0000`), external real-time clock (`0xC0090000`) |
-| Different | Set-up of the SDRAM, DMA request numbers, some registers of the display, the scalers from +0x28 on |
-| Absent there | Image converter (`0xC0240000`), USB at `0xD1100000`, `0xD0F00000` |
+| Same address, same use | GPIO, flash controller, timers, time bases, real-time clock, serial port 1, I2C, system (clock, watchdog, power buttons), interrupts, DMA, display, cache, JPEG codec (the Generalplus SDK has only one, at `0xD0700000`) |
+| Same registers at another address, given here as in the Generalplus SDK | ADC (`0xC00C0000`), sound output (`0xC00D0000`), SPI (`0xC0080000`, `0xC0090000`), memory card (`0xC00A0000`), external real-time clock (`0xC0090000`) |
+| Different registers or values | Initialisation of the SDRAM, DMA request numbers, some registers of the display, the scalers from +0x28 on |
+| Absent from the Generalplus SDK | Rotation engine at `0xC0240000`, USB at `0xD1100000`, MIPI input at `0xD0F00000` |
 
 So take a name or a bit from there only when the use in the stock firmware fits, and check it on the
 camera. The trees state no licence: link to them, and do not copy their files here.
