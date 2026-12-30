@@ -1,85 +1,60 @@
-# Disk, webcam, serial port and loader in one USB device
+# Webcam, disk and link in one USB device
 
-The design of our own composite device, for the SDK and [our firmware](../../sdk/firmware/README.md).
-*Seen*, *read* and *inferred* are those of the [hardware reference](../hardware/README.md); *to try*
+The design of our own composite device, for the SDK and
+[our firmware](../../sdk/firmware/README.md). *Seen*, *read* and *inferred* are those of the [hardware reference](../hardware/README.md); *to try*
 is something that only the camera or a computer can tell. The registers are in
 [usb.md](../hardware/soc/usb.md).
 
 ## What there is to share
 
 On 2026-12-30, at full speed, a probe on the camera passed data through these endpoints and no
-others (*seen*): 0; 1 in and 2 out, bulk; 6 in, interrupt. The pairs 8, 9 and 10, 11 are **not there**:
-their registers read 0 and nothing passes. The stock webcam uses 5 in, isochronous (*seen*).
+others (*seen*): 0; 1 in and 2 out, bulk; 6 in, interrupt. The pairs 8, 9 and 10, 11 are
+**not there**: their registers read 0 and nothing passes. The stock webcam uses 5 in, isochronous
+(*seen*).
 
 | Endpoint | Use here |
 |---|---|
 | 0 | Requests of the classes, and [the link](#the-link) |
-| 1 in, 2 out | The disk **or** the serial port |
-| 3 in, interrupt, 64 | Free: a log, see [below](#other-ways-for-a-serial-port) |
+| 1 in, 2 out | The disk |
+| 3 in, interrupt, 64 | Free |
 | 4 in, interrupt, 32 | Free |
 | 5 in, isochronous | The webcam's pictures |
-| 6 in, interrupt, 8 | The serial port's notifications |
-| 7 in, isochronous | Free: the microphone, later |
+| 6 in, interrupt, 8 | Free |
+| 7 in, isochronous | The microphone |
 
 So the camera can receive data in two ways only: endpoint 2, and control requests.
 
-## Can a serial port stand beside the disk?
+## One device, always the same
 
-**Not a true one, in both directions.** The disk needs a bulk pair, a standard serial port (CDC-ACM)
-too, and there is one:
+| Interface | Function |
+|---|---|
+| 0 | Webcam: video control |
+| 1 | Webcam: video streaming, endpoint 5 |
+| 2, 3 | Microphone: audio control, audio streaming, endpoint 7 |
+| next | Disk, endpoints 1 and 2 |
+| last | The link |
 
-- **macOS** (*read*, Apple's AppleUSBCDCDriver, `AppleUSBCDCACMData::allocateResources`; the source
-  is of 2021 at the latest, macOS now has a closed version): the port is made only if the data
-  interface has a pipe of type bulk in **and** one of type bulk out. Interrupt pipes are not taken.
-- **Linux** (*read*, `cdc-acm.c`): two endpoints in the data interface, bulk or interrupt.
-- **The disk** needs both on Linux (*read*, `get_pipes` in `usb/storage/usb.c`), also for the older
-  protocol whose commands go by control requests.
-- **The same endpoint in two interfaces** is forbidden by the USB 2.0 specification, but for
-  the alternate settings of one interface (its text was not looked up). Linux leaves the second one
-  out (*read*, `config_endpoint_is_duplicate` in `usb/core/config.c`).
-- **Two configurations, or alternate settings**: no system changes them by itself, and to ask for
-  the other one takes a program with more rights than a user has, on Linux at least.
-
-## The two arrangements
-
-The device is one of these, and changes between them by leaving the bus and coming back:
-
-| Interface | With the disk | With the serial port |
-|---|---|---|
-| 0 | Video control | Video control |
-| 1 | Video streaming, endpoint 5 | Video streaming, endpoint 5 |
-| 2 | Disk, endpoints 1 and 2 | Serial port, control, endpoint 6 |
-| 3 | The link | Serial port, data, endpoints 1 and 2 |
-| 4 | | The link |
-
-- With a card in: the disk. Without one: the serial port, since a disk would be empty. A key, or a
-  request from the computer over the link, changes over.
+- The disk is there without a card too: it says that it has no medium.
 - Interface 1 must be the video's: the stock firmware looks for the setting in bits
   7:4 of `rEPIFALTIF`, those of interface 1, and tells the controller no packet size anywhere
   (*read*). So the controller has its table built in (*inferred*): 256, 512 and 1024 bytes for the
   settings 1, 2 and 3, as in the stock firmware's descriptor. At full speed that firmware gives 512
-  for setting 3 too; ours leaves it out.
+  for setting 3 too; ours leaves it out. For sound it looks at bits 15:12, interface 3 (*read*).
+- Without the microphone, the disk is interface 2 and the link 3: a program finds the link by its
+  class, not by its number.
 - The device's class is `0xEF`, 2, 1, with interface association descriptors: macOS and Windows need
-  them to keep the two interfaces of a function together.
+  them to keep the interfaces of a function together.
+- All functions work in the USB interrupt, from `h.usb.connect()` on. How one is added is at the top
+  of [composite.rs](../../sdk/h92/src/usb/composite.rs).
 
 ### The link
 
-A vendor interface (class `0xFF`) without endpoints, which works by control requests in both
-arrangements: text both ways, the change of arrangement, and the loader. libusb reaches it on macOS
-without root (*seen* with the probe, whose interface was the only one; beside a mounted disk: *to
-try*). **Beside the disk the text needs a program on the computer**,
-[usb_link.py](../../tools/usb_link.py), which makes a pseudo-terminal of it: any terminal program
-can open that, but it is not a port that the system finds by itself.
-
-### Other ways for a serial port
-
-| Way | Why not now |
-|---|---|
-| A port that only prints, beside the disk: endpoint 3 described as bulk in, which on the bus is the same as interrupt in at full speed, and an endpoint out that does not exist | It has a chance with macOS and needs no program there. But what the computer types is never taken, and a program that closes the port may hang on that (*to try*). Not at high speed, where bulk packets have 512 bytes |
-| A disk that only reads, with its commands by control requests, and the pair for the serial port | The disk is there to put files on the card. Linux wants a bulk pair for it anyway |
-| No disk | Loses more than it gives |
-
-**Recommended**: the two arrangements, with the link in both.
+A vendor interface (class `0xFF`, subclass `0x92`) without endpoints, which works by control
+requests: what the app prints, text for it, the loader, and what our other tools need. The table of
+its requests, and how one is added, are at the top of [link.rs](../../sdk/h92/src/usb/link.rs). An
+answer has up to 65535 bytes, a request 4096. On the computer:
+[usb_link.py](../../tools/usb_link.py). libusb reaches such an interface on macOS without root
+(*seen* with the probe, whose interface was the only one; beside a mounted disk: *to try*).
 
 ## Speed
 
@@ -97,11 +72,10 @@ quality of the pictures follows their size.
 
 ## The parts of the camera that are shared
 
-- **DMA**: endpoints 1, 2 and 5 have one channel. The webcam has it; the data of the disk and of the
-  serial port are moved by the processor, which uses the queue of the pair and not the channel. Before each
-  packet the driver used to write the channel's register, as the stock firmware does: it must not
-  while a picture is on its way. Whether the queue of the pair works during a picture's DMA: *to
-  try*. The stock firmware never does both.
+- **DMA**: endpoints 1, 2 and 5 have one channel. The webcam has it; the processor moves the data of
+  the disk, by the queue of the pair and not the channel. Before each packet the driver writes the
+  channel's register, as the stock firmware does: it must not while a picture is on its way. Whether
+  the queue of the pair works during a picture's DMA: *to try*. The stock firmware never does both.
 - **Endpoints 1 and 2** share a queue, so they take turns: 2 listens, unless a packet waits on 1.
 - **The sensor** is on only while the computer takes pictures.
 - **Processor**: one loop serves the bus, moves a piece of the disk, and starts the next step of a
@@ -112,18 +86,31 @@ quality of the pictures follows their size.
   system, so the firmware asks first for the disk to be ejected.
 - **The cable may go at any time**: every wait asks for it.
 
+## Why no serial port
+
+The owner decided on 2026-12-30 to have none: a true one, in both directions, cannot be beside the
+disk. The disk needs a bulk pair, a standard serial port (CDC-ACM) too, and there is one:
+
+- **macOS** (*read*, Apple's AppleUSBCDCDriver, `AppleUSBCDCACMData::allocateResources`; the source
+  is of 2021 at the latest, macOS now has a closed version): the port is made only if the data
+  interface has a pipe of type bulk in **and** one of type bulk out. Interrupt pipes are not taken.
+- **Linux** (*read*, `cdc-acm.c`): two endpoints in the data interface, bulk or interrupt.
+- **The disk** needs both on Linux (*read*, `get_pipes` in `usb/storage/usb.c`), also for the older
+  protocol whose commands go by control requests.
+- **The same endpoint in two interfaces** is forbidden by the USB 2.0 specification, but for
+  the alternate settings of one interface (its text was not looked up). Linux leaves the second one
+  out (*read*, `config_endpoint_is_duplicate` in `usb/core/config.c`).
+- **Two configurations, or alternate settings**: no system changes them by itself, and to ask for
+  the other one takes a program with more rights than a user has, on Linux at least.
+
 ## Identity
 
 `1209:0001` is for tests of one's own and must not be on a device that is given away (*read*,
-[pid.codes](https://pid.codes/1209/0001/)). The two arrangements differ in the release number, since
-Windows remembers the interfaces of a device by vendor, product and release.
+[pid.codes](https://pid.codes/1209/0001/)). Windows remembers the interfaces of a device
+by vendor, product and release: the release number must change when they do.
 
-## What else would fit
+## What comes next
 
-| | Endpoints | Cost |
-|---|---|---|
-| **The microphone** (USB audio class) | 7 in; interfaces 2 and 3, since the stock code looks at interface 3 for sound | Middle: a clock of its own against the computer's, and endpoint 7 is untried |
-| **The time**: the computer sets the camera's clock | The link | Small |
-| **Keys and screen over USB**: a picture of the screen, a press of a key | The link | Small; good for tests of apps with nobody at the camera |
-| **The projector as a screen of the computer**: pictures sent by a program | The link is too slow, the pair is the disk's; in place of the serial port | Middle |
-| **Windows without a driver for the link** (Microsoft OS descriptors, WinUSB) | None | Small |
+Each is a piece of work of its own, on top of this device: the microphone; tests over the link (the
+picture of the screen, presses of keys), pictures for the projector and the clock; high speed.
+Without a driver for the link on Windows, Microsoft OS descriptors (WinUSB) would be needed.
