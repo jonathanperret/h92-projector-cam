@@ -12,7 +12,11 @@ For related chips from the same maker, a software kit (SDK) is public, and one o
 names the registers. Many are the same here, but not all: see
 [the SDK of related chips](#the-sdk-of-related-chips).
 
-**This is a start.** Much is still unknown, and much of the rest is not yet checked on the camera.
+**How far it goes.** Most of what a game needs is checked on the camera with our own code: drawing,
+buttons, sound, time, copying pictures, the projector. The memory card, the JPEG codecs and the
+scalers are described mostly from the code of the stock firmware. The largest gaps are the image
+processor and USB. [coverage](coverage.md) says it need by need and peripheral by peripheral, and
+[open-questions](open-questions.md) lists what is left to test.
 
 ## Two rules for this reference
 
@@ -59,7 +63,8 @@ nothing to the flash without explicit permission.
 | [keys](camera/keys.md) | Buttons and battery voltage |
 | [flash](camera/flash.md) | The flash chip |
 
-[examples](examples.md): small programs that ran on the camera, with their results.
+[examples](examples.md): small programs, with their results in the emulator and on the camera; it says
+which have not run on the camera yet.
 
 [coverage](coverage.md): what is covered and what is not, by what an app needs and by peripheral.
 
