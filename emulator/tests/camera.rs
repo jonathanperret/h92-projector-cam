@@ -85,6 +85,13 @@ fn takes_a_photo() {
     let mut c = Camera::on();
     c.press(&[OK]);
     c.wait(3.0);
+    // Camera has awakened the sensor before it sent its settings, 0xB1E24: some that nothing changes later
+    let sensor = &c.0.bus.per.i2c.sensor;
+    assert!(sensor.awake);
+    assert_eq!(
+        [0x0e, 0x2e, 0x76].map(|r| sensor.regs[r]),
+        [0x11, 0xba, 0x40]
+    );
     c.shows_the_test_picture();
     c.press(&[SHUTTER]);
     c.wait(4.0);
