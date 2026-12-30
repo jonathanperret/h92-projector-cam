@@ -1,7 +1,7 @@
 //! The games: each starts, is played with the keys, and its picture changes.
 //!
 //! With the environment variable `SHOTS`, a folder, the pictures are kept there as PPM files.
-use h92_app_tests::{alone, game, run, section};
+use h92_app_tests::{alone, game, run};
 use h92emu::machine::{Machine, Stop};
 
 /// The codes of the keys, by what they do in games.
@@ -24,7 +24,7 @@ struct Play {
 
 impl Play {
     fn start(name: &'static str) -> Play {
-        let mut m = alone(&game(name, false));
+        let mut m = alone(&game(name));
         // The sound of the longest wait, not only of its last two seconds
         m.bus.per.dac.kept = 16_000 * 60;
         run(&mut m, 1.0);
@@ -106,20 +106,6 @@ fn windup() {
     p.shot("on");
     p.power();
     p.ends();
-}
-
-/// The feature `mute` of each game reaches the SDK, which marks the file.
-#[test]
-fn games_can_be_muted() {
-    for name in ["windup", "pagaille", "drive", "rocks"] {
-        for (mute, mark) in [(true, "mute"), (false, "sound")] {
-            assert_eq!(
-                section(&game(name, mute), ".h92.sound"),
-                Some(mark.as_bytes()),
-                "{name}"
-            );
-        }
-    }
 }
 
 /// Walks about until a car is near enough to get in, drives it and gets out.

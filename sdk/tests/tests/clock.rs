@@ -47,7 +47,7 @@ fn sets_the_clock() {
 /// The time of day that the stock firmware has started goes on, and the flash is not written.
 #[test]
 fn agrees_with_the_stock_firmware() {
-    let mut app = App::after_stock_firmware("clock", true);
+    let mut app = App::after_stock_firmware("clock");
     app.run(1.5);
     let printed = app.m.serial();
     let line = printed.lines().rfind(|l| l.contains(", time of day")).expect(&printed);

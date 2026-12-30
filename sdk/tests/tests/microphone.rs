@@ -29,7 +29,7 @@ fn records_the_tone() {
 
 #[test]
 fn rests_when_nobody_listens() {
-    let mut app = App::after_stock_firmware("sound", true);
+    let mut app = App::after_stock_firmware("sound");
     app.run(1.0);
     assert_eq!(app.m.bus.per.latched(PACE) & 0x400, 0);
 }

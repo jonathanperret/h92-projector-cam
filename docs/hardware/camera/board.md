@@ -46,6 +46,8 @@ small hole marked `Reset` beside a narrow slot, at the end of one grip (*seen*,
 [photo](../../../photos/shells-together-side.jpg)): probably that button and the USB socket
 (*inferred*). It switches the camera off, even with USB plugged in, and does not lead to the
 BootROM's USB mode; the power key then starts the camera again, and its clock has run on (*seen*).
+The cable can stay in: with a card, the stock firmware then comes up as the disk (*seen*). This also
+brings back a camera whose program hangs, with nothing left on USB (*seen*).
 What the button is wired to is not known.
 
 The USB-C socket has no 5.1 kΩ pull-down resistors on its CC pins, so a USB-C to USB-C cable gives
