@@ -36,11 +36,11 @@ What a game needs first ([coverage](coverage.md#what-an-app-needs)).
 | What do writes to registers and to the internal RAM cost, reads of the other peripherals (`0xD0000000`), a fetch from the internal RAM, a line fill from the flash? How many writes does the write buffer take? | [clocks-power](soc/clocks-power.md#cache): reads of a timer and of the internal RAM, 8 cycles | RAM: [cost](examples.md#cost-of-an-access) with these accesses; stores with nothing between them. Then give the emulator the ARM7TDMI's cycles for each instruction, instead of 2 |
 | Is the flash at `0x30000000` cached? What does the lockdown command do? | *guesses* | RAM: the time of a second read of the same word, against the first; then lock a line, read ten others of its set, and see if it is still there |
 | Does write back work as described? | bit 2 of `R_CACHE_CTRL`: *SDK* | RAM, with interrupts off and all put back: set it, write a word, read it through `0xA0000000` before and after the command 2 on its range |
-| What replaces the BootROM by the SDRAM at address 0? | a *guess* | RAM: read `0xD0200000` to `+0x3FC` and `0xC0000100` to `+0x17C`; then look in the BootROM for the write |
+| What replaces the BootROM by the SDRAM at address 0? | a *guess*. No write is made for it openly: the BootROM prints `Remap = `, stops a DMA channel and a timer, and jumps (*read*, `0x3360`, `0x46BC`). So it may come with one of its writes to the SDRAM's controller (*inferred*) | In download mode, with the owner there: read address `0x20` again after each step of the SDRAM's set-up |
 | What does timer source B do? Does the count go beyond 16 bits? | [timers](soc/timers.md) | RAM: a free timer (5 to 7) against timer 3, for each value of source B; then a preload of `0xFFF0`, to see whether it overflows at `0x10000` |
 | Do the time bases work as described? | *read* | RAM: start one with its interrupt off, watch bit 15 |
 | Which IRQ wins when several wait? | the emulator: the lowest | RAM: mask all, raise two timers' flags, read `0xD0100028` |
-| Source of IRQ `0x27` | [interrupts](soc/interrupts.md) | RAM: mask all, read the pending number while each part is used |
+| Which pins are the eight inputs of IRQ `0x27`? | [interrupts](soc/interrupts.md#lines): probably a key change | RAM: with `0x27` masked, enable them in `0xD0100024`, read `R_KEYCH` while the owner presses keys, and put it back |
 | Are +0x8, +0xC and +0x10 of a port what the *SDK* says? What does each attribute give? | [gpio](soc/gpio.md) | RAM and bench: on a pin that goes nowhere (to be found first), the eight settings, with a meter and a 10 kΩ resistor to each supply |
 | Which pins are the startup straps? | `IOA0` to `IOA7`, *inferred* | Bench: one data line of the screen pulled high through a resistor at power-up; look for `1b3f:8006` |
 | Which bits of `R_RTC_CTRL` run the real-time clock? Does writing the time start a new second? | the stock firmware sets 15 and 9; the emulator needs 15 only, and keeps the second, both *guesses* ([clocks-power](soc/clocks-power.md#real-time-clock)) | RAM: with the time saved, clear one bit at a time and watch the seconds; write the seconds and time the next change against timer 3; then put the time back |
@@ -51,15 +51,14 @@ What a game needs first ([coverage](coverage.md#what-an-app-needs)).
 | Does the power key restart a camera that was switched off on its charger, when the charger came while it was on? | yes when it was off as the charger came (*seen*, [notes](../notes/firmware.md#switching-off-and-on)); in the other case the emulator says no: another task still feeds the watchdog every 0.3 s, so it depends on the period | Owner: camera on, plug in the charger, switch off, press the key for a second |
 | Do all the registers of the power unit survive a power-off? | its time does, and starts from 0 when the battery has been unplugged (*seen*, [clocks-power](soc/clocks-power.md#power-unit)) | RAM: read the signature after a power-off, and after the battery was unplugged |
 | What do bits 1, 2 and 5 of `0xD0000068` mean? | a second power key (*SDK*), the charger (*inferred*), unknown; `0x24` with USB in, `0x25` with the power button held too | USB off: a program that keeps the reading in RAM |
-| What is bit 15 of `R_SYSTEM_PLLEN`? | set on the camera, not in the emulator | Code first: who writes it. RAM: write it 0 and read it back, without a change of the other bits |
-| What do `0xC0150000`'s words mean? | [memory-map](soc/memory-map.md#peripherals): two are not 0 | Code first: what the BootROM does with them |
+| What is bit 15 of `R_SYSTEM_PLLEN`? | set on the camera, not in the emulator. All writers found keep it, and none looks at it (*read*): so a status, or 1 at reset (*inferred*) | RAM, with the owner there, as this register sets the CPU's clock: write it 0 and read it back, without a change of the other bits |
+| Which trimming does each bit of `0xC0150000` hold? | [memory-map](soc/memory-map.md#peripherals): where the BootROM copies them | RAM: read registers 8, 9, `0x63` and `0x64` of the power unit. If the copy was made, they end in `0x26`, 6, 0 and 1 |
 | How many pictures a second does the sensor give, and what do the image processor's other registers do? | [camera-input](soc/camera-input.md): 30 is a *guess* | A video made by the camera; then RAM, with the sensor on: count bit 4 of `0xD0800164` |
 
 ## Camera
 
 | Question | What is known | Test |
 |---|---|---|
-| What does a start do while a picture is being sent? | the emulator ignores it, a *guess* | RAM: start twice, 5 ms apart, and time bit 19 of `R_PPU_IRQ_STATUS` |
 | Is the kept result of the flash chip's check 0, so that no sound is dropped? | `0xB39C4` and `0xB36C0` say that the check passes (*seen*), so it should be ([notes](../notes/firmware.md#what-a-failed-check-does), *inferred*) | Word: `0xB35BC`, with the stock firmware running |
 | Is the pad `TX` the chip's serial output, at 115200 bauds? | [uart](soc/uart.md) | Bench: oscilloscope on the pad at power-up |
 | Does the Frequency setting change anything? | the stock firmware's code says no ([notes](../notes/firmware.md#the-frequency-setting)) | Owner: in Video, film a lamp that flickers with the mains, once with each choice, and compare the bands |

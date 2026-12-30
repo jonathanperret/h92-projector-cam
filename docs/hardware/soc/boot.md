@@ -31,7 +31,7 @@ At offset 0 of the flash. The values are the stock firmware's.
 | 0x14 | `SRIy` | Word 1 XOR `SPII`: the BootROM checks it |
 | 0x18 | `0x10` | One byte; not read by this path of the BootROM |
 | 0x19 | 5 | One byte: number of pairs at 0x20 |
-| 0x1A | 0 | One byte. 0: put the SDRAM at address 0 and go to the start address. Else: go to the destination |
+| 0x1A | 0 | One byte. 0: go to the start address, where the SDRAM is by then ([how is not known](memory-map.md)). Else: go to the destination |
 | 0x1B | 1 | One byte. 1: set up the RAM |
 | 0x1C | 1 | One byte, type of RAM: 0 SDRAM, 1 DDR |
 | 0x1D | 0 | One byte: 1 writes 1 to `0xD0200310` during the RAM's set-up, any other value writes 3 |

@@ -12,8 +12,9 @@ it (*read*):
 | `0x1D` | 144 MHz, which the stock firmware uses (*seen*: the register reads `0x971D`, and the speed fits three slower clocks) |
 | 2 | 22.5 MHz, for a request of 48 MHz or less |
 
-Bit 15 is set on the camera, but not in what the stock firmware writes in the emulator, `0x171D`:
-its meaning is not known.
+Bit 15 is set on the camera, but not in what the stock firmware writes in the emulator, `0x171D`.
+All the code found that writes the register keeps the bit, and none looks at it (*read*): so the
+chip sets it, or it is 1 at reset (*inferred*).
 
 Bits 13:9 are a divider for the flash (*read*). To change the clock, the stock firmware waits until
 `R_SYSTEM_POWER_STATE` (+0x3C) is not 0, before and after (*read*). It read 2 on the camera, with
