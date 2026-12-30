@@ -230,9 +230,9 @@ This is a view from the front, with the lens towards you.
 ![The rear part, almost on, seen from above](../photos/reassembly/9-rear-part.jpg)
 
 9. Fit the rear part, with the window over the screen and the power key at the bottom left, seen
-   from the rear. Clips hold it: along the top edge there is one in the middle and one at each end. The
-   slots along the bottom edge are probably for clips too (*inferred*). Line the clips up with their
-   slots, then press along the edges until no gap is left. Do not press on the window.
+   from the rear. Clips hold it: along the top edge there is one in the middle and one at each
+   end. The slots along the bottom edge are probably for clips too (*inferred*). Line the clips up
+   with their slots, then press along the edges until no gap is left. Do not press on the window.
 10. Press each of the six keys: it must click and come back up.
 
 ![The front ring, beside the open shells](../photos/reassembly/9-ring.jpg)
