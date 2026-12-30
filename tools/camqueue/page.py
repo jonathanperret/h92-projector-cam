@@ -4,7 +4,7 @@
     python3 tools/camqueue/page.py          serve it (camqueue.py starts it by itself)
     python3 tools/camqueue/page.py --stop   stop it
 
-It only reads what camqueue.py writes, and in which mode USB shows the camera. The page follows by itself, changes of this file included.
+It only reads what camqueue.py writes, in which mode USB shows the camera, and who has the slots of ../heavy.py for builds and tests. The page follows by itself, changes of this file included.
 """
 import json, os, plistlib, re, signal, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -12,6 +12,9 @@ from pathlib import Path
 from xml.parsers.expat import ExpatError
 
 import camqueue
+
+sys.path.append(str(Path(__file__).resolve().parent.parent))
+import heavy
 
 ME = Path(__file__).resolve()
 TURN = camqueue.turn_file()
@@ -55,6 +58,13 @@ def read(name, empty):
         return empty
 
 
+def builds():
+    try:
+        return heavy.state() | {'load': os.getloadavg()[0], 'cores': os.cpu_count()}
+    except (OSError, ValueError):
+        return None
+
+
 def state():
     turn = read(TURN.name, None)
     if turn and turn['until'] < time.time():
@@ -65,7 +75,7 @@ def state():
         detail = detail.read_text() if turn and time.time() - detail.stat().st_mtime < 3600 else ''
     except OSError:
         detail = ''
-    return {'version': VERSION, 'now': time.time(), 'turn': turn, 'usb': usb(), 'detail': detail} | read('camera-board.json', {'queue': [], 'asks': []})
+    return {'version': VERSION, 'now': time.time(), 'turn': turn, 'usb': usb(), 'builds': builds(), 'detail': detail} | read('camera-board.json', {'queue': [], 'asks': []})
 
 
 PAGE = r'''<!DOCTYPE html>
@@ -85,13 +95,15 @@ h1 { font-size: 26px; line-height: 1.25; font-weight: 650; text-wrap: balance }
 .ask ol { padding-left: 1.4em; font-size: 18px } .ask ol.one { list-style: none; padding: 0 } .ask p { font-size: 14px } #later .ask ol { font-size: 16px } #later .ask { margin-top: 6px; color: var(--soft) }
 h2 { font-size: 14px; font-weight: 600; color: var(--soft); margin: 0 0 4px }
 section { margin-bottom: 28px } .who { font-weight: 600; font-size: 18px } .soft { color: var(--soft) }
-#queue { padding-left: 1.4em } #queue li { margin-top: 6px }
+#queue, #slots { padding-left: 1.4em } #queue li, #slots li { margin-top: 6px } #hwait div { margin-top: 6px }
+code { font: 14px/1.4 ui-monospace, monospace }
 </style></head><body>
 <div id="you" role="status"><h1></h1><div id="asks"></div></div>
 <section><h2>Using the H92 projector camera</h2><div id="turn"></div></section>
 <section id="later"><h2>Later, not now: when these sessions have the camera</h2><div id="lasks"></div></section>
 <section id="waiting"><h2>Waiting for it</h2><ol id="queue"></ol></section>
 <section><h2>USB</h2><div id="usb"></div></section>
+<section id="heavy"><h2>Builds and tests on the Mac</h2><ol id="slots"></ol><div id="hwait"></div><div id="load" class="soft"></div></section>
 <section id="more" hidden><h2>The test in detail</h2><div id="detail"></div></section>
 <script>
 const $ = id => document.getElementById(id);
@@ -125,13 +137,20 @@ function draw(s) {
     const l = el('li'); l.append(el('span', q.who, 'who'), el('div', q.what), el('div', `About ${minutes(q.minutes * 60)}`, 'soft')); return l;
   }));
   $('usb').textContent = s.usb || 'Not connected to the Mac';
+  $('heavy').hidden = !s.builds;
+  if (s.builds) {
+    const job = (e, tag, how) => { const d = el(tag); d.append(el('code', e.command), el('div', `${e.where}, ${how} ${minutes(s.now - e.since)}`, 'soft')); return d };
+    $('slots').replaceChildren(...s.builds.slots.map(e => e ? job(e, 'li', 'running for') : el('li', 'Free', 'soft')));
+    $('hwait').replaceChildren(...s.builds.waiting.map(e => job(e, 'div', 'waiting for')));
+    $('load').textContent = `Load of the Mac: ${s.builds.load.toFixed(1)}, for ${s.builds.cores} cores`;
+  }
 }
 async function turn() {
   try {
     const s = await (await fetch('state', { cache: 'no-store' })).json();
     if (version && s.version !== version) return location.reload();
     version = s.version;
-    const key = JSON.stringify([s.turn, s.queue, s.asks, s.usb, s.detail, Math.floor(s.now / 15)]);
+    const key = JSON.stringify([s.turn, s.queue, s.asks, s.usb, s.detail, s.builds && [s.builds.slots, s.builds.waiting], Math.floor(s.now / 15)]);
     if (key !== last) draw(s);
     last = key;
   } catch {
