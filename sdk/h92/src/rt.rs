@@ -191,13 +191,12 @@ fn watch_power_key() {
     });
     if restart {
         // With nothing but the battery the key's hold keeps the supply: the stock firmware starts
-        lamp_off();
         exec::leave()
     }
 }
 
 fn lamp_off() {
-    regs::gpio::R_IOA_O_DATA.step(2, regs::gpio::PORT_STRIDE).clear(1 << 6);
+    crate::lamp::set(false)
 }
 
 /// The message goes to the serial port and to the screen; a key then ends the app.

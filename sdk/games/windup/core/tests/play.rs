@@ -207,7 +207,7 @@ fn horn_at_speed() {
 #[test]
 fn pause_and_leave() {
     let mut g = game(1, false);
-    press(&mut g, Held::DOWN);
+    press(&mut g, Held::LEFT);
     assert_eq!(g.screen, Screen::Title, "no camera, no portrait");
     press(&mut g, Held::OK);
     press(&mut g, Held::POWER);
@@ -302,7 +302,7 @@ fn a_shift_at_the_wheel() {
 #[test]
 fn portrait() {
     let mut g = game(9, true);
-    press(&mut g, Held::DOWN);
+    press(&mut g, Held::LEFT);
     assert_eq!((g.screen, g.portrait), (Screen::Camera, true));
     press(&mut g, Held::OK);
     assert!(g.snap);

@@ -134,7 +134,7 @@ camera.still(.2); first=camera.picture(); assert same(seen(first),screen()),'not
 assert first==camera.picture() and first.pixel(0,0)[2]>100 and len(set(first.pixels))==2
 for k in remote.NAMES:
     if k!='ok': camera.tap(k); camera.still(.2); p=camera.picture(); assert p!=first and same(seen(p),screen()),k; first=p
-camera.tap('power+left'); camera.tap('left+ok+power'); camera.tap('ok'); camera.tap('right',1.2)
+camera.tap('power+left'); camera.tap('left+ok+power'); camera.tap('power+projector'); pause(50); assert camera.status().lamp and not camera.status().keys; camera.tap('power+projector'); pause(50); assert not camera.status().lamp; camera.tap('ok'); camera.tap('right',1.2)
 with camera.holding('shutter'): pause(3000); assert camera.status().keys==['shutter']
 s=camera.status(); print(s); assert not s.keys and not s.held and s.cable and s.light and not s.lamp and s.battery==512
 # A screen that never rests: each picture is whole, all of one moment
@@ -145,7 +145,7 @@ try: camera.still(.3,1); assert 0,'it moves'
 except TimeoutError: pass
 camera.tap('ok'); camera.still(.3)
 # What is not in the table is refused, and the next request is served
-for f in (lambda:camera.put(0x50),lambda:camera.put(remote.KEYS,0,b'\x0a\0\1\0'),lambda:camera.get(remote.PICTURE),lambda:camera.get(remote.TAKE),lambda:camera.put(remote.DATA,0,bytes(4096))):
+for f in (lambda:camera.put(0x50),lambda:camera.put(remote.KEYS,0,b'\x18\0\1\0'),lambda:camera.get(remote.PICTURE),lambda:camera.get(remote.TAKE),lambda:camera.put(remote.DATA,0,bytes(4096))):
     try: f(); assert 0,'not refused'
     except remote.Refused: camera.status()
 remote.main(['tap','left','still','.2','shot',sys.argv[2]+'.png','status'],camera)

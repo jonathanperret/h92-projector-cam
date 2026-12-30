@@ -6,6 +6,8 @@
 //! returning from `main`, by a key after a panic, or because the power key was held for 3 seconds, the copy starts,
 //! as at the first time, and [`returned`] tells it so. The card is not needed for that.
 //!
+//! The projector stays as it is from the home to the app and back, but for one that a computer has switched on.
+//!
 //! Without a home, or when the copy is found damaged, the camera restarts with the program in its flash.
 use crate::program::{Program, TAIL};
 use core::cell::Cell;
@@ -71,6 +73,8 @@ fn sum(d: &[u32]) -> u32 {
 static HOME: Mutex<Cell<Option<Record>>> = Mutex::new(Cell::new(None));
 static IS_HOME: Mutex<Cell<bool>> = Mutex::new(Cell::new(false));
 static RETURNED: Mutex<Cell<Option<u32>>> = Mutex::new(Cell::new(None));
+/// The program before this one was the home, or an app that has come back to it.
+static GOES_ON: Mutex<Cell<bool>> = Mutex::new(Cell::new(false));
 const HOOKS: usize = 4;
 type Hook = Cell<Option<fn()>>;
 static LEAVING: Mutex<[Hook; HOOKS]> = Mutex::new([const { Cell::new(None) }; HOOKS]);
@@ -123,6 +127,7 @@ pub(crate) unsafe fn begin(is_home: bool, image_end: u32, heap_start: u32) -> u3
     critical_section::with(|cs| {
         HOME.borrow(cs).set(home);
         IS_HOME.borrow(cs).set(is_home);
+        GOES_ON.borrow(cs).set(phase == GOING || phase == BACK);
     });
     home.map_or(mem::SDRAM_SIZE, |r| r.start)
 }
@@ -134,6 +139,11 @@ pub fn returned() -> Option<u32> {
 /// Whether [`leave`] goes back to a home; else it restarts the camera.
 pub fn has_home() -> bool {
     critical_section::with(|cs| HOME.borrow(cs).get().is_some() && !IS_HOME.borrow(cs).get())
+}
+
+/// Whether the projector is to be on from the start, as the program before left it.
+pub(crate) fn lamp_at_start() -> bool {
+    critical_section::with(|cs| GOES_ON.borrow(cs).get()) && crate::lamp::is_on()
 }
 
 /// Calls `stop` before another program takes the memory over, with interrupts off. A driver whose peripheral writes to
@@ -177,7 +187,7 @@ pub fn leave() -> ! {
     let home =
         home.filter(|h| Record::read().is_some_and(|r| (r.start, r.sum) == (h.start, h.sum)) && h.copy_is_whole());
     quiet();
-    let Some(home) = home else { system::restart() };
+    let Some(home) = home else { crate::restart() };
     let state = Record::read().map_or(0, |r| r.state);
     Record {
         state,
@@ -213,6 +223,7 @@ pub(crate) fn forget_drivers() -> u32 {
 /// app too.
 pub(crate) fn quiet() {
     crate::sound::silence();
+    crate::remote::lamp_off_if_ours();
     interrupt::disable();
     stop_drivers();
     display::finish();
