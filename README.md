@@ -49,6 +49,9 @@ that read, and word writes to a few RAM addresses.
 [tools/remote.py](tools/remote.py) drives an app of the [SDK](sdk/README.md), without the broker: it
 reads the screen, presses keys, shows pictures and sets the clock.
 
+For an app in a folder of its own, the command `h92` does all this without a clone of this
+repository: [sdk/README.md](sdk/README.md#from-a-project-of-your-own).
+
 Sessions that share the camera take turns with
 [tools/camqueue/camqueue.py](tools/camqueue/README.md), before any USB contact.
 

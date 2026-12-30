@@ -1,3 +1,4 @@
+/* Changed for the H92 projector camera on 2026-12-30; the original: libretro/gpsp, commit e887ade */
 
 #include "../gpsp_config.h"
 

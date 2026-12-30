@@ -15,10 +15,11 @@ WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
 General Public License below for more details.
 
-engine/arm/arm_codegen.h and engine/arm/arm_dpimacros.h have their own,
-more permissive licence at their top. engine/bios is a replacement for
-the console's BIOS by Normmatt and the VBA-M team, under version 2 of
-the GNU General Public License.
+engine/arm/arm_codegen.h, engine/arm/arm_dpimacros.h and
+engine/retro_inline.h have their own, more permissive licences at their
+top. engine/bios is a replacement for the console's BIOS by Normmatt and
+the VBA-M team, under the same licence as above: version 2 of the GNU
+General Public License, or any later version.
 
                     GNU GENERAL PUBLIC LICENSE
                        Version 2, June 1991

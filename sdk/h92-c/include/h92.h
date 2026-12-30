@@ -304,8 +304,8 @@ size_t h92_heap_free(void);
 /* What the launcher shows for the app; without it, the file's name. At the top of one source file:
  *     H92_ABOUT("Snake");
  *     H92_ABOUT_ICON("Snake", 32, "snake.565");
- * The title has 40 bytes at most. The icon has 32 x 32 pixels; sdk/icon.py makes its file from a picture. The file is
- * looked for in the folders of clang's option -I. */
+ * The title has 40 bytes at most. The icon has 32 x 32 pixels; `h92 icon` (sdk/icon.py) makes its file
+ * from a picture. The file is looked for in the folders of clang's option -I. */
 #define H92_ABOUT(title) H92_ABOUT_(title, "0", "")
 #define H92_ABOUT_ICON(title, side, file) H92_ABOUT_(title, #side, ".incbin " #file)
 #define H92_ABOUT_(title, side, icon)                                                      \

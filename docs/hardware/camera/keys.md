@@ -31,38 +31,6 @@ of the stock firmware are in the [notes](../../notes/firmware.md#the-keys).
 Five keys share one input, so a pair gives one value (*seen*: each pair held twice, the same within
 1; medians of 9 readings):
 
-| Keys | Value | The stock firmware takes it for |
-|---|---|---|
-| Projector and right | 2581 | Left |
-| Projector and left | 2797 | Left |
-| Left and right | 2912 | Check mark |
-| Projector and check mark | 3111 | Check mark |
-| Right and check mark | 3180 | Check mark |
-| Left and check mark | 3264 | Check mark |
-| Projector and shutter | 3724 | Shutter |
-| Right and shutter | 3733 | Shutter |
-| Left and shutter | 3747 | Shutter |
-| Check mark and shutter | 3776 | Shutter |
-
-- **The six pairs without the shutter can be told apart**: each is at least 26 from any other pair
-  and from any single key. The closest are left with right, 2912, and the check mark alone, 2938.
-- **A pair with the shutter can hardly be**: the four are 9 to 29 apart, and the shutter alone is 23
-  below the first. A single reading varies by about 20, a median of 9 by 2 (standard deviation). So
-  a program needs averages there, and a game had better not use the shutter with another key.
-- When one key goes down just before the other, its own value comes first. Wait for equal readings.
-- **The power key is apart**, a bit of its own, so it can be told from any of these (*inferred*). It
-  switches the camera off when held, with the stock firmware running.
-
-The values are those of resistors in parallel. With g(v) = v / (4096 - v), a pair has g = g(first) +
-g(second) - g(no key), and v = 4096 g / (1 + g): each of the ten is within 1 of this, with 512 for
-no key. Three keys should follow it too (*inferred*). Whether the values move with the battery is
-not known.
-
-## Two keys at once
-
-Five keys share one input, so a pair gives one value (*seen*: each pair held twice, the same within
-1; medians of 9 readings):
-
 | Keys | Value | Taken by the stock firmware's table for |
 |---|---|---|
 | Projector and right | 2581 | Left |
@@ -84,7 +52,7 @@ Five keys share one input, so a pair gives one value (*seen*: each pair held twi
 - **Use limits of your own**, as those of the stock firmware give another key for a pair.
 - When one key goes down just before the other, its own value comes first. Wait for equal readings.
 - **The power key is apart**, a bit of its own, so it can be told from any of these (*inferred*). It
-  switches the camera off when held.
+  switches the camera off when held, with the stock firmware running.
 
 The values are those of resistors in parallel. With g(v) = v / (4096 - v), a pair has g = g(first) +
 g(second) - g(no key), and v = 4096 g / (1 + g): each of the ten is within 1 of this, with 512 for
