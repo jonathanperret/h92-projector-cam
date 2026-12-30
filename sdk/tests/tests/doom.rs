@@ -38,7 +38,7 @@ fn doom_from_the_launcher_without_a_sound() {
     let launcher = std::fs::read(built_mute("launcher", "--bin", "launcher")).unwrap();
     for start in [Camera::with_app, Camera::taken_over] {
         let mut card = empty_card(40, FatType::Fat32);
-        fill(&mut card, &[("APPS/DOOM.ELF", &doom), ("doom1.wad", &wad)]);
+        fill(&mut card, &[("APPS/DOOM.ELF", &doom), ("APPS/doom1.wad", &wad)]);
         let mut c = start(Some(card), &launcher);
         c.until_said(8 * SECOND, "launcher: 1 apps in APPS, 0 is selected\n");
         // The stock firmware's own sound, if any, is over

@@ -24,7 +24,7 @@ h92emu [options]
                      the loader for the camera does it. --limit counts from the start
   --card FILE        put a card in the slot: the image of a whole card (default: no card)
   --card-file FILE   put FILE on a new 2 GiB card; may be repeated. JPEG, AVI and MP3 files go where Album and
-                     My music look for them, others in the root folder
+                     My music look for them, ELF and WAD files in APPS, others in the root folder
   --scene FILE       what the image sensor sees: a picture, binary PPM (default: a moving test picture)
   --limit N          stop after N instructions (default 200000000; 0 = none); k and M suffixes work
   --break ADDR       stop when the program counter reaches ADDR (hexadecimal); may be repeated
