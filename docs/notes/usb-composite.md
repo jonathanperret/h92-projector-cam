@@ -65,11 +65,12 @@ macOS without root (*seen* with the probe, whose interface was the only one; bes
 | Pictures, after the 12 bytes of header | 500 kB/s | 8.1 MB/s |
 | 960 x 720 as JPEG, 40 kB each | 12 a second | all that the sensor gives |
 | the same, 80 kB each | 6 a second | all that the sensor gives |
-| Bulk | *seen* 629 kB/s from the computer, alone | more; not measured |
+| Bulk | *seen* 629 kB/s from the computer, alone | *seen* 42 MB/s each way, by DMA ([usb-high-speed.md](usb-high-speed.md)) |
 
-**High speed is the aim**: the webcam wants it. The descriptors follow the speed of the bus. But our
-driver has been *seen* at full speed only, so that is what the first tests use. At full speed the
-quality of the pictures follows their size.
+**High speed is the aim**: the webcam wants it. The descriptors follow the speed of the bus. Our
+driver has been *seen* at both. The link is at full speed for now, and the disk alone, in its place,
+at high speed ([usb-high-speed.md](usb-high-speed.md)). At full speed the quality of the pictures
+follows their size.
 
 ## The parts of the camera that are shared
 

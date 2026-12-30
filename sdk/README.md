@@ -500,13 +500,19 @@ back to the disk. Writing to the flash, and the start from the flash, are tested
 ejected or a key is pressed: [card_reader.rs](h92/examples/card_reader.rs). Anything made of blocks
 of 512 bytes can take the card's place: implement `h92::usb::Blocks`. USB does one thing at a time:
 the link, the serial port or the disk. The link or the serial port, whichever was there, comes back
-after the disk.
+after the disk. The disk has high speed, 480 Mbit/s, if the computer and all hubs on the way have
+it, and full speed if not; the others always have full speed. The disk has not been tried at high
+speed on the camera yet ([notes](../docs/notes/usb-high-speed.md)).
 
 ## Other USB devices
 
 `h.usb.bus(speed)` is the bus for any other class made for the crate
-[usb-device](https://docs.rs/usb-device). The hardware has one bulk endpoint each way, which share
-a queue, and three interrupt endpoints to the computer; isochronous ones are not supported.
+[usb-device](https://docs.rs/usb-device). The hardware has one bulk endpoint each way, which share a
+queue, and three interrupt endpoints to the computer; isochronous ones are not supported.
+`Speed::High` allows 480 Mbit/s: the class then asks for bulk endpoints of 512 bytes, sends packets
+of `h92::chip::usb::bulk_packet()`, and answers for its descriptors at both speeds. `send_long` and
+`receive_long`, in the same place, move multiples of 512 bytes by DMA. The disk,
+[disk.rs](h92/src/usb/disk.rs), does all of it.
 
 **At the start of every app the camera leaves the USB bus**, so that the computer sees the stock
 firmware's disk go. A quarter of a second later it is back, with the link.
