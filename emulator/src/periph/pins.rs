@@ -19,7 +19,8 @@
 //!
 //! The red LED: no pin changes when a charger comes or goes (run), and it is lit with the camera off (seen). So the
 //! charger chip drives it (inferred): the TP4056's data sheet has a red LED on its output CHRG, lit while it charges.
-//! On the camera it goes out when the battery is full (seen). Not modelled: the battery here never fills up, so the red LED stays lit; and a computer charges like a charger.
+//! On the camera it goes out when the battery is full (seen). Not modelled: the battery here
+//! never fills up, so the red LED stays lit. GUESS: a computer charges like a charger.
 use super::Peripherals;
 
 pub const BACKLIGHT: u32 = 0x25;
