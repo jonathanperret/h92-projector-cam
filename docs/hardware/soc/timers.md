@@ -48,6 +48,10 @@ time for short waits, and timer 4 sets the pace of the [sound](audio.md), at twi
 `0x5555` to reset them (`R_TIMEBASE_RESET`) (*read*, *SDK*). The stock firmware does not start them
 in what we have run; its code starts C only (*read*, `0xD93C`, `0xD9D0`, `0xDAB4`).
 
+**A runs all the same** (*seen*): `R_TIMEBASEA_CTRL` reads `0xA002`, on with setting 2, without its
+interrupt, also right after a press on `Reset` and a restart. No code found starts it, so it
+probably runs from reset (*inferred*). B and C read 0.
+
 The lowest bits choose the rate (*SDK*): for A, 1 to 3 are 1, 2 and 4 Hz; for B, 0 to 3 are 8, 16,
 32 and 64 Hz; for C, 0 to 3 are 128, 256, 512 and 1024 Hz. Interrupt lines, A to C: `0x22`, `0x14`,
 `0x13` (*read*, `0x17AA4`).

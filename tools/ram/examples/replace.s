@@ -14,7 +14,7 @@
 @   say nothing.
 @ Argument 5: the same with the return at +0xC: two words of E are fetched, and the second hits. 8 0 0 8 8 if a fetch that hits is a use,
 @   whatever argument 4 gives. The emulator lets the CPU fetch only one of the two.
-@ Arguments 4 and 5: Not yet run on the camera.
+@ The camera gives 8 0 8 8 8 for argument 4 and 8 0 0 8 8 for argument 5.
 @ Result: 1 when done, 0x10 unknown argument, 0x11 the cache is not as the stock firmware sets it (R_CACHE_CTRL = 3); then the values.
 @ Uses 6 x 256 bytes from 0x5400 below the program's page, in the free part of the heap that tools/run_ram.py checks, and puts them back.
         .include "example.inc"

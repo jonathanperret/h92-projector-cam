@@ -57,7 +57,9 @@ first two parameters and a and b not given. The third, the divider, was left at 
   was bright again (*seen*). The cause is not known, nor whether the setting is to blame.
 - **Both rates fell at the same time**, from about 49 Hz to 45.3 and 45.2 within 3 minutes, though
   the stock values were set (*seen*). Within 4 more minutes they were back near 48.8, without a
-  restart. The cause is not known either. So always follow the signal, never a fixed rate.
+  restart. The cause is not known either. So always follow the signal, never a fixed rate. Slower
+  settings alone, ten in 20 s, did not do this: both rates were back at 49.4 to 49.5 Hz at the next
+  look, 6 s after the stock values, and still 50 s later (*seen*; the screen was not looked at).
 
 **Each panel has a clock of its own**, by that data sheet an RC oscillator, so the two are never in
 step for long. **The screen's own light slows the screen a little** (*seen*): with the light off for

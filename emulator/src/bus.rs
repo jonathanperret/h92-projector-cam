@@ -20,8 +20,15 @@ pub const UNCACHED_READ: u64 = (68_948 - 4_014) * 100 / 4_001;
 pub const LINE_FILL: u64 = (1_650 - 526) * 100 / 64;
 /// A write to the SDRAM without the cache, against one through it: 846 or 844 cycles, 460 or 462
 pub const UNCACHED_WRITE: u64 = 600;
-/// A read of the internal RAM or of a timer's register, against a hit. GUESS: the same for the other peripherals
-pub const OTHER_READ: u64 = 500;
+/// A read, a write or a fetch of the internal RAM, against a hit: 844 cycles against 526, 784 against 460; 64
+/// instructions there, 67 fetches with those after the two branches, 414 against 78
+pub const SRAM_ACCESS: u64 = 500;
+/// A read of a timer's register: as long. GUESS: the same for the other peripherals below 0xD0000000
+pub const REGISTER_READ: u64 = 500;
+/// A read of R_SYSTEM_PLLEN: 784 cycles. GUESS: the same for the others from 0xD0000000 on
+pub const SYSTEM_READ: u64 = 400;
+/// A write to a timer's register: 720 cycles. GUESS: the same for all others but the cache's, which cost nothing (seen)
+pub const REGISTER_WRITE: u64 = 400;
 const OWED_PER_STEP: u64 = 100 * CYCLES_PER_INSTRUCTION;
 
 pub struct Bus {
@@ -238,7 +245,7 @@ impl Bus {
         }
         // Read again after it: the line that had to go may have been written to this same memory
         if self.fill(a) {
-            if let Some(v) = self.cache.filled(a, n, self.pc, &self.sdram[..]) {
+            if let Some(v) = self.cache.present(a, n, self.pc, &self.sdram[..]) {
                 return v;
             }
         }
@@ -271,7 +278,7 @@ impl Bus {
             }
             Place::Rom(o) => get(&self.rom, o),
             Place::Sram(o) => {
-                self.owed += OTHER_READ;
+                self.owed += SRAM_ACCESS;
                 get(&self.sram, o)
             }
             Place::Vec(o) => get(&self.vecram, o),
@@ -282,9 +289,11 @@ impl Bus {
             Place::Flash(o) => get(&self.per.flash.data, o),
             Place::Reg => {
                 let v = self.reg_read(a, n);
-                if a >> 24 != 0xff {
-                    self.owed += OTHER_READ;
-                }
+                self.owed += match a >> 24 {
+                    0xff => 0,
+                    0xd0..=0xdf => SYSTEM_READ,
+                    _ => REGISTER_READ,
+                };
                 v
             }
             Place::None => {
@@ -310,27 +319,42 @@ impl Bus {
         // The CPU fetches two instructions ahead: in the next line, when this is one of the last two of its line
         let ahead = a.wrapping_add(2 * n as u32);
         if a as usize & 15 >= 16 - 2 * n && !self.cache.reads_through(ahead) {
-            self.fetch_line(ahead);
+            // Its second word: the first was fetched just before
+            self.fetch_line(ahead, ahead & 15 != 0);
         }
         v
     }
+    /// The CPU fetches at `a`. A line fill is a use of the way only if `used`: that for one word ahead is not, and when two
+    /// words are fetched, the second hits (seen with replace.s, arguments 4 and 5).
     #[inline(never)]
-    fn fetch_line(&mut self, a: u32) {
-        if self.cache.caches(a) && !self.cache.hit(a) && self.fill(a) {
+    fn fetch_line(&mut self, a: u32, used: bool) {
+        if self.cache.caches(a) && !self.cache.hit(a) && self.fill(a) && used {
             self.cache.hit(a);
         }
     }
     #[inline(never)]
     fn fetch_slowly(&mut self, a: u32, n: usize) -> u32 {
-        if a >> 24 == 0xa0 {
+        let each = match a >> 16 {
+            0xa000..=0xa0ff => UNCACHED_READ,
+            0xf800 => SRAM_ACCESS,
+            _ => 0,
+        };
+        if each != 0 {
             // A branch taken costs two fetches more, of the instructions after it
             if a != self.next_fetch {
-                self.owed += 2 * UNCACHED_READ;
+                self.owed += 2 * each;
             }
             self.next_fetch = a.wrapping_add(n as u32);
         }
-        self.fetch_line(a);
-        self.read(a, n)
+        // The instructions after it are fetched too. If it is the last of its line, no other word is: a use all the same,
+        // as invalidate.s found (3728 words; 3752 if not), for a reason not known
+        self.fetch_line(a, true);
+        if self.cache.caches(a) {
+            if let Some(v) = self.cache.present(a, n, self.pc, &self.sdram[..]) {
+                return v;
+            }
+        }
+        self.read_memory(a, n)
     }
 
     /// Whole instructions of the time that is owed, to be let pass in steps of 64
@@ -364,9 +388,17 @@ impl Bus {
                     self.sdram[o..o + n].copy_from_slice(&b[..n])
                 }
             }
-            Place::Sram(o) => self.sram[o..o + n].copy_from_slice(&b[..n]),
+            Place::Sram(o) => {
+                self.owed += SRAM_ACCESS;
+                self.sram[o..o + n].copy_from_slice(&b[..n])
+            }
             Place::Vec(o) => self.vecram[o..o + n].copy_from_slice(&b[..n]),
-            Place::Reg => self.reg_write(a, n, v),
+            Place::Reg => {
+                self.reg_write(a, n, v);
+                if a >> 24 != 0xff {
+                    self.owed += REGISTER_WRITE;
+                }
+            }
             // Writes to the ROM and to the flash window have no known effect: logged, not done.
             _ => self
                 .log
@@ -485,7 +517,7 @@ impl Bus {
     }
 
     fn cache_write(&mut self, o: u32, v: u32) -> Model {
-        match self.cache.command(o, v, &mut self.sdram[..]) {
+        match self.cache.command(o, v, self.pc, &mut self.sdram[..]) {
             Command::Done => Model::Modelled,
             Command::Unknown => Model::Unmodelled,
             Command::Lock(a) => {

@@ -6,10 +6,9 @@
 @ value, with timer G stopped; 13 a write to R_CACHE_CFG of its own value; 14 a read of R_SYSTEM_PLLEN; 15 a read of the flash through
 @ 0xB0000000, a new line each time, with CTRL of the flash controller as third value.
 @ Argument 16: 64 instructions without effect, run from the internal RAM; the third value: the same from the cache. A fetch from the
-@ internal RAM takes 1 + (first - third) / 64 cycles. First and second 0: the internal RAM did not keep the code, and nothing was run.
+@ internal RAM takes 1 + (second - third) / 67 cycles: 64, the return, and the two after it. First and second 0: the internal RAM did not keep the code, and nothing was run.
 @ Argument 0x100 + n, n up to 64: n writes with nothing between, each to a new line, then some 200 cycles without any. While the write buffer
 @ takes them, one more costs 2 cycles; from the n on where it costs more, the buffer is full. 0x200 + n: the same through 0xA0000000.
-@ Arguments from 11 on: Not yet run on the camera. 16 only when the owner is there (tools/examples.py, sram).
 @ Result: 1 when done, 0 when timer F is in use, 0x12 when timer G or the flash is, 0x10 unknown argument, 0x11 the cache is not as the stock firmware sets it
 @ (R_CACHE_CTRL = 3); CPU cycles of the whole loop, a multiple of 2; the same a second time, with what the first one left in the cache.
 @ Up to 15, subtract argument 0 and divide by 64. The camera's values are in docs/hardware/soc/clocks-power.md.

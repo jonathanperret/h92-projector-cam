@@ -7,13 +7,21 @@
 //!
 //! Seen with cache.s: no write-allocate; 0x20000000 + address is another line than the same address from 0; code and
 //! data share the lines. Seen with replace.s: an invalid way is filled first, the fetches of the two instructions ahead
-//! bring lines in. Inferred from both and from invalidate.s: a line fill replaces the way after the one last used in the
-//! set. A read, a write or a fetch that hits is a use; so is the line fill of a fetch, but not that of a read
-//! (docs/hardware/soc/clocks-power.md).
+//! bring lines in; a read, a write or a fetch that hits is a use of the way, the line fill of a read or of one word fetched
+//! ahead is not. Inferred from both and from invalidate.s: a line fill replaces the way after the one last used in the set;
+//! that for a branch to the last word of a line is a use (docs/hardware/soc/clocks-power.md).
 //!
-//! GUESSES: of several invalid ways the lowest is filled; write-allocate in write-back mode; only addresses below
-//! 0x80000000 are cached; an invalidate command also takes locked lines; the lockdown command does a line fill; the
-//! write buffer is always empty.
+//! Seen with cache.s: once a way is invalidated, its tags hold a page of the program, wherever the code that reads them
+//! is; inferred: that of the code that gave the command.
+//!
+//! Not modelled: the counters of accesses and hits, which would need work at each instruction; the write buffer, which
+//! costs time only after some 11 writes in a row.
+//!
+//! Seen with modes.s: the flash at 0x30000000 is cached; the lockdown command does a line fill, and the invalidate
+//! command on a range takes the locked line too; in write-back mode a write that misses goes to the memory.
+//!
+//! GUESSES: the commands on a line leave the same in the tags, and take locked lines, as those on a way and a range; of
+//! several invalid ways the lowest is filled; all addresses below 0x80000000 are cached.
 use std::collections::BTreeMap;
 
 pub const SETS: usize = 256;
@@ -22,7 +30,7 @@ pub const LINE: usize = 16;
 /// Bits 29:12 of the address, the tag, and 11:4, the set
 const ADDRESS: u32 = 0x3fff_fff0;
 
-// Flags in the low bits of an entry of `lines`, below the line's address. An entry of 0 is empty.
+// Flags in the low bits of an entry of `lines`, below the line's address. An invalid entry has an address too, for `tag`.
 const VALID: u32 = 1;
 /// The line's contents are in `data`; otherwise they are those of the SDRAM
 const OWN: u32 = 2;
@@ -111,9 +119,9 @@ impl Cache {
     pub fn writes_through(&self, a: u32) -> bool {
         self.reads_through(a) && !self.search_writes
     }
-    /// Nothing is in the cache, and nothing comes in by a write.
+    /// Nothing is in the cache. A write brings nothing in.
     pub fn idle(&self) -> bool {
-        self.valid == 0 && self.ctrl & WRITE_BACK == 0
+        self.valid == 0
     }
 
     /// The only place where a line changes
@@ -225,8 +233,8 @@ impl Cache {
         self.touch(i);
         self.value(i, a, n, pc, sdram)
     }
-    /// The same after a line fill, which is not a use
-    pub fn filled(&mut self, a: u32, n: usize, pc: u32, sdram: &[u8]) -> Option<u32> {
+    /// The same when it is not a use, or has been counted as one
+    pub fn present(&mut self, a: u32, n: usize, pc: u32, sdram: &[u8]) -> Option<u32> {
         self.value(self.find(a)?, a, n, pc, sdram)
     }
     fn value(&mut self, i: usize, a: u32, n: usize, pc: u32, sdram: &[u8]) -> Option<u32> {
@@ -291,10 +299,6 @@ impl Cache {
                 self.separate(i, sdram);
             }
         }
-        if back && here.is_none() {
-            let line = [0; LINE]; // not used: it is a line of the SDRAM
-            here = self.fill(a, &line, sdram).then(|| self.find(a)).flatten();
-        }
         let Some(i) = here else {
             if back {
                 self.overwritten(o, d.len(), sdram);
@@ -322,7 +326,8 @@ impl Cache {
     }
 
     /// The lockdown command needs the line's contents: it is given back for `lock`.
-    pub fn command(&mut self, o: u32, v: u32, sdram: &mut [u8]) -> Command {
+    /// `pc` is where the instruction is that gives the command.
+    pub fn command(&mut self, o: u32, v: u32, pc: u32, sdram: &mut [u8]) -> Command {
         let way = v as usize >> 2 & 3;
         let go = v & GO != 0;
         match o {
@@ -332,24 +337,23 @@ impl Cache {
                 self.update();
             }
             4 => self.config = v,
-            8 if go => self.act(set_of(v) * WAYS + way, v, sdram),
+            8 if go => self.act(set_of(v) * WAYS + way, v, pc, sdram),
             0xc if go => return Command::Lock(v & ADDRESS),
-            0x10 => {} // the write buffer: always empty here
-            0x14 if go => self.act(set_of(v) * WAYS + way, DRAIN, sdram), // SDK only
+            0x10 => {} // the write buffer: not modelled
+            0x14 if go => self.act(set_of(v) * WAYS + way, DRAIN, pc, sdram), // SDK only
             0x18 if go => {
                 for s in 0..SETS {
-                    self.act(s * WAYS + way, v, sdram);
+                    self.act(s * WAYS + way, v, pc, sdram);
                 }
             }
             0x1c => self.range_size = v,
             0x20 if go => {
                 let from = v & ADDRESS;
                 for i in 0..SETS * WAYS {
-                    if (self.lines[i] & ADDRESS)
-                        .checked_sub(from)
-                        .is_some_and(|d| d < self.range_size)
-                    {
-                        self.act(i, v, sdram);
+                    let l = self.lines[i];
+                    let into = (l & ADDRESS).checked_sub(from);
+                    if l & VALID != 0 && into.is_some_and(|d| d < self.range_size) {
+                        self.act(i, v, pc, sdram);
                     }
                 }
             }
@@ -358,12 +362,12 @@ impl Cache {
         }
         Command::Done
     }
-    fn act(&mut self, i: usize, v: u32, sdram: &mut [u8]) {
+    fn act(&mut self, i: usize, v: u32, pc: u32, sdram: &mut [u8]) {
         if v & DRAIN != 0 {
             self.drain(i, sdram);
         }
         if v & INVALIDATE != 0 {
-            self.change(i, 0);
+            self.change(i, pc & ADDRESS & !0xfff);
         }
     }
     pub fn lock(&mut self, a: u32, way: usize, d: &[u8], sdram: &mut [u8]) {
@@ -506,6 +510,11 @@ mod tests {
     #[test]
     fn write_back() {
         let mut b = bus(7);
+        // A write that misses goes to the memory, and brings nothing in
+        b.write32(A, 9);
+        assert_eq!(b.read32(UNCACHED | A), 9);
+        b.write32(UNCACHED | A, 0);
+        assert_eq!(b.read32(A), 0);
         b.write32(A, 1);
         assert_eq!((b.read32(A), b.read32(UNCACHED | A)), (1, 0));
         b.write32(CTRL + 0x1c, 16);
@@ -552,7 +561,7 @@ mod tests {
     #[test]
     fn the_way_after_the_last_used() {
         let line = |k: u32| A + k * WAY;
-        // The last use of the first line: a read, a write; or of the third, a fetch ahead
+        // The last use of the first line: a read, a write; or of the third, a fetch ahead that hits
         for (how, gone) in [(0, 1), (1, 1), (2, 3)] {
             let mut b = bus(3);
             (0..4).for_each(|k| _ = b.read32(line(k)));
@@ -566,11 +575,11 @@ mod tests {
                 let there = b.cache.find(line(k)).is_some();
                 assert_eq!(there, k != gone, "{how}: line {k}");
             }
-            // The line fill of a read is no use of the way, that of a fetch is
-            for (fetch, gone) in [(false, 4), (true, 5), (false, (gone + 1) % 4)] {
-                match fetch {
-                    true => _ = b.fetch32(line(6) - 8),
-                    false => _ = b.read32(line(5)),
+            // The line fill of a read or of a fetch is no use of the way; the fetch of a second word is
+            for (words, gone) in [(0, 4), (1, 5), (0, 6), (2, 5), (0, (gone + 1) % 4)] {
+                match words {
+                    0 => _ = b.read32(line(5)),
+                    n => _ = b.fetch32(line(6) - 12 + 4 * n),
                 }
                 assert!(b.cache.find(line(gone)).is_none(), "{how}: line {gone}");
             }
@@ -632,10 +641,7 @@ mod tests {
             let (o, v) = (a as usize & 0x7f_fffc, v.to_le_bytes());
             let cached = a >> 31 == 0 && self.ctrl & 1 != 0;
             let back = cached && self.ctrl & 4 != 0;
-            let i = match back {
-                true => Some(self.line(a, m)),
-                false => self.find(a).filter(|_| cached),
-            };
+            let i = self.find(a).filter(|_| cached);
             if let Some(i) = i {
                 self.last[i / WAYS] = i % WAYS;
             }
@@ -643,7 +649,7 @@ mod tests {
                 d[o % LINE..][..4].copy_from_slice(&v);
                 *dirty |= back;
             }
-            if !back {
+            if !back || i.is_none() {
                 m[o..o + 4].copy_from_slice(&v);
             }
         }
