@@ -1,24 +1,109 @@
-:root { color-scheme: light dark; --line: light-dark(#ccd, #445); --dim: light-dark(#556, #aab);
-  --panel: light-dark(#fff, #1d1f2b); --press: light-dark(#3a56c5, #8fa5ff); }
+/* The page: a scene (a wall with the projection, the camera on a table in front of it), and a column of controls that
+   ends with the firmware's messages. The camera itself is in skin.css.
+   The emulator needs the processor: nothing here is redrawn with each picture but the two canvases. The light on the
+   wall is made of still layers, whose opacity alone changes. */
+:root { color-scheme: light dark; --page: light-dark(#f1f2f8, #12131b); --panel: light-dark(#fff, #1d1f2b);
+  --line: light-dark(#ccd, #445); --dim: light-dark(#556, #aab); --press: light-dark(#3a56c5, #8fa5ff);
+  --gap: 16px; --control: 34px; }
 * { box-sizing: border-box; }
-body { margin: 0; font: 15px/1.45 system-ui, sans-serif; background: light-dark(#f1f2f8, #12131b); }
-main { display: grid; grid-template-columns: minmax(0, 900px) minmax(300px, 1fr); gap: 24px; max-width: 1400px;
-  margin: 0 auto; padding: 24px; }
-@media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); padding: 16px; } }
-canvas { display: block; width: 100%; aspect-ratio: 4 / 3; background: #000; image-rendering: pixelated;
-  border-radius: 8px; }
-.projection { max-width: 320px; margin: 0 0 16px; }
-figcaption { margin-top: 4px; font-size: 13px; color: var(--dim); }
-canvas.unlit { filter: brightness(0); }
-#state { margin: 8px 0; color: var(--dim); font-variant-numeric: tabular-nums; }
-button { font: inherit; padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel);
-  color: inherit; cursor: pointer; }
-button:hover { border-color: var(--press); }
-button:focus-visible, pre:focus-visible { outline: 2px solid var(--press); outline-offset: 2px; }
-kbd { font: inherit; font-size: 13px; opacity: .7; }
-.row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
-fieldset { margin: 16px 0; border: 1px solid var(--line); border-radius: 8px; }
-.note { margin: 10px 0 0; font-size: 13px; color: var(--dim); }
-h2 { margin: 0 0 8px; font-size: 15px; }
-pre { height: 380px; margin: 0; padding: 10px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+body { margin: 0; font: 14px/1.45 system-ui, sans-serif; background: var(--page); }
+p, h1, h2, dl, dd { margin: 0; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 28vw, 520px); gap: 24px;
+  padding: var(--gap); --tall: calc(100dvh - 2 * var(--gap)); }
+
+/* The scene. Its width gives its height: the wall and the camera are about as high together as the scene is wide */
+.stage { position: sticky; top: var(--gap); height: var(--tall); min-height: 600px; display: flex; flex-direction: column;
+  justify-content: center; gap: 10px; padding: 20px 16px 12px; overflow: clip; border-radius: 12px; isolation: isolate;
+  background: radial-gradient(90% 70% at 50% 25%, light-dark(#f0f1f5, #262939), light-dark(#d9dce6, #1a1c28)); }
+.stage::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: 0; transition: opacity .5s;
+  background: radial-gradient(75% 60% at 50% 28%, #4a5278, #232740 60%, #171927); }
+.projecting { color-scheme: dark; }
+.projecting::before { opacity: 1; }
+.scene { position: relative; width: min(100%, max(500px, var(--tall) - 84px), 1060px); margin: auto; }
+.wall { position: relative; width: 54%; margin: 0 auto 10px; }
+.picture { border-radius: 3px; opacity: 0; transition: opacity .5s;
+  box-shadow: 0 0 3px 2px #dfe6ff, 0 0 26px 6px #c9d4ff99, 0 0 110px 34px #a9baff59; }
+.projecting .picture { opacity: 1; }
+.beam { position: absolute; inset: 100% 0 auto; height: 75%; opacity: 0; transition: opacity .5s;
+  clip-path: polygon(0 0, 100% 0, 54% 100%, 46% 100%); background: linear-gradient(#c9d4ff30, #dfe6ff80); }
+.projecting .beam { opacity: 1; }
+.hint { text-wrap: balance; position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--dim);
+  transition: opacity .3s; --mark: light-dark(#a9afc2, #50566f);
+  /* the corners of the place where the picture comes */
+  --along: linear-gradient(var(--mark) 0 0); background: var(--along) 0 0 / 18px 1px, var(--along) 0 0 / 1px 18px,
+    var(--along) 100% 0 / 18px 1px, var(--along) 100% 0 / 1px 18px, var(--along) 0 100% / 18px 1px,
+    var(--along) 0 100% / 1px 18px, var(--along) 100% 100% / 18px 1px, var(--along) 100% 100% / 1px 18px;
+  background-repeat: no-repeat; }
+.hint strong, .hint small { display: block; }
+.hint strong { color: CanvasText; font-size: 16px; font-weight: 600; }
+.hint small { margin-top: 6px; font-size: 12px; }
+.projecting .hint { visibility: hidden; opacity: 0; }
+.stage.off .when-on, .stage:not(.off) .when-off { display: none; }
+.table { position: absolute; inset: 86% -100vw -100vh; border-top: 1px solid #00001f1f;
+  background: linear-gradient(#0000201f, #00002008 200px); }
+.camera { position: relative; }
+.camera::before { content: ""; position: absolute; inset: auto 6% -2%; height: 9%;
+  background: radial-gradient(closest-side, #0a0f2873, #0a0f2800); }
+.legend { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin: 0;
+  padding: 0; list-style: none; font-size: 12px; color: var(--dim); }
+kbd { padding: 0 5px; font: inherit; border: 1px solid light-dark(#9096ab, #5d6480); border-radius: 4px; }
+
+canvas { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 3px; }
+#screen { background: #000; }
+#screen.unlit { filter: brightness(0); }
+
+/* The controls */
+.side { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: var(--tall); }
+h1 { font-size: 17px; }
+h2, legend { padding: 0; font-size: 14px; font-weight: 600; }
+#state { color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }
+.lights { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; }
+.lights div { display: flex; gap: 5px; }
+.lights dt { color: var(--dim); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.row label { display: flex; align-items: center; gap: 6px; min-height: var(--control); }
+.row > label { margin-left: 8px; }
+.socket { display: flex; gap: 10px; align-items: center; padding-top: 12px; border-top: 1px solid var(--line); font-weight: 600; }
+.side button, select { min-height: var(--control); font: inherit; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--panel); color: inherit; cursor: pointer; }
+.side button { padding: 4px 11px; }
+select { padding: 4px 6px; font-weight: 400; }
+.side button:hover, select:hover { border-color: var(--press); }
+#power { min-width: 92px; font-weight: 600; }
+input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--press); }
+:is(button, select, input, summary, pre):focus-visible { outline: 2px solid var(--press); outline-offset: 2px; }
+fieldset { min-width: 0; margin: 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); }
+legend { float: left; margin-right: 10px; }
+.now { overflow: hidden; color: var(--dim); text-overflow: ellipsis; white-space: nowrap; }
+fieldset .row { clear: both; padding: 8px 0 6px; }
+details { color: var(--dim); font-size: 13px; }
+summary { width: fit-content; border-radius: 4px; cursor: pointer; }
+details p { margin: 6px 0; }
+.side > details { padding-top: 10px; border-top: 1px solid var(--line); }
+.messages { flex: 1; display: flex; flex-direction: column; gap: 6px; min-height: 240px; }
+pre { flex: 1 1 0; min-height: 0; margin: 0; padding: 10px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
   font: 12px/1.5 ui-monospace, monospace; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+
+/* One column: the controls below the scene */
+@media (max-width: 999px) {
+  main { grid-template-columns: minmax(0, 1fr); }
+  .stage { position: relative; top: 0; height: auto; min-height: 0; }
+  .scene { width: min(100%, 800px); }
+  .side { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; align-items: center; min-height: 0; }
+  fieldset { align-self: start; }
+  .socket { padding: 0; border: 0; }
+  .side > details, .messages { grid-column: 1 / -1; }
+  .messages { height: 360px; flex: none; }
+}
+/* A phone: the scene from edge to edge, with the camera's end caps outside it, so that its keys are larger */
+@media (max-width: 600px) {
+  main { padding: 0 0 var(--gap); }
+  .stage { padding: 18px 0 14px; border-radius: 0; }
+  .side { grid-template-columns: minmax(0, 1fr); padding: 0 var(--gap); }
+  .wall { width: 80%; }
+  .camera { margin: 0 -9%; }
+  .hint strong { font-size: 15px; }
+}
+@media (pointer: coarse) { :root { --control: 44px; } summary { padding: 8px 0; } }
+@media (hover: none) { .keyboard { display: none; } }
+@media (prefers-reduced-motion: reduce) { *, ::before { transition: none !important; } }

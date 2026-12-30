@@ -21,7 +21,10 @@ cd emulator
 ```
 
 The page shows the screen, the projection, the six buttons, the sound and the stock firmware's debug
-messages, can put files on a card, and a charger or a computer in the USB socket. The camera's clock
+messages, can put files on a card, and a charger or a computer in the USB socket. The projection is
+light on a wall behind the camera: the room darkens while the projector is on, and the wall is empty
+while it is off. The controls and the messages are beside the camera, or below it in a window
+narrower than 1000 pixels; the longer explanations are folded. The camera's clock
 starts at this computer's local time, and goes on while the camera is off. Hold Power to switch off,
 as on the camera, and press it to switch on again. The page reloads itself when a file of [web](web)
 changes. The server listens on this computer only, since it hands the dumps to the page: do not
@@ -40,7 +43,10 @@ The screen and buttons sit in an original drawing of the camera's back ([skin.sv
 | Colours, slots of the dome | The same photos; the colours are matched by eye |
 | Hole under the left group of keys | A shop's picture of the same case ([Amazon listing B0DRJ72MLR](https://www.amazon.com/dp/B0DRJ72MLR)). Behind the left one our camera has two LEDs, blue (`IOC7`) and red (the charger), which shine through this pinhole ([photo](../photos/charging-screen-power-led.jpg)). None shows under the right one, so none is drawn there |
 
-On narrow windows the buttons are drawn larger than in proportion.
+On a phone the drawing goes past both sides of the window, without its end caps, and the buttons are
+drawn larger than in proportion. The wall, the table and the light are of the page
+([style.css](web/style.css)), not of the drawing; they are still layers, not redrawn with each
+picture, since the emulator needs the processor.
 
 The symbols on the keys and the code of each are *seen*
 ([keys](../docs/hardware/camera/keys.md)). The shop's names are in brackets:
