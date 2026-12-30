@@ -23,6 +23,9 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [dma](#dma-a-copy-and-the-cache) | The same | Copy right; **all 64 words stale through the cache**. Channel 4 does not run |
 | [rtc](#rtc-the-time-of-day) | Beside the stock firmware, switched on at 01:11:41: 01:11:43, then 01:11:48 after 5.0 s | 01:11:41, then 01:11:46 after 5.0 s |
 | [rtcbits](#rtcbits-what-runs-the-real-time-clock) | Bit 15 alone runs the clock, and a write keeps the second: both guesses of the emulator | Not run yet |
+| [extrtc](#extrtc-the-power-units-registers) | The registers as the emulator has them, mostly plain memory; the words at `0xC0150000` are not modelled | Not yet run |
+| [alarmflags](#alarmflags-the-alarms-flag) | A 0 clears the flag, a 1 leaves it, an alarm already past does not ring: all guesses of the emulator | Not yet run |
+| [pllen](#pllen-bit-15-of-r_system_pllen) | The bit keeps what is written: a guess | Not yet run |
 | [square](#square-draw-on-the-screen) | The same, corrected after the camera | The square blinks in the middle of the screen, inverting the USB logo behind it; a picture takes 16.0 ms to send |
 | [turn](#turn-a-picture-turned) | Its sequence only: the converter writes nothing there yet | All seven modes right, each pixel compared; 1792 to 2048 cycles for 32 x 16 pixels |
 | [refresh](#refresh-the-panels-pace) | 60 Hz, a guess; a second start is ignored | **49.76 Hz** one time, 48.84 Hz another; a second start 4.98 ms after the first is ignored, the picture takes 16.03 ms |
@@ -65,10 +68,13 @@ python3 tools/examples.py handler      # the same; an interrupt routine for a qu
 python3 tools/examples.py pace         # the same; slows both panels for some seconds
 python3 tools/examples.py rtcbits      # the same; stops the clock for some seconds, corrects it
 python3 tools/examples.py timers       # the same; free timers and time bases, some seconds
-python3 tools/examples.py irqs         # its last part, apart: stay beside the camera, it could hang
+python3 tools/examples.py --owner-there irqs        # stay beside the camera: could hang
+python3 tools/examples.py extrtc       # the same; only reads; --save=FILE keeps what it read
+python3 tools/examples.py --owner-there alarmflags  # the same: could go off
+python3 tools/examples.py --owner-there pllen       # the same: could hang
 python3 tools/examples.py cache cost   # the same; the first opens the cache's tags
 python3 tools/examples.py replace      # the same
-python3 tools/examples.py single tags counters cost2 buffer window     # the same: what is open about the cache
+python3 tools/examples.py single tags counters cost2 buffer window  # more on the cache
 python3 tools/tear.py                  # tear: 3 rounds of 8 s to watch; --projector for its panel
 python3 tools/ram/build.py             # after a change in a .s file
 ```
@@ -438,8 +444,87 @@ Four questions on parts that the stock firmware does not start: timers F, G, H a
 ```
 
 For the last, the three are unmasked in the controller only while the CPU's interrupts are off; they
-are stopped, cleared and masked again before that ends. `examples.py irqs` runs this part alone, and
-`timers` the others: if reading the number did more than it seems, the camera could hang.
+are stopped, cleared and masked again before that ends. This part runs alone, as
+`examples.py --owner-there irqs`, and `timers` runs the others: if reading the number did more than
+it seems, the camera could hang.
+
+## extrtc: the power unit's registers
+
+Reads the documented registers behind the window `EXT_RTC`, each twice, and the words at
+`0xC0150000`. [extrtc.s](../../tools/ram/examples/extrtc.s),
+[power unit](soc/clocks-power.md#power-unit)
+
+```asm
+        ldr     r2, [r4, #ADDR]
+        str     r5, [r4, #ADDR]
+        moveq   r0, #2
+        str     r0, [r4, #REQ]
+        bl      done                    @ bit 0 of R_EXT_RTC_READY
+        ldr     r0, [r4, #RD_DATA]
+        and     r5, r0, #0xff
+        str     r2, [r4, #ADDR]
+```
+
+The stock firmware uses the window as well, in several steps and with interrupts on (*read*). So the
+program makes each access whole with interrupts off, and only while the semaphore of the stock
+firmware's tasks is free and no access is under way. After it, it writes the old number back and has
+that register read again, so that a task stopped halfway finds the window as it left it. This
+supposes that `R_EXT_RTC_ADDR` can be read, which the program checks and prints. Interrupts are off
+for 6 ms at most, and only if the unit is that slow.
+
+The program writes no register of the unit: only `R_EXT_RTC_ADDR`, and `R_EXT_RTC_REQ` with 2, to
+read. `examples.py` compares registers 8, 9, `0x63` and `0x64` with what the BootROM makes of the
+words. To see what a power-off leaves:
+
+```sh
+python3 tools/examples.py extrtc --save=before.json
+python3 tools/examples.py extrtc --compare=before.json    # after it
+```
+
+Registers that are the same afterwards may have been written again: the comparison says which ones
+the stock firmware writes at each start, and which the BootROM fills after a loss.
+
+## alarmflags: the alarm's flag
+
+Sets the alarm of the power unit 0.25 s ahead, then 2 s ago, and looks for bit 1 of
+`R_EXTRTC_INT_STATUS` for 0.4 s; when it comes, writes 1 to it, then 0.
+[extrtc.s](../../tools/ram/examples/extrtc.s), [power unit](soc/clocks-power.md#power-unit)
+
+```asm
+        orr     r1, r0, #RINGS          @ a 1; the other bits as they are
+        mov     r0, #INT_STATUS
+        bl      put
+```
+
+IRQ `0x23` is masked meanwhile, and only bit 1 of `R_EXTRTC_INT_ENABLE` is set: the stock firmware
+sets bit 2 as well for the alarm that is to switch the camera on (*read*). It refuses if an alarm is
+set. The alarm, the enable bits and the mask are put back; if that fails, the IRQ stays masked and
+`examples.py` tries again.
+
+**Stay beside the camera**, and leave its keys alone: nothing read shows that an alarm leaves a
+running camera on, and the stock firmware's code for the alarm does not take the semaphore.
+
+## pllen: bit 15 of R_SYSTEM_PLLEN
+
+Writes the register with bit 15 at 0 and the other bits as they are, reads it back twice, and writes
+the old value. [extrtc.s](../../tools/ram/examples/extrtc.s),
+[CPU clock](soc/clocks-power.md#cpu-clock)
+
+```asm
+        str     r9, [r4, #PLLEN]
+        ldr     r1, [r4, #PLLEN]
+        powered r12                     @ until R_SYSTEM_POWER_STATE is not 0
+        ldr     r2, [r4, #PLLEN]
+        str     r6, [r4, #PLLEN]
+```
+
+It first does the same with the bit as it is, which the stock firmware also does while it runs, so
+that the code is in the cache the second time. Interrupts are off, and it refuses if the register is
+not `0x971D`.
+
+**Stay beside the camera**: if the bit switches the PLL that the CPU's clock comes from, the camera
+can hang before the old value is back. The watchdog should then restart it, if it still has a clock
+(*inferred*); if not, unplug USB and switch the camera off.
 
 ## tear: a moving bar
 

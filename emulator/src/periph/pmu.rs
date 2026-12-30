@@ -34,6 +34,9 @@ pub struct Pmu {
     counter: u64,
     /// Fraction of a count, in units of 1/(CPU clock)
     frac: u64,
+    /// For tests of programs that wait: bit 0 of R_EXT_RTC_READY stays 0, and no access is made. Nothing shows that the
+    /// chip does this.
+    pub stuck: bool,
 }
 
 impl Default for Pmu {
@@ -45,6 +48,7 @@ impl Default for Pmu {
             rdata: 0,
             counter: 0,
             frac: 0,
+            stuck: false,
         }
     }
 }
@@ -127,7 +131,7 @@ impl Pmu {
 
     pub fn read(&self, o: u32, _old: u32) -> Option<(u32, Model)> {
         match o {
-            0x10 => Some((1, Model::Modelled)), // always done: no delay is modelled
+            0x10 => Some((!self.stuck as u32, Model::Modelled)), // always done: no delay is modelled
             // Most of the block behind is a plain memory here.
             0x14 => Some((
                 self.rdata as u32,
@@ -143,6 +147,7 @@ impl Pmu {
         match o {
             4 => self.index = v as u8,
             8 => self.wdata = v as u8,
+            0xc if self.stuck => {}
             0xc => {
                 // The write routine keeps the old bits (it ORs 1), so a write can come with bit 1 still set.
                 if v & 1 != 0 {
