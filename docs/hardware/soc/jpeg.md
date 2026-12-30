@@ -1,20 +1,21 @@
 # JPEG codecs
 
-Two copies of one block, numbered as in the firmware's driver: `CODEC0`, `0xD0700000`, interrupt
-line `0x37`, and `CODEC1`, `0xD0400000`, line `0x34` (*read*). It does the compressed data only: the
-program reads or writes the file's headers and gives it the tables. The *SDK* has one such block,
-`JPG`, at `0xD0700000`; the names below are its, and fit what the firmware does. All *read* in the
-firmware's driver; decompression is also *run*, with pictures that come out right.
+Two copies of one block, numbered as in the stock firmware's driver: `CODEC0`, `0xD0700000`,
+interrupt line `0x37`, and `CODEC1`, `0xD0400000`, line `0x34` (*read*). It does the compressed data
+only: the program reads or writes the file's headers and gives it the tables. The *SDK* has one such
+block, `JPG`, at `0xD0700000`; the names below are its, and fit what the stock firmware does. All
+*read* in the stock firmware's driver; decompression is also *run*, with pictures that come out
+right.
 
 | Offset | Name | Meaning |
 |---|---|---|
 | 0x0, 0x100 | `P_JPG_QUANT_LUM`, `P_JPG_QUANT_CHROM` | Quantiser tables, 64 words each, in row order; the divisors as in the file |
 | 0x1220 | `R_JPG_RESTART_MCU_NUM` | MCUs between restart markers, 0 for none |
-| 0x1238 | `R_JPG_PROGRESSIVE` | To compress with restart markers, 7. To decompress, the firmware leaves 0, for files with restarts too (*run*) |
+| 0x1238 | `R_JPG_PROGRESSIVE` | To compress with restart markers, 7. To decompress, the stock firmware leaves 0, for files with restarts too (*run*) |
 | 0x12C4, 0x12CC | `R_JPG_HSIZE`, `R_JPG_VSIZE` | Width, height, 13 bits |
 | 0x12D8, 0x12E0 | `R_JPG_EXTENDED_HSIZE`, `_VSIZE` | The same rounded up to whole MCUs; read only |
 | 0x2380, 0x2384, 0x2388 | `R_JPG_Y_FRAME_ADDR`, `_U_`, `_V_` | Pictures: Y or packed pixels, Cb, Cr |
-| 0x238C | `R_JPG_READ_CTRL` | 23:0 length of an input part; 31 the input comes in parts. The firmware always sets 30 with it (`0x56B60`, `0x57480`); in the *SDK* it marks a later part. It gives photos of 3000 pixels or more across in parts of 32 KiB (*run*) |
+| 0x238C | `R_JPG_READ_CTRL` | 23:0 length of an input part; 31 the input comes in parts. The stock firmware always sets 30 with it (`0x56B60`, `0x57480`); in the *SDK* it marks a later part. It gives photos of 3000 pixels or more across in parts of 32 KiB (*run*) |
 | 0x2390 to 0x239C | `R_JPG_CLIP_START_X`, `_START_Y`, `_WIDTH`, `_HEIGHT` | Part of the picture to put out |
 | 0x23C0 | `R_JPG_CTRL` | Control, below |
 | 0x23C4 | `R_JPG_VLC_TOTAL_LEN` | Greatest length of the compressed data, 26 bits |
@@ -59,11 +60,10 @@ The Huffman tables, one word for each entry. By code length less one, 16 words e
 | `P_JPG_AC_CHROM_` | 0x3280 | 0x32C0 | 0x4400 |
 
 **In the emulator**: both directions are modelled; the stock firmware takes photos and videos with
-it. Not modelled: compressing pixels given in parts, and bits 1:0 of
-`R_JPG_RESET`. *Guesses*: one pixel per CPU clock cycle; a stop is immediate; a picture is
-enlarged by taking the nearest pixel; the block adds the end
-marker, `0xFFD9`, and counts it: the firmware adds none (*read*, `0x6728`), and its photos come out
-right (*run*).
+it. Not modelled: compressing pixels given in parts, and bits 1:0 of `R_JPG_RESET`. *Guesses*: one
+pixel per CPU clock cycle; a stop is immediate; a picture is enlarged by taking the nearest pixel;
+the block adds the end marker, `0xFFD9`, and counts it: the stock firmware adds none (*read*,
+`0x6728`), and its photos come out right (*run*).
 
-**Sources.** Firmware: `0x55CAC` to `0x57890`, handler `0x55FC8`, address by number `0x57860`, stop
-and reset `0x56124`.
+**Sources.** Stock firmware: `0x55CAC` to `0x57890`, handler `0x55FC8`, address by number `0x57860`,
+stop and reset `0x56124`.

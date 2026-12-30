@@ -5,14 +5,14 @@ board, marked `GPCV2247F -QVM31 MPGHE16.00 2623`.
 
 | | Data sheet | What we know | Page |
 |---|---|---|---|
-| CPU | ARM7TDMI, up to 144 MHz, floating-point co-processor | Runs ARM and Thumb code (*seen*: both the firmware and our ARM code). The stock firmware sets 144 MHz (*seen*) | [clocks-power](clocks-power.md) |
+| CPU | ARM7TDMI, up to 144 MHz, floating-point co-processor | Runs ARM and Thumb code (*seen*: both the stock firmware and our ARM code). The stock firmware sets 144 MHz (*seen*) | [clocks-power](clocks-power.md) |
 | Cache | 16 KiB, code and data together | 4 ways of 4 KiB, lines of 16 bytes (*read*) | [clocks-power](clocks-power.md#cache) |
 | RAM | 64 Mbit DDR SDRAM in the package | 8 MiB at 0 | [memory-map](memory-map.md) |
 | On-chip RAM | 4 KiB | At `0xF8000000` | [memory-map](memory-map.md) |
 | Boot | | BootROM, from the flash or USB | [boot](boot.md) |
 | Pins | 38 | Registers known | [gpio](gpio.md) |
-| Timers | Eight, 32 bits, with PWM | Eight; the firmware uses 16 bits of them; PWM not found | [timers](timers.md) |
-| DMA | 4 channels | 4 used; the firmware has code for 8, but channel 4 does not run (*seen*) | [dma](dma.md) |
+| Timers | Eight, 32 bits, with PWM | Eight; the stock firmware uses 16 bits of them; PWM not found | [timers](timers.md) |
+| DMA | 4 channels | 4 used; the stock firmware has code for 8, but channel 4 does not run (*seen*) | [dma](dma.md) |
 | ADC | 12 bits, 6 inputs, 100 thousand samples a second | One input used | [adc](adc.md) |
 | Serial | 2 UART, 2 I2C, SPI | One UART, one I2C, two SPI | [uart](uart.md), [i2c](i2c.md) |
 | Flash controller | SPI, 1, 2 or 4 bits | Known | [spi-flash](spi-flash.md) |

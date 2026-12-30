@@ -79,8 +79,8 @@ numbers most significant byte first. The dispatcher is at `0x1730`.
 | `FF62`, `FF63` | Processor clock in MHz, with and without the RAM calibration | *read* |
 | `FF64` to `FF6D` | Main RAM: set-up, calibration, type, size, timing | *read* |
 
-None of them writes the flash (*read*). The firmware has its own copy of `F0F0` to `FF2A`, where the
-function that moves the blocks of `FF28` and `FF2A` is never called
+None of them writes the flash (*read*). The stock firmware has its own copy of `F0F0` to `FF2A`,
+where the function that moves the blocks of `FF28` and `FF2A` is never called
 ([firmware.md](firmware.md)); in the BootROM the USB loop calls it (`0xE10`). On a related chip,
 that of the Godox C100 camera, `FD2A` with a function's address to `0xD0667806` calls it, and `F010`
 stops USB (from the K27's notes, after other people's work on the C100; not tried on this camera).
@@ -97,11 +97,11 @@ longer starts can be repaired without opening it if its header is blank, or with
 1. The tool puts [our code](../../tools/ram/flash.inc) (892 bytes) at `0xF8000640` with `FD2A`, and its
    address in the pointer at `0xF80001BC`. The code answers one more command, `F1F1`, and passes the
    others to the stock dispatcher. The method is the one used in
-   [the firmware](firmware.md#running-our-own-code-from-ram).
+   [the stock firmware](firmware.md#running-our-own-code-from-ram).
 2. `F1F1` reads the chip's ID, erases a 4 KiB sector, or programs 512 bytes from `0xF8000400`, where
-   `FF2A` has put them. It has its own driver for the flash controller, a copy of what the firmware
-   does (`0x152F8`), since the firmware is not in RAM in this mode. A checksum in the command must
-   match the buffer.
+   `FF2A` has put them. It has its own driver for the flash controller, a copy of what the stock
+   firmware does (`0x152F8`), since the stock firmware is not in RAM in this mode. A checksum in the
+   command must match the buffer.
 3. The tool saves the flash as it was, writes only the sectors that differ, and reads each back
    through `0xB0000000`.
 
@@ -115,9 +115,9 @@ What the trials showed, in disk mode first (*seen*):
 
 - The chip's ID is `85 60 17`, as in its data sheet, and its status is 0: nothing is protected.
 - **The flash controller cannot fetch its data from the internal RAM**: it programmed 512 zeros,
-  while the buffer held the right bytes. The firmware only ever gives it main RAM, which is not set
-  up in the BootROM.
-- Given one by one through the controller's `+0x14`, the bytes are programmed correctly. The
+  while the buffer held the right bytes. The stock firmware only ever gives it main RAM, which is
+  not set up in the BootROM.
+- Given one by one through the controller's `+0x14`, the bytes are programmed correctly. The stock
   firmware contains code for this (`0x154F0`), but no use of it was found (*read*). The tool always
   works this way.
 - In the BootROM's USB mode, commands reach the flash with no other preparation, and `FF2A` works.

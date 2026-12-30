@@ -49,7 +49,7 @@ that starts the SDRAM controller, a *guess*.
 | `0xD0100000` | `INT` | Interrupt controller | yes | [interrupts](interrupts.md) |
 | `0xD0200000` | `MEM` | SDRAM controller | stub | [clocks-power](clocks-power.md#sdram) |
 | `0xD0300000` | `DMA` | DMA controller | yes | [dma](dma.md) |
-| `0xD0700000`, `0xD0400000` | `CODEC0`, `CODEC1` | JPEG codec, two copies, numbered as in the firmware's driver (*read*). The *SDK* has one, `JPG`, at `0xD0700000` | part | [jpeg](jpeg.md) |
+| `0xD0700000`, `0xD0400000` | `CODEC0`, `CODEC1` | JPEG codec, two copies, numbered as in the stock firmware's driver (*read*). The *SDK* has one, `JPG`, at `0xD0700000` | part | [jpeg](jpeg.md) |
 | `0xD0500000` | `PPU` | Display controller | part | [display](display.md) |
 | `0xD0800000` | `CDSP` | Image processor; the *SDK* has only a de-flicker filter there | part | [camera-input](camera-input.md) |
 | `0xD0F00000` | `MIPI` | Input from the image sensor | part | [camera-input](camera-input.md) |
@@ -59,5 +59,5 @@ that starts the SDRAM controller, a *guess*.
 Written or read by the stock firmware or the BootROM, role unknown: `0xC01B0000` (`P_CONV420` in the
 *SDK*) (*run*).
 
-**Sources.** Firmware: `0x17C58` (exception handlers), `0x17DB8` (cache). BootROM: `0x3B4C`
+**Sources.** Stock firmware: `0x17C58` (exception handlers), `0x17DB8` (cache). BootROM: `0x3B4C`
 (clock change), `0x359E` (fuses).

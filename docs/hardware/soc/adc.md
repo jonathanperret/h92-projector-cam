@@ -6,7 +6,7 @@ to 5 are `IOC0` to `IOC4`. The *SDK* has this block at `0xC00C0000`, with the sa
 
 | Offset | Name | Meaning |
 |---|---|---|
-| 0x0 | `R_ADC_SETUP` | 15 on (`ADC_ADBEN`); 10:8 and 6:4 two fields that the firmware has routines for: 6:4 is an input number for automatic conversions (*SDK*) |
+| 0x0 | `R_ADC_SETUP` | 15 on (`ADC_ADBEN`); 10:8 and 6:4 two fields that the stock firmware has routines for: 6:4 is an input number for automatic conversions (*SDK*) |
 | 0x4 | `R_ADC_MADC_CTRL` | One conversion asked for by the program: 2:0 input; 4 and 5 error flags, write 1 to clear; 6 start; 7 ready; 14 interrupt enable; 15 interrupt flag (write 1 to clear) |
 | 0x8 | `R_ADC_MADC_DATA` | Its result, in bits 15:4 |
 | 0xC | `R_ADC_ASADC_CTRL` | Automatic conversions, at a timer's pace: 3:0 number of results waiting, 7:4 queue level, 14 interrupt enable, 15 interrupt flag |
@@ -29,4 +29,5 @@ looked at.
 
 **In the emulator**: modelled, for input 0; conversions take no time.
 
-**Sources.** Firmware: `0x1300C`, `0x12F50`, `0x12F84`, `0x13148`, `0x13170`, `0x63BAC`, `0x63CA0`.
+**Sources.** Stock firmware: `0x1300C`, `0x12F50`, `0x12F84`, `0x13148`, `0x13170`, `0x63BAC`,
+`0x63CA0`.

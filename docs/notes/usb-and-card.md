@@ -62,12 +62,12 @@ and `GP`, it gave the 2 bytes `43 47`, the sum of the 7 bytes XOR `0x4750`, then
 card was mounted again by macOS afterwards. No other vendor command was sent that time.
 
 **The memory-read commands are refused** as shipped (*seen* 2026-12-29): a read of the word at 0
-with `FD28`, and of a 512-byte block at 0 with `FF28`, both stall the data stage and return
-status `0x01` with sense key `0x02` (NOT READY), ASC/ASCQ `04/01` ("logical unit in process of
-becoming ready"). The command is recognized (not an illegal-request sense); the firmware gives a
-generic not-ready failure, consistent with a closed lock. The firmware's code confirms it (*read*):
-these commands need a lock word to be 2, the handshake sets it to 1, and nothing in the stock
-firmware sets it to 2.
+with `FD28`, and of a 512-byte block at 0 with `FF28`, both stall the data stage and return status
+`0x01` with sense key `0x02` (NOT READY), ASC/ASCQ `04/01` ("logical unit in process of becoming
+ready"). The command is recognized (not an illegal-request sense); the stock firmware gives a
+generic not-ready failure, consistent with a closed lock. The stock firmware's code confirms it
+(*read*): these commands need a lock word to be 2, the handshake sets it to 1, and nothing in the
+stock firmware sets it to 2.
 
 **No over-read leak from the handshake** (*seen* 2026-12-29, [tools/overread.py](../../tools/overread.py)):
 asking for 16, 64 or 512 bytes in the handshake's IN transfer gives back only its 2 bytes and a

@@ -73,8 +73,8 @@ nothing to the flash without explicit permission.
 - Bits are numbered from 0, the lowest; `14:10` is the field from bit 14 down to bit 10.
 - **Names come from existing documentation whenever there is one**, spelt as there: the data sheet,
   the messages of the BootROM, then the [SDK of related chips](#the-sdk-of-related-chips). A name is
-  taken only if the use in our firmware fits it. Otherwise the peripheral has a name of ours, and
-  the register none. The emulator's log prints the same names of peripherals
+  taken only if the use in the stock firmware fits it. Otherwise the peripheral has a name of ours,
+  and the register none. The emulator's log prints the same names of peripherals
   ([names.rs](../../emulator/src/periph/names.rs)).
 - The *SDK*'s prefixes: `R_` a register, `P_` its address. Names without a prefix are members of its
   structures. For a repeated part, the name given is that of the first: `R_IOA_DIR`, `R_IOB_DIR`…
@@ -109,7 +109,7 @@ Trees of the maker's software kit are public on GitHub, put there by users. Each
 | [lionyhw/JHDH-8412_1247](https://github.com/lionyhw/JHDH-8412_1247) | GPCV1247 (2018) |
 | [freexyz/gpl32](https://github.com/freexyz/gpl32) | GPL326xx, GPL327xx (2016) |
 
-**Our chip is in none of them, and differs.** Compared with what our firmware and BootROM do:
+**Our chip is in none of them, and differs.** Compared with what the stock firmware and BootROM do:
 
 | | |
 |---|---|
@@ -118,5 +118,5 @@ Trees of the maker's software kit are public on GitHub, put there by users. Each
 | Different | Set-up of the SDRAM, DMA request numbers, some registers of the display, the scalers from +0x28 on |
 | Absent there | Image converter (`0xC0240000`), USB at `0xD1100000`, `0xD0F00000` |
 
-So take a name or a bit from there only when the use in our firmware fits, and check it on the
+So take a name or a bit from there only when the use in the stock firmware fits, and check it on the
 camera. The trees state no licence: link to them, and do not copy their files here.

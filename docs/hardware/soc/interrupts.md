@@ -36,9 +36,9 @@ flag; read +0x28 again, until it is 0. Nothing is written to the controller.
 | `0x3D` | ADC, one conversion |
 | `0x40` | Image converter |
 
-**In the emulator**: modelled, but for FIQ, `0x1B`, `0x27`, `0x2F` and `0x30`. That the lowest number
-wins, and that everything is masked at reset, are *guesses*.
+**In the emulator**: modelled, but for FIQ, `0x1B`, `0x27`, `0x2F` and `0x30`. That the lowest
+number wins, and that everything is masked at reset, are *guesses*.
 
-**Sources.** Firmware: `0x1C880`, `0x1C8FC`, `0x1CA78`, `0x1CB10`, `0x1B520` to `0x1B740`, `0x16D98`
-(timers), `0x1300C` (ADC), `0x560E0` (codecs), `0x628C8` (scalers), `0x1430C` (`0x23`), `0x1B920`,
-`0x139C8`, `0x14420`, `0x63E6C`.
+**Sources.** Stock firmware: `0x1C880`, `0x1C8FC`, `0x1CA78`, `0x1CB10`, `0x1B520` to `0x1B740`,
+`0x16D98` (timers), `0x1300C` (ADC), `0x560E0` (codecs), `0x628C8` (scalers), `0x1430C` (`0x23`),
+`0x1B920`, `0x139C8`, `0x14420`, `0x63E6C`.

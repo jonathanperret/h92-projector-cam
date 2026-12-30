@@ -3,8 +3,8 @@
 Searched on the web on 2026-12-29. The camera was not opened: everything here comes from the box,
 product pages and photos, compared by eye, and from the camera's own "about" screen.
 
-**The model "H92": the firmware's version string says so. Shenzhen Uleway Electronics is the only
-supplier found for it; whether it makes the camera or only resells it is not established.**
+**The model "H92": the stock firmware's version string says so. Shenzhen Uleway Electronics is the
+only supplier found for it; whether it makes the camera or only resells it is not established.**
 
 ## What the camera says
 
@@ -15,7 +15,7 @@ supplier found for it; whether it makes the camera or only resells it is not est
 
 - "H92" is the model name of the listings below.
 - *Inferred*: "260730" is a build date, 2026-07-30. "3030A" is the screen's controller, NV3030A, which the
-  firmware names. "H63P" is probably the sensor: its module's cable is marked `HLW-H92-63P`
+  stock firmware names. "H63P" is probably the sensor: its module's cable is marked `HLW-H92-63P`
   ([photo](../../photos/engine-screwed-in-lower-shell.jpg)). The meaning of "U80" is not known.
 
 ## What the box says

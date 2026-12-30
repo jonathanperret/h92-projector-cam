@@ -20,7 +20,7 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [loop](#loop-with-the-cache-and-without) | 4010 cycles both ways: it has no cache | **4014 cycles with the cache, 68948 without** |
 | [adc](#adc-buttons-and-battery) | 512, a guess | 508 to 521 with no button held, in forty readings; each key's value is in [keys](camera/keys.md) |
 | [dma](#dma-a-copy-and-the-cache) | Copy right; nothing stale: it has no cache | Copy right; **all 64 words read wrong through the cache**. Channel 4 does not run |
-| [rtc](#rtc-the-time-of-day) | Beside the firmware, switched on at 01:11:41: 01:11:43, then 01:11:48 after 5.0 s | 01:11:41, then 01:11:46 after 5.0 s |
+| [rtc](#rtc-the-time-of-day) | Beside the stock firmware, switched on at 01:11:41: 01:11:43, then 01:11:48 after 5.0 s | 01:11:41, then 01:11:46 after 5.0 s |
 | [square](#square-draw-on-the-screen) | The same, corrected after the camera | The square blinks in the middle of the screen, inverting the USB logo behind it; a picture takes 16.0 ms to send |
 
 ## To run them
@@ -100,8 +100,8 @@ slower**.
 
 ## adc: buttons and battery
 
-One reading of input 0, between two of the firmware's own. [adc.s](../../tools/ram/examples/adc.s),
-[adc](soc/adc.md), [keys](camera/keys.md)
+One reading of input 0, between two of the stock firmware's own.
+[adc.s](../../tools/ram/examples/adc.s), [adc](soc/adc.md), [keys](camera/keys.md)
 
 ```asm
         str     r0, [r4, #MADC_CTRL]    @ clear the flags
@@ -119,14 +119,15 @@ over:   str     r1, [r5, #12]
         lsr     r0, r0, #20             @ bits 15:4
 ```
 
-With no button held the value is the battery's, 510 on average, above the firmware's highest step,
+With no button held the value is the battery's, 510 on average, above the stock firmware's highest
+step,
 495. It was then plugged into USB. Run in a loop while the keys were pressed, it gave the
 values of [each key](camera/keys.md).
 
 ## dma: a copy, and the cache
 
-256 bytes on channel 3, which the firmware was not using. [dma.s](../../tools/ram/examples/dma.s),
-[dma](soc/dma.md)
+256 bytes on channel 3, which the stock firmware was not using.
+[dma.s](../../tools/ram/examples/dma.s), [dma](soc/dma.md)
 
 ```asm
         orr     r0, r7, #0x20000000     @ DMA wants the SDRAM's own address
@@ -139,7 +140,7 @@ values of [each key](camera/keys.md).
         str     r0, [r4]
 ```
 
-What the cache does (`R_CACHE_CTRL` = 3, as the firmware sets it):
+What the cache does (`R_CACHE_CTRL` = 3, as the stock firmware sets it):
 
 - **Source**: written through the cache just before, and DMA copied the new values, with no command
   to the cache. The program makes other memory accesses before the copy starts, so this does not
@@ -165,8 +166,9 @@ again:  ldr     r3, [r4]
 
 The seconds are read twice, so that a change between two reads is noticed.
 
-The clock runs because the firmware started it: `R_RTC_CTRL` is then `0x8200` in the emulator, and
-`R_RTC_BUSY` is 0. In the emulator without the firmware the example reads 0:00:00 every time.
+The clock runs because the stock firmware started it: `R_RTC_CTRL` is then `0x8200` in the emulator,
+and `R_RTC_BUSY` is 0. In the emulator without the stock firmware the example reads 0:00:00 every
+time.
 
 ## square: draw on the screen
 

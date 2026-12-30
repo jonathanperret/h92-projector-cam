@@ -14,9 +14,9 @@ it** (queues, flags): look at its page first.
 
 | Question | What is known | Test |
 |---|---|---|
-| Do `IOC5`, `IOC6`, `IOC7` drive the backlight, the projector and an indicator light? | [board](camera/board.md#pins): `lcd`, `power`, `led`; what the firmware does with them fits. The top left key, code 2, starts the projector (*seen*), as the firmware does with `IOC6` | The meter on `IOC6` (pin 53), projector off and on |
+| Do `IOC5`, `IOC6`, `IOC7` drive the backlight, the projector and an indicator light? | [board](camera/board.md#pins): `lcd`, `power`, `led`; what the stock firmware does with them fits. The top left key, code 2, starts the projector (*seen*), as the stock firmware does with `IOC6` | The meter on `IOC6` (pin 53), projector off and on |
 | What turns on the fan? | Perhaps `IOC6`: no other pin changes with the projector | Owner: does the fan start with the projector, or run always? Bench: follow the trace from the connector. Before any test of the lamp |
-| Is the projector's panel on the screen's bus? | *inferred*: the firmware drives one panel, and the projection shows the same home menu as the screen (*seen*) ([screen](camera/screen.md#the-projector)) | Owner: does the screen stay lit while the projector is on? Bench: compare the two connectors contact by contact with a meter; the same signals but one mean a shared bus and two chip selects |
+| Is the projector's panel on the screen's bus? | *inferred*: the stock firmware drives one panel, and the projection shows the same home menu as the screen (*seen*) ([screen](camera/screen.md#the-projector)) | Owner: does the screen stay lit while the projector is on? Bench: compare the two connectors contact by contact with a meter; the same signals but one mean a shared bus and two chip selects |
 | How long does the watchdog leave, for each period? | [clocks-power](soc/clocks-power.md#watchdog): it is on, period 5 | RAM: with interrupts off, loop without feeding it and time the restart; then again with bit 15 clear |
 
 ## Chip
@@ -31,7 +31,7 @@ it** (queues, flags): look at its page first.
 | Source of IRQ `0x27` | [interrupts](soc/interrupts.md) | RAM: mask all, read the pending number while each part is used |
 | Are +0x8, +0xC and +0x10 of a port what the *SDK* says? What does each attribute give? | [gpio](soc/gpio.md) | RAM and bench: on a pin that goes nowhere (to be found first), the eight settings, with a meter and a 10 kΩ resistor to each supply |
 | Which pins are the startup straps? | `IOA0` to `IOA7`, *inferred* | Bench: one data line of the screen pulled high through a resistor at power-up; look for `1b3f:8006` |
-| Which bits of `R_RTC_CTRL` run the real-time clock? Does writing the time start a new second? | the firmware sets 15 and 9; the emulator needs 15 only, and keeps the second, both *guesses* ([clocks-power](soc/clocks-power.md#real-time-clock)) | RAM: with the time saved, clear one bit at a time and watch the seconds; write the seconds and time the next change against timer 3; then put the time back |
+| Which bits of `R_RTC_CTRL` run the real-time clock? Does writing the time start a new second? | the stock firmware sets 15 and 9; the emulator needs 15 only, and keeps the second, both *guesses* ([clocks-power](soc/clocks-power.md#real-time-clock)) | RAM: with the time saved, clear one bit at a time and watch the seconds; write the seconds and time the next change against timer 3; then put the time back |
 | How do the bits of `R_EXTRTC_INT_STATUS` clear, and does an alarm already past ring? | a 0 clears, a 1 leaves it; it does not ring: *guesses* | RAM: with IRQ `0x23` masked, set an alarm 2 s ahead, write 1 then 0 to the bit; then an alarm 2 s ago |
 | Is the codec's description right? Does it add the end marker? | [jpeg](soc/jpeg.md): *read*, and a *guess* | RAM: compress a small picture on `CODEC1`, look at the last bytes, and decompress it again |
 | How do the scalers interpolate? Does Cb come before Cr in packed 4:2:0? | [scaler](soc/scaler.md): *guesses* | RAM: scale a small picture of known pixels on `SCALER1`, in each format and with both outputs |
@@ -54,6 +54,6 @@ it** (queues, flags): look at its page first.
 | Is the pad `TX` the chip's serial output, at 115200 bauds? | [uart](soc/uart.md) | Bench: oscilloscope on the pad at power-up |
 | Which sensor is it? | probably H63P, by its cable and the version string, of the JX-H series, I2C `0x80` | RAM: read its registers over I2C; then compare with a data sheet |
 | Which voltage does each battery step stand for? | [keys](camera/keys.md#battery) | Bench: meter on the battery while the ADC is read, at several charges |
-| Are there LEDs on the left button board, and what lights each? | [board](camera/board.md#connectors): two parts that look like it; `IOC7` is the firmware's `led` | Bench: look at them with the camera off, on, taking a photo (`IOC7` goes to 0), charging, and charged |
+| Are there LEDs on the left button board, and what lights each? | [board](camera/board.md#connectors): two parts that look like it; `IOC7` is the stock firmware's `led` | Bench: look at them with the camera off, on, taking a photo (`IOC7` goes to 0), charging, and charged |
 | What does the button behind the `Reset` hole do? | [board](camera/board.md#connectors): a push button beside the USB socket | Bench: press it with the camera on, and look for a restart; then press it again with USB plugged in, and look for `1b3f:8006` |
 | Which circuit is each converter on the board? | markings only | Bench: follow the traces, measure the outputs |

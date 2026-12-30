@@ -35,12 +35,12 @@ those of the SDRAM at `0x20000000`. **Mind the [cache](clocks-power.md#cache)**.
 
 **Example:** [dma](../examples.md#dma-a-copy-and-the-cache).
 
-The firmware has code for four more channels from +0x200, and resets them at start (*read*); the
-*SDK*'s chips have these eight, the data sheet knows four in all. On the camera channel 4 does not
-run: no end, and nothing copied (*seen*); 5 to 7 were not tried.
+The stock firmware has code for four more channels from +0x200, and resets them at start (*read*);
+the *SDK*'s chips have these eight, the data sheet knows four in all. On the camera channel 4 does
+not run: no end, and nothing copied (*seen*); 5 to 7 were not tried.
 
-**In the emulator**: channels 0 to 3; a transfer is done at once, but for sound. For the
-next buffer of a channel that is on, the firmware writes source, target and count, in this order
-(*read*, `0x1AECC`); that the count starts it is a *guess*.
+**In the emulator**: channels 0 to 3; a transfer is done at once, but for sound. For the next buffer
+of a channel that is on, the stock firmware writes source, target and count, in this order (*read*,
+`0x1AECC`); that the count starts it is a *guess*.
 
-**Sources.** Firmware: `0x19A40` to `0x1AA80`. BootROM: `0x2610`, `0x29AA`.
+**Sources.** Stock firmware: `0x19A40` to `0x1AA80`. BootROM: `0x2610`, `0x29AA`.

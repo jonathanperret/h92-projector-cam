@@ -45,7 +45,7 @@ What the stock firmware's start-up uses besides (*read*, *run*):
 Interrupt line `0x35`, for +0x400 and +0x88. The rest of the enumeration is not written up.
 
 **Charger or computer.** When the [power input](clocks-power.md#power-inputs) shows a cable, the
-firmware starts the controller and waits. The first set-up packet makes it a computer: the USB
+stock firmware starts the controller and waits. The first set-up packet makes it a computer: the USB
 screen opens. A bus reset alone does not. Without one in 2 s it is a charger: the battery icon
 moves, or when the camera was switched on with the cable in, "Charging..." shows until a button is
 pressed (*run*; `0x231CC`, `0x10AFC`, `0x64C18`, *read*).
@@ -55,6 +55,6 @@ stock firmware, a charger, or a computer that resets the bus 0.1 s after the con
 *guess*) and asks for the device descriptor. The answer goes nowhere, so the USB screen shows and
 the disk and webcam do not work.
 
-**Sources.** Firmware: `0x5E2F0`, `0x5E318`, `0x5C658`, `0x5C67C`, `0x5CD5C` to `0x5CEA0`,
+**Sources.** Stock firmware: `0x5E2F0`, `0x5E318`, `0x5C658`, `0x5C67C`, `0x5CD5C` to `0x5CEA0`,
 `0x5CF7C`, `0x5E38C`, `0x5E404`, `0x10824` to `0x10CB4`. BootROM: `0x2B58`, `0x2E04`, `0x2F46`,
 `0x301C`, `0x3040`, `0x30B0`, `0x30BC`, `0x314A`.

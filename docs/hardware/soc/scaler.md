@@ -1,10 +1,10 @@
 # Picture scalers
 
-Two copies of one block, numbered as in the firmware's driver: `SCALER0`, `0xD1300000`, interrupt
-line `0x20`, and `SCALER1`, `0xD1400000`, line `0x1F` (*read*). The *SDK*'s chips have them at
-`0xD0600000` and `0xD1000000`, with the same registers from +0x4 to +0x24 and other bits in +0x0;
-from +0x28 on they differ, so those have no name here. All *read* in the firmware's driver;
-`SCALER0` is also *run*, with pictures that come out right.
+Two copies of one block, numbered as in the stock firmware's driver: `SCALER0`, `0xD1300000`,
+interrupt line `0x20`, and `SCALER1`, `0xD1400000`, line `0x1F` (*read*). The *SDK*'s chips have
+them at `0xD0600000` and `0xD1000000`, with the same registers from +0x4 to +0x24 and other bits in
++0x0; from +0x28 on they differ, so those have no name here. All *read* in the stock firmware's
+driver; `SCALER0` is also *run*, with pictures that come out right.
 
 | Offset | Name | Meaning |
 |---|---|---|
@@ -43,5 +43,5 @@ picture counts as full. From memory the scaler waits at each full buffer, and is
 time of the lines up to there; from the image processor
 it does not.
 
-**Sources.** Firmware: `0x6247C` to `0x62E60`, handler `0x97DD4`, address by number `0x982C0`,
+**Sources.** Stock firmware: `0x6247C` to `0x62E60`, handler `0x97DD4`, address by number `0x982C0`,
 address in use `0x62DC0` and `0x7A348`, input from the image processor `0x79124` and `0x79D24`.

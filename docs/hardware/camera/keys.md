@@ -18,8 +18,8 @@ With v the result, 0 to 4095:
 | to 2000 | 1 |
 | to 2500 | 12 |
 
-The power button is bit 0 of `0xD0000000+0x68`, code 9. The firmware takes a button after three
-equal readings.
+The power button is bit 0 of `0xD0000000+0x68`, code 9. The stock firmware takes a button after
+three equal readings.
 
 The keys, as the camera is held. Codes and values *seen*: two presses of each, one of the power key,
 0.2 to 1 s long, the values the same within 1 ([adc](../examples.md#adc-buttons-and-battery)).
@@ -35,8 +35,8 @@ Symbols *seen* ([photo](../../../photos/rear-part-clips.jpg)).
 | Right, bottom | Check mark | `KEY2` | 1 | 2938 |
 
 The value is the median of the press. It rises to it over some milliseconds, through the ranges of
-other keys: so wait for equal readings, as the firmware does. Codes 1 and 7 are the closest to a
-limit, 38 and 73 above it.
+other keys: so wait for equal readings, as the stock firmware does. Codes 1 and 7 are the closest to
+a limit, 38 and 73 above it.
 
 In the home menu 7 goes back, 8 forward, 1 opens, 12 opens the camera (*run*). Code 2 held for 0.9 s
 switches the [projector](screen.md#the-projector) (*read*, *run*, *seen*).
@@ -49,8 +49,9 @@ A button held for 90 ticks of 10 ms sends its code with `0x4000` added, once (*r
 
 ## Battery
 
-The firmware's steps, on the same scale: 435, 455, 465, 485 and 495. It shuts down when the value is
-below 415 (*read*), with "No Power" on the screen (*run*). The voltage of each is not known.
+The stock firmware's steps, on the same scale: 435, 455, 465, 485 and 495. It shuts down when the
+value is below 415 (*read*), with "No Power" on the screen (*run*). The voltage of each is not
+known.
 
 Twenty readings with no button held gave 508 to 518 (*seen*, plugged into USB, battery voltage not
 measured).
@@ -60,5 +61,5 @@ measured).
 **In the emulator**: modelled. A button reads the value above, at once; the battery reads 512 unless
 told otherwise.
 
-**Sources.** Firmware: `0x203E0`, `0x63CA0`, `0x202E4` (the 1400), tables `0xB1290`, `0xB12A8` and
-`0xB12C0`, `0x206E0` (low battery), `0x71544` (long press).
+**Sources.** Stock firmware: `0x203E0`, `0x63CA0`, `0x202E4` (the 1400), tables `0xB1290`, `0xB12A8`
+and `0xB12C0`, `0x206E0` (low battery), `0x71544` (long press).

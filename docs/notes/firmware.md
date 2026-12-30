@@ -17,10 +17,10 @@ in the code; the updater was also run in an emulator (its own instructions, with
 files and display replaced by models), which gave the same results.
 
 **What starts it.** When it has mounted a newly detected card, the card task (code `0x24790`) checks
-the firmware's main state, once; in state 0 (start-up) or 2 (main screen) it calls `0x722bc`, which
-opens the file and keeps the handle at `0xd1a2c`. If the file opens, an event sends the start-up
-code (`0x23e14`) or the main screen (`0x20c80`) to state 10, the updater at `0x72518`. No key press
-or confirmation is asked for.
+the stock firmware's main state, once; in state 0 (start-up) or 2 (main screen) it calls `0x722bc`,
+which opens the file and keeps the handle at `0xd1a2c`. If the file opens, an event sends the
+start-up code (`0x23e14`) or the main screen (`0x20c80`) to state 10, the updater at `0x72518`. No
+key press or confirmation is asked for.
 
 **With USB plugged in**, the update does not start at power-on: it appears to start only when the
 camera is started without USB (*seen* by the owner). The code has no explicit test for this. It is
@@ -62,7 +62,7 @@ Consequences on this camera:
 - **The file must hold the whole flash image.** Whatever it leaves out is blank afterwards. A file
   cut after the patched block (`0x11000` bytes) would leave 1475 of the 1492 used blocks blank,
   with a valid header, and still report success.
-- Any file of that name is accepted, even an empty one, and destroys the firmware.
+- Any file of that name is accepted, even an empty one, and destroys the stock firmware.
 - From the chip erase to the write of block 0, a loss of power leaves no boot header. The BootROM
   should then come up over USB (*inferred* from the entry with the SO pin grounded).
 
@@ -73,7 +73,7 @@ Consequences on this camera:
 "forva" is presumably a misspelling of "favor" (*inferred*). The file is not a batch file: it is the
 data behind the **My favorites** screen, the fourth item of the play menu. The rest of this section
 is *read* in the code, not tried on the camera, unless said. The label is string 70 of the
-firmware's string table, decoded from `flash.bin`; the menu's table is at code `0xb27e8`.
+stock firmware's string table, decoded from `flash.bin`; the menu's table is at code `0xb27e8`.
 
 **Format**: records of 16 bytes, no header, at most 8192 (128 KiB).
 
@@ -148,7 +148,7 @@ shows only two of its six icons ([emulator/README.md](../../emulator/README.md))
 
 ## Unlocking the USB memory commands
 
-In disk mode (`1b3f:8301`) the firmware answers USB vendor commands through a dispatcher
+In disk mode (`1b3f:8301`) the stock firmware answers USB vendor commands through a dispatcher
 (handshake at code `0x103e4`, command decode at `0x10778`):
 
 | Command | Decoded at | What | Gated |
@@ -210,7 +210,7 @@ right results, and put the pointer and the memory back.
 - The broker passes `FD2A` only for `0x14`, the pointer (two values) and the 4 KiB at `0x7FE000`.
 
 [tools/test_run_ram.py](../../tools/test_run_ram.py) tests the loader, the screen program and the
-broker's rules against the firmware's own command code in an emulator, without the cache.
+broker's rules against the stock firmware's own command code in an emulator, without the cache.
 
 ## The screen
 
@@ -223,13 +223,13 @@ broker's rules against the firmware's own command code in an emulator, without t
 - The frame buffer's address is in register `0xD05001E0` (*read*: `0x63ef8` writes it): `0x12CFC0`
   in disk mode (*seen*).
 - It is 240 x 320, 16 bits a pixel, with the picture turned a quarter turn: the pixel (x, y) of the
-  320 x 240 screen is at `x * 240 + 239 - y` (*seen*: read so, the firmware's picture is its USB
-  logo, upright).
+  320 x 240 screen is at `x * 240 + 239 - y` (*seen*: read so, the stock firmware's picture is its
+  USB logo, upright).
 - The pixels are RGB565: `0xF800`, `0x07E0` and `0x001F` show as red, green and blue (*seen*, same
   photo). White looks light blue there, which may only be the photo's white balance (*inferred*).
-- The firmware sends a frame by setting bit 0 of `0xD05002C0` with `0x15f4c` (*read*); the bit was
-  back at 0 after our frames (*seen*).
+- The stock firmware sends a frame by setting bit 0 of `0xD05002C0` with `0x15f4c` (*read*); the bit
+  was back at 0 after our frames (*seen*).
 - At the end of a frame, the handler `0x77960` takes the next one from a queue. The word at
-  `0xD1A5C` is 0 when the firmware is not sending; the handler then gives no buffer back (*read*),
-  so our frames do not disturb its queue. `screen.py` checks that word first.
-- Our last picture stays until the firmware draws again.
+  `0xD1A5C` is 0 when the stock firmware is not sending; the handler then gives no buffer back
+  (*read*), so our frames do not disturb its queue. `screen.py` checks that word first.
+- Our last picture stays until the stock firmware draws again.

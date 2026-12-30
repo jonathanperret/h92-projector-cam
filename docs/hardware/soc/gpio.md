@@ -1,9 +1,9 @@
 # Pins
 
 Five ports of 16 pins, `0x20` apart from `0xC0000000`. Ports 0 to 3 are `IOA` to `IOD` of the data
-sheet (*inferred*: the firmware sends the screen's data on port 0, and `IOA0` to `IOA7` are the
-screen's data pins there). The package does not bring port 4 out. **A pin's number in the firmware
-is 16 * port + bit**: `IOC5` is `0x25`.
+sheet (*inferred*: the stock firmware sends the screen's data on port 0, and `IOA0` to `IOA7` are
+the screen's data pins there). The package does not bring port 4 out. **A pin's number in the stock
+firmware is 16 * port + bit**: `IOC5` is `0x25`.
 
 | Offset | Name, for port 0 | Meaning | Known |
 |---|---|---|---|
@@ -13,12 +13,12 @@ is 16 * port + bit**: `IOC5` is `0x25`.
 | port * 0x20 + 0xC | `R_IOA_ATT` | Attribute | *read*; role from the *SDK* |
 | port * 0x20 + 0x10 | `R_IOA_DRV` | Drive strength; the data sheet gives two currents | *read*; role from the *SDK* |
 | 0x108, 0x10C | `R_FUNPOS0`, `R_FUNPOS1` | Which peripheral uses which pins | *read*, in part; *SDK* |
-| 0x110 | `R_KEYCH` | Written by the firmware, role unknown | *SDK* (name) |
+| 0x110 | `R_KEYCH` | Written by the stock firmware, role unknown | *SDK* (name) |
 | 0x114 | `R_GPIOCTRL` | The same | *SDK* (name) |
 | 0x17C | | The same | |
 | 0x140 | `R_SYSMONI_CTRL` | [Startup straps](boot.md#startup-straps) | *read*. The BootROM's message calls the value `IOTRAP` |
 
-The firmware sets a pin up with two calls, one for each of these (*read*):
+The stock firmware sets a pin up with two calls, one for each of these (*read*):
 
 | Call | Attribute, +0xC | Direction, +0x8 | Output, +0x4 |
 |---|---|---|---|
@@ -35,5 +35,5 @@ The pins that the camera uses are in [board.md](../camera/board.md#pins).
 the flash's chip select (`IOD0`), the screen's light and the projector (`IOC5`, `IOC6`,
 [board](../camera/board.md#pins)). The straps read 0.
 
-**Sources.** Firmware: `0x1B960` (+0x8 and +0xC), `0x1B9D8` (input), `0x1B9FC` (output), `0x1BA4C`
-(+0x10), `0x1BAA8` (+0xC), `0x20238` (buttons).
+**Sources.** Stock firmware: `0x1B960` (+0x8 and +0xC), `0x1B9D8` (input), `0x1B9FC` (output),
+`0x1BA4C` (+0x10), `0x1BAA8` (+0xC), `0x20238` (buttons).

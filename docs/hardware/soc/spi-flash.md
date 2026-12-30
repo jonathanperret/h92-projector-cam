@@ -1,12 +1,12 @@
 # Flash controller
 
 `0xC0010000` (*read*, *run*). It gives the read-only window at `0xB0000000`, and sends commands. The
-names are the members of the *SDK*'s `SPIFC_SFR`; its bits agree with our firmware's code. The bits
-of `CTRL` from 2 to 8 and those of `PARA` are *read* with the *SDK*'s meaning.
+names are the members of the *SDK*'s `SPIFC_SFR`; its bits agree with the stock firmware's code. The
+bits of `CTRL` from 2 to 8 and those of `PARA` are *read* with the *SDK*'s meaning.
 
 The enhance byte is the one that some flash commands take after the address, to skip the command
-next time. `CMD` bit 13 (`SPIFC_CMD_ONCE`): the firmware sets it with an enhance byte other than
-`0xAA`.
+next time. `CMD` bit 13 (`SPIFC_CMD_ONCE`): the stock firmware sets it with an enhance byte other
+than `0xAA`.
 
 | Offset | Name | Meaning |
 |---|---|---|
@@ -23,15 +23,15 @@ next time. `CMD` bit 13 (`SPIFC_CMD_ONCE`): the firmware sets it with an enhance
 
 **One command**: wait until it is ready; clear the done flag; write +0xC, +0x10, +0x30, +0x2C,
 +0x1C, +0x20, +0x8, then +0x0, then +0x4. While bytes are due, wait until bit 14 of +0x0 is 0 and
-read +0x18. At the end, the firmware puts the registers back as they were, for the window.
+read +0x18. At the end, the stock firmware puts the registers back as they were, for the window.
 
 **To write the bytes one by one**, after +0x4: write a byte to `TX_WD`, wait until bits 0 and 15 of
-`CTRL` are 1, set bit 15 to clear it, then the next byte. The firmware has this code but we found no
-use of it (*read*); our own did it on the camera (*seen*):
-[Writing the flash](../../notes/bootrom.md#writing-the-flash).
+`CTRL` are 1, set bit 15 to clear it, then the next byte. The stock firmware has this code but we
+found no use of it (*read*); our own did it on the camera (*seen*): [Writing the
+flash](../../notes/bootrom.md#writing-the-flash).
 
 Reads of the unique number and of the security registers in this way were *seen* to work on the
-camera, through the firmware's own routines.
+camera, through the stock firmware's own routines.
 
 ## SPI0
 
@@ -52,5 +52,5 @@ chip select is then `IOD0`, and `R_FUNPOS0` bits 15:14 choose the pins. The Boot
 **In the emulator**: both are modelled; transactions take no time. With +0x30 in the on-chip RAM it
 writes zeros, as the camera does.
 
-**Sources.** Firmware: `0x152F8`, `0x15DAC`, `0x8AA34`, `0x8AAB0`. BootROM: `0x20C4`, `0x28E4`,
-`0x29AA`.
+**Sources.** Stock firmware: `0x152F8`, `0x15DAC`, `0x8AA34`, `0x8AAB0`. BootROM: `0x20C4`,
+`0x28E4`, `0x29AA`.

@@ -10,7 +10,7 @@ stock firmware has the same routines, and also a queue which the *SDK* does not 
 | 0x8 | `R_I2C_IAR` | Not used by our code |
 | 0xC | `R_I2C_IDSR` | The byte sent or received; the first one is the device's address, bit 0 set to read |
 | 0x10 | `R_I2C_IDEBCLK` | Debounce time (*inferred* from the name) |
-| 0x14 | `R_I2C_TXCLKLSB` | Clock setting, low 8 bits; the firmware sets `0xCF` |
+| 0x14 | `R_I2C_TXCLKLSB` | Clock setting, low 8 bits; the stock firmware sets `0xCF` |
 | 0x18 | `R_I2C_MISC` | 0 pins to the I2C, 1 ignore the acknowledge (*SDK*); 7 queue on, read back as state |
 | 0x20 | | Queue: address of the device, 8 bits |
 | 0x24 | | Queue: bytes to send |
@@ -28,4 +28,4 @@ identification number is checked (*read*).
 **In the emulator**: a sensor at `0x80` keeps what is written and gives it back. Transfers take no
 time, a *guess*. Interrupt line `0x28`.
 
-**Sources.** Firmware: `0x1BBCC` to `0x1C6E8`.
+**Sources.** Stock firmware: `0x1BBCC` to `0x1C6E8`.

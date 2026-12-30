@@ -2,10 +2,10 @@
 
 ## The panel
 
-The firmware's settings name its controller, NV3030A (*read*). It is 240 x 320, mounted turned a
-quarter, so the picture as held is 320 x 240. At start the firmware sets it up through the pins
-themselves ([board](board.md#pins)), then hands it to the
-[display controller](../soc/display.md) (*read*, *run*).
+The stock firmware's settings name its controller, NV3030A (*read*). It is 240 x 320, mounted turned
+a quarter, so the picture as held is 320 x 240. At start the stock firmware sets it up through the
+pins themselves ([board](board.md#pins)), then hands it to the [display
+controller](../soc/display.md) (*read*, *run*).
 
 ## Frame buffer
 
@@ -40,22 +40,23 @@ lamp, on a heat sink, through a panel and a lens
 ([photo](../../../photos/teardown-05-tray-off-optics.jpg)): so the projector shows a panel of its
 own (*inferred*).
 
-**On and off.** The firmware switches the projector with pin `IOC6`, 1 = on, which it calls `power`
-(*read*, *run*). On the camera, holding the top left key, code 2, in the home menu starts the
-projector (*seen*); that the pin itself is the projector's is *inferred* from this, not measured.
+**On and off.** The stock firmware switches the projector with pin `IOC6`, 1 = on, which it calls
+`power` (*read*, *run*). On the camera, holding the top left key, code 2, in the home menu starts
+the projector (*seen*); that the pin itself is the projector's is *inferred* from this, not
+measured.
 
 - Button code 2, held for 0.9 s, turns the pin over. A short press does not. A third party's manual
   for the "Usteetic H92" describes the same: hold the projector key for a few seconds (from a search
   engine's summary; the page did not open).
-- The firmware refuses in its first 5 s, and in Camera and Video; entering these switches the
+- The stock firmware refuses in its first 5 s, and in Camera and Video; entering these switches the
   projector off. So does the shutdown.
 - With a charger (*read* only): connecting it while the projector is on, or holding the button
   later, leads to the charging mode, which starts by writing 0 to the pin.
 - After 120 s without a button, the screen's light (`IOC5`) goes out and the projector stays on; a
   button lights the screen again.
 
-**The picture.** The firmware knows one panel: one table of set-up commands, sent once at start
-with one chip select, and one stream of pictures. Switching the projector writes to no other
+**The picture.** The stock firmware knows one panel: one table of set-up commands, sent once at
+start with one chip select, and one stream of pictures. Switching the projector writes to no other
 register, but for lighting the screen (*read*, *run*). So the projector's panel is on the same bus
 as the screen and takes the same commands (*inferred*). It shows the same picture: the home menu
 looks identical in the projection (*seen*). Its own controller is not known; it must accept the
@@ -67,7 +68,7 @@ supply. The fan is either on the same supply or not controlled by the processor 
 **In the emulator**: the projector shows the screen's picture while `IOC6` is 1. The picture is not
 taken from the frame buffer ([display](../soc/display.md)).
 
-**Sources.** Firmware: `0xB219C` (name of the panel), `0x63EF8`, `0x15F4C`, `0x76FFC`;
+**Sources.** Stock firmware: `0xB219C` (name of the panel), `0x63EF8`, `0x15F4C`, `0x76FFC`;
 set-up of the panel `0x35608`; projector `0x2106C`, `0x20F50` (Camera and Video), `0x20FE8` (first
 5 s), `0x20E68` (120 s), `0x2140C` and `0x2AA74` (charger), `0x239A4` (shutdown); long press
 `0x71660`; pin `0x20670`, `0x206A0`.

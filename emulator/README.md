@@ -8,9 +8,9 @@ follows [CONTRIBUTING.md](../CONTRIBUTING.md).
 The hardware itself is described in the [hardware reference](../docs/hardware/README.md), which is
 kept in sync with this emulator: change both together.
 
-Facts are marked *seen* (on the camera), *run* (what the firmware does in this emulator), *read* (in
-the code of a dump) or *inferred*. Guesses have [their own list](#guesses). Addresses are those of
-the stock firmware in memory (flash offset = address + `0x200`).
+Facts are marked *seen* (on the camera), *run* (what the stock firmware does in this emulator),
+*read* (in the code of a dump) or *inferred*. Guesses have [their own list](#guesses). Addresses are
+those of the stock firmware in memory (flash offset = address + `0x200`).
 
 ## The web page
 
@@ -20,7 +20,7 @@ cd emulator
 ./serve.py               # http://127.0.0.1:8692/
 ```
 
-The page shows the screen, the projection, the six buttons, the sound and the firmware's debug
+The page shows the screen, the projection, the six buttons, the sound and the stock firmware's debug
 messages, can put files on a card, and a charger or a computer in the USB socket. The camera's clock
 starts at this computer's local time, and goes on while the camera is off. Hold Power to switch off,
 as on the camera, and press it to switch on again. The page reloads itself when a file of [web](web)
@@ -98,7 +98,7 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | Start-up to the home menu | *run*, with and without a card, 4 s of the camera's time |
 | Buttons | *run*: five on one analogue input, codes 2, 8, 7, 1 and 12, and the power key, code 9. In the home menu 7 goes back, 8 goes forward, 1 opens, 12 opens the camera. Each gives the value measured on the camera ([keys](#the-cameras-back)) |
 | Memory card | *run*: FAT16 recognised, folders created |
-| Card update | *run* with the firmware's own updater: see [the tests](#tests) |
+| Card update | *run* with the stock firmware's own updater: see [the tests](#tests) |
 | Sound | *run*: button, game, alarm and music sounds, at their pace and with the volume of Setting; the page plays them |
 | Microphone | *run*: a steady tone of 1000 Hz at the right pace, so that sound can be followed into the files and back. A video's sound [ends with a whole second](../docs/hardware/soc/audio.md#microphone) |
 | Date and time | *run*: right in the home menu, in Setting and past midnight; can be set in Setting. [More below](#date-and-time) |
@@ -114,7 +114,7 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | Backgrounds and photos | *run*: the JPEG codec and scaler 0. The screens of Tool, Entertainment and Setting have the right pictures. Album also shows JPEG files put in the card's `PHOTO` folder as `PHO00001.JPG`, with [limits of its own](#photos-from-elsewhere) |
 | Compressing pictures | *run*: photos and videos |
 | USB in the BootROM | *run*: its disk mode and vendor commands, through [usbhost](src/bin/usbhost.rs). Bulk pipes only: the enumeration is skipped |
-| Projector | *run*: button 2 held for 0.9 s switches it on and off, by pin `IOC6`. It shows the same pictures as the screen: the firmware drives one panel only ([screen.md](../docs/hardware/camera/screen.md#the-projector)). The page darkens the panel that is not lit |
+| Projector | *run*: button 2 held for 0.9 s switches it on and off, by pin `IOC6`. It shows the same pictures as the screen: the stock firmware drives one panel only ([screen.md](../docs/hardware/camera/screen.md#the-projector)). The page darkens the panel that is not lit |
 | The projector's fan | Not modelled |
 
 **The flash chip's numbers.** At start, `0x71250` derives a value from the chip's unique number
@@ -132,7 +132,7 @@ By default a test picture: eight colour bars, a band with a white square that cr
 pictures, a grey ramp, and a red corner at the top left. `--scene FILE` puts a picture in its place
 (binary PPM). The page also takes a picture file, or this computer's camera, which is on only from a
 click on its button until another choice; its pictures stay in the page. What does not fit the
-proportions that the firmware asks for is cut off evenly.
+proportions that the stock firmware asks for is cut off evenly.
 
 ### Photos from elsewhere
 
@@ -144,11 +144,11 @@ names. What Album then does with a JPEG file (*run*):
 | File | Result |
 |---|---|
 | Width a multiple of 16, from 16 to 8000 pixels, any height; sampling 4:4:4, 4:2:2 or 4:2:0, with or without restart markers | Shown. From 3000 pixels across, the codec gets the file in parts of 32 KiB |
-| Any other width, such as 1000x750 | Refused: the firmware tests the width's low four bits before it starts the codec (*read*, `0x66558`) |
+| Any other width, such as 1000x750 | Refused: the stock firmware tests the width's low four bits before it starts the codec (*read*, `0x66558`) |
 | Grey, CMYK or progressive JPEG; not a JPEG; empty | Refused (*run*) |
 
 For a refused file the counter moves on, but the picture shown before stays on the screen: the
-firmware only prints `player : image decode fail.` to its debug output (*read*, `0x291EC`). A
+stock firmware only prints `player : image decode fail.` to its debug output (*read*, `0x291EC`). A
 program that makes photos for the camera must therefore give them a width that is a multiple of 16.
 
 An AVI file from ffmpeg (Motion JPEG 640x480, 25 pictures a second, 16-bit sound) plays, but its
@@ -164,9 +164,9 @@ macOS mounts such an image, with all its files, but read-only and with no free s
 file, take it back: what lies beyond its end reads as zeros. The camera itself should accept a card
 of 2 GiB or more that the image was copied to (*inferred*, not tried).
 
-### Oddities of the firmware
+### Oddities of the stock firmware
 
-Seen in the emulator, and explained by the firmware's code; the camera should do the same
+Seen in the emulator, and explained by the stock firmware's code; the camera should do the same
 (*inferred*).
 
 - A video's sound stops up to 1 s before its pictures; a video of less than 1 s has none
@@ -176,32 +176,32 @@ Seen in the emulator, and explained by the firmware's code; the camera should do
 - A favourite whose photo was deleted stays in My favorites: the counter counts it, the picture
   before it stays on the screen.
 - Without a card, taking a photo prints `sdc pulled in`, then `sdc mount error 1` and `sdc pulled
-  out`: while a file is being written the firmware does not ask the card but reads an error flag,
-  `0xC6D78`, which is 0 (*read*, `0x245C4`, `0x55570`). The photo is stored all the same.
+  out`: while a file is being written the stock firmware does not ask the card but reads an error
+  flag, `0xC6D78`, which is 0 (*read*, `0x245C4`, `0x55570`). The photo is stored all the same.
 - Frequency has no effect: the menu passes on the place in its list, 0 or 1, where `0x647D4`
   compares with 60, so it always chooses 50 Hz (*read*, `0x24204`; *run*: the image sensor gets the
   same settings either way).
-- With Cyclic Record on and too little space, button 12 does nothing: the firmware looks for an old
-  video to delete, and says nothing when there is none (*read*, `0x27CC4`, `0x27D1C`; *run*).
+- With Cyclic Record on and too little space, button 12 does nothing: the stock firmware looks for
+  an old video to delete, and says nothing when there is none (*read*, `0x27CC4`, `0x27D1C`; *run*).
 - `sdc free space` is printed in KiB with the unit MB (*run*).
 
 ### Date and time
 
 Two clocks: the counter of [`EXT_RTC`](src/periph/pmu.rs), which goes on while the camera is off,
 and the [real-time clock](src/periph/rtc.rs), which only gives the time of day and an interrupt each
-second. At start the firmware copies the first to the second (*read*, `0x14320`), then counts in RAM
-at `0xCCB50`.
+second. At start the stock firmware copies the first to the second (*read*, `0x14320`), then counts
+in RAM at `0xCCB50`.
 
 - The year is not in the clock but in the settings, in the flash; the counter holds the time since
   that year began (*read*, `0x7ECC8`). The dump's year is 2026, and `--date` and the page count from
   there. A year set in the camera's Setting menu and kept with `--save-flash` therefore shifts the
   next `--date`. On the page the counter goes on from the first start, so the date stays right.
 - The alarm rings on every day, whatever days are chosen: one for Monday rang on a Wednesday
-  (*run*). The firmware reads the time of the alarm from registers `0xC0040010` to `0xC0040018`,
-  finds 0:00, and skips its test of the day (*read*, `0x3BA30`; it prints "check.3,0:0", *run*). The
-  one routine that fills these registers, `0x1467C`, is called from nowhere (*read*). This is the
-  firmware's own fault, unless the chip copies the alarm there, for which nothing speaks
-  (*inferred*).
+  (*run*). The stock firmware reads the time of the alarm from registers `0xC0040010` to
+  `0xC0040018`, finds 0:00, and skips its test of the day (*read*, `0x3BA30`; it prints
+  "check.3,0:0", *run*). The one routine that fills these registers, `0x1467C`, is called from
+  nowhere (*read*). This is the stock firmware's own fault, unless the chip copies the alarm there,
+  for which nothing speaks (*inferred*).
 - After ringing it sets the same alarm again within the same second. As "later than now" is not true
   of now, it takes the moment just past and not the next day (*read*, `0x64548`; *run*). So it does
   not ring the next day unless the camera was switched on again (*inferred*).
@@ -213,10 +213,11 @@ at `0xCCB50`.
 ### Power-off
 
 What outlives a power-off here: the flash, the card, the counter and the registers of `EXT_RTC`. The
-page lets the time pass for them; an alarm starts the camera, and the firmware switches it off again
-at once. With a charger in, the chip goes on running with a dark screen, as the firmware's code
-expects. Whether the power key then starts the camera depends on the watchdog's period, a guess:
-here it does only if the camera was off when the charger came. Take the charger out first.
+page lets the time pass for them; an alarm starts the camera, and the stock firmware switches it off
+again at once. With a charger in, the chip goes on running with a dark screen, as the stock
+firmware's code expects. Whether the power key then starts the camera depends on the watchdog's
+period, a guess: here it does only if the camera was off when the charger came. Take the charger out
+first.
 
 ## Tests
 
@@ -238,9 +239,9 @@ here it does only if the camera was off when the charger came. Take the charger 
   and empty battery; the alarm of a camera that is off; the watchdog.
 - [tests/examples.rs](tests/examples.rs): the [examples](../docs/hardware/examples.md) of the
   hardware reference, with the results that the camera gave where the emulator models them.
-- [tests/usb_unlock.rs](tests/usb_unlock.rs): the firmware's USB command code refuses memory reads
-  as it is, and allows them with the one-byte patch. The routines that drive the USB hardware are
-  replaced.
+- [tests/usb_unlock.rs](tests/usb_unlock.rs): the stock firmware's USB command code refuses memory
+  reads as it is, and allows them with the one-byte patch. The routines that drive the USB hardware
+  are replaced.
 - [../tools/test_write_flash.py](../tools/test_write_flash.py): the BootROM in USB mode, with the
   real tool that rewrites the flash at the other end
   ([docs/notes/bootrom.md](../docs/notes/bootrom.md#writing-the-flash)). Build with `cargo build --release`
@@ -264,7 +265,7 @@ described so.
 | Random numbers have 15 bits, and depend on the time and on how many came before | The games |
 | The loudness is in proportion to the volume register | Loudness on the page |
 | `R_EXTRTC_CTRL`, `0x00`: bit 4, busy, always reads 0 | Little |
-| Writing `R_EXTRTC_LOAD_TIME5`, `0x15`, moves `0x10`-`0x15` to the counter; reading `R_EXTRTC_TIME0`, `0x30`, holds `0x31`-`0x35` | Little: this is the firmware's order |
+| Writing `R_EXTRTC_LOAD_TIME5`, `0x15`, moves `0x10`-`0x15` to the counter; reading `R_EXTRTC_TIME0`, `0x30`, holds `0x31`-`0x35` | Little: this is the stock firmware's order |
 | `R_EXTRTC_INT_STATUS`, `0x40`: a 0 clears a bit, a 1 leaves it | A false alarm at start |
 | The alarm comes when the counter reaches it, if enabled then; one already past does not ring | When the alarm rings |
 | Real-time clock: bit 15 of `R_RTC_CTRL` runs it; its seconds change together with the counter's | Up to 1 s between the time shown and the alarm |
@@ -273,16 +274,16 @@ described so.
 | Interrupts masked at reset; lowest number first | Order of handlers |
 | Flash ID `85 60 17`, from the P25D64SH data sheet; erase and program take no time | Little |
 | DMA, SPI, card and analogue conversions take no time, but for a card command that nothing answers: 112 clocks of the card | Races are hidden |
-| A DMA channel left enabled goes on with the next buffer when its count is written, the last of the three registers that the firmware writes | Sound |
+| A DMA channel left enabled goes on with the next buffer when its count is written, the last of the three registers that the stock firmware writes | Sound |
 | One sound sample is taken every second time timer 4 overflows | Speed of the sound |
-| Card controller: status bit 9 is "no answer", as in the SDK of related chips | Little: the firmware treats the three error bits alike |
+| Card controller: status bit 9 is "no answer", as in the SDK of related chips | Little: the stock firmware treats the three error bits alike |
 | The panel gives a pulse on external interrupt line 0 at each refresh, 60 times a second | How often the screen can change |
 | `IOC6` switches the projector, lamp included; its panel hangs on the screen's bus. That it shows the screen's picture is *seen* | When the projector is on |
-| The screen stays lit while the projector is on, as the firmware leaves `IOC5` at 1 | Whether both panels are lit |
+| The screen stays lit while the projector is on, as the stock firmware leaves `IOC5` at 1 | Whether both panels are lit |
 | `IOC5` is the screen's backlight | When the screen is dark |
 | Battery value 512, full | The battery icon |
 | The picture on the display is the image converter's source | The screen shown |
-| The JPEG codec and the scalers handle one pixel per clock cycle; the codec's stop is immediate | Little; the firmware gives up a photo after 60 s |
+| The JPEG codec and the scalers handle one pixel per clock cycle; the codec's stop is immediate | Little; the stock firmware gives up a photo after 60 s |
 | The codec enlarges a picture to be compressed by taking the nearest pixel | Sharpness of 1080P videos |
 | The codec ends the data it compresses with the end marker; colours use the full range, as in JPEG files | Photos taken, colours |
 | The scalers interpolate linearly | Sharpness of scaled pictures |

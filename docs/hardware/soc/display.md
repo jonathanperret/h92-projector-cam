@@ -4,7 +4,7 @@
 
 `0xD0500000`. It reads a picture in RAM and sends it to the panel on an 8-bit bus. The
 *SDK* has the block, `PPU`: a picture processor (sprites and text layers) and **two** screen
-controllers, `TFT` from +0x140 and `TFT2` from +0x2C0. Our firmware uses the second.
+controllers, `TFT` from +0x140 and `TFT2` from +0x2C0. The stock firmware uses the second.
 
 | Offset | Name | Meaning | Known |
 |---|---|---|---|
@@ -17,7 +17,7 @@ controllers, `TFT` from +0x140 and `TFT2` from +0x2C0. Our firmware uses the sec
 | 0x2CC, 0x2D0 | `R_TFT2_V_START`, `R_TFT2_V_END` | Vertical start, 1, and end | *read*, *SDK* |
 | 0x2D4, 0x2D8 | `R_TFT2_H_PERIOD`, `R_TFT2_HS_WIDTH` | Horizontal period and sync width: `0x13F`, 2 | *read*, *SDK* |
 | 0x2DC, 0x2E0 | `R_TFT2_H_START`, `R_TFT2_H_END` | Horizontal start, 1, and end | *read*, *SDK* |
-| 0x2E4 | `R_TFT2_LINE_RGB_ORDER` | Order of the colours; the firmware has a routine for bit 7 | *read*, *SDK* |
+| 0x2E4 | `R_TFT2_LINE_RGB_ORDER` | Order of the colours; the stock firmware has a routine for bit 7 | *read*, *SDK* |
 | 0x2EC | | The command or its data. `R_TFT_MEM_BUFF_WR` in the first controller, at the same distance | *read* |
 | 0x2F0 | | The value read, 16 bits. There, `R_TFT_MEM_BUFF_RD` | *read* |
 | 0x2F4, 0x2F8, 0x2FC | | Scaling: ratios, start, source size. The *SDK* has `R_TFT2_VS_START`, `R_TFT2_VS_END`, `R_TFT2_HS_START` there: **not the same use** | *read*; roles *inferred* |
@@ -43,12 +43,12 @@ does while a picture is on its way is not known.
 
 **Example:** [square](../examples.md#square-draw-on-the-screen).
 
-The firmware clears bit 31 of the address first (*read*), which turns an address at `0xA0000000`
-into the same one at `0x20000000` ([memory map](memory-map.md)).
+The stock firmware clears bit 31 of the address first (*read*), which turns an address at
+`0xA0000000` into the same one at `0x20000000` ([memory map](memory-map.md)).
 
 ## Timing
 
-The firmware starts a picture on each edge of external interrupt line 0, probably the panel's
+The stock firmware starts a picture on each edge of external interrupt line 0, probably the panel's
 tearing-effect output (*inferred*). It has three frame buffers.
 
 ## Image converter
@@ -72,9 +72,9 @@ so this is probably the data sheet's rotation engine, and the mode the angle (*i
 **In the emulator**: the picture shown is the *source* of the image converter; nothing is written to
 its destination, so a program that draws straight into the frame buffer shows nothing there. A
 picture takes 16.04 ms, as on the camera. That the panel refreshes 60 times a second, and that a
-start during a picture is ignored, are *guesses*. So is the random number: 15 bits, since the
+start during a picture is ignored, are *guesses*. So is the random number: 15 bits, since the stock
 firmware divides it as a signed number and uses the remainder as a place in a table. With a register
 that kept its value, the falling-block game gave square pieces only (*run*).
 
-**Sources.** Firmware: `0x15F4C`, `0x16114` to `0x1626C`, `0x778D0`, `0x63E18` to `0x64004`,
+**Sources.** Stock firmware: `0x15F4C`, `0x16114` to `0x1626C`, `0x778D0`, `0x63E18` to `0x64004`,
 `0x77890`, `0x77924`, `0x77960`; converter `0x137A0` to `0x13AB8`.

@@ -4,7 +4,7 @@ Start with [README.md](README.md), then [docs/notes/next-steps.md](docs/notes/ne
 
 - **Nothing is written to the camera's flash without the owner's explicit go-ahead, each time.**
   Until the stock firmware's updater is understood, that includes giving the camera a card with a
-  file in its root folder that the firmware could take for an update.
+  file in its root folder that the stock firmware could take for an update.
 - [vision-print-cam](https://github.com/jonathanperret/vision-print-cam) and
   [k27-print-cam](https://github.com/jonathanperret/k27-print-cam) are similar projects on two
   print cameras, with their own processors: a source of ideas for methods, tools and Rust code.
@@ -34,5 +34,6 @@ Start with [README.md](README.md), then [docs/notes/next-steps.md](docs/notes/ne
 - **Commit your work as you go**, without waiting to be asked: one commit for each finished step,
   with its notes. Stage your own files by name, never with `git add -A`: other sessions may have
   uncommitted work in the same tree. Push only when the owner asks.
+- Write "the stock firmware", never only "the firmware", for the one the camera is sold with.
 - Write in neutral, standard technical terms. Lines are at most 100 columns, but for tables and
   links.

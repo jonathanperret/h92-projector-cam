@@ -1,7 +1,7 @@
 # Next steps
 
 **State on 2026-12-29:** the case is open, the parts are identified ([README.md](../../README.md)),
-the flash is backed up through the BootROM ([dumps/README.md](../../dumps/README.md)), and the
+the flash is backed up through the BootROM ([dumps/README.md](../../dumps/README.md)), and the stock
 firmware is read far enough to unlock USB memory access ([firmware.md](firmware.md)); steps 4 to 7
 below are done or no longer needed.
 
@@ -86,5 +86,5 @@ the order that costs least:
 
 ## Open questions
 
-- Does the projector show the screen's picture on a panel of its own, as the firmware suggests
+- Does the projector show the screen's picture on a panel of its own, as the stock firmware suggests
   ([screen](../hardware/camera/screen.md#the-projector))?
