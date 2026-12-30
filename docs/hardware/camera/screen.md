@@ -24,10 +24,10 @@ The initialisation is a table of 31 commands, from `0xFD` to `0x2C` (*read*):
   reset:
   - The table, then `0x20` and `0x2C`; later the stock firmware started again, and sent its table:
     normal colours. Twice, after two programs.
-  - The same without `0x20` after it: inverted. The colours stayed inverted after the stock firmware had started
-    again, until `0x20` and `0x2C`. Before that, the stock firmware had started again at least once
-    with the [serial port](../soc/uart.md) on, so the panel had got a table with bit 7 of every byte
-    at 1; whether that matters is not known.
+  - The same without `0x20` after it: inverted. The colours stayed inverted after the stock firmware
+    had started again, until `0x20` and `0x2C`. Before that, the stock firmware had started again at
+    least once with the [serial port](../soc/uart.md) on, so the panel had got a table with bit 7 of
+    every byte at 1; whether that matters is not known.
 - `0x35` with 0 enables the TE signal, `0x3A` with `0x55` chooses 16 bits a pixel, `0x36` is 0
   (*read*; meanings from the same data sheet).
 
