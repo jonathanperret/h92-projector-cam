@@ -342,6 +342,8 @@ mod camera {
             self.h.clock.set(date).is_ok()
         }
         fn repair(&mut self) {
+            // Before the flash is read, which takes a while: the computer shall not see this program first
+            h92::chip::usb::disconnect();
             // As in the first stage: the rescue program, if it is whole
             let rescue = versions::rescue(self.h.flash.contents());
             if let Some(Ok(p)) = rescue.map(Program::from_image) {

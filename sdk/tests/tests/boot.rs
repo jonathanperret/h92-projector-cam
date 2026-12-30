@@ -285,6 +285,43 @@ fn without_rescue(mut flash: Vec<u8>) -> Vec<u8> {
     flash
 }
 
+/// From the power-on to the first instruction of the program at address 0, in seconds, and for how long the power key must
+/// be held for it to stay on.
+fn times(flash: &[u8], key: Option<u32>) -> (f64, f64) {
+    let mut m = Machine::from_reset(dump("bootrom.bin"), flash.to_vec());
+    m.bus.per.uart.echo = false;
+    m.power_key(true);
+    m.hold(key);
+    m.bus.per.sys.power |= 4;
+    assert_eq!(m.run(400_000_000, &[USB_LOOP, 0], |_| {}), Stop::Breakpoint(0));
+    let begins = m.cpu.steps as f64 * 2.0 / 144e6;
+    let stays = |tenths: u32| {
+        let mut m = Machine::from_reset(dump("bootrom.bin"), flash.to_vec());
+        m.bus.per.uart.echo = false;
+        m.power_key(true);
+        m.hold(key);
+        assert_eq!(m.run_for(tenths as f64 / 10.0), Stop::Limit);
+        m.power_key(false);
+        m.run_for(3.0) == Stop::Limit
+    };
+    let held = (1..30).find(|t| stays(*t)).expect("it always goes off");
+    (begins, held as f64 / 10.0)
+}
+
+/// The power key need not be held for longer than people do, also when the newer version is damaged and the first stage reads two.
+#[test]
+fn how_long_a_start_takes() {
+    let whole = image();
+    let mut damaged = whole.clone();
+    second(&mut damaged, 9);
+    damaged[SLOTS[1] + 0x5000] ^= 1;
+    for (flash, most) in [(whole, 1.0), (damaged, 1.5)] {
+        let (begins, held) = times(&flash, None);
+        println!("starts after {begins:.2} s, stays on with the key held for {held} s");
+        assert!(held <= most);
+    }
+}
+
 /// The check mark held at the start, with a cable in: the rescue program, whatever the flash holds before it, and the BootROM's
 /// USB mode if it is damaged.
 #[test]

@@ -17,7 +17,9 @@ nothing else changed (*seen*). All the code found that writes the register keeps
 looks at it (*read*): so it is probably 1 at reset (*inferred*); its role is not known. One of these
 writes, of the flash's divider, is made at full speed with no precaution (*read*, `0x15284`).
 
-Bits 13:9 are a divider for the flash (*read*). To change the clock, the stock firmware waits until
+Bits 13:9 are a divider for the flash (*read*). The stock firmware has 11 there. The BootROM writes
+7, and 6 before it loads an image (*read*, `0x33F4`, `0x34F6`); a program that it starts finds
+`0x8C1D`, with 144 MHz (*run*). To change the clock, the stock firmware waits until
 `R_SYSTEM_POWER_STATE` (+0x3C) is not 0, before and after (*read*). It read 2 on the camera, with
 the stock firmware running (*seen*).
 

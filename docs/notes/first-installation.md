@@ -55,7 +55,8 @@ cp $R/rescue $O/rescue.elf; cp $R/examples/download_mode $O/
   `sudo .venv/bin/python tools/gpbroker.py`
 - If macOS says that a disk cannot be read: Ignore. Never Initialize.
 - *Switch off* below: the button behind the hole `Reset`, which works with the cable in (*seen*).
-  *Switch on*: the power key, held for 1.5 s; plugging in alone does not do it.
+  *Switch on*: the power key, held for 1.5 s; plugging in alone does not do it. Shorter than some
+  0.8 s, and our firmware switches off again (*run*): that is no fault, hold it longer.
 - Compare the flash with the copy, before anything else: step 1b does. If it differs, the camera has
   written settings or a photo since: `rescue.py save` a new copy, and make the images again from it.
 
@@ -92,8 +93,8 @@ sectors, a few seconds of writing, and three reads of the whole flash of some 20
 5. Switch off, and on: the stock firmware starts as before, some tenths of a second later. **Nothing
    on the screen and no USB after 10 s: the needle**, then [the way
    back](#4-the-way-back-to-the-stock-firmware).
-6. Switch off. Hold the check mark (right, bottom), switch on, let both go when the screen says
-   "Rescue". `rescue status`: `whole in the flash`, and
+6. Switch off, the cable in. Hold the check mark (right, bottom), then the power key too, for 2 s or
+   until the screen says "Rescue"; then let both go. `rescue status`: `whole in the flash`, and
    `not laid out for our firmware, so nothing can be written`. If the stock firmware comes instead,
    look first whether the key was held; else the key does not read after a reset: **stop**, and go
    back by 1b.
@@ -164,9 +165,14 @@ start (*run*):
 - The supply cut, on the way there and on the way back: after the header's first word was made 0,
   after its sector was erased, in the first sector behind it, half-way, and once all but the header
   was written. Each time `1b3f:8006` came by itself; the same command then finished the work.
+- With the time that the camera takes to read its flash (*seen*, at the stock firmware's divider):
+  our firmware begins 0.35 s after the reset, and stays on if the power key is held for 0.8 s;
+  0.74 s and 1.1 s if the newer version is damaged. The rescue program begins after 0.07 s; it came
+  with the check mark held for 0.03 s, and with the power key let go after 5 ms, the cable in. The
+  BootROM's own time for its copy and for the memory's set-up is not in these.
 - The cable out for 3 s in the middle, the camera on by its battery: the tool stops, and after
   switching off and on the same command finishes.
 
-**The emulator does not show**: how the chip is after a real reset (keys, screen, USB, clocks), the
-time that anything takes, a sector or a page that is half erased or half programmed, a supply that
-sinks slowly.
+**The emulator does not show**: how the chip is after a real reset (keys, screen, USB, clocks),
+other times that things take, a sector or a page that is half erased or half programmed, a supply
+that sinks slowly.

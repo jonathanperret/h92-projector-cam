@@ -51,9 +51,9 @@ fn edges_refusals_and_the_window_afterwards() {
             "{said}"
         );
         assert_eq!(said.matches(": good").count(), 16);
-        // The usual times of the data sheet, and little more
-        assert!((16_000..18_000).contains(&time(&said, "\nerase: ")), "{said}");
-        assert!((6_400..9_000).contains(&time(&said, "edges: ")), "{said}");
+        // The usual times of the data sheet, and the reading back: the camera takes 6 ms for a sector, byte by byte
+        assert!((16_000..24_000).contains(&time(&said, "\nerase: ")), "{said}");
+        assert!((6_400..12_000).contains(&time(&said, "edges: ")), "{said}");
         unharmed(&mut c, 0..0);
         let f = &c.m.bus.per.flash;
         // At first, for `replace`, at the end; 4 pages across the edges, 2 for the ends, the copy, then the pages again
