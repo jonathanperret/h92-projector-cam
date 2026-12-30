@@ -210,6 +210,9 @@ The drivers fit the usual crates: the screen is a `DrawTarget` of
 
 ## The memory card
 
+⚠️ **Writing to a card on the camera can damage the card's file system**, and files can be lost: seen
+once, the cause is not found yet. Until it is, use a card that holds nothing you want to keep.
+
 ```rust
 let fs = h.card.mount()?;                         // call it again at any time: it notices another card
 let level = fs.read("GAMES/level 1.bin")?;        // the whole file, a Vec<u8>

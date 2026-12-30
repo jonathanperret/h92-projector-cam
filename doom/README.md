@@ -4,6 +4,9 @@ The first episode of DOOM on the camera and its projector: 320 x 240 pixels, up 
 second (the game's own pace), with sound effects and music. It is
 [GBADoom](https://github.com/doomhack/GBADoom) on the camera's [SDK for C](../sdk/h92-c).
 
+⚠️ **Saving a game to a card on the camera can damage the card's file system**, and files can be lost: seen
+once, the cause is not found yet. Until it is, use a card that holds nothing you want to keep.
+
 ## To play
 
 In the browser, without a camera: choose DOOM on the
