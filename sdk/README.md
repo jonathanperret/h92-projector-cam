@@ -77,6 +77,8 @@ comes back every millisecond.
 | [fat](fat) | The files of a card, for any kind of disk; used through `h92::card` | |
 | [launcher](launcher) | The launcher, and its parts for other programs | |
 | [gpcv2247f](gpcv2247f) | The chip: one module for each peripheral | [hardware/soc](../docs/hardware/soc) |
+| [boot](boot) | The first stage for the flash, which chooses a program and checks it | [firmware](firmware/README.md#in-the-flash) |
+| [firmware](firmware) | A replacement for the stock firmware, in progress | [its README](firmware/README.md) |
 
 A picture held in rows (`screen::Rows`) goes to the screen with `h.screen.show_rows`, turned by the
 chip in 2.7 ms ([example](h92/examples/rows.rs)). `h.images` reads and makes JPEG files with the

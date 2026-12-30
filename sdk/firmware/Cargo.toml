@@ -1,0 +1,28 @@
+[package]
+name = "firmware"
+description = "A replacement for the stock firmware of the H92 projector camera"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+bench = false
+# Not with --all-targets, which builds for the camera; `cargo test --lib` on the computer runs them all the same
+test = false
+
+[[bin]]
+name = "firmware"
+path = "src/main.rs"
+test = false
+bench = false
+
+[features]
+# The loudspeaker gets nothing
+mute = ["h92/mute", "launcher/mute"]
+
+[dependencies]
+h92 = { path = "../h92" }
+launcher = { path = "../launcher" }
+
+[lints]
+workspace = true

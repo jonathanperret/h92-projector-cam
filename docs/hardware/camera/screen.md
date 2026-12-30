@@ -75,7 +75,8 @@ measured.
 - With a charger (*read* only): connecting it while the projector is on, or holding the button
   later, leads to the charging mode, which starts by writing 0 to the pin.
 - After 120 s without a button (*read*, *run*), the screen's light (`IOC5`) goes out and the
-  projector stays on; a button lights the screen again (*seen*, on the USB screen).
+  projector stays on; a button lights the screen again (*seen*, on the USB screen). The
+  time-out that switches the camera off, 5 minutes at first, holds while it projects too (*run*).
 - **The projection without the screen**: `IOC5` at 0 darkens the screen at once and leaves the
   projection as it is; at 1 the screen is back, with its picture (*seen*,
   [example](../examples.md#backlight-the-screens-light)).

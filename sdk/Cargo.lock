@@ -15,6 +15,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7b7e4c2464d97fe331d41de9d5db0def0a96f4d823b8b32a2efd503578988973"
 
 [[package]]
+name = "boot"
+version = "0.1.0"
+dependencies = [
+ "gpcv2247f",
+]
+
+[[package]]
 name = "byteorder"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -101,6 +108,14 @@ checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
 [[package]]
 name = "fat"
 version = "0.1.0"
+
+[[package]]
+name = "firmware"
+version = "0.1.0"
+dependencies = [
+ "h92",
+ "launcher",
+]
 
 [[package]]
 name = "float-cmp"

@@ -1,6 +1,8 @@
 [workspace]
 members = [
+    "boot",
     "fat",
+    "firmware",
     "gpcv2247f",
     "h92",
     "launcher",

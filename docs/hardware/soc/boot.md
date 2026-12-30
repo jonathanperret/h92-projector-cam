@@ -70,7 +70,8 @@ and `0xFFFFFFFF`, which do nothing:
 | `0xD0667817` | `32K Auto Switch` |
 | `0xD0667818` | `sdram timming set` |
 
-The image is copied by DMA, words, then started in ARM state at address 0 with the SDRAM there.
+The image is copied by DMA, words, then started in ARM state at the start address, with the SDRAM at
+0. A destination of `0x20300000` with the start address `0x300000` works too (*run*).
 
 ## Startup straps
 

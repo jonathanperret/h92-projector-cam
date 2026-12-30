@@ -1,0 +1,166 @@
+//! Every text that the screen shows, once for each language.
+//!
+//! For another language: add a column here and its code in `settings.rs`. The tests check that the texts fit.
+//! The letters that exist are in `tools/make_art.py`.
+
+macro_rules! texts {
+    ($($(#[$doc:meta])* $name:ident: $en:literal, $fr:literal;)*) => {
+        pub struct Texts { $($(#[$doc])* pub $name: &'static str,)* }
+        /// In the order of the setting's values
+        static LANGUAGES: [Texts; 2] = [Texts { $($name: $en,)* }, Texts { $($name: $fr,)* }];
+        impl Texts {
+            /// All of them, for the tests.
+            pub fn all(&self) -> impl Iterator<Item = &'static str> { [$(self.$name),*].into_iter() }
+        }
+    };
+}
+
+/// Months, and days of the week from Monday, for each language
+static MONTHS: [[&str; 12]; 2] = [
+    [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ],
+    [
+        "janvier",
+        "février",
+        "mars",
+        "avril",
+        "mai",
+        "juin",
+        "juillet",
+        "août",
+        "septembre",
+        "octobre",
+        "novembre",
+        "décembre",
+    ],
+];
+static DAYS: [[&str; 7]; 2] = [
+    ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
+    ["lu", "ma", "me", "je", "ve", "sa", "di"],
+];
+/// `month`: 1 to 12
+pub fn month_name(language: u8, month: u8) -> &'static str {
+    MONTHS[language as usize % MONTHS.len()][(month as usize + 11) % 12]
+}
+pub fn day_names(language: u8) -> &'static [&'static str; 7] {
+    &DAYS[language as usize % DAYS.len()]
+}
+
+impl Texts {
+    pub fn of(language: u8) -> &'static Texts {
+        &LANGUAGES[language as usize % LANGUAGES.len()]
+    }
+}
+
+texts! {
+    /// The language's own name
+    own_name: "English", "Français";
+    // Home menu
+    camera: "Camera", "Photo";
+    video: "Video", "Vidéo";
+    album: "Album", "Album";
+    music: "Music", "Musique";
+    apps: "Apps", "Applis";
+    tools: "Tools", "Outils";
+    settings: "Settings", "Réglages";
+    computer: "Computer", "Ordinateur";
+    // Tools
+    calculator: "Calculator", "Calculatrice";
+    stop_watch: "Stop watch", "Chronomètre";
+    count_down: "Count down", "Minuteur";
+    alarm: "Alarm clock", "Réveil";
+    calendar: "Calendar", "Calendrier";
+    no_date: "Set the date first", "Règle d'abord la date";
+    start: "Start", "Départ";
+    stop: "Stop", "Stop";
+    go_on: "Go on", "Continuer";
+    zero: "Zero", "Zéro";
+    time_is_up: "Time is up!", "C'est l'heure !";
+    no_result: "No result", "Pas de résultat";
+    // Settings
+    volume: "Volume", "Volume";
+    photo_size: "Photo size", "Taille photo";
+    video_size: "Video size", "Taille vidéo";
+    loop_recording: "Loop recording", "Film en boucle";
+    screen_off: "Screen goes dark", "Écran éteint";
+    auto_off: "Switches off", "S'éteint après";
+    language: "Language", "Langue";
+    date: "Date and time", "Date et heure";
+    set: "Set", "Régler";
+    no_such_date: "There is no such day", "Ce jour n'existe pas";
+    clock_fails: "The clock does not work", "L'horloge ne marche pas";
+    defaults: "Reset settings", "Réinitialiser";
+    about: "About", "À propos";
+    off: "Never", "Jamais";
+    ask_defaults: "Put all settings back?", "Remettre tous les réglages ?";
+    made_1: "Free software in Rust,", "Logiciel libre en Rust,";
+    made_2: "made for this camera", "fait pour cet appareil";
+    yes: "Yes", "Oui";
+    no: "No", "Non";
+    done: "Done", "C'est fait";
+    not_saved: "Not saved: no card", "Pas enregistré : pas de carte";
+    // Apps
+    no_card: "No memory card", "Pas de carte mémoire";
+    no_apps: "No apps on the card", "Pas d'applis sur la carte";
+    card_fails: "Cannot read the card", "Carte illisible";
+    app_fails: "This app does not start", "L'appli ne démarre pas";
+    one_moment: "One moment", "Un instant";
+    // Computer
+    plug_in: "Plug me into a computer", "Branche-moi à un ordinateur";
+    eject: "Eject the disk, then press a key", "Éjecte, puis une touche";
+    off_and_on: "Switch me off and on first", "Éteins-moi et rallume-moi";
+    // Anywhere
+    being_made: "Still being made", "Encore en travaux";
+    eyes: "Do not look into the lamp", "Ne regarde pas la lampe";
+    no_projector_on_charger: "Not while charging", "Pas pendant la charge";
+    no_projector_here: "No projector here", "Pas de projecteur ici";
+    charging: "Charging", "En charge";
+    charge_me: "Please charge me", "Recharge-moi";
+    bye: "Bye!", "À bientôt !";
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::art::{BIG, TEXT};
+    use crate::draw::W;
+    #[test]
+    fn every_letter_exists_and_every_text_fits() {
+        for t in &LANGUAGES {
+            for text in t.all() {
+                assert!(text.chars().all(|c| TEXT.has(c) && BIG.has(c)), "{text}");
+                // The band at the bottom has 16 pixels beside its words
+                assert!(TEXT.width(text) <= W - 32, "{text}");
+            }
+            let large = [
+                t.camera, t.video, t.album, t.music, t.apps, t.tools, t.settings, t.computer,
+            ];
+            for text in large.into_iter().chain([
+                t.calculator,
+                t.stop_watch,
+                t.count_down,
+                t.alarm,
+                t.calendar,
+                t.date,
+                t.time_is_up,
+                t.charging,
+                t.charge_me,
+                t.bye,
+            ]) {
+                assert!(BIG.width(text) <= W - 16, "{text}");
+            }
+        }
+    }
+}
