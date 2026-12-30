@@ -172,9 +172,10 @@ With `R_PPU_ENABLE` at 0, as at power-on (a *guess*), zeros are sent, and bit 19
 `R_PPU_IRQ_STATUS` comes as usual. Any other value sends the picture: one that is not the stock
 firmware's `0x1000080` may not do so on the camera.
 
-The screen refreshes 49.76 times a second, one of the paces measured, without its drift, and the
-projector's panel 49.26 times, a *guess*; `IOC12` and `IOC13` are at 1 for 1.9 ms after each, also
-with a panel that is not set up. Tearing is not modelled. A start
+The screen refreshes 47.9 times a second and the projector's panel 45.1 times, rates measured
+together, without their drift; [command `0xB1`](../camera/screen.md#the-panel) does not change them.
+`IOC12` and `IOC13` are at 1 for 1.9 ms after each refresh, also with panels that are not set up, a
+*guess*. Tearing is not modelled. A start
 during a picture is ignored, the random numbers have 15 bits, and an address without a register
 gives the value read just before, all as on the camera.
 

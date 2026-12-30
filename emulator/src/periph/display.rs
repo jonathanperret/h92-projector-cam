@@ -28,11 +28,9 @@ const PICTURES: u32 = 12;
 const PICTURE: u32 = 13;
 /// Bit 13 of +0x2C0, for a bus of 8 bits (inferred, 0x16040)
 const NARROW: u32 = 1 << 13;
-/// Microseconds between two refreshes of the panel: 49.76 a second (seen, docs/hardware/examples.md, refresh)
-const REFRESH_US: u64 = 20_097;
-/// The same of the projector's panel. GUESS: 1 % slower. Its rate was not measured, but it rose 24 times in 24 periods of
-/// the other, and not at the same moments (seen, the same example)
-const PROJECTOR_REFRESH_US: u64 = 20_300;
+/// Microseconds between two refreshes of the screen, and of the projector: 47.9 and 45.1 a second, measured together. On
+/// the camera both rates move by several Hz, by themselves (seen, docs/hardware/camera/screen.md); here they stay.
+const REFRESH_US: [u64; 2] = [20_877, 22_173];
 /// How long both outputs stay at 1 after each refresh (seen)
 const PULSE_US: u64 = 1_900;
 /// What the stock firmware writes to R_PPU_ENABLE. With 0 the picture is not sent; which bit matters is not known.
@@ -126,7 +124,7 @@ impl Default for Display {
             begun: false,
             endless: false,
             elapsed: None,
-            refresh: [REFRESH_US, PROJECTOR_REFRESH_US].map(Refresh::new),
+            refresh: REFRESH_US.map(Refresh::new),
             clock: 0,
             given: 0,
             last: 0,

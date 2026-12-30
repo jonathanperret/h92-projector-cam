@@ -25,6 +25,7 @@ What a game needs first ([coverage](coverage.md#what-an-app-needs)).
 |---|---|---|
 | Do the values of the keys move with the battery? | [keys](camera/keys.md#two-keys-at-once): measured on USB only | RAM: each key held once with the battery low, [key_pairs.py](../../tools/key_pairs.py) for the pairs |
 | Which pin feeds external line 2? | It stayed silent while `IOC12` and `IOC13` changed ([interrupts](soc/interrupts.md#external-lines)) | No safe test known: drive no pin whose use is unknown |
+| Why did the screen go dim after `0xB1` with small values, and why do both refresh rates move by several Hz? | [screen](camera/screen.md#the-panel). `IOC5` was at 1 while it was dim | First without sending anything: log both rates and `IOC5` for some minutes across the time the stock firmware switches the light off, with a webcam on the screen |
 
 ## Chip
 
@@ -91,7 +92,7 @@ What a game needs first ([coverage](coverage.md#what-an-app-needs)).
 | Which command of the stock firmware's table inverts the colours of a panel that is set up already? Does a reset of the chip by the watchdog, which keeps the panel supplied, leave it set up? | [screen](camera/screen.md#the-panel); the emulator: the whole table only, and no, a *guess* | RAM: the table with one command less at a time, `0xB6` first, then a picture; the colours of the stock firmware after a restart by the watchdog |
 | Which bits of `R_PPU_ENABLE` let the picture through? Is it 0 after a reset? | [display](soc/display.md#display-controller): `0x1000080` does, 0 does not | RAM: a picture with bit 7 alone, then with bit 24 alone; put the value back |
 | Do bits 19:18 of `R_FUNPOS1` choose the pin of the serial port's output? | [uart](soc/uart.md): 0 gives `IOA7`; the BootROM uses 2 too | RAM: port on, bits 19:18 at 2, then read `R_IOA_I_DATA` with `R_IOA_O_DATA` at 0 |
-| How fast does the projector's panel refresh? Do its `IOC13` and `IOC12` pulse before the panels are set up? | [display](soc/display.md#timing): about as fast as the screen; the emulator: 49.26 Hz, and yes, both *guesses* | RAM: [refresh](examples.md#refresh-the-panels-pace) with line 1; before the set-up: an app of ours started from the flash |
+| Do `IOC12` and `IOC13` pulse before the panels are set up? | The emulator: yes, a *guess*; the table has the command that switches the output on ([screen](camera/screen.md#the-panel)) | RAM: `0x34`, then look whether the pins still rise; put `0x35` back |
 | Does the panel take a command while a picture is being sent? Is it black after `0x28`? | the emulator: no, and yes, both *guesses* | RAM: `0x21` 5 ms after a start, then `0x2C` and a picture; `0x28` for a second, with the light on |
 | Does mode `0xC` of `R_TFT2_CTRL` send pictures without end, and set bit 19 for each? How is it stopped? | *SDK* (name); the emulator: yes, and by any other write, *guesses* | RAM: start it, count bit 19 of `R_PPU_IRQ_STATUS` for a second, then write `0x20D4` |
 | Does the controller send commands itself, in modes `0x8` and `0xA`? | [display](soc/display.md): *read*, untried | RAM: `0x21` and `0x2C` that way |

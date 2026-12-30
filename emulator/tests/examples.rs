@@ -983,8 +983,7 @@ fn tear(arg: u32, pictures: u32) {
         .find(|a| m.bus.peek32(*a) == 0xe28b_b08c);
     m.bus.poke32(length.unwrap(), 0xe28b_b028);
     let regs = |m: &mut Machine| {
-        [KECON, IRQMASK, TFT2_CTRL, 0xd050_0188, 0xd050_01e0]
-            .map(|a| m.bus.per.read(a, m.cpu.steps).0)
+        [KECON, IRQMASK, TFT2_CTRL, 0xd050_0188, 0xd050_01e0].map(|a| without_flags(m, a))
     };
     let before = regs(m);
     assert_eq!(ask_over_usb(m, 1 | 3 << 8, |_| ())[0], 1);
@@ -1014,24 +1013,24 @@ fn tear(arg: u32, pictures: u32) {
     }
     assert_eq!(regs(m), before);
 }
-/// At 49.76 refreshes a second
+/// At the screen's refresh
 #[test]
 fn tear_refresh() {
-    tear(2, 20);
+    tear(2, 19);
 }
 /// A picture every 16.04 ms
 #[test]
 fn tear_free() {
     tear(3, 25);
 }
-/// At the projector's refresh, 49.26 a second here
+/// At the projector's refresh, a slower one
 #[test]
 fn tear_projector() {
-    tear(5, 20);
+    tear(5, 18);
 }
 #[test]
 fn tear_late() {
-    tear(2 | 100 << 8, 20);
+    tear(2 | 100 << 8, 19);
 }
 
 /// Sends the command and runs until its answer is there; `each` is called before each instruction.
@@ -1055,6 +1054,15 @@ fn written_by_program(m: &Machine) -> Vec<u32> {
 }
 
 const KECON: u32 = 0xd010_0020;
+/// A register; of R_INT_KECON not the flags, which come and go with the panels' refreshes
+fn without_flags(m: &mut Machine, a: u32) -> u32 {
+    let v = m.bus.per.read(a, m.cpu.steps).0;
+    if a == KECON {
+        v & !0x1c0
+    } else {
+        v
+    }
+}
 const IRQMASK: u32 = 0xd010_0030;
 const PPU_STATUS: u32 = 0xd050_018c;
 const TFT2_CTRL: u32 = 0xd050_02c0;
@@ -1077,7 +1085,7 @@ fn refresh() {
             0xd050_0188,
             0xd050_01e0,
         ]
-        .map(|a| m.bus.per.read(a, m.cpu.steps).0)
+        .map(|a| without_flags(m, a))
     };
     let before = regs(m);
     // As read on the camera, but for the bits of IRQs that this has nothing to do with
@@ -1093,9 +1101,11 @@ fn refresh() {
         "refresh: {r:x?}, {close} of {edges} edges, {hz:.2} Hz, {ms} ms, watchdog fed {fed} times"
     );
     assert_eq!((r[0], edges), (1, 25));
-    assert!((hz - 49.76).abs() < 0.05 && close >= 12 && fed >= 6 && ms < 600);
+    // The rate moves on the camera; here it is steady
+    assert!((40.0..55.0).contains(&hz) && close >= 12 && fed >= 6 && ms < 600);
     let (short, long) = (r[3] & 0xffff, r[3] >> 16);
-    assert!(short <= long && short.abs_diff(11305) < 32 && long.abs_diff(11305) < 32);
+    let mean = r[2] / (edges - 1);
+    assert!(short <= long && short.abs_diff(mean) < 32 && long.abs_diff(mean) < 32);
     assert_eq!(regs(m), before);
     assert_eq!(written_by_program(m), [KECON, IRQMASK]);
 
@@ -1228,11 +1238,11 @@ fn lines() {
         let bytes = |i: usize| r[i].to_le_bytes();
         let [line_0, line_1, line_2, kecon] = bytes(1);
         assert_eq!((r[0], kecon), (1, if arg == 1 { 0x3f } else { 0x0f }));
-        assert!((11..=13).contains(&line_0) && (11..=13).contains(&line_1));
+        assert!((10..=13).contains(&line_0) && (10..=13).contains(&line_1));
         assert_eq!(line_2, 0);
         // Rises and falls of IOC12, then of IOC13
         let changes = bytes(2);
-        assert!(changes.iter().all(|n| (11..=13).contains(n)));
+        assert!(changes.iter().all(|n| (10..=13).contains(n)));
         // Line 1 with each of these: with its own edge of IOC13, though one of IOC12 may come in the same look. The
         // first flag may have come just before the first look at the pin
         let with = bytes(3);
@@ -1286,7 +1296,7 @@ fn handler() {
     let r = ask_over_usb(m, 1, |_| ());
     println!("handler: {r:x?}");
     assert_eq!((r[0], r[4]), (1, 0));
-    assert!((12..=13).contains(&r[1]) && r[2] == r[1] && r[3].abs_diff(r[1]) <= 1);
+    assert!((10..=13).contains(&r[1]) && r[2] == r[1] && r[3].abs_diff(r[1]) <= 1);
     assert_eq!(state(m), before);
     // Edges far too fast, which the test adds: the routine switches the line off. The stock firmware's handler still
     // calls it with line 0's interrupts, as it looks at the flags only: up to 16 more
@@ -1325,6 +1335,90 @@ fn handler_limits() {
         assert_eq!(written(&e.m), []);
     }
     assert_eq!(new().ask(2)[0], 0x10);
+}
+
+/// The bytes on the panel's bus for a change of rate, and the times of both refreshes. The command itself is not
+/// modelled.
+#[test]
+fn pace() {
+    let pins = [
+        (0xc000_0004, 0xff),
+        (0xc000_0008, 0xff),
+        (0xc000_000c, 0xff),
+        (0xc000_0024, 0xd),
+        (0xc000_0028, 0xf),
+        (0xc000_002c, 0xf),
+        (TFT2_CTRL, 0x20d4),
+    ];
+    let new = || beside_registers("pace", &pins);
+    let mut e = new();
+    let (mut sent, mut strobe) = (vec![], true);
+    let r = e.ask_and(0x1_3f1f, |m| {
+        let b = m.bus.per.read(0xc000_0024, m.cpu.steps).0;
+        let write = b & 8 != 0;
+        if strobe && !write {
+            assert_eq!(b & 5, 1, "selected, and not reading");
+            assert_eq!(m.bus.per.read(TFT2_CTRL, m.cpu.steps).0, 0);
+            assert_eq!(m.cpu.cpsr() & 0xc0, 0xc0);
+            sent.push((b >> 1 & 1, m.bus.per.read(0xc000_0004, m.cpu.steps).0));
+        }
+        strobe = write;
+    });
+    let want = [
+        (0, 0xfd),
+        (1, 0x06),
+        (1, 0x08),
+        (0, 0xb1),
+        (1, 0x3f),
+        (1, 0x1f),
+        (1, 0x04),
+        (0, 0xfd),
+        (1, 0xfa),
+        (1, 0xfc),
+        (0, 0x2c),
+    ];
+    assert_eq!(sent, want);
+    // Sent, not shown on the pins, the last one
+    assert_eq!(r[..4], [1, 11, 0, 0x2c]);
+    assert_eq!(e.m.cpu.cpsr() & 0xc0, 0);
+    for (a, v) in pins {
+        assert_eq!(e.reg(a), v, "{a:#x}");
+    }
+
+    let r = new().ask_and(0, tick);
+    println!("pace: {r:x?}");
+    assert_eq!(r[0], 1);
+    let [screen, projector] =
+        [(r[1], r[2]), (r[3], r[4])].map(|(n, t)| (n - 1) as f64 * UNITS / t as f64);
+    println!("{screen:.2} and {projector:.2} Hz");
+    // Two rates that differ, as on the camera
+    assert!([screen, projector]
+        .iter()
+        .all(|hz| (40.0..55.0).contains(hz)));
+    assert!((screen - projector).abs() > 1.0);
+
+    for arg in [1, 0xffff, 0x2_0f02, 0x1_4002, 0x1_0f20] {
+        let mut e = new();
+        assert_eq!(e.ask(arg)[0], 0x10, "{arg:#x}");
+        assert_eq!(written(&e.m), []);
+    }
+    for (a, v) in [
+        (0xc000_0008, 0x7f),
+        (0xc000_002c, 7),
+        (0xc000_0024, 9),
+        (TFT2_CTRL, 0x2084),
+    ] {
+        let mut e = new();
+        e.m.bus.per.write(a, v, !0, e.m.cpu.steps);
+        e.m.bus.log.entries.clear();
+        let r = e.ask(0x1_0f02);
+        assert_eq!((r[0], r[1]), (0x11, 0), "{a:#x}");
+        assert_eq!(written(&e.m), []);
+        assert_eq!(e.m.cpu.cpsr() & 0xc0, 0);
+    }
+    let mut e = new();
+    e.m.bus.poke32(SENDING, 1);
+    assert_eq!(e.ask(0x1_0f02)[..2], [2, 0]);
 }
 
 const DAC_CTRL: u32 = 0xc00e_0000;

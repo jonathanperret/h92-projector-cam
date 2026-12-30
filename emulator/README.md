@@ -388,7 +388,7 @@ described so.
 | The panel is as at power-on after `0x01` and after a reset of the chip; its set-up table inverts it the second time only if it is whole | Colours after a restart, or after another set-up |
 | `R_PPU_ENABLE` is 0 at power-on, and any other value sends the picture | An app that writes a value of its own |
 | The serial port's output is on `IOA7` whatever `R_FUNPOS1` says, and always at 1 | Programs that use both the port and the screen |
-| The projector's panel refreshes 49.26 times a second; `IOC12` and `IOC13` pulse even if the panels are not set up | Pictures sent at the projector's refresh |
+| The refreshes keep one rate each, 47.9 and 45.1 Hz, where the camera's move by several Hz (*seen*); `IOC12` and `IOC13` pulse even if the panels are not set up | Programs that count on a rate, or have no set-up |
 | An external line's flag comes also while the line is switched off; line 0 follows its edge bit as line 1 does | Little |
 | A pin that nothing drives counts as 1 for the panel, and reads 0 | Little |
 | The JPEG codec and the scalers handle one pixel per clock cycle; the codec's stop is immediate | Little; the stock firmware gives up a photo after 60 s |
