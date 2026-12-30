@@ -35,8 +35,20 @@ fn ours() -> Vec<u8> {
 }
 fn update() -> String {
     static FILE: OnceLock<()> = OnceLock::new();
-    FILE.get_or_init(|| drop(made_as("rescue-update", "update", &[], Some(version()))));
-    target("../rescue-update.bin").to_str().unwrap().into()
+    let path = target("../rescue-update.upd");
+    // As `image.py update`, which wants the version of our firmware
+    FILE.get_or_init(|| {
+        let slot = &ours()[SLOTS[0]..];
+        let length = u32::from_le_bytes(slot[12..16].try_into().unwrap());
+        let mut f = b"H92U\x01\0\0\0H92\0\0\0\0\0a test\0\0\0\0\0\0\0\0\0\0".to_vec();
+        f.extend(length.to_le_bytes());
+        f.extend(&slot[16..20]);
+        f.resize(60, 0);
+        f.extend(crc32(&f).to_le_bytes());
+        f.extend(&slot[0x100..][..length as usize]);
+        std::fs::write(&path, f).unwrap();
+    });
+    path.to_str().unwrap().into()
 }
 /// The program from RAM, as the coordinator's trial does, on a camera with this flash and a cable to a computer
 fn running(flash: Vec<u8>) -> Camera {
@@ -74,7 +86,7 @@ fn serve(c: &mut Camera, s: &mut UnixStream) -> bool {
     s.set_nonblocking(false).unwrap();
     // The link has the last interface of an app
     let Some(device) = c.m.bus.per.usb.host.device.clone() else {
-        s.write_all(&[2, 0, 0, 0, 0]).unwrap();
+        let _ = s.write_all(&[2, 0, 0, 0, 0]);
         s.set_nonblocking(true).unwrap();
         return true;
     };
@@ -89,10 +101,13 @@ fn serve(c: &mut Camera, s: &mut UnixStream) -> bool {
     let (state, d) = match outcome {
         Ok(d) => (0, d),
         Err(Failure::Stall) => (1, vec![]),
-        Err(_) => (2, vec![]),
+        Err(e) => {
+            println!("request {setup:x?}: {e:?}");
+            (2, vec![])
+        }
     };
-    s.write_all(&[&[state], &(d.len() as u32).to_le_bytes()[..], &d].concat())
-        .unwrap();
+    // The program may have been killed
+    let _ = s.write_all(&[&[state], &(d.len() as u32).to_le_bytes()[..], &d].concat());
     s.set_nonblocking(true).unwrap();
     true
 }
@@ -221,17 +236,17 @@ fn a_new_version() {
     untouched(c, &flash);
     let text = rescue(c, &["write", &update()]);
     assert!(
-        text.contains("written, and read back") && text.contains("slot 1: version 2, whole"),
+        text.contains("written, and read back") && text.contains("slot 1: version 3, whole"),
         "{text}"
     );
     let text = rescue(c, &["write", &update()]);
     assert!(
-        text.contains("slot 2: version 3, whole") && text.contains("slot 1: version 2, whole"),
+        text.contains("slot 2: version 4, whole") && text.contains("slot 1: version 3, whole"),
         "{text}"
     );
     let text = rescue(c, &["first", "1"]);
     assert!(
-        text.contains("slot 1: version 4, whole") && text.contains("starts"),
+        text.contains("slot 1: version 5, whole") && text.contains("starts"),
         "{text}"
     );
     rescue(c, &["blank-settings"]);
@@ -245,7 +260,10 @@ fn a_new_version() {
     );
     // The stage starts it
     rescue(c, &["restart"]);
-    assert_eq!(product(&next(c)), APP);
+    while c.m.run_for(0.01) == Stop::Limit {}
+    c.m.restart();
+    c.m.plug_in_computer();
+    assert_eq!(product(&c.m.enumerated(5.0).unwrap()), APP);
 }
 
 /// The power fails at any moment of the writing, or the program on the computer dies: then again.
@@ -278,7 +296,7 @@ fn writing_cut_short() {
     let c = &mut running(flash);
     tool_until(c, &["rescue.py", "write", &file], |m, _| m.bus.per.flash.erases > 2);
     c.run(20 * SECOND);
-    assert!(rescue(c, &["status"]).contains("slot 1: version 2, whole"));
+    assert!(rescue(c, &["status"]).contains("slot 1: version 3, whole"));
 }
 
 #[test]
@@ -332,7 +350,8 @@ fn apps() {
     c.m.bus.per.sys.power = 0;
     c.run(SECOND);
     c.m.plug_in_computer();
-    assert_eq!(product(&c.m.enumerated(3.0).unwrap()), RESCUE);
+    // It connects anew
+    assert_eq!(product(&next(c)), RESCUE);
     // Two in a row, by the other tool too
     rescue(c, &["run", &app]);
     assert_eq!(product(&next(c)), APP);
@@ -355,7 +374,8 @@ fn the_cable() {
     c.m.bus.per.sys.power = 0;
     c.run(50 * SECOND);
     c.m.plug_in_computer();
-    assert_eq!(product(&c.m.enumerated(3.0).unwrap()), RESCUE);
+    // It connects anew
+    assert_eq!(product(&next(c)), RESCUE);
     assert!(rescue(c, &["status"]).contains("whole"));
     untouched(c, &flash);
 }

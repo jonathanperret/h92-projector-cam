@@ -27,6 +27,8 @@ pub fn prepare() {
     regs::gpio::R_FUNPOS0.write(0x100_0200);
     regs::gpio::R_FUNPOS1.write(0x40_0000);
     regs::gpio::R_GPIOCTRL.write(0);
+    // Its output would hold a data line of the screen (`soc/uart.md`); the BootROM and the stock firmware leave it on
+    regs::uart::CTRL.write(0);
     cache::enable();
 }
 
