@@ -20,11 +20,11 @@ switch hides them is unlikely (*inferred*).
 
 | Offset | Name | Meaning | Known |
 |---|---|---|---|
-| 0x188 | `R_PPU_IRQ_EN` | Interrupt enable; bit 19 frame sent | *read* |
-| 0x18C | `R_PPU_IRQ_STATUS` | Interrupt status; write 1 to clear. **Bit 19: the frame has been sent** | *read*, bit 19 *seen* |
+| 0x188 | `R_PPU_IRQ_EN` | Enables the interrupts, one bit for each. Bit 19: end of frame, raised when the whole frame has been sent to the panel | *read* |
+| 0x18C | `R_PPU_IRQ_STATUS` | Interrupt flags, at the same bits; write 1 to a flag to clear it. **Bit 19: end of frame** | *read*, bit 19 *seen* |
 | 0x1E0 | `R_TV_FBI_ADDR` | Address of the frame buffer. The *Generalplus SDK* gives this register to the TV output, and `R_TFT_FBI_ADDR`, +0x33C, to the TFT controller; here it serves the TFT controller | *seen* |
-| 0x1FC | `R_PPU_ENABLE` | `PPU` enable. The stock firmware has `0x1000080` here; with 0 the controller sends zeros in place of the pixels (*seen*). Which bit matters is not known | *Generalplus SDK*; 0 and that value *seen* |
-| 0x2C0 | `R_TFT2_CTRL` | 0 start; **it reads 0 again at once, not at the end of the frame** (*seen*); 3:1 clock speed; 7:4 mode, below; 8 and 9 polarity of the sync signals (*Generalplus SDK*) | bit 0 *seen*; the rest *read* |
+| 0x1FC | `R_PPU_ENABLE` | Enables the controller. The stock firmware has `0x1000080` here; with 0 the controller sends zeros in place of the pixels (*seen*). Which bit matters is not known | *Generalplus SDK*; 0 and that value *seen* |
+| 0x2C0 | `R_TFT2_CTRL` | Control. Bit 0: write 1 to start a transfer; **it reads 0 again at once, not at the end of the frame** (*seen*). Bits 3:1: clock speed. Bits 7:4: mode, in the next table. Bits 8 and 9: polarity of the sync signals (*Generalplus SDK*) | bit 0 *seen*; the rest *read* |
 | 0x2C4, 0x2C8 | `R_TFT2_V_PERIOD`, `R_TFT2_VS_WIDTH` | Vertical period and sync width: `0xEF`, 2 | *read*, *Generalplus SDK* |
 | 0x2CC, 0x2D0 | `R_TFT2_V_START`, `R_TFT2_V_END` | Vertical start, 1, and end | *read*, *Generalplus SDK* |
 | 0x2D4, 0x2D8 | `R_TFT2_H_PERIOD`, `R_TFT2_HS_WIDTH` | Horizontal period and sync width: `0x13F`, 2 | *read*, *Generalplus SDK* |
@@ -140,9 +140,9 @@ stock firmware it is the last stage before the display. *Seen*: all seven modes,
 | 0x0, 0x20 | Source address; the stock firmware writes it to both. Whether both are needed is not known | *read* |
 | 0x4 | Destination address | *seen* |
 | 0x8, 0xC | Width, height of the source, 12 bits | *seen* |
-| 0x10 | 2:0 mode, below; 13:12 = 2 with 5:4 = 0 for RGB565; 9 interrupt enable; **11 must be 1**: without it bit 0 of +0x18 was not set. Bit 16, which the stock firmware sets too, made no difference | *seen*; other formats *read* |
-| 0x14 | Bit 0 start, 1 while busy | *seen*, *read* |
-| 0x18 | Bit 0 done; write 1 to clear. The register reads `0x600E` besides | *seen* |
+| 0x10 | Control. Bits 2:0: mode, in the next table. Bits 13:12 = 2 with bits 5:4 = 0: RGB565. Bit 9: enables the interrupt. **Bit 11: must be 1**, otherwise bit 0 of +0x18 was not set. Bit 16, which the stock firmware sets too, made no difference | *seen*; other formats *read* |
+| 0x14 | Bit 0: write 1 to start; it reads 1 while the engine is busy | *seen*, *read* |
+| 0x18 | Status. Bit 0: done; write 1 to clear it. The other bits read `0x600E` | *seen* |
 | 0x1C | The stock firmware writes 1; role unknown | *read* |
 
 | Mode | Result | Duration for 320 x 240 pixels |

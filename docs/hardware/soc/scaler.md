@@ -9,23 +9,23 @@ image sensor's frames and `SCALER0` from memory, with correct output.
 
 | Offset | Name | Meaning |
 |---|---|---|
-| 0x0 | `R_SCALER_CTRL` | Bit 0 start, 1 continue with the next input slice, 2 reset, 3 continue after a full buffer; 6:4 and 19:16 input format, 10:8 output format; 12 second output enable; 31:28 settings changed: cleared when a frame starts to use them |
-| 0x4 | `R_SCALER_OUT_BOND_COLOR` | Background colour, outside the image: 23:16 Y, 15:8 Cb, 7:0 Cr; used if bit 31 is set |
-| 0x8 | `R_SCALER_OUT_WIDTH` | 12:0 output width − 1; 28:16 horizontal position of the image in the line |
+| 0x0 | `R_SCALER_CTRL` | Control. Bit 0: start. Bit 1: continue with the next input slice. Bit 2: reset. Bit 3: continue after a full output buffer. Bits 6:4 and 19:16: input [format](#pixel-formats). Bits 10:8: output format. Bit 12: enables the second output. Bits 31:28: set to say that the settings have changed; cleared when a frame starts to use them |
+| 0x4 | `R_SCALER_OUT_BOND_COLOR` | Background colour, outside the image. Bits 23:16: Y. Bits 15:8: Cb. Bits 7:0: Cr. Bit 31: enables it |
+| 0x8 | `R_SCALER_OUT_WIDTH` | Bits 12:0: output width − 1. Bits 28:16: horizontal position of the image in the line |
 | 0xC | `R_SCALER_OUT_HEIGHT` | Output height − 1 |
 | 0x10, 0x14 | `R_SCALER_X_FACTOR`, `_Y_FACTOR` | Horizontal and vertical ratio, input size / output size, in 16.16 fixed point; the inverse if bit 16 (horizontal) or 17 (vertical) of +0x3C is set |
 | 0x18, 0x1C | `R_SCALER_X_START`, `_Y_START` | Start position in the input, in 16.16 fixed point |
 | 0x20, 0x24 | `R_SCALER_IN_WIDTH`, `_IN_HEIGHT` | Input width − 1, height − 1 |
 | 0x28, 0x2C | | Output buffer addresses, used alternately if bit 15 of +0x30 is set, and always with the [frames from the image processor](#frames-from-the-image-processor) |
-| 0x30 | | 12:0 lines in each output buffer; 15 alternate the output buffers; 18:16 lines in an input slice: 0 all, then 8, 16, 32 and so on to 256 |
+| 0x30 | | Bits 12:0: number of lines in each output buffer. Bit 15: use the two output buffers alternately. Bits 18:16: number of lines in an input slice, 0 for the whole image, then 8, 16, 32 and so on to 256 |
 | 0x38 | | The stock firmware always writes `0x8020`; role unknown |
-| 0x3C | | 16, 17: the ratios at +0x10 and +0x14 are output size / input size, to downscale (*run*) |
+| 0x3C | | Bits 16 and 17: when set, the ratio at +0x10 (bit 16) or +0x14 (bit 17) is output size / input size; used to downscale (*run*) |
 | 0x48 | | Input address |
-| 0x4C, 0x78, 0x7C | | Second output, the input before scaling, always packed 4:2:0 (*run*): +0x4C bit 14 enable, 12:0 lines in each buffer; +0x78 and +0x7C its two buffer addresses |
-| 0x80 | | Interrupt enable, bits as below |
-| 0x84 | | Flags, write 1 to clear: 1 output complete, 5 and 6 the buffer at +0x28 or +0x2C is full, 8 an input slice is consumed, 15 the new settings are in use, 17 end of a frame, 18 and 19 the buffer at +0x78 or +0x7C is full |
-| 0xA0 | | Buffer in use, one bit for each: 28 +0x28, 29 +0x2C, 30 +0x78, 31 +0x7C |
-| 0xC8 | | Input source: bit 16 memory; else 3:0 not 0 the [image processor](camera-input.md) (*run*) |
+| 0x4C, 0x78, 0x7C | | Second output, the input before scaling, always packed 4:2:0 (*run*): +0x4C bit 14 enables it, +0x4C bits 12:0 are the number of lines in each buffer; +0x78 and +0x7C are the addresses of its two buffers |
+| 0x80 | | Enables the interrupts, at the bits of the flags in +0x84 |
+| 0x84 | | Interrupt flags; write 1 to a flag to clear it. Bit 1: output complete. Bits 5 and 6: the buffer at +0x28 (bit 5) or +0x2C (bit 6) is full. Bit 8: an input slice has been consumed. Bit 15: the new settings are in use. Bit 17: end of a frame. Bits 18 and 19: the buffer at +0x78 (bit 18) or +0x7C (bit 19) is full |
+| 0xA0 | | Buffer in use, one bit for each address register. Bit 28: +0x28. Bit 29: +0x2C. Bit 30: +0x78. Bit 31: +0x7C |
+| 0xC8 | | Input source. Bit 16 set: memory. Bit 16 clear and bits 3:0 not 0: the [image processor](camera-input.md) (*run*) |
 
 The address `0xF8500000` stands for "none".
 

@@ -77,6 +77,10 @@ error and stops the publication.
   steps first names it, `R_TFT2_CTRL` (+0x2C0), then with the name alone. One without a name keeps
   its offset. What is done to it is said exactly:
   [the wording](docs/hardware/README.md#how-things-are-written).
+- **A table cell reads on its own.** First the role of the register, as a sentence; then each field
+  as "Bit 19: …" or "Bits 3:1: …", with what it does or what its values mean. Not "Interrupt enable;
+  bit 19 frame sent", but "Enables the interrupts. Bit 19: end of frame, raised when the whole frame
+  has been sent".
 - **A page starts with what the hardware is and does**, then the registers, then the sequences, as
   numbered steps with every value. Addresses in the stock firmware's code go in the "Sources" line
   at the foot of the page, each with what it shows, not in the text.

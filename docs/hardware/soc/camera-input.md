@@ -12,10 +12,10 @@ made up here.
 
 | Offset | Meaning |
 |---|---|
-| 0x0 | Bit 0 enable |
+| 0x0 | Bit 0: enables the MIPI input |
 | 0x14 | Frame size: height + 2, and width. The stock firmware gives 1280 x 720 |
-| 0x40 | Interrupt enable. The stock firmware only ever writes 0 |
-| 0x80 | Flags, write 1 to clear; `0x3F` clears them all |
+| 0x40 | Enables the interrupts. The stock firmware only ever writes 0 |
+| 0x80 | Interrupt flags; write 1 to a flag to clear it; `0x3F` clears them all |
 | 0xC0 | Pending flags, read by the handler |
 
 **The stock firmware does not use the interrupt** (*read*). It enables line `0x30` in the interrupt
@@ -31,14 +31,14 @@ below.
 | Offset | Meaning | Known |
 |---|---|---|
 | 0xDC, 0xE4, 0xE0, 0xE8 | Crop window of the input: first column, first line, width, height | *read*; *run* |
-| 0xD8 | Crop enable: bit 0 the window starts right of the first column, 1 below the first line; 0 no crop | *read*; *run* |
-| 0x178, 0x304, 0x30C | Width of the crop window; output height and width, bits 27:16 and 11:0, twice. Before an app is open they have those of the whole frame | *run* |
+| 0xD8 | Enables the crop. Bit 0: set if the window starts right of the first column. Bit 1: set if it starts below the first line. 0 in the whole register: no crop | *read*; *run* |
+| 0x178, 0x304, 0x30C | +0x178: width of the crop window. +0x304 and +0x30C: output size, the same in both: height in bits 27:16, width in bits 11:0. Before an app is open they have those of the whole frame | *run* |
 | 0x208 | Output width; bit 12 is also set when an app is open | *run* |
 | 0x11C to 0x12C | Colour correction matrix, 3 x 3, in row order; two signed coefficients in each word, bits 9:0 and 21:12, 64 = 1.0 | *read*; *run* |
-| 0x158 | Interrupt enable, bits of +0x164 | *read* |
-| 0x164 | Flags, write 1 to clear: 4 used to count frames; 1, 2 and 7 image statistics are ready; 3 an error | *read* |
-| 0x248 | 0 a flag of +0x164 is set, 1 one of +0x67C | *read* |
-| 0x67C, 0x680 | Second group of flags, and its enable: 0 is counted too | *read* |
+| 0x158 | Enables the interrupts, at the bits of the flags in +0x164 | *read* |
+| 0x164 | Interrupt flags; write 1 to a flag to clear it. Bits 1, 2 and 7: image statistics are ready. Bit 3: an error. Bit 4: the stock firmware counts frames with it | *read* |
+| 0x248 | Bit 0: a flag of +0x164 is set. Bit 1: a flag of +0x67C is set | *read* |
+| 0x67C, 0x680 | +0x67C: second group of interrupt flags; the stock firmware counts bit 0 too. +0x680: enables these interrupts | *read* |
 
 The stock firmware's normal matrix has the rows 91, −25, −2; −11, 91, −16; 0, −62, 125 (*read*). The
 Camera app's colour effects are other matrices; its other effects are drawn by the CPU (*run*).

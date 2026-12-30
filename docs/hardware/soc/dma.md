@@ -4,19 +4,19 @@
 
 | Offset in the channel | Name, for channel 0 | Meaning |
 |---|---|---|
-| 0x0 | `R_DMA0_CTRL` | 0 start; 9 reset; 10 the peripheral is the destination, 11 it is the source; 13:12 unit (0 byte, 1 halfword, 2 word); 14 paced by a peripheral. *Generalplus SDK* only: 1 busy; 2 and 3, 8 request and interrupt; 4 and 5 decrement the addresses; 6 and 7 fixed destination, fixed source; 15 a second transfer may be queued; 17:16 burst |
+| 0x0 | `R_DMA0_CTRL` | Control. Bit 0: start. Bit 9: reset. Bit 10: the destination is a peripheral. Bit 11: the source is a peripheral. Bits 13:12: transfer unit: 0 byte, 1 halfword, 2 word. Bit 14: the transfer is paced by the peripheral's requests. Known from the *Generalplus SDK* only: bit 1: busy; bits 2, 3 and 8: request and interrupt settings; bits 4 and 5: decrement the addresses; bit 6: fixed destination address; bit 7: fixed source address; bit 15: a second transfer may be queued; bits 17:16: burst length |
 | 0x4 | `R_DMA0_SRC_ADDR` | Source |
 | 0x8 | `R_DMA0_TAR_ADDR` | Destination |
 | 0xC | `R_DMA0_TX_COUNT` | Count, in units |
-| 0x10, 0x14 | `R_DMA0_SPRITE_SIZE`, `R_DMA0_TRANSPARENT` | Stride of the source in pixels, 0 for a linear copy; transparent colour: [below](#copy-a-sprite) (*seen*) |
-| 0x18 | `R_DMA0_MISC` | 11:4 timeout, 0 for none; 12 transparent colour enable (*seen*); 14 write error (*Generalplus SDK*) |
+| 0x10, 0x14 | `R_DMA0_SPRITE_SIZE`, `R_DMA0_TRANSPARENT` | For [copies of a sprite](#copy-a-sprite). +0x10: stride of the source in pixels, 0 for a linear copy. +0x14: transparent colour (*seen*) |
+| 0x18 | `R_DMA0_MISC` | Bits 11:4: timeout, 0 for none. Bit 12: enables the transparent colour (*seen*). Bit 14: write error (*Generalplus SDK*) |
 
 | Offset | Name | Meaning |
 |---|---|---|
 | 0x1F0 | `R_DMA_LINE_LEN` | Stride of the destination in pixels, for copies of a sprite; one register for all channels (*seen* on channel 3) |
 | 0x1F4 | `R_DMA_DEVICE` | Request number of each channel, 4 bits a channel |
 | 0x1F8 | `R_DMA_CEMODE` | Bits 11:8: the fifth bit of the request of channels 0 to 3 (*read*; the *Generalplus SDK* has no such bits) |
-| 0x1FC | `R_DMA_INT` | Bit n: channel n done; bit n + 4: timeout, which the stock firmware treats as a failure; bit n + 8: busy (*Generalplus SDK*). Write 1 to clear |
+| 0x1FC | `R_DMA_INT` | Status of the channels, n from 0 to 3; write 1 to a bit to clear it. Bit n: the transfer of channel n is done. Bit n + 4: channel n has timed out, which the stock firmware treats as a failure. Bit n + 8: channel n is busy (*Generalplus SDK*) |
 
 **Control as written** (*read*): `0x22109` for a copy (BootROM, seen below); `0x498D` from SPI0 and
 `0x454D` to it (BootROM); `0x2698D` from the card and `0x2654D` to it (stock firmware).

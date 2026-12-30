@@ -16,22 +16,22 @@ with correct output.
 | 0x12C4, 0x12CC | `R_JPG_HSIZE`, `R_JPG_VSIZE` | Width, height, 13 bits |
 | 0x12D8, 0x12E0 | `R_JPG_EXTENDED_HSIZE`, `_VSIZE` | The same rounded up to whole MCUs; read only |
 | 0x2380, 0x2384, 0x2388 | `R_JPG_Y_FRAME_ADDR`, `_U_`, `_V_` | Image buffer addresses: Y or packed pixels, Cb, Cr |
-| 0x238C | `R_JPG_READ_CTRL` | 23:0 length of an input slice; 31 the input comes in slices. The stock firmware always sets 30 with it; in the *Generalplus SDK* it marks a later slice. The stock firmware feeds photos 3000 pixels wide or more in slices of 32 KiB (*run*) |
+| 0x238C | `R_JPG_READ_CTRL` | Bits 23:0: length of an input slice. Bit 31: the input comes in slices. Bit 30: the stock firmware always sets it with bit 31; in the *Generalplus SDK* it marks a slice after the first. The stock firmware feeds photos 3000 pixels wide or more in slices of 32 KiB (*run*) |
 | 0x2390 to 0x239C | `R_JPG_CLIP_START_X`, `_START_Y`, `_WIDTH`, `_HEIGHT` | Clip window of the decoded image |
 | 0x23C0 | `R_JPG_CTRL` | Control, below |
 | 0x23C4 | `R_JPG_VLC_TOTAL_LEN` | Maximum length of the encoded data, 26 bits |
 | 0x23CC | `R_JPG_VLC_ADDR` | Address of the encoded data |
-| 0x23D0 | | Bit 18: the pixels to encode, packed 4:2:0, are upscaled 1.5 times in both directions, to the size at +0x12C4; 15:0 their width before (*read*; *run*: 1080P videos, 960x32 to 1440x48 at a time) |
+| 0x23D0 | | Bit 18: upscale the pixels to encode, packed 4:2:0, 1.5 times in both directions, to the size at +0x12C4 and +0x12CC. Bits 15:0: their width before upscaling (*read*; *run*: 1080P videos, 960x32 to 1440x48 at a time) |
 | 0x23D4 | `R_JPG_RING_FIFO` | 0, or 9, 1, 3, 5, 7: decoded pixels go to a ring buffer of two halves of 16, 32, 64, 128 or 256 lines |
 | 0x23D8 | `R_JPG_IMAGE_SIZE` | Written with the size of the pixels in bytes |
-| 0x23DC | `R_JPG_RESET` | Bit 4 stop: the driver sets it and waits until it is 0; then it writes 3, reset (*Generalplus SDK*), and 0 |
-| 0x23E0 | `R_JPG_INT_CTRL` | Interrupt enable, bits as below |
-| 0x23E4 | `R_JPG_INT_FLAG` | Flags, write 1 to clear: 0 encoding done, 1 decoding done, 2 a half of the ring buffer is full (none for the last), 3 an input slice is consumed, 6 the buffer for encoded data is full |
+| 0x23DC | `R_JPG_RESET` | Bit 4: stop. The driver sets it and waits until it is 0; then it writes 3, reset (*Generalplus SDK*), and 0 |
+| 0x23E0 | `R_JPG_INT_CTRL` | Enables the interrupts, at the bits of the flags in `R_JPG_INT_FLAG` |
+| 0x23E4 | `R_JPG_INT_FLAG` | Interrupt flags; write 1 to a flag to clear it. Bit 0: encoding done. Bit 1: decoding done. Bit 2: a half of the ring buffer is full; not set for the last half. Bit 3: an input slice has been consumed. Bit 6: the buffer for encoded data is full |
 | 0x23F4 | `R_JPG_ENCODE_VLC_CNT` | Length of the encoded data |
 
 | Bits of `R_JPG_CTRL` | Meaning |
 |---|---|
-| 0, 1 | Encode, decode. They stay set at the end; the stock firmware's driver handles the flags only while one is set |
+| 0, 1 | Bit 0: encode. Bit 1: decode. They stay set at the end; the stock firmware's driver handles the flags only while one is set |
 | 3 | Clip to the window at +0x2390 |
 | 9:4, except 7 | Chroma subsampling, below |
 | 7 | Pixels in the *Generalplus SDK*'s `GP420`, format 6 of the [scalers](scaler.md#pixel-formats) |
