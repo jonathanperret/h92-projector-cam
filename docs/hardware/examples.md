@@ -250,6 +250,13 @@ if that timer stops. It refuses if the projector is on already. If the lamp stay
 
 While on, the pin's input register reads 1, and 0 after the end.
 
+To project a picture of our own, draw it first. [screen.py](../../tools/screen.py) leaves its last
+picture, a text and colour bars, on the screen, and the projection shows it upright (*seen*):
+
+```sh
+python3 tools/screen.py 1 && python3 tools/examples.py projector
+```
+
 ## backlight: the screen's light
 
 Sets `IOC5` to 0 or to 1. [backlight.s](../../tools/ram/examples/backlight.s),

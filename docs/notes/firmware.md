@@ -217,10 +217,12 @@ emulator, without the cache.
 ## The screen
 
 [tools/screen.py](../../tools/screen.py) draws with our own code,
-[screen.s](../../tools/ram/screen.s), in disk mode with the patch: 91 frames started per second (*seen* on
-2026-12-29, from the computer's side; sending one takes 16 ms, so not all can have been shown:
-[display](../hardware/soc/display.md)). The picture shows on the panel, upright (*seen*,
-[photo](../../photos/hello-h92-onscreen.jpg)).
+[screen.s](../../tools/ram/screen.s), in disk mode with the patch: 91 frames started per second
+(*seen* on 2026-12-29, from the computer's side; sending one takes 16 ms, so not all can have been
+shown: [display](../hardware/soc/display.md)). The picture shows on the panel, upright (*seen*,
+[photo](../../photos/hello-h92-onscreen.jpg)). With the projector then switched on by our own code
+([projector.s](../../tools/ram/examples/projector.s)), the same picture is projected, upright
+(*seen* by the owner, 2026-12-30).
 
 - The frame buffer's address is in register `0xD05001E0` (*read*: `0x63ef8` writes it): `0x12CFC0`
   in disk mode (*seen*).

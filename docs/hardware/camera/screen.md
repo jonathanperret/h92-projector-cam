@@ -112,6 +112,10 @@ the fan turns, and the projection shows the picture that the screen has, here th
 own, once the stock firmware has started the screen. The fan stops at once when the
 projector is switched off (*seen*).
 
+**A picture of our own** can be projected the same way (*seen*): write it to the frame buffer, send
+it to the screen, then set `IOC6`. The projection is upright, like the screen
+([how](../examples.md#projector-lamp-and-fan)).
+
 **In the emulator**: the projector shows the screen's picture while `IOC6` is 1. The picture is not
 taken from the frame buffer ([display](../soc/display.md)). The panel's commands, inversion
 included, are not modelled.
