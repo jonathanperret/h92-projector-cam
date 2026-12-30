@@ -478,6 +478,8 @@ fn say(h: &mut H92, text: &str) {
 }
 
 fn main(mut h: H92) {
+    // The link of every app would serve the controller in the interrupt
+    h.usb.stop();
     // As the stock firmware left them, if its disk was there; then after the transceiver was off
     let as_found = transceiver();
     disconnect();
