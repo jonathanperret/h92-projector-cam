@@ -74,8 +74,8 @@ python3 tools/examples.py extrtc --compare=before.json    # after it
 | [wake](../../../docs/hardware/examples.md#wake-an-alarm-left-on) | The alarm starts the camera; the stock firmware switches it off again, with nothing lit |
 | [pllen](../../../docs/hardware/examples.md#pllen-bit-15-of-r_system_pllen) | The same |
 | [square](../../../docs/hardware/examples.md#square-draw-on-the-screen) | The same, corrected after the camera |
-| [turn](../../../docs/hardware/examples.md#turn-a-picture-turned) | The same, corrected after the camera; 1792 to 2560 cycles |
-| [refresh](../../../docs/hardware/examples.md#refresh-the-panels-pace) | 47.9 Hz, one of the rates of the camera; a second start is ignored |
+| [turn](../../../docs/hardware/examples.md#turn-rotate-an-image) | The same, corrected after the camera; 1792 to 2560 cycles |
+| [refresh](../../../docs/hardware/examples.md#refresh-the-panels-refresh-rate) | 47.9 Hz, one of the rates of the camera; a second start is ignored |
 | [lines](../../../docs/hardware/examples.md#lines-the-external-interrupt-lines) | The same, corrected after the camera |
 | [handler](../../../docs/hardware/examples.md#handler-an-interrupt-at-each-projector-refresh) | One interrupt for each rise, 11 or 12, the pin at 1 |
 | [pace](../../../docs/hardware/examples.md#pace-the-panels-refresh-rate) | The bytes sent, all shown on the pins, and 47.9 and 45.1 Hz; the rates do not change |
@@ -83,7 +83,7 @@ python3 tools/examples.py extrtc --compare=before.json    # after it
 | [panel](../../../docs/hardware/examples.md#panel-counting-the-projectors-refreshes) | The same, corrected after the camera |
 | [tear](../../../docs/hardware/examples.md#tear-a-moving-bar) | The sequence only: tearing is not modelled |
 | [tone](../../../docs/hardware/examples.md#tone-a-sound) | 8000 samples, each as computed, at 16000 a second |
-| [sprite](../../../docs/hardware/examples.md#sprite-a-small-picture-into-a-larger-one) | Its sequence only: rectangles are not modelled yet |
+| [sprite](../../../docs/hardware/examples.md#sprite-a-small-image-into-a-larger-one) | Its sequence only: rectangles are not modelled yet |
 | [invalidate](../../../docs/hardware/examples.md#invalidate-see-what-dma-wrote) | The same, but 1024 of 1024 |
 | [cache](../../../docs/hardware/examples.md#cache-how-it-works) | The same, corrected after the camera, but for the counters |
 | [replace](../../../docs/hardware/examples.md#replace-which-way-a-line-fill-replaces) | The same, corrected after the camera |

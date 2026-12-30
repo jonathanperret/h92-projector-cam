@@ -225,7 +225,7 @@ is not the one in the memory, a line at the end says why. Two mistakes that show
 colours, on the camera do the same here:
 
 - the [serial port](../docs/hardware/soc/uart.md) switched on: it holds a data line of the screen;
-- [`R_PPU_ENABLE`](../docs/hardware/soc/display.md#display-controller) left at 0: zeros are sent.
+- [`R_PPU_ENABLE`](../docs/hardware/soc/display.md#tft-controller) left at 0: zeros are sent.
 
 A third does not: a set-up of the panel without `0x20` after it, which has left the
 [colours inverted](../docs/hardware/camera/screen.md#the-panel) on the camera, for a reason not known.
@@ -517,7 +517,7 @@ described so.
 | The stock firmware leaves `IOC7` at 1 when it switches off on a charger (*run*), but only red is lit then on the camera (*seen*): the blue LED is out once `0xD0000064` bit 0 is cleared | Power light |
 | The red LED is lit as long as a charger or a computer is in: the emulated battery never gets full. No pin follows the charger (*run*), so its chip, marked `4056E`, should drive the LED (*inferred*). The [data sheet of the TP4056](https://dlnmh9ip6v2uc.cloudfront.net/datasheets/Prototyping/TP4056.pdf) has a red LED on its output CHRG, lit while it charges and out when it has finished | Power light |
 | Battery value 512, full | The battery icon |
-| The image converter takes 2.66 ms for a whole screen in modes 2, 5 and 6, 1.94 ms in mode 4, and less in proportion for a smaller picture; it writes its result whole at the end, and nothing without bit 11 of +0x10 | Speed of an app's pictures |
+| The rotation engine takes 2.66 ms for a whole screen in modes 2, 5 and 6, 1.94 ms in mode 4, and less in proportion for a smaller picture; it writes its result whole at the end, and nothing without bit 11 of +0x10 | Speed of an app's pictures |
 | A picture is read whole from the frame buffer when it is started | Tearing is hidden |
 | Mode `0xC` sends pictures without end, sets bit 19 after each, and ends with any other write to `R_TFT2_CTRL` | Apps that use it |
 | The panel at power-on is asleep, off, not inverted and not set to 16 bits a pixel; asleep or off it is black; a command sent during a picture is lost | An app's own set-up of the panel |

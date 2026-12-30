@@ -80,6 +80,9 @@ error and stops the publication.
 - **A page starts with what the hardware is and does**, then the registers, then the sequences, as
   numbered steps with every value. Addresses in the stock firmware's code go in the "Sources" line
   at the foot of the page, each with what it shows, not in the text.
+- **The reference is not a tutorial.** A page describes its own peripheral. It does not advise on how
+  to design a program, nor survey what other peripherals could do for the same purpose: such a list
+  is never complete.
 - **Each fact has one home** in the reference; other pages link to it. A page holds the latest state
   only: replace what was wrong or open, instead of adding to it.
 - **The reference and the emulator are kept in sync**: a hardware fact learned or corrected goes

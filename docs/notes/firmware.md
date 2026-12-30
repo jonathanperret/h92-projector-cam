@@ -399,7 +399,7 @@ three times and came back to normal, so they share them. With the projector on, 
   meanwhile, and interrupts off. It first waits for the word at `0xD1A5C` to be 0, for a limited
   time. It does not see a picture that a program of ours started.
 - The routine at `0x63FA8` was not used: the stock firmware never calls it with this panel, and it
-  leaves the controller in command mode ([display](../hardware/soc/display.md#display-controller)).
+  leaves the controller in command mode ([display](../hardware/soc/display.md#tft-controller)).
 - After each command it sends `0x2C`, or the panel would ignore the next pictures
   ([the panel](../hardware/camera/screen.md#the-panel)).
 - The answer gives the levels read on the pins during the write strobe: `0x21` then `0x2C` on the
@@ -511,7 +511,7 @@ the file's rate (*run*).
 ### Random numbers
 
 The games take their pieces and places from
-[`R_RANDOM0`](../hardware/soc/display.md#display-controller), and the alarm which of three tunes it
+[`R_RANDOM0`](../hardware/soc/display.md#tft-controller), and the alarm which of three tunes it
 plays (`0x70F7C`). So does the code that drops sounds after a
 [failed check of the flash chip](#what-a-failed-check-does). The register is also written, to pass the time (*read*).
 
