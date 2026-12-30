@@ -14,6 +14,8 @@ pub struct Machine {
     pub bus: Bus,
     /// The last program counters, to describe where the code is when it stops
     recent: Vec<u32>,
+    /// Undefined instructions do not stop the run: the program handles the exception, as on the camera.
+    pub undefined_handled: bool,
 }
 
 const RECENT: usize = 4096;
@@ -65,6 +67,7 @@ impl Machine {
             cpu: Cpu::new(),
             bus: Bus::new(rom, flash),
             recent: vec![0; RECENT],
+            undefined_handled: false,
         }
     }
 
@@ -238,7 +241,7 @@ impl Machine {
             }
             trace(self);
             match self.step() {
-                Event::Undefined(op) => return Stop::Undefined(pc, op),
+                Event::Undefined(op) if !self.undefined_handled => return Stop::Undefined(pc, op),
                 Event::Unpredictable(op) => return Stop::Unpredictable(pc, op),
                 _ => {}
             }

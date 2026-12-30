@@ -1,0 +1,107 @@
+--- a/src/pvmp3_dequantize_sample.cpp
++++ b/src/pvmp3_dequantize_sample.cpp
+@@ -220,6 +220,7 @@
+         }
+ 
+         global_gain =  gr_info->global_gain;
++        if (gr_info->mixed_block_flag) global_gain -= (1 + gr_info->scalefac_scale) * scalefac->l[0] << 1;
+         int32 two_raise_one_fourth = pow_2_1_fourth[global_gain&0x3];
+         global_gain = 12 + (global_gain >> 2);
+ 
+@@ -250,7 +251,7 @@
+                         cb_begin = mp3_sfBandIndex[sfreq].s[cb] * 3;
+                     }
+ 
+-                    if (ss < 2*FILTERBANK_BANDS)
++                    if (ss < mp3_sfBandIndex[sfreq].l[mixstart])
+                     {   /*  1st 2 subbands of switched blocks */
+                         global_gain  = (gr_info->global_gain);
+                         global_gain -= (1 + gr_info->scalefac_scale) *
+@@ -270,7 +271,7 @@
+             }   /*  end-if ( ss == next_cb_boundary) */
+ 
+             /* Do long/short dependent scaling operations. */
+-            if ((gr_info->mixed_block_flag == 0) || (gr_info->mixed_block_flag && (ss >= 2*FILTERBANK_BANDS)))
++            if ((gr_info->mixed_block_flag == 0) || (gr_info->mixed_block_flag && (ss >= mp3_sfBandIndex[sfreq].l[mixstart])))
+             {
+                 int32 temp2 = fxp_mul32_Q32((ss - cb_begin) << 16, mp3_shortwindBandWidths[sfreq][cb_width]);
+                 temp2 = (temp2 + 1) >> 15;
+--- a/src/pvmp3_framedecoder.cpp
++++ b/src/pvmp3_framedecoder.cpp
+@@ -556,6 +556,13 @@
+          */
+         for (gr = 0; gr < (1 + !(info->version_x)); gr++)
+         {
++            if (errorCode == NO_ENOUGH_MAIN_DATA_ERROR)
++                for (ch = 0; ch < 2; ch++)
++                {
++                    memset(pChVars[ch]->work_buf_int32, 0, sizeof pChVars[ch]->work_buf_int32);
++                    pChVars[ch]->used_freq_lines = 575;
++                }
++
+             if (errorCode != NO_ENOUGH_MAIN_DATA_ERROR)
+             {
+                 for (ch = 0; ch < pVars->num_channels; ch++)
+@@ -573,7 +580,7 @@
+                     }
+                     else
+                     {
+-                        int32 * tmp = pVars->Scratch_mem;
++                        int32 * tmp = pVars->Scratch_mem; memset(tmp, 0, sizeof pVars->Scratch_mem);
+                         pvmp3_mpeg2_get_scale_factors(&pVars->scaleFactors[ch],
+                                                       &pVars->sideInfo,
+                                                       gr,
+--- a/src/pvmp3_huffman_parsing.cpp
++++ b/src/pvmp3_huffman_parsing.cpp
+@@ -169,7 +169,7 @@
+     {          /* Find region boundary for long block case. */
+         i = grInfo->region0_count + 1;
+         region1Start = mp3_sfBandIndex[sfreq].l[i];
+-        region2Start = mp3_sfBandIndex[sfreq].l[i + grInfo->region1_count + 1];
++        region2Start = mp3_sfBandIndex[sfreq].l[(i + grInfo->region1_count + 1) > 22 ? 22 : (i + grInfo->region1_count + 1)];
+     }
+ 
+     /* Read bigvalues area. */
+--- a/src/pvmp3_mpeg2_stereo_proc.cpp
++++ b/src/pvmp3_mpeg2_stereo_proc.cpp
+@@ -288,7 +288,7 @@
+                 }   /* now sb is the number of highest line with value != 0      */
+                 /* can be between -1 (all lines zero) and 575 (no line zero) */
+ 
+-                if (sb < 36)    /*  was (sb <= 36)  */
++                if (sb < mp3_sfBandIndex[sfreq].l[6])    /*  was (sb <= 36)  */
+                 {
+                     /*
+                      *  mixed blocks processing: intensity bound inside long blocks
+@@ -421,7 +421,7 @@
+                             (scalefac_R->s[j][12]) = (scalefac_R->s[j][11]);
+                             scalefac_IIP_buffer[36 + j] = scalefac_IIP_buffer[33 + j];   /* legal/illegal in sfb 12 same as in sfb 11 */
+                         }
+-                        else if (sfbTemp == sfb)
++                        else if (sfbTemp == 12)
+                             /* only sfb 12 in intensity mode, use factors corresponding to is_pos[12] == 0 */
+                         {
+                             (scalefac_R->s[j][12]) = 0;
+--- a/src/pvmp3_reorder.cpp
++++ b/src/pvmp3_reorder.cpp
+@@ -135,7 +135,7 @@
+         {
+             /* REORDERING FOR REST SWITCHED SHORT */
+             sfb = 3;  /* no reorder for low 2 subbands */
+-            src_line = 36;
++            src_line = 3 * mp3_sfBandIndex[sfreq].s[3];
+         }
+         else
+         {  /* pure short */
+--- a/src/pvmp3_stereo_proc.cpp
++++ b/src/pvmp3_stereo_proc.cpp
+@@ -644,7 +644,8 @@
+             sfbStart = mp3_sfBandIndex[sfreq].l[21];
+             sfbNo = mp3_sfBandIndex[sfreq].l[22] - mp3_sfBandIndex[sfreq].l[21]; /* No of lines to process */
+ 
+-            if (scalefac->l[21] != 7)
++            if (sfbTemp > 21) return;
++            if ((sfbTemp < 21 ? scalefac->l[20] : 0) != 7)
+             {
+                 if (sfbTemp < 21)
+                 {
