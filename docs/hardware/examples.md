@@ -1,7 +1,7 @@
 # Examples
 
 Small programs for the camera's chip, in ARM assembly. Each was run in the
-[emulator](../../emulator/README.md) **and on the camera**, from the same file, but for the two that
+[emulator](../../emulator/README.md) **and on the camera**, from the same file, but for those that
 the table says have not. They run in RAM beside
 the stock firmware, put back what they change, and end by themselves. None touches the flash.
 
@@ -35,6 +35,8 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [cache](#cache-how-it-works) | The same, corrected after the camera, but for the tags of invalid lines and the counters | **No write-allocate; `0x20000000` is apart; code and data shared**; 16 0 16 16: the [way after the last used one](soc/clocks-power.md#cache) is replaced |
 | [replace](#replace-which-way-a-line-fill-replaces) | The same, corrected after the camera | 16 16 0 16, 16 0 16 16, 16 0 16 16, 8 0, twice: **an invalid way first; a write that hits is a use of the way, the line fill of a read is not; fetches ahead bring lines in** |
 | [cost](#cost-of-an-access) | The same less 1 cycle for each load and 3 for the multiplication; 6 a turn for the empty loop | **Read that hits 3 cycles, that misses 20.6, past the cache 19.4; write 2, past the cache 8; internal RAM and timer 8** |
+| [single, tags, counters, cost2, buffer, window](#the-cache-what-is-still-open) | The model's *guesses*; the counters and the write buffer have no model | Not yet run on the camera |
+| [sram, writeback, flashcache, lock](#the-cache-what-is-still-open) | The model's *guesses* | Not yet run on the camera, and only with the owner there |
 | [sensor](#sensor-which-image-sensor-is-it) | The same, corrected after the camera | Registers `0x09` to `0x0B`: `0x01`, `0x08`, `0x48`, a JX-H63P |
 | [projector](#projector-lamp-and-fan) | `IOC6` at 1 for 0.2000 s, then 1.0000 s | The same times; **the lamp lights, the fan turns, and the USB logo is projected** |
 | [backlight](#backlight-the-screens-light) | `IOC5` at 0, then at 1 again | The same, the pin reads as it is set; **the screen goes dark and comes back, the projection stays** |
@@ -61,6 +63,7 @@ python3 tools/examples.py handler      # the same; an interrupt routine for a qu
 python3 tools/examples.py pace         # the same; slows both panels for some seconds
 python3 tools/examples.py cache cost   # the same; the first opens the cache's tags
 python3 tools/examples.py replace      # the same
+python3 tools/examples.py single tags counters cost2 buffer window     # the same: what is open about the cache
 python3 tools/tear.py                  # tear: 3 rounds of 8 s to watch; --projector for its panel
 python3 tools/ram/build.py             # after a change in a .s file
 ```
@@ -511,3 +514,28 @@ and writes that hit, that miss, and past the cache; internal RAM; registers.
         subs    r2, r2, #1
         bne     1b
 ```
+
+## The cache: what is still open
+
+Not yet run on the camera. More arguments of the three programs above, and
+[modes.s](../../tools/ram/examples/modes.s); each has a name of its own in
+[examples.py](../../tools/examples.py). The head of each program says what every value would mean.
+
+| Name | Program, argument | What it asks |
+|---|---|---|
+| `single` | [replace.s](../../tools/ram/examples/replace.s), 4 and 5 | Is the line fill of a fetch a use of the way? |
+| `tags` | [cache.s](../../tools/ram/examples/cache.s), 4 and 5 | What do the tags of invalid lines hold, read by code in two different pages? |
+| `counters` | cache.s, 6 | Do the two counters count writes, and accesses past the cache? |
+| `cost2` | [cost.s](../../tools/ram/examples/cost.s), 11 to 14 | Writes to the internal RAM and to registers, a read at `0xD0000000` |
+| `buffer` | cost.s, `0x100` + n and `0x200` + n | How many writes does the write buffer take? |
+| `window` | cost.s, 15 | A read of the flash through `0xB0000000` |
+
+These could freeze the camera, for all that is known. `examples.py` runs them only with
+`--owner-there`, one at a time:
+
+| Name | Program, argument | What it asks |
+|---|---|---|
+| `sram` | cost.s, 16 | A fetch from the internal RAM |
+| `writeback` | modes.s, 0 | Does write back work as described? |
+| `flashcache` | modes.s, 1 | Is the flash at `0x30000000` cached, and what does a line fill from it cost? |
+| `lock` | modes.s, 2 | What does the lockdown command do, and what unlocks a line? |
