@@ -476,9 +476,9 @@ the camera off after a restart, unless the power key is held.
 macOS may ask whether the accessory `H92 rescue` may connect; until somebody allows it, no tool finds
 it, though the system lists it.
 
-Seen on the camera, from RAM: the screen, `status`, `save`. The ways out are tested in the emulator
-only; one of them, into an app that went back to the disk at once, has failed on the camera
-([open question](../docs/hardware/open-questions.md)).
+Seen on the camera, from RAM: the screen, `status`, `save`, also after a `save` that was stopped half
+way; `disk`, back after 6 s, and `disk --after 20`; `run`, with an app that came on USB and then went
+back to the disk. Writing to the flash, and the start from the flash, are tested in the emulator only.
 
 ## A disk of the computer
 
