@@ -1,7 +1,8 @@
 """Runs the examples of docs/hardware/examples.md (ram/examples/) from the camera's RAM and prints what they find. Disk mode, patched firmware, broker running.
     python3 tools/examples.py [NAME ...]     clock timer loop adc dma rtc square turn refresh lines sprite invalidate; all of them if none is named
                                              sensor, projector, backlight, alternate, tone, handler, pace and rtcbits run only if named
-                                             cache, cost and replace likewise
+                                             cache, cost and replace likewise, and what they leave open: single tags counters cost2 buffer window
+    python3 tools/examples.py --owner-there NAME     sram writeback flashcache lock: could freeze the camera, so only when the owner is there to switch it off
     python3 tools/examples.py --look         only reads: the state of the camera and where the code would go
 The code and the pointer are put back (see run_ram.py). Does not touch the flash."""
 import struct,sys,time
@@ -300,19 +301,59 @@ def cost(c,at):
     for arg,name in enumerate(('empty','read, in the cache','read, a new line each time','read through 0xA0000000','write, in the cache','write, a new line each time','write through 0xA0000000','read of the internal RAM','read of R_CACHE_CTRL','read of a timer register','multiplication')):
         r=ask(c,arg); assert r[0]==1,'result '+hex(r[0]); base=base or r
         print(f'{name}: {r[1]} cycles, then {r[2]}; {(r[1]-base[1])/64:.2f} and {(r[2]-base[2])/64:.2f} each')
+def each(c,args):
+    base=ask(c,0); assert base[0]==1,'result '+hex(base[0])
+    for arg,name in args:
+        r=ask(c,arg); assert r[0]==1,f'result {r[0]:#x}'+(f', CTRL of the flash controller {r[3]:#x}' if arg==15 else '')
+        print(f'{name}: {r[1]} cycles, then {r[2]}; {(r[1]-base[1])/64:.2f} and {(r[2]-base[2])/64:.2f} each'+(f'; CTRL of the flash controller {r[3]:#x}' if arg==15 else ''),flush=True)
+def single(c,at):
+    for arg,name in((4,'one word of E fetched'),(5,'two words of E fetched')):
+        r=ask(c,arg); assert r[0]==1,'result '+hex(r[0]); v=r[1:5]
+        print(f'{name}: of 8 sets, A, B, C, D still there: '+' '.join(map(str,v))+f'; E there without F: {r[5]}. '+('E did not come in: this says nothing' if r[5]!=8 else {(8,0,0,8):'The line fill of a fetch, or the hit after it, is a use of the way',(8,0,8,8):'It is not a use'}.get(v,'Neither of the two expected results')))
+def tags(c,at):
+    for arg,name in((4,'the page of the program'),(5,'another page'))*2:
+        r=ask(c,arg); assert r[0]==1,'result '+hex(r[0])
+        print(f'read by code in {name}: {r[1]} valid; invalid with the page of that code {r[2]}, with the other page {r[3]}, with 0 {r[4]}, with another value {r[5]}, the last {r[6]:#x}')
+def counters(c,at):
+    for _ in range(2):
+        r=ask(c,6); assert r[0]==1,'result '+hex(r[0]); a=[v&0xffff for v in r[1:]]; h=[v>>16 for v in r[1:]]
+        print(f'16 turns with nothing: {a[0]} accesses, {h[0]} hits; more than that with '+'; '.join(f'{n} {x-a[0]}, {y-h[0]}' for n,x,y in zip(('a write that hits','a write that misses','a read past the cache','a write past it','a read of a register'),a[1:],h[1:])))
+def cost2(c,at): each(c,((11,'write to the internal RAM'),(12,'write to a timer register'),(13,'write to R_CACHE_CFG'),(14,'read of R_SYSTEM_PLLEN')))
+def buffer(c,at):
+    for kind,name in((0x100,'through the cache'),(0x200,'through 0xA0000000')):
+        t=[]
+        for n in(*range(25),32,48,64):
+            r=ask(c,kind+n); assert r[0]==1,'result '+hex(r[0]); t.append((n,r[1],r[2]))
+        print(f'n writes in a row {name}, cycles beyond those of none: '+', '.join(f'{n}: {a-t[0][1]}/{b-t[0][2]}' for n,a,b in t))
+def window(c,at): each(c,((15,'read of the flash through 0xB0000000'),))
+def sram(c,at):
+    r=ask(c,16); assert r[0]==1 and r[1],f'result {r[0]:#x}, or the internal RAM did not keep the code'
+    print(f'64 instructions: {r[1]} cycles from the internal RAM, then {r[2]}, {r[3]} from the cache: {1+(r[2]-r[3])/64:.2f} for a fetch from the internal RAM')
+def writeback(c,at):
+    r=ask(c,0); print(f'R_CACHE_CTRL in the mode {r[1]:#x}; A in the memory after a write {r[2]} (1 it stayed in the cache), after the command 2 {r[3]} (2 written back); B in the memory after a write that misses {r[4]} (1 its line came in); A after the command 1 alone {r[5]} (2 the write is lost); at the end R_CACHE_CTRL {r[6]&255:#x}, B in the memory {r[6]>>8}')
+    assert r[0]==1,'result '+hex(r[0]); assert run_ram.word(c,0xff000000)==3,'R_CACHE_CTRL is not 3: switch the camera off'
+def flashcache(c,at):
+    r=ask(c,1); assert r[0]==1,'result '+hex(r[0])
+    print(f'read of 0x30001C00: {r[1]} cycles, again {r[2]}, the next word {r[3]}; 16 new lines {r[4]} cycles; tags with that line {r[5]}; words equal to those at 0xB0001C00 {r[6]} of 4')
+def lock(c,at):
+    r=ask(c,2); print(f'tag after the lockdown command {r[1]:#x}; still there after ten other lines {r[2]}; unlocked by '+{1:'the command 1 on its range',2:'the command 1 on the line',3:'the command 1 on the way',4:"the stock firmware's start of the cache",5:'nothing'}.get(r[3],'?')+f'; tag then {r[4]:#x}; {r[5]} ways filled again, 4 expected; the first line gives {r[6]}, 2 expected')
+    assert r[0]==1,'still locked: switch the camera off and on' if r[0]==2 else 'result '+hex(r[0])
 ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square,turn=turn,refresh=refresh,lines=lines,sprite=sprite,invalidate=invalidate)
-NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate,tone=tone,handler=handler,pace=pace,rtcbits=rtcbits,cache=cache,replace=replace,cost=cost)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment, or make a sound
+NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate,tone=tone,handler=handler,pace=pace,rtcbits=rtcbits,cache=cache,replace=replace,cost=cost,single=single,tags=tags,counters=counters,cost2=cost2,buffer=buffer,window=window)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment, or make a sound
+OWNER=dict(sram=sram,writeback=writeback,flashcache=flashcache,lock=lock)    # only with --owner-there as well: not known to be harmless
+FILE=dict(single='replace',tags='cache',counters='cache',cost2='cost',buffer='cost',window='cost',sram='cost',writeback='modes',flashcache='modes',lock='modes')    # the others have a program of their own name
 def run(c,names,wait=1,look=False):
     failed=[]
     for n in names:
         print(f'--- {n}')
-        with run_ram.loaded(c,f'examples/{n}.bin',wait,look) as at:
+        with run_ram.loaded(c,f'examples/{FILE.get(n,n)}.bin',wait,look) as at:
             if look: return
-            try: (ALL|NAMED)[n](c,at)
+            try: (ALL|NAMED|OWNER)[n](c,at)
             except AssertionError as x: failed.append(n); print('FAILED',x)
     print('FAILED: '+' '.join(failed) if failed else 'PASS')
 if __name__=='__main__':
-    look='--look' in sys.argv; names=[a for a in sys.argv[1:] if a!='--look'] or list(ALL)
-    if set(names)-set(ALL|NAMED): sys.exit(__doc__)
+    look='--look' in sys.argv; there='--owner-there' in sys.argv; names=[a for a in sys.argv[1:] if a not in('--look','--owner-there')] or list(ALL)
+    if set(names)-set(ALL|NAMED|OWNER): sys.exit(__doc__)
+    if set(names)&set(OWNER) and not there: sys.exit('only with --owner-there, when the owner is there to switch the camera off: '+' '.join(n for n in names if n in OWNER))
     from gpmem import Cam
     c=Cam(); run(c,names,look=look); c.c.close()

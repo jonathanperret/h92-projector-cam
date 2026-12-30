@@ -286,7 +286,8 @@ put there needs its lines invalidated first: the old code runs otherwise (*seen*
 **Example:** [loop](../examples.md#loop-with-the-cache-and-without),
 [dma](../examples.md#dma-a-copy-and-the-cache),
 [invalidate](../examples.md#invalidate-see-what-dma-wrote),
-[cache](../examples.md#cache-how-it-works), [cost](../examples.md#cost-of-an-access).
+[cache](../examples.md#cache-how-it-works), [cost](../examples.md#cost-of-an-access);
+[for the open questions](../examples.md#the-cache-what-is-still-open), not yet run.
 
 **In the emulator**: the clock is modelled, with 2 cycles for each instruction (a *guess*); +0x3C
 reads 2 and bit 15 of +0x5C stays as written. The real-time clock and the power unit keep the time

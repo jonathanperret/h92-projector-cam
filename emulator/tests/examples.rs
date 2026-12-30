@@ -211,7 +211,19 @@ fn cache() {
         assert_eq!((r[0], &r[1..]), (1, &want[..]));
         assert!(e.m.bus.peek(CODE - 0x6000, heap.len()) == heap);
     }
-    assert_eq!(e.ask(4)[0], 0x10);
+    // The tags of all lines, read by the program's page and by another. GUESS of the model: 0 for an invalid line
+    for arg in [4, 5] {
+        let r = e.ask(arg);
+        println!("cache {arg}: {r:x?}");
+        assert_eq!((r[0], r[2], r[3], r[5], r[6]), (1, 0, 0, 0, 0));
+        assert_eq!(r[1] + r[4], 1024);
+        assert!((1..64).contains(&r[1]));
+        assert!(e.m.bus.peek(CODE - 0x6000, heap.len()) == heap);
+    }
+    // The two counters have no model
+    assert_eq!(e.ask(6), [1, 0, 0, 0, 0, 0, 0]);
+    assert!(e.m.bus.peek(CODE - 0x6000, heap.len()) == heap);
+    assert_eq!(e.ask(7)[0], 0x10);
     e.m.bus.write32(R_CACHE_CTRL, 1);
     assert_eq!(e.ask(0)[0], 0x11);
 }
@@ -234,7 +246,14 @@ fn replace() {
         assert_eq!((r[0], &r[1..5]), (1, &want[..]));
         assert!(e.m.bus.peek(CODE - 0x6000, heap.len()) == heap);
     }
-    assert_eq!(e.ask(4)[0], 0x10);
+    // Not yet run on the camera. The model takes the line fill of a fetch as a use of the way (inferred)
+    for arg in [4, 5] {
+        let r = e.ask(arg);
+        println!("replace {arg}: {r:x?}");
+        assert_eq!(r, [1, 8, 0, 0, 8, 8, 0]);
+        assert!(e.m.bus.peek(CODE - 0x6000, heap.len()) == heap);
+    }
+    assert_eq!(e.ask(6)[0], 0x10);
 }
 
 /// Against the camera's times. An instruction takes 2 cycles here, whatever it is: 1 too few for a load, 3 too few for
@@ -268,7 +287,76 @@ fn cost() {
             assert!((here + less - there).abs() < 0.3, "{arg}: {here} {there}");
         }
     }
-    assert_eq!(e.ask(11)[0], 0x10);
+    assert_eq!(e.ask(17)[0], 0x10);
+}
+
+/// The stock firmware's semaphore for the flash, free
+fn free_flash(e: &mut Example) {
+    e.m.bus.poke32(0xb_8278, 0x31_0000);
+    e.m.bus.poke(0x31_0000, &[3, 0, 0, 0, 0, 0, 0, 0, 1, 0]);
+}
+
+/// The accesses of cost.s whose cost on the camera is not known yet: that they run, and change nothing. The model
+/// lets writes cost nothing more, and has no write buffer.
+#[test]
+fn cost_open() {
+    const SRAM: u32 = 0xf800_0400;
+    const TIMER_G: u32 = 0xc002_00c0;
+    let mut e = Example::new("cost");
+    let old: Vec<u8> = (0..512u32).map(|i| (i / 3) as u8).collect();
+    e.m.bus.poke(SRAM, &old);
+    e.m.bus.per.write(TIMER_G + 8, 0x1234, !0, 0);
+    let base = e.ask(0);
+    assert_eq!(e.ask(15)[0], 0x12); // no semaphore
+    free_flash(&mut e);
+    for arg in 11..17 {
+        let r = e.ask(arg);
+        let each = (r[1] as f64 - base[1] as f64) / 64.;
+        println!("cost {arg}: {r:?}, {each:.2} each");
+        assert_eq!(r[0], 1);
+        assert!(e.m.bus.peek(SRAM, 512) == old);
+        assert_eq!(e.reg(TIMER_G + 8), 0x1234);
+        assert_eq!(e.m.bus.read32(R_CACHE_CTRL + 4), 0);
+    }
+    for kind in [0x100, 0x200] {
+        let t: Vec<u32> = [0, 1, 8, 64].map(|n| e.ask(kind + n)[1]).to_vec();
+        println!("cost 0x{kind:x} + 0, 1, 8, 64: {t:?}");
+        assert!(t.is_sorted() && t[3] - t[0] >= 128);
+        assert_eq!(e.ask(kind + 65)[0], 0x10);
+    }
+    // What the other arguments give is as before
+    assert!(e.ask(10)[1].abs_diff(e.ask(0)[1]) < 200);
+    // Another task has the flash; timer G runs
+    e.m.bus.poke(0x31_0008, &[0]);
+    assert_eq!(e.ask(15)[0], 0x12);
+    e.m.bus.per.write(TIMER_G, 0x2061, !0, 0);
+    assert_eq!(e.ask(12)[0], 0x12);
+}
+
+/// modes.s, not yet run on the camera: write back, the flash through the cache, lockdown. What it finds here are the
+/// GUESSES of the model.
+#[test]
+fn modes() {
+    let mut e = Example::new("modes");
+    let heap: Vec<u8> = (0..0xe000u32).map(|i| (i / 11) as u8).collect();
+    e.m.bus.poke(CODE - 0xe000, &heap);
+    assert_eq!(e.ask(1)[0], 0x12);
+    free_flash(&mut e);
+    for arg in 0..3 {
+        let r = e.ask(arg);
+        println!("modes {arg}: {r:x?}");
+        match arg {
+            0 => assert_eq!(r, [1, 7, 1, 2, 1, 2, 0x203]),
+            1 => assert_eq!((r[0], r[5], r[6]), (1, 1, 4)),
+            _ => assert_eq!(r, [1, 0xc_07f1, 1, 1, 0, 4, 2]),
+        }
+        assert!(e.m.bus.peek(CODE - 0xe000, heap.len()) == heap);
+        assert_eq!(e.m.bus.read32(R_CACHE_CTRL), 3);
+        assert_eq!(e.m.bus.read32(R_CACHE_CTRL + 4), 0);
+    }
+    assert_eq!(e.ask(3)[0], 0x10);
+    e.m.bus.write32(R_CACHE_CTRL + 4, 1);
+    assert_eq!(e.ask(0)[0], 0x11);
 }
 
 /// A program put in memory by something else than the CPU at its own address runs as it was before, if that was in the
