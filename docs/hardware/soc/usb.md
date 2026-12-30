@@ -22,11 +22,11 @@ the stock firmware do with them. Unless marked otherwise, uses and orders below 
 | Endpoint | Type | Largest packet | Known |
 |---|---|---|---|
 | 0 | Control | 64 | *seen*, both programs |
-| 1 in, 2 out | Bulk, one pair | 512; 64 at full speed | *seen*, the disk of both; at full speed with the SDK's driver too, 629 kB/s on 2 |
+| 1 in, 2 out | Bulk, one pair | 512; 64 at full speed | *seen*, the disk of both; at full speed with another driver too, 629 kB/s on 2 |
 | 3 in | Interrupt | 64 | the webcam's descriptor names it; no use of it was found |
 | 4 in | Interrupt | 32 | *read* in driver code that nothing calls |
 | 5 in | Isochronous, video | 1024 in the webcam's descriptor; queue of 4096 (*SDK*) | *seen*, the webcam |
-| 6 in | Interrupt | 8 | *seen* to carry packets, with the SDK's driver |
+| 6 in | Interrupt | 8 | *seen* to carry packets |
 | 7 in | Isochronous, sound | queue of 256 (*SDK*) | as 4 |
 
 **The pairs 8, 9 and 10, 11 of the *SDK* are not on this chip**: their registers read 0 and nothing
@@ -205,11 +205,11 @@ The controller negotiates the speed by itself in the bus reset: neither program 
 of `rUDC_STATUS`. It needs the speed for its descriptors, which the computer asks for at both speeds
 (types 6 and 7), and for the largest bulk packet. DMA is the same at both.
 
-With the SDK's driver, after a take-over from the stock firmware, high speed is reached too, with
+After a take-over from the stock firmware by another program, high speed is reached too, with
 the six [transceiver](#transceiver) settings or without them (*seen*). DMA moves some 42 MB/s to the
 computer and 43 from it at high speed, 1.15 and 0.96 at full speed, with pieces of 65536 bytes, and
 all data are right (*seen*). The bus has the new speed 2.3 ms after the start of its reset (*seen*).
-How that was measured, and what the SDK's disk does with it:
+How that was measured:
 [usb-high-speed.md](../../notes/usb-high-speed.md).
 
 ## Isochronous video
@@ -262,20 +262,20 @@ to 0: the disk comes back with nobody at the camera (*run*).
 
 Two more changes in the copy, both tried in the emulator (*run*):
 
-- **The disk, never the webcam** (words from `0x2A7E8` on, at `0x2A8B4` and from `0x2A8C0` on; the
-  list is `CHANGES` in [rt.rs](../../../sdk/h92/src/rt.rs)). The USB screen waits until the card is
-  ready (state 2), but for 250 looks, some 7 s, at most, and then always starts the disk. The disk's
-  set-up and its vendor commands need no card, and the disk looks for one itself once a second
-  (*read*, `0x50D0`, `0x10700`, `0xF644`), so a card that comes later is found (*run*). The branch
-  at `0x245CC` changes too: the task that watches the card (`0x245BC`) then leaves it alone while
-  USB is in use, or it would mount a card that comes late, and make folders on it, while the
-  computer uses it (*run*). Without the start-up sound the disk comes 1 to 2 s after the jump with a
-  card in, and after 8 s without one (*run*); the sound adds up to 4 s. On the camera, with a card
-  in: four times of four, after 4.0, 4.4 and 5.1 s without the sound, 5.7 s with it (*seen*).
+- **The disk, never the webcam** ([words below](#words-of-the-restart)). The USB screen waits until
+  the card is ready (state 2), but for 250 looks, some 7 s, at most, and then always starts the
+  disk. The disk's set-up and its vendor commands need no card, and the disk looks for one itself
+  once a second (*read*, `0x50D0`, `0x10700`, `0xF644`), so a card that comes later is found
+  (*run*). The branch at `0x245CC` changes too: the task that watches the card (`0x245BC`) then
+  leaves it alone while USB is in use, or it would mount a card that comes late, and make folders on
+  it, while the computer uses it (*run*). Without the start-up sound the disk comes 1 to 2 s after
+  the jump with a card in, and after 8 s without one (*run*); the sound adds up to 4 s. On the
+  camera, with a card in: four times of four, after 4.0, 4.4 and 5.1 s without the sound, 5.7 s with
+  it (*seen*).
 - **No start-up sound**: `0xE3A00000`, `0xEA000021` from `0x65B0C` on. The player of
   sounds (`0x65AF0`) then returns 0 without playing, as it does by itself for a sound left out.
   Music does not play either; [four more changes](audio.md#output) are for what does not use this
-  player. The SDK makes none of these six.
+  player.
 
 An earlier change waited only in state 1. On the camera, with a card in, the restart then gave the
 disk once, after 3.9 s, and the webcam twice of two when the start-up sound was left out (*seen*).
@@ -292,8 +292,22 @@ Before the jump, nothing should use the controller once its transceiver is off, 
 included: the two restarts that did so ended with the camera off USB (*seen*; whether that is the
 cause is an [open question](../open-questions.md)).
 
-Without the stock firmware in the flash there is nothing to copy: the
-[SDK](../../../sdk/README.md) then brings a loader of its own.
+Without the stock firmware in the flash there is nothing to copy.
+
+### Words of the restart
+
+| Place | Word | New | Effect |
+|---|---|---|---|
+| `0x202B0` | `0x1A000005` | `0xEA000005` | Stays on as if the power key were held |
+| `0x245CC` | `0x1A000002` | `0x1A0000FA` | The card's task leaves the card alone while USB is in use |
+| `0x2A7E8` | `0xE2504002` | `0xE3500002` | Is the card ready? |
+| `0x2A7EC` | `0x13A04001` | `0x12866001` | If not, counts the look |
+| `0x2A7F0` | `0xEA000018` | `0xEA000032` | Goes on at `0x2A8C0` |
+| `0x2A8B4` | `0x1A000001` | `0xE1A00000` | The disk, whatever the choice |
+| `0x2A8C0` | `0xE3A01002` | `0x135600FA` | Not ready: were there 250 looks? |
+| `0x2A8C4` | `0xE3A00002` | `0x1AFFFFC1` | If not, looks again |
+| `0x2A8C8` | `0xEBFFDEF8` | `0xE3A06000` | Puts the counter back to 0 |
+| `0x2A8CC` | `0xEB00E446` | `0xEAFFFFE1` | Goes on to the choice |
 
 ## Download mode from a program
 

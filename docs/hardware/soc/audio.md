@@ -29,8 +29,8 @@ the end of the first sound.
 The chip's DAC gives a differential output, `AUDP` and `AUDN` (data sheet), to the amplifier on the
 [board](../camera/board.md).
 
-**To play a sound**, as the stock firmware does (*read*, `0x63D74`). The same steps in our own code
-**give a sound from the loudspeaker** (*seen*: heard at volume 6, and loud at volume 63):
+**To play a sound**, as the stock firmware does (*read*, `0x63D74`). The same steps in a test
+program **give a sound from the loudspeaker** (*seen*: heard at volume 6, and loud at volume 63):
 
 1. The volume in `R_DAC_PGA`. Bits 10 and 11 of `R_DAC_CHB_CTRL` at 1: one channel for both, set up
    as A (*SDK*).
@@ -40,7 +40,7 @@ The chip's DAC gives a differential output, `AUDP` and `AUDN` (data sheet), to t
    end of one, as the queue holds 16 samples.
 5. At the end, timer 4 stopped, bit 6 at 1, bits 3:0 at 0 (`0x63DAC`).
 
-No pin changes for a sound (*run*), and our code sets none: once the stock firmware has started, the
+No pin changes for a sound (*run*), and none need be set: once the stock firmware has started, the
 amplifier needs nothing more (*seen*).
 
 **To silence the stock firmware**, in a copy of its program in RAM (*run*; the volume and the last

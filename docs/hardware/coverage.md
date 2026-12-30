@@ -1,13 +1,13 @@
 # What is covered, and what is not
 
-First by what an app needs, games above all, then by peripheral. The tests that would fill the gaps
-are in [open-questions.md](open-questions.md).
+First by what a program needs, games above all, then by peripheral. The tests that would fill the
+gaps are in [open-questions.md](open-questions.md).
 
-## What an app needs
+## What a program needs
 
-In the order of use to a game. *Ready*: our own code has done it on the camera. *Described*: the
-registers are known from the stock firmware, but our own code has not used them on the camera.
-*Gap*: something that an app needs is not known.
+In the order of use to a game. *Ready*: a program has done it on the camera, as described here.
+*Described*: the registers are known from the stock firmware, but no such check was made. *Gap*:
+something that a program needs is not known.
 
 | Need | State | Where | What is missing |
 |---|---|---|---|
@@ -21,16 +21,16 @@ registers are known from the stock firmware, but our own code has not used them 
 | Copy pictures without the CPU, sprites with a transparent colour and fills included | Ready | [dma](soc/dma.md#copy-a-sprite) | |
 | Sprites and text layers put on the picture as it is sent | **Not in this chip**: copy them into the picture | [display](soc/display.md#display-controller) | |
 | Turn a picture by a quarter turn | Ready: 2.66 ms for a whole screen | [display](soc/display.md#image-converter) | |
-| Enlarge a picture | Described | [scaler](soc/scaler.md) | Use by our own code |
-| Load and save files | Described | [sd](soc/sd.md) | Use of the card by our own code; a file system |
+| Enlarge a picture | Described | [scaler](soc/scaler.md) | A test of the enlargement on the camera |
+| Read and write the memory card | Ready, with one card | [sd](soc/sd.md) | Other cards |
 | Project, darken the screen | Ready | [screen](camera/screen.md#the-projector) | |
-| Show a JPEG picture, play a video | Described | [jpeg](soc/jpeg.md) | Use by our own code |
+| Show a JPEG picture, play a video | Described | [jpeg](soc/jpeg.md) | A test on the camera |
 | Battery level | Ready, as a number | [keys](camera/keys.md#battery) | The voltage of each step |
 | Date and time | Ready | [clocks-power](soc/clocks-power.md#real-time-clock) | |
-| Keep running, switch off | Described | [clocks-power](soc/clocks-power.md#watchdog) | The watchdog's exact period; switching off by our own code |
-| Run without the stock firmware | Described | [boot](soc/boot.md) | Set-up of the panel, the sound and the clocks by our own code, from the start |
-| Take pictures | Gap | [camera-input](soc/camera-input.md) | Most of the image processor. The sensor answers our code ([board](camera/board.md#image-sensor)) |
-| Talk to a computer | Described | [usb](soc/usb.md) | Our own code sends and receives on the camera, at both speeds. Our own disk was too slow there at full speed ([why](../notes/usb-high-speed.md)); at high speed it works. Our serial port has run in the emulator only |
+| Keep running, switch off | Described | [clocks-power](soc/clocks-power.md#watchdog) | The watchdog's exact period; a test of switching off |
+| Run without the stock firmware | Described | [boot](soc/boot.md) | A test of the set-up of the panel, the sound and the clocks from the start |
+| Take pictures | Gap | [camera-input](soc/camera-input.md) | Most of the image processor. The sensor answers ([board](camera/board.md#image-sensor)) |
+| Talk to a computer | Ready: control, bulk and interrupt transfers, bulk at both speeds | [usb](soc/usb.md) | Isochronous transfers; what is [open](open-questions.md#chip) about the endpoints |
 
 ## By peripheral
 
@@ -38,7 +38,7 @@ How many of the registers that the stock firmware uses are described, by their o
 are approximate: they come from its code and from runs in the emulator, addresses computed while it
 runs may be missing, and a register described may still have unknown bits.
 
-| Peripheral | Registers | Weight for apps |
+| Peripheral | Registers | Weight for programs |
 |---|---|---|
 | Pins, timers, DMA, I2C, sound output, real-time clock, power unit, card, flash controller | All, or nearly | High |
 | JPEG codecs | All, or nearly | Middle |

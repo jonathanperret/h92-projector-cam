@@ -2,7 +2,7 @@
 
 From the image sensor to the pictures in memory: the sensor's settings go over [I2C](i2c.md), its
 pictures come over MIPI CSI, through an image processor, to a [scaler](scaler.md), which writes them
-to memory. The *SDK* has none of these blocks at these addresses, so the names are ours.
+to memory. The *SDK* has none of these blocks at these addresses, so the names are made up here.
 
 ## MIPI input
 
@@ -25,7 +25,7 @@ image processor's flags, below.
 
 ## Image processor
 
-`CDSP`, `0xD0800000`: over 600 registers and tables. Interrupt line `0x2C`. Those that we know:
+`CDSP`, `0xD0800000`: over 600 registers and tables. Interrupt line `0x2C`. Those known:
 
 | Offset | Meaning | Known |
 |---|---|---|
@@ -64,9 +64,8 @@ with the normal one.
 The stock firmware does this on its way to the home menu, not when Camera opens; an app only changes
 the part of the picture taken and the scalers (*run*).
 [camera_writes.py](../../../tools/camera_writes.py) takes the 500 or so writes from a run in the
-emulator and makes [a table for the SDK](../../../sdk/h92/src/sensor/stock.rs) of them; with
-`--print` it lists them with their places in the stock firmware. It tells the bits that the code
-sets from those it keeps from a read, by running again with other values read.
+emulator; with `--print` it lists them with their places in the stock firmware. It tells the bits
+that the code sets from those it keeps from a read, by running again with other values read.
 
 1. Clocks: `R_SYSTEM_CLK_CTRL0` = `0x7FFF`, bit 11 of `0xD00000E0`, bit 3 of `0xD000001C`, `0x11` in
    bits 4:0 of `R_SYSTEM_MIPI_CTRL`.

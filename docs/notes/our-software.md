@@ -1,0 +1,74 @@
+# Our own software: what is to be tested, and with what
+
+The [hardware reference](../hardware/README.md#the-hardware-not-the-software) does not mention our
+SDK, firmware and apps. What concerns them and was there is here. Words like *seen* and *run* mean
+[what they mean there](../hardware/README.md#how-far-to-trust-it).
+
+## Open questions
+
+*RAM*: a program of ours in RAM.
+
+| Question | What is known | Test |
+|---|---|---|
+| Does our first stage work, and how long does it take? Is it done before the power key is let go? | [boot](../../sdk/boot/src/main.rs): *run* only. It reads the flash upwards, word by word, for which the camera takes 226 cycles a word on average with the stock firmware's divider (*seen*). With these times in the emulator, our firmware begins 0.35 s after the reset, and the power key must be held for 0.8 s; 0.74 s and 1.1 s if the newer version is damaged (*run*). The BootROM leaves the CPU at 144 MHz too, but the flash's divider at 6, not 11 (`R_SYSTEM_PLLEN` `0x8C1D`, *read* at `0x34F6`, *run*): the flash is then read faster, not slower (*inferred*) | RAM, each with [run_app.py](../../tools/run_app.py): `sdk/image.py rehearse` with our firmware, which must start; then `sdk/image.py rehearse-flash`, which reads the flash: the stock firmware must start. Time from the start to the picture, against a normal start |
+| Does the BootROM's USB mode work when the first stage calls it itself, the rescue program being damaged? | *Seen* to work from an app and from the rescue program, [that one started from the flash after a reset](../hardware/soc/boot.md#download-mode-from-a-program) too. From the first stage: *run* | RAM: `sdk/image.py rehearse --damaged-rescue`, started with the check mark held; look for `1b3f:8006`, then `write_flash.py` without `--write` |
+| Why did the trial app `download_mode` freeze once after its trial, the mode having come and gone? | The mode itself worked. The run before it went on to the real mode | RAM: the same app several times; the emulator shows nothing |
+| Does our card driver work with other cards? | [sd](../hardware/soc/sd.md#sequences): *seen* to read and write right at 36 MHz after the stock firmware, with one card of 32 GB; no other was tried | RAM, **only with a spare card that holds nothing but an empty folder `CARDTEST`**: [card_write](../../sdk/test-apps/src/bin/card_write.rs), then `fsck_msdos -n` on a computer |
+| Why were five folders of a card's root folder gone after programs of ours had written to it? | Those writes damaged another folder ([sd](../hardware/soc/sd.md#sequences)); none was meant for the root folder. The stock firmware makes the folders again when they are missing. The cause is not known | On a computer: list the root folder and run `fsck_msdos -n` after each program that writes |
+| Does our flash driver read the ID and the unique number, and does the window at `0xB0000000` still work after it? | [spi-flash](../hardware/soc/spi-flash.md): it follows the stock firmware, *run* only | RAM: the app [flash](../../sdk/test-apps/src/bin/flash.rs), which only reads; compare with the numbers on [its page](../hardware/camera/flash.md) |
+| Does one app start another, and does it come back? | *Run* only: [exec.rs](../../sdk/h92/src/exec.rs) switches the cache off, copies the program to address 0, forgets the cache's lines and jumps | RAM: the [launcher](../../sdk/README.md#the-launcher) with two apps on a card; each ended by returning, by a panic, by the power key |
+| Does the SDK's `Writer` erase and program the flash from an app? Is the window right just after, with and without forgetting the cache? | [spi-flash](../hardware/soc/spi-flash.md): the steps were *seen* to work from the BootROM and in disk mode; the driver is *run* only | RAM, **with the owner's go-ahead for this write**: [flash-write-test](../../sdk/flash-write-test/src/main.rs) uses the blank sector `0x7FC000` alone, asks for OK first, and leaves it blank |
+| Does the SDK's own loader work, and does a computer find its port? | *run* only; the search for the port on a Mac is tried on made-up data | RAM: the `usb_serial` example, sent through the stock firmware's disk; its check mark key brings this loader whatever the flash holds. Then [run_app.py](../../tools/run_app.py) with the example again, twice, and once with the cable pulled out half-way |
+| Do our programs erase, program and read the flash rightly with the divider that the BootROM leaves, 6? | They leave it as it is (*read*). All that ran from RAM had the stock firmware's 11. The BootROM itself copies the stock firmware with 6, and works in USB mode with 7 (*read*, `0x33F4`) | After the trial or the installation: `rescue.py save` from a cold start, equal to the file; a version written by `rescue.py write` |
+| How fast are long control requests, and does a refused one leave the next one alone? | *Seen* at full speed, with `sdk/rescue`: answers of 4096 bytes, 8 MiB in 17.4 s, all as the flash holds it; requests of 4096 bytes, an app of 112800 bytes in 0.3 s. After a refused one: *run* only ([the link](usb-composite.md)) | RAM: the `remote` example, then [remote.py](../../tools/remote.py) `rate`, and `shot a.png shot b.png` |
+| Why did the camera go off when a program itself started the stock firmware's disk, with interrupts on? | *Seen* twice: the app `to_disk`, started by the rescue program, and the Game Boy Advance app at the end in its menu; the device left USB, and nothing came within 30 s. After the first, the screen and the light were out a minute later. *Seen* to work each time, twice with that same Game Boy Advance app: the same routine when the computer asks for it. The one difference found: the computer's request is served in the interrupt of the tick; after a call from the main program the interrupts went on, and used the USB controller hundreds of times with its transceiver off (*run*). That this stops the chip, until the watchdog resets it and the stock firmware switches off, is a *guess*; the emulator lets such an access pass. The SDK now goes through the tick in both cases, and the disk came three times of three, after 7 s (*seen*, with [leaves](../../sdk/test-apps/src/bin/leaves.rs), the third time started by the rescue program). So the calling context matters; the cause itself stays a guess | RAM, with somebody at the camera: read `0xD1100080` with bits 8 and 15 of `0xD0000008` at 1 |
+
+## Which of our programs answers a question of the reference
+
+For the [open questions](../hardware/open-questions.md) about the hardware:
+
+| Question about | Program |
+|---|---|
+| Microphone, free timers, I2C, the power unit's clock | The app `check` of the [SDK](../../sdk/README.md); the example `clock` can set the clock |
+| Codec, scalers, pictures a second, 1280 x 720, white balance | [check_pictures](../../sdk/h92/examples/check_pictures.rs); for 1280 x 720 also the key Right in [viewfinder](../../sdk/h92/examples/viewfinder.rs) |
+| Sensor, codec, microphone and card at once | [Our firmware](../../sdk/firmware/README.md): a minute on the card. It prints the length and the sound samples lost; `ffprobe` tells the rate. Then its album plays the file |
+| Floating-point co-processor | [float_unit](../../sdk/h92/examples/float_unit.rs), which shows the values or "undefined" |
+| Other cards | [card_write](../../sdk/test-apps/src/bin/card_write.rs), on a spare card that holds nothing but an empty folder `CARDTEST` |
+| ID of the flash, the window after it | [flash](../../sdk/test-apps/src/bin/flash.rs), which only reads |
+| Erase and program, the window after it | [flash-write-test](../../sdk/flash-write-test/src/main.rs), with the owner's go-ahead |
+| USB at high speed without the stock firmware's clocks | The example `card_reader` |
+| Control requests, `CODEC1` while a picture is sent | The example `remote`, with [remote.py](../../tools/remote.py) |
+| Keys and battery | The example `hello`: the check mark alone must never show as Left and Right |
+
+## What our drivers do about what is not known
+
+- **USB, one queue for endpoints 1 and 2**: the driver stops 2, waits for the time of a packet, and
+  looks for one before it empties the queue. It leaves endpoint 0 on after a packet, unlike the
+  stock firmware. The disk counts on getting all the data asked for, and on the computer's reset if
+  not.
+- **Image converter**: the SDK insists on pictures that start at a multiple of 64.
+- **Display**: the SDK gives it a new address between two pictures.
+- **Memory card**: [sdc.rs](../../sdk/gpcv2247f/src/sdc.rs) follows
+  [the sequences](../hardware/soc/sd.md#sequences). The file system also reads back each block of
+  its own that it writes, and writes it again if it is wrong.
+- **Restart to the stock firmware's disk**: `CHANGES` in [rt.rs](../../sdk/h92/src/rt.rs) has
+  [the words](../hardware/soc/usb.md#words-of-the-restart). The SDK does not silence the sound.
+  Without the stock firmware in the flash it brings a loader of its own.
+- **Image sensor**: [camera_writes.py](../../tools/camera_writes.py) makes
+  [the SDK's table](../../sdk/h92/src/sensor/stock.rs) of the stock firmware's writes.
+
+## How the SDK reads them
+
+[keys.rs](../../sdk/h92/src/keys.rs) looks at the input every 4 ms. A look is the median of 5
+readings, and of 15 above 3550. Three looks must agree, within 8 near the shutter, else 20. Four
+are asked for where the way to one value leads past another. The keys are then those whose
+calculated value, with the battery's of the moment, is nearest; keys that were already held count
+for more. The shutter with right counts as the shutter alone. Each time the shutter is held alone,
+its own value is corrected.
+
+*Seen* on one camera, on USB, battery value 511: each single key but the power key; the shutter with
+the projector's key, left and the check mark, either key first; left with right, left with the check
+mark, projector with right. Each was reported as itself, with no other key in between. While a thumb
+went from the shutter to right with the projector's key held, 6 of 7 passes gave these two keys
+only; one ended with the check mark for 57 ms, and whether the thumb touched that key is not known.
+Right is reported only once the shutter is let go.

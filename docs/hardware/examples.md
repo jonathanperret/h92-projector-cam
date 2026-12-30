@@ -306,7 +306,7 @@ if that timer stops. It refuses if the projector is on already. If the lamp stay
 
 While on, the pin's input register reads 1, and 0 after the end.
 
-To project a picture of our own, draw it first. [screen.py](../../tools/screen.py) leaves its last
+To project another picture, draw it first. [screen.py](../../tools/screen.py) leaves its last
 picture, a text and colour bars, on the screen, and the projection shows it upright (*seen*):
 
 ```sh

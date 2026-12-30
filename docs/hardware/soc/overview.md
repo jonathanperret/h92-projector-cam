@@ -3,9 +3,9 @@
 The Generalplus GPCV2247F is a system on a chip for video cameras, in a QFN64 package. *Seen* on the
 board, marked `GPCV2247F -QVM31 MPGHE16.00 2623`.
 
-| | Data sheet | What we know | Page |
+| | Data sheet | What is known | Page |
 |---|---|---|---|
-| CPU | ARM7TDMI, up to 144 MHz; a floating-point co-processor according to the *data sheet* alone ([open question](../open-questions.md#chip)) | Runs ARM and Thumb code (*seen*: both the stock firmware and our ARM code). The stock firmware sets 144 MHz (*seen*) | [clocks-power](clocks-power.md) |
+| CPU | ARM7TDMI, up to 144 MHz; a floating-point co-processor according to the *data sheet* alone ([open question](../open-questions.md#chip)) | Runs ARM and Thumb code (*seen*: both, in the stock firmware and in test programs). The stock firmware sets 144 MHz (*seen*) | [clocks-power](clocks-power.md) |
 | Cache | 16 KiB, code and data together | 4 ways of 4 KiB, lines of 16 bytes (*read*) | [clocks-power](clocks-power.md#cache) |
 | RAM | 64 Mbit DDR SDRAM in the package | 8 MiB at 0 | [memory-map](memory-map.md) |
 | On-chip RAM | 4 KiB | At `0xF8000000` | [memory-map](memory-map.md) |

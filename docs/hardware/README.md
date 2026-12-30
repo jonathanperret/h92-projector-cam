@@ -12,10 +12,10 @@ For related chips from the same maker, a software kit (SDK) is public, and one o
 names the registers. Many are the same here, but not all: see
 [the SDK of related chips](#the-sdk-of-related-chips).
 
-**How far it goes.** Most of what a game needs is checked on the camera with our own code: drawing,
-buttons, sound, time, copying pictures, the projector. The memory card, the JPEG codecs and the
-scalers are described mostly from the code of the stock firmware. The largest gap is the image
-processor. [coverage](coverage.md) says it need by need and peripheral by peripheral, and
+**How far it goes.** Most of what a game needs is checked on the camera: drawing, buttons, sound,
+time, copying pictures, the projector, the memory card. The JPEG codecs and the scalers are
+described mostly from the code of the stock firmware. The largest gap is the image processor.
+[coverage](coverage.md) says it need by need and peripheral by peripheral, and
 [open-questions](open-questions.md) lists what is left to test.
 
 ## Two rules for this reference
@@ -66,7 +66,7 @@ nothing to the flash without explicit permission.
 [examples](examples.md): small programs, with their results in the emulator and on the camera; it says
 which have not run on the camera yet.
 
-[coverage](coverage.md): what is covered and what is not, by what an app needs and by peripheral.
+[coverage](coverage.md): what is covered and what is not, by what a program needs and by peripheral.
 
 [open-questions](open-questions.md): what is not known, and the test that would settle it.
 
@@ -80,27 +80,41 @@ which have not run on the camera yet.
 - Bits are numbered from 0, the lowest; `14:10` is the field from bit 14 down to bit 10.
 - **Names come from existing documentation whenever there is one**, spelt as there: the data sheet,
   the messages of the BootROM, then the [SDK of related chips](#the-sdk-of-related-chips). A name is
-  taken only if the use in the stock firmware fits it. Otherwise the peripheral has a name of ours,
-  and the register none. The emulator's log prints the same names of peripherals
+  taken only if the use in the stock firmware fits it. Otherwise the peripheral has a name made up
+  here, and the register none. The emulator's log prints the same names of peripherals
   ([names.rs](../../emulator/src/periph/names.rs)).
 - The *SDK*'s prefixes: `R_` a register, `P_` its address. Names without a prefix are members of its
   structures. For a repeated part, the name given is that of the first: `R_IOA_DIR`, `R_IOB_DIR`…
 - *BootROM*: the 32 KiB program in the chip. *Stock firmware*: what the camera was sold with.
   Code addresses in "Sources" are in the stock firmware in RAM, or `ROM` and an offset.
 
-## The hardware, not the stock firmware
+## The hardware, not the software
 
-These pages describe what the hardware does, for a program that may run without the stock firmware.
-What that firmware does with it is mentioned only in passing, where it helps to use the hardware,
-and always by name: "the stock firmware does…". The rest is in the
-[research notes](../notes/firmware.md#what-the-stock-firmware-does-with-the-hardware).
+These pages describe what the hardware does, whatever software runs on it. **They do not mention the
+software written against them**: this project's SDK, its firmware, its apps. No link to its source,
+no "our driver does", no question about whether it works. What such a program showed about the
+hardware is stated as a fact of the hardware, with the circumstances if they matter; the
+rest goes with that software or in the [research notes](../notes/our-software.md).
+
+Three things are not such software:
+
+- the [examples](examples.md), and the small test programs and tools that check a fact of these
+  pages
+- the [emulator](../../emulator/README.md), a model of this hardware
+- the *SDK*, always the chip maker's, for [related chips](#the-sdk-of-related-chips): a source of
+  names
+
+**The stock firmware is the exception**, as much of what is known was read in it. These pages are
+for a program that may run without it. What that firmware does with it is mentioned only in passing,
+where it helps to use the hardware, and always by name: "the stock firmware does…". The rest is in
+the [research notes](../notes/firmware.md#what-the-stock-firmware-does-with-the-hardware).
 
 ## How far to trust it
 
 | Word | Means |
 |---|---|
 | *seen* | Observed on the camera: its memory, its behaviour, its board |
-| *read* | Read in the code of the BootROM or the stock firmware. The values and the order are what that code uses; the meaning given to them is ours |
+| *read* | Read in the code of the BootROM or the stock firmware. The values and the order are what that code uses; the meaning given to them is our reading |
 | *data sheet* | Stated by the maker of the part; not checked here |
 | *SDK* | The maker's name or value in the [SDK of related chips](#the-sdk-of-related-chips). Not proof for this chip |
 | *run* | What the stock firmware does in the emulator. **Not a check of the hardware** |
@@ -123,7 +137,7 @@ Trees of the maker's software kit are public on GitHub, put there by users. Each
 | [lionyhw/JHDH-8412_1247](https://github.com/lionyhw/JHDH-8412_1247) | GPCV1247 (2018) |
 | [freexyz/gpl32](https://github.com/freexyz/gpl32) | GPL326xx, GPL327xx (2016) |
 
-**Our chip is in none of them, and differs.** Compared with what the stock firmware and BootROM do:
+**This chip is in none of them, and differs.** Compared with what the stock firmware and BootROM do:
 
 | | |
 |---|---|

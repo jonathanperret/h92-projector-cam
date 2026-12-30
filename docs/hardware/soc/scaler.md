@@ -39,8 +39,8 @@ buffer: written at once, 5 ms and 25 ms after the end). The memory of a picture 
 stay untouched for that long after another address has been written.
 
 Two ways to do it: the stock firmware writes a new address to the register whose buffer has just
-been filled (bits 5 and 6 of +0x84), and leaves the other alone (*run*); the SDK writes the same
-address to both. With only +0x28 written, every second picture goes to the old address in +0x2C
+been filled (bits 5 and 6 of +0x84), and leaves the other alone (*run*); or a program writes the
+same address to both. With only +0x28 written, every second picture goes to the old address in +0x2C
 (*seen*).
 
 Bits 1, 4 and 5 or 6 of +0x84 come about 95 µs before bit 17 (*seen*).

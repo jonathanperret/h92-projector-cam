@@ -24,9 +24,9 @@ One board, marked `XNO-P84-H92-MAIN 20241214 V05` (*seen*:
 
 ## Connectors
 
-*Seen* ([photo with the names](../../../photos/board-in-lower-shell.jpg), the cables of the screens, fan
-and lamp unplugged). Most printed names are in Chinese; the translations are ours. "Left" and
-"right" are for the board held as in that photo, the image sensor's connector at the top.
+*Seen* ([photo with the names](../../../photos/board-in-lower-shell.jpg), the cables of the screens,
+fan and lamp unplugged). Most printed names are in Chinese; the translations are not the maker's.
+"Left" and "right" are for the board held as in that photo, the image sensor's connector at the top.
 
 | Printed | What |
 |---|---|
@@ -75,7 +75,7 @@ The package's pin numbers are the data sheet's. How to drive a pin: [gpio](../so
 | `PWR_ON0`–`2` | 63, 64, 1 | Power button | *data sheet*; which one is not known |
 
 
-**`IOC6` runs the lamp and its fan together** (*seen*): set to 1 by our own code for a second, with
+**`IOC6` runs the lamp and its fan together** (*seen*): set to 1 by a program for a second, with
 nothing else changed, it lights the lamp and the fan turns
 ([example](../examples.md#projector-lamp-and-fan)). The lamp has a heat sink and a fan, so it is meant to be cooled.
 
@@ -98,7 +98,7 @@ Neither alone is enough, and MIPI is not needed. From then on it answers with bo
 this is *seen*, in disk mode, Camera not opened since power-on. The stock firmware sets them on its
 way to the home menu (*run*, `0x18F48`, `0x18F74`, `0x50634`).
 
-We found no data sheet for it. The stock firmware knows only this one: an event
+No data sheet for it was found. The stock firmware knows only this one: an event
 "csi flip" (`0xA00000`) only prints a message, and the routine that would mirror the picture,
 `0x2EE40`, has no caller (*read*).
 

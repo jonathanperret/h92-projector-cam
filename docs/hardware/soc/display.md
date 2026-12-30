@@ -15,7 +15,7 @@ first screen controller, +0x140 to +0x174. A program draws with the CPU and the 
 |---|---|---|---|
 | 0x188 | `R_PPU_IRQ_EN` | Interrupt enable; bit 19 picture sent | *read* |
 | 0x18C | `R_PPU_IRQ_STATUS` | Interrupt status; write 1 to clear. **Bit 19: the picture has been sent** | *read*, bit 19 *seen* |
-| 0x1E0 | `R_TV_FBI_ADDR` | Address of the picture. The *SDK* gives this one to the TV output, and `R_TFT_FBI_ADDR`, +0x33C, to the screen; here it serves the screen | *seen*: our program drew there |
+| 0x1E0 | `R_TV_FBI_ADDR` | Address of the picture. The *SDK* gives this one to the TV output, and `R_TFT_FBI_ADDR`, +0x33C, to the screen; here it serves the screen | *seen*: a program drew there |
 | 0x1FC | `R_PPU_ENABLE` | Picture processor on and off. The stock firmware has `0x1000080` here; with 0 the controller sends zeros in place of the picture (*seen*). Which bit matters is not known | *SDK*; 0 and that value *seen* |
 | 0x2C0 | `R_TFT2_CTRL` | 0 start; **0 again at once, not when the picture is sent** (*seen*); 3:1 speed; 7:4 mode, below; 8 and 9 polarity of the sync signals (*SDK*) | bit 0 *seen*; the rest *read* |
 | 0x2C4, 0x2C8 | `R_TFT2_V_PERIOD`, `R_TFT2_VS_WIDTH` | Vertical period and sync width: `0xEF`, 2 | *read*, *SDK* |
@@ -53,7 +53,7 @@ bit 0 of +0x2C0; wait until bit 19 of +0x18C is 1. *Seen* to work with the panel
 firmware. With that firmware running, turn interrupts off meanwhile, or its handler clears the bit
 first (*read*).
 
-Sending takes **16.04 ms** (*seen*, twice), so 62 pictures a second at most. A program of ours
+Sending takes **16.04 ms** (*seen*, twice), so 62 pictures a second at most. A program
 started 91 a second by waiting for bit 0 of +0x2C0: it did not wait for the end of any. A start
 during a picture is [ignored](#timing).
 
@@ -118,8 +118,8 @@ as usual. To send another, wait for that bit.
 ## Image converter
 
 `0xC0240000`: the data sheet's rotation engine. It turns or mirrors a picture from one place in RAM
-to another. The *SDK* has nothing there, so the names are ours. In the stock firmware it is the last
-stage before the display. *Seen*: all seven modes, each pixel compared
+to another. The *SDK* has nothing there, so the names are made up here. In the stock firmware it is
+the last stage before the display. *Seen*: all seven modes, each pixel compared
 ([example](../examples.md#turn-a-picture-turned)).
 
 | Offset | Meaning | Known |

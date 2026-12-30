@@ -78,6 +78,8 @@ The project's journal: what was tried and when, and how each fact is known.
 - [bootrom.md](docs/notes/bootrom.md): the BootROM, its USB commands, and writing the flash from it
 - [dumps](dumps/README.md): the flash and BootROM dumps, and how the BootROM was entered
 - [origin.md](docs/notes/origin.md): what the box and the shops say, and who may make the camera
+- [our-software.md](docs/notes/our-software.md): what is to be tested of our own software, and which
+  of our programs test the hardware
 - [next-steps.md](docs/notes/next-steps.md): what to do next
 
 ## Licence

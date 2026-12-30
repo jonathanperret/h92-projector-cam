@@ -29,20 +29,19 @@ read +0x18. At the end, the stock firmware puts the registers back as they were,
 
 **The answer**, 32 bits at a time: wait until `CTRL` bit 0 is 1 and bit 14 is 0, write 0 to `RX_RD`,
 read it. For a command without an address, `PARA` bits 12 and 14 are 1. Putting back: `CTRL`,
-`PARA`, 0 in `TX_BC`, `0x20` in `RX_BC`, `EXT_CTRL`, and `CMD` last (*read*; the [SDK's
-driver](../../../sdk/gpcv2247f/src/spifc.rs) does the same, *run* only).
+`PARA`, 0 in `TX_BC`, `0x20` in `RX_BC`, `EXT_CTRL`, and `CMD` last (*read*).
 
 **To write the bytes one by one**, after +0x4: write a byte to `TX_WD`, wait until bits 0 and 15 of
-`CTRL` are 1, set bit 15 to clear it, then the next byte. The stock firmware has this code but we
-found no use of it (*read*); our own did it on the camera (*seen*): [Writing the
+`CTRL` are 1, set bit 15 to clear it, then the next byte. The stock firmware has this code but
+no use of it was found (*read*). It works on the camera (*seen*): [Writing the
 flash](../../notes/bootrom.md#writing-the-flash).
 
-**Erase and program**, as [flash.inc](../../../tools/ram/flash.inc) does them on the camera (*seen*) and
-the SDK's [Writer](../../../sdk/gpcv2247f/src/spifc/write.rs) after it (*run* only). Before each,
-command `0x06` alone: `CMD` bit 9. Erase a sector: `0x20`, address, `PARA` bit 13 set, 12 and 14
-clear. Program a page: `0x02`, `PARA` bit 14 set, 12 and 13 clear, 256 in `TX_BC`, bit 10 of `CTRL`
-clear, and the bytes one by one. After either, ask for the status, `0x05`, until its bit 0 is 0. The
-window shows the flash again only when the chip has finished and the registers are put back.
+**Erase and program**, as [flash.inc](../../../tools/ram/flash.inc) does them on the camera
+(*seen*). Before each, command `0x06` alone: `CMD` bit 9. Erase a sector: `0x20`, address, `PARA`
+bit 13 set, 12 and 14 clear. Program a page: `0x02`, `PARA` bit 14 set, 12 and 13 clear, 256 in
+`TX_BC`, bit 10 of `CTRL` clear, and the bytes one by one. After either, ask for the status, `0x05`,
+until its bit 0 is 0. The window shows the flash again only when the chip has finished and the
+registers are put back.
 
 Reads of the unique number and of the security registers in this way were *seen* to work on the
 camera, through the stock firmware's own routines.

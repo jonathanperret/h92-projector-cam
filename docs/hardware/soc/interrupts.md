@@ -59,7 +59,7 @@ came with the rises of `IOC12`, its edge bit being 1. Line 2 gave no flag in eit
 had to be chosen in the pin registers, and the projector may be off.
 
 The flag is set with the interrupt masked in the controller too (*seen*), so a program can wait for
-it in a loop. **Line 1 raises IRQ `0x16`** (*seen*): a routine of our own was called once for each
+it in a loop. **Line 1 raises IRQ `0x16`** (*seen*): a routine for it was called once for each
 of 13 rises of `IOC13`, with the pin still at 1, and line 0 went on beside it.
 
 **Beside the stock firmware**, its routine for line 0 writes back the whole register, and so clears

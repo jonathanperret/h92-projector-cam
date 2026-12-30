@@ -99,24 +99,8 @@ every 3 ms). When all keys are let go the time constant is 9.7 ms; with keys hel
 **After a reset the input is still rising** (*seen*): with the check mark held at power-on, the first
 100 readings of a program that the BootROM had started went from 1505 to 2107, on the way to 2938,
 in some 1.7 ms (time *inferred* from the constant above). So the first readings are those of other
-keys. The first stage waits for 16 readings in a row, 1 ms apart, within 24 of the first of them;
-with that the check mark is recognised (*seen*, four starts).
-
-### How the SDK reads them
-
-[keys.rs](../../../sdk/h92/src/keys.rs) looks at the input every 4 ms. A look is the median of 5
-readings, and of 15 above 3550. Three looks must agree, within 8 near the shutter, else 20. Four
-are asked for where the way to one value leads past another. The keys are then those whose
-calculated value, with the battery's of the moment, is nearest; keys that were already held count
-for more. The shutter with right counts as the shutter alone. Each time the shutter is held alone,
-its own value is corrected.
-
-*Seen* on one camera, on USB, battery value 511: each single key but the power key; the shutter with
-the projector's key, left and the check mark, either key first; left with right, left with the check
-mark, projector with right. Each was reported as itself, with no other key in between. While a thumb
-went from the shutter to right with the projector's key held, 6 of 7 passes gave these two keys
-only; one ended with the check mark for 57 ms, and whether the thumb touched that key is not known.
-Right is reported only once the shutter is let go.
+keys. Wait for 16 readings in a row, 1 ms apart, within 24 of the first of them: with that the check
+mark was recognised (*seen*, four starts).
 
 ## Battery
 

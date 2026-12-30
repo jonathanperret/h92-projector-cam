@@ -83,17 +83,17 @@ BootROM looks at bits `0x1D` (*read*):
 |---|---|
 | 0 and 2 | Debug mode, `ICE Mode` |
 | 3, not 4 | USB download |
-| 3 and 4 | Another download mode, called ISP in our notes |
+| 3 and 4 | Another download mode, called ISP in the research notes |
 
 All were 0 at the camera's own start (*seen*, in the copy that the BootROM leaves at `0xF80001EC`).
 Which pins they are is not known; probably among `IOA0` to `IOA7` (*inferred*).
 
-## A program of ours in the flash
+## Another program in the flash
 
 **The BootROM starts a program at another place than the stock firmware's** (*seen*): with `0x20300000`
 as the address to copy to and `0x300000` as the one to start at in the
-[header](#image-header), it loaded our first stage of 4 KiB from the end of the flash and started it.
-That one started the stock firmware from its old place, or our rescue program.
+[header](#image-header), it loaded a program of 4 KiB from the end of the flash and started it.
+That one started the stock firmware from its old place.
 
 What the stock firmware sets up, and a program started by the BootROM has to do itself (*seen*, each
 by a start that failed without it):
@@ -108,8 +108,8 @@ number. With 1, as for the strap, it stays in USB whatever the flash holds. With
 header was found, it goes on looking for a header until a computer has reset the bus, and starts
 what it finds (*read*, `0x3792` to `0x37E4`, `0x3A54`, `0x3A76`; *run*).
 
-**It works on the camera** (*seen*, from an app that had used USB before; the mode stayed, and the
-whole flash was read through it), with these steps before the call:
+**It works on the camera** (*seen*, from a program that had used USB before; the mode stayed, and
+the whole flash was read through it), with these steps before the call:
 
 1. Interrupts and watchdog off, then what the BootROM's start writes (`0x64` to `0xE8`): peripherals
    off.
@@ -122,7 +122,7 @@ whole flash was read through it), with these steps before the call:
    controller reset.
 5. Cache off, the BootROM's variables and stacks set up anew.
 
-The code is the SDK's [bootrom.rs](../../../sdk/gpcv2247f/src/bootrom.rs). A program that did
+A program that did
 nothing but switch interrupts, watchdog and cache off, the transceiver and the timer on, and call,
 got nothing on USB (*seen*, twice); why is not known. The BootROM has three waits without a limit
 on the way (*read*): for the end of the controller's reset (`0x3166`), for the queue of its DMA to

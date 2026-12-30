@@ -447,9 +447,10 @@ does nothing without write back. It invalidates the destination before each DMA 
 *inferred*). In the emulator it never reads stale data, and never reads through `0xA0000000`; with
 its invalidate commands ignored, photos, videos and music fail (*run*).
 
-**A program of ours**: what it writes at an address from 0 can be run from there at once, as code
-and data share the cache (*data sheet*, *seen*). Code that DMA, USB or a write through `0xA0000000`
-put there needs its lines invalidated first: the old code runs otherwise (*seen* for a write through
+**Code that a program writes**: what it writes at an address from 0 can be run from there at once,
+as code and data share the cache (*data sheet*, *seen*). Code that DMA, USB or a write through
+`0xA0000000` put there needs its lines invalidated first: the old code runs otherwise (*seen* for a
+write through
 `0xA0000000`).
 
 **Example:** [loop](../examples.md#loop-with-the-cache-and-without),

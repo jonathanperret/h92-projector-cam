@@ -24,7 +24,7 @@ that starts the SDRAM controller, a *guess*.
 
 "Model" is the state of the emulator: *yes*, *part*, *no* (a write is kept and read back), or *stub*
 (only what ends a wait). The names are the *SDK*'s, but for `FUSES`, `IMAGECONV`, `CODEC0`,
-`CODEC1`, `USB`, `MIC`, `CDSP` and `MIPI`, which are ours.
+`CODEC1`, `USB`, `MIC`, `CDSP` and `MIPI`, which are made up here.
 
 | Base | Name | What | Model | Page |
 |---|---|---|---|---|

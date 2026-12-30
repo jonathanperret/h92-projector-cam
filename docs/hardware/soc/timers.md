@@ -76,7 +76,7 @@ time for short waits, and timer 4 sets the pace of the [sound](audio.md), at twi
 `0xC0030000`: three periodic interrupts, control words at +0x0, +0x4 and +0x8 with the same bits 13,
 14 and 15 as a timer (`R_TIMEBASEA_CTRL`, `R_TIMEBASEB_CTRL`, `R_TIMEBASEC_CTRL`); +0x20 takes
 `0x5555` to reset them (`R_TIMEBASE_RESET`) (*read*, *SDK*). The stock firmware does not start them
-in what we have run; its code starts C only (*read*, `0xD93C`, `0xD9D0`, `0xDAB4`).
+in what was run; its code starts C only (*read*, `0xD93C`, `0xD9D0`, `0xDAB4`).
 
 **A runs all the same** (*seen*): `R_TIMEBASEA_CTRL` reads `0xA002`, on with setting 2, without its
 interrupt, also right after a press on `Reset` and a restart. No code found starts it, so it

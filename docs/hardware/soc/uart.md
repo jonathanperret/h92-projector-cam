@@ -1,7 +1,8 @@
 # Serial port
 
 `0xC0070000` (*read*). In the *SDK* this address is the second port, `P_UART1_BASE`; the names are
-the members of its `UART_SFR`. Our code does not use a port at `0xC0060000`, the *SDK*'s `UART0`.
+the members of its `UART_SFR`. The stock firmware uses no port at `0xC0060000`,
+the *SDK*'s `UART0`.
 
 | Offset | Name | Meaning |
 |---|---|---|

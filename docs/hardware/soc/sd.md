@@ -38,8 +38,8 @@ The card's clock is the CPU's divided by 2 x (divisor + 1) (*read*, `0x11268`).
 
 ## Sequences
 
-All *read* in the stock firmware, and *run* with our own driver
-([sdc.rs](../../../sdk/gpcv2247f/src/sdc.rs)), which keeps to them. Numbers are those written to
+All *read* in the stock firmware, and *run* with another driver that keeps to them. Numbers are
+those written to
 `R_SDC_CMMAND`, before bit 7.
 
 **A command** (`0x11420`, `0x1145C`): wait until bit 0 of the status is 0; write `0xFFFF` to the
@@ -66,11 +66,11 @@ write `0x40` and wait until the bit falls, then `0x100C`, then clocks until bit 
 `0x2654D`. The stock firmware waits for the card to finish before its next command, not after the
 transfer.
 
-**A write whose DMA starts too early** goes wrong without any error. *Seen* with an earlier driver
-of ours, one data wire, 36 MHz: every write that came right after a read put 8 zero words on the
-card first, then the data from word 7 on. So the whole transfer, over all its blocks, was one word
-late, and its last word was missing. Eight words are one burst of the DMA. Every write of one block
-that came after a write was right. Interrupts, 8000 a second, changed nothing.
+**A write whose DMA starts too early** goes wrong without any error. *Seen* with a driver other than
+the stock firmware's, one data wire, 36 MHz: every write that came right after a read put 8 zero
+words on the card first, then the data from word 7 on. So the whole transfer, over all its blocks,
+was one word late, and its last word was missing. Eight words are one burst of the DMA. Every write
+of one block that came after a write was right. Interrupts, 8000 a second, changed nothing.
 
 That driver started the DMA as soon as bit 2 of the status was 1 **or bit 0 was 0**. Bit 0 can still
 be 0 just after the command, before the controller has begun it, so the DMA started before the
@@ -78,17 +78,16 @@ command was over (*inferred*). The code did the same after a write; why only the
 to writing suffers is not known. The stock firmware goes on in the same two cases, but starts its
 DMA some 2400 CPU cycles after the command, that driver after 340 to 1000 (*run*).
 
-Our driver now
+**So, for a write**:
 
-- waits for bit 2 itself, and lets no interrupt come between the command and the start of the DMA;
-- goes on 128 clocks of the card after bit 8: "room for data" does not say that the last two words,
+- wait for bit 2 itself, and let no interrupt come between the command and the start of the DMA;
+- go on 128 clocks of the card after bit 8: "room for data" does not say that the last two words,
   the check code and the card's answer to it (89 clocks) are over (*inferred*);
-- asks the card with command 13 until it is in its state 4 and ready for data.
+- ask the card with command 13 until it is in its state 4 and ready for data.
 
 With these three together, 1334 writes of 1 to 1024 blocks and 20 files, twice, were right (*seen*).
 They were not tried one by one. The first is the likely cure: the others change nothing between a
-read of one block and the write after it (*inferred*). The file system also reads back each block of
-its own that it writes, and writes it again if it is wrong.
+read of one block and the write after it (*inferred*).
 
 **Without a card** the stock firmware looks for one every 1.5 s, and for 1.4 s of them repeats
 command 1, until 0.4 s and then 1 s are over (*read*, `0xCF1C`, `0xC5C8`; *run*). It polls the

@@ -21,9 +21,9 @@ The set-up is a table of 31 commands at `0xB1FB2`, from `0xFD` to `0x2C` (*read*
   camera `0x21` inverts the colours and `0x20` brings the normal ones back (*seen*).
 - **A panel that has had the table may show inverted colours after another set-up**; the cause is
   not known. `0x20`, then `0x2C`, brings the normal ones back. *Seen*, each time without a reset:
-  - Our table, then `0x20` and `0x2C`; later the stock firmware started again, and sent its table:
-    normal colours. Twice, after two programs.
-  - Our table without `0x20` after it: inverted. They stayed so after the stock firmware had started
+  - The table sent by another program, then `0x20` and `0x2C`; later the stock firmware started
+    again, and sent its table: normal colours. Twice, after two programs.
+  - The same without `0x20` after it: inverted. They stayed so after the stock firmware had started
     again, until `0x20` and `0x2C`. Before that, the stock firmware had started again at least once
     with the [serial port](../soc/uart.md) on, so the panel had got a table with bit 7 of every byte
     at 1; whether that matters is not known.
@@ -140,7 +140,7 @@ the fan turns, and the projection shows the picture that the screen has, here th
 own, once the stock firmware has started the screen. The fan stops at once when the
 projector is switched off (*seen*).
 
-**A picture of our own** can be projected the same way (*seen*): write it to the frame buffer, send
+**Any picture** can be projected the same way (*seen*): write it to the frame buffer, send
 it to the screen, then set `IOC6`. The projection is upright, like the screen
 ([how](../examples.md#projector-lamp-and-fan)).
 
