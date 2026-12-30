@@ -75,6 +75,15 @@ another app. Tested in the emulator only.
 The camera identifies itself as `1209:0001`, which [pid.codes](https://pid.codes/1209/0001/) keeps for
 tests of one's own. A device that is given to others needs an identity of its own.
 
+## A disk of the computer
+
+`h.usb.disk(&mut h.card, || h.keys.poll().is_some())` shows the card to the computer until it is
+ejected or a key is pressed: [card_reader.rs](h92/examples/card_reader.rs). Anything made of blocks
+of 512 bytes can take the card's place: implement `h92::usb::Blocks`. USB does one thing at a time,
+the serial port or the disk.
+
+## Other USB devices
+
 `h.usb.bus(speed)` is the bus for any other class made for the crate
 [usb-device](https://docs.rs/usb-device). The hardware has three bulk endpoints each way and three
 interrupt endpoints to the computer; isochronous ones are not supported.

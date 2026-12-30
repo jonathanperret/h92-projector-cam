@@ -27,6 +27,9 @@ use usb_device::bus::UsbBusAllocator;
 use usb_device::device::{StringDescriptors, UsbDevice, UsbDeviceBuilder, UsbDeviceState, UsbVidPid};
 use usbd_serial::SerialPort;
 
+mod disk;
+
+pub use disk::{Blocks, DiskEnd};
 pub use driver::{disconnect, Speed, Usb as Bus};
 pub use usb_device;
 
@@ -76,18 +79,7 @@ impl Usb {
             // For the rest of the program: there is one
             let bus: &'static UsbBusAllocator<Bus> = Box::leak(Box::new(bus));
             let port = SerialPort::new_with_store(bus, [0; 512], [0; 128]);
-            let texts = StringDescriptors::default()
-                .manufacturer("H92 SDK")
-                .product("H92 projector camera")
-                .serial_number("H92");
-            let device = UsbDeviceBuilder::new(bus, TEST_ID)
-                .strings(&[texts])
-                .expect("one language")
-                .composite_with_iads()
-                .max_packet_size_0(64)
-                .expect("a size that exists")
-                .self_powered(true)
-                .build();
+            let device = identity(bus).composite_with_iads().build();
             critical_section::with(|cs| {
                 *DEVICE.borrow(cs).borrow_mut() = Some(Device {
                     device,
@@ -101,6 +93,20 @@ impl Usb {
         }
         Serial(())
     }
+}
+
+/// Who the camera says it is
+fn identity(bus: &UsbBusAllocator<Bus>) -> UsbDeviceBuilder<'_, Bus> {
+    let texts = StringDescriptors::default()
+        .manufacturer("H92 SDK")
+        .product("H92 projector camera")
+        .serial_number("H92");
+    UsbDeviceBuilder::new(bus, TEST_ID)
+        .strings(&[texts])
+        .expect("one language")
+        .max_packet_size_0(64)
+        .expect("a size that exists")
+        .self_powered(true)
 }
 
 /// Calls `f` with the device, unless there is none or it is at work: a message from a fault in the middle.

@@ -139,3 +139,77 @@ fn touch_for_the_next_app() {
     c.start(&app());
     assert_eq!(after_an_unplug(&mut c, 3.0).id(), OURS);
 }
+
+/// A command to a disk, with data to the computer (`Ok(length)`) or from it: the data, and whether it worked
+fn scsi(c: &mut Camera, command: &[u8], data: Result<usize, &[u8]>) -> (Vec<u8>, bool) {
+    let length = data.unwrap_or_else(|d| d.len());
+    let mut w = b"USBC\x01\x02\x03\x04".to_vec();
+    w.extend((length as u32).to_le_bytes());
+    w.extend([(data.is_ok() as u8) << 7, 0, command.len() as u8]);
+    w.extend(command);
+    w.resize(31, 0);
+    c.m.usb_out(OUT, &w, 1.0).unwrap();
+    let got = match data {
+        Ok(0) => vec![],
+        Ok(n) => c.m.usb_in(IN, n, 2.0).unwrap(),
+        Err(d) => c.m.usb_out(OUT, d, 2.0).unwrap(),
+    };
+    let status = c.m.usb_in(IN, 13, 2.0).unwrap();
+    assert_eq!(status[..8], *b"USBS\x01\x02\x03\x04");
+    let rest = u32::from_le_bytes(status[8..12].try_into().unwrap()) as usize;
+    if data.is_ok() {
+        assert_eq!(rest, length - got.len());
+    }
+    (got, status[12] == 0)
+}
+fn move_blocks(command: u8, block: u32, n: u16) -> Vec<u8> {
+    let mut c = vec![command, 0];
+    c.extend(block.to_be_bytes());
+    c.push(0);
+    c.extend(n.to_be_bytes());
+    c.push(0);
+    c
+}
+
+#[test]
+fn card_reader() {
+    let elf = std::fs::read(build("h92", "--example", "card_reader")).unwrap();
+    let card: Vec<u8> = (0..4096 * 512).map(|i: u32| (i ^ i >> 9) as u8).collect();
+    let mut c = Camera::stock(Some(card.clone()), 0);
+    c.start(&elf);
+    c.m.plug_in_computer();
+    let d = c.m.enumerated(3.0).unwrap();
+    assert_eq!((d.id(), d.configuration.len()), (OURS, 32));
+    assert_eq!(c.m.control_in([0xa1, 0xfe, 0, 0, 0, 0, 1, 0]).unwrap(), [0]);
+
+    let (id, ok) = scsi(&mut c, &[0x12, 0, 0, 0, 36, 0], Ok(36));
+    assert!(ok && id.len() == 36 && id[8..].starts_with(b"H92 SDK "));
+    assert!(scsi(&mut c, &[0; 6], Ok(0)).1);
+    // Shorter than asked for
+    assert_eq!(
+        scsi(&mut c, &[0x1a, 0, 0x3f, 0, 192, 0], Ok(192)),
+        (vec![3, 0, 0, 0], true)
+    );
+    let size = scsi(&mut c, &[0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0], Ok(8));
+    assert_eq!(size, (vec![0, 0, 0x0f, 0xff, 0, 0, 2, 0], true));
+
+    let (read, ok) = scsi(&mut c, &move_blocks(0x28, 100, 40), Ok(40 * 512));
+    assert!(ok && read == card[100 * 512..140 * 512]);
+    let new: Vec<u8> = (0..33 * 512).map(|i: u32| (i * 7) as u8).collect();
+    assert!(scsi(&mut c, &move_blocks(0x2a, 200, 33), Err(&new)).1);
+    assert!(c.card()[200 * 512..233 * 512] == new);
+    assert!(c.card()[..200 * 512] == card[..200 * 512] && c.card()[233 * 512..] == card[233 * 512..]);
+
+    // Beyond the end, both ways; what went wrong; an unknown command; and all is well after
+    assert_eq!(scsi(&mut c, &move_blocks(0x28, 4095, 2), Ok(1024)), (vec![], false));
+    let sense = scsi(&mut c, &[3, 0, 0, 0, 18, 0], Ok(18)).0;
+    assert_eq!((sense[2], sense[12]), (5, 0x21));
+    assert!(!scsi(&mut c, &move_blocks(0x2a, 4095, 2), Err(&new[..1024])).1);
+    assert!(!scsi(&mut c, &[0xf0; 10], Ok(0)).1);
+    assert_eq!(scsi(&mut c, &move_blocks(0x28, 4095, 1), Ok(512)).0, card[4095 * 512..]);
+
+    c.m.bus.per.sdc.card = None;
+    assert!(!scsi(&mut c, &[0; 6], Ok(0)).1);
+    assert!(scsi(&mut c, &[0x1b, 0, 0, 0, 2, 0], Ok(0)).1);
+    c.until_said(SECOND, "Ejected");
+}
