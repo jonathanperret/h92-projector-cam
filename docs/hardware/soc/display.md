@@ -20,16 +20,16 @@ switch hides them is unlikely (*inferred*).
 
 | Offset | Name | Meaning | Known |
 |---|---|---|---|
-| 0x188 | `R_PPU_IRQ_EN` | Enables the interrupts, one bit for each. Bit 19: end of frame, raised when the whole frame has been sent to the panel | *read* |
-| 0x18C | `R_PPU_IRQ_STATUS` | Interrupt flags, at the same bits; write 1 to a flag to clear it. Bit 19: end of frame | *read*, bit 19 *seen* |
+| 0x188 | `R_PPU_IRQ_EN` | Interrupt enable: 1 in a bit enables its interrupt, 0 disables it. Bit 19: end of frame, raised when the whole frame has been sent to the panel | *read* |
+| 0x18C | `R_PPU_IRQ_STATUS` | Interrupt flags, at the same bits as in `R_PPU_IRQ_EN`: a bit reads 1 when its event has occurred; write 1 to it to clear it. Bit 19: end of frame | *read*, bit 19 *seen* |
 | 0x1E0 | `R_TV_FBI_ADDR` | Address of the frame buffer. The *Generalplus SDK* gives this register to the TV output, and `R_TFT_FBI_ADDR`, +0x33C, to the TFT controller; here it serves the TFT controller | *seen* |
-| 0x1FC | `R_PPU_ENABLE` | Enables the controller. The stock firmware has `0x1000080` here; with 0 the controller sends zeros in place of the pixels (*seen*). Which bit matters is not known | *Generalplus SDK*; 0 and that value *seen* |
-| 0x2C0 | `R_TFT2_CTRL` | Control. Bit 0: write 1 to start a transfer; **it reads 0 again at once, not at the end of the frame** (*seen*). Bits 3:1: clock speed. Bits 7:4: mode, in the next table. Bits 8 and 9: polarity of the sync signals (*Generalplus SDK*) | bit 0 *seen*; the rest *read* |
-| 0x2C4, 0x2C8 | `R_TFT2_V_PERIOD`, `R_TFT2_VS_WIDTH` | Vertical period and sync width: `0xEF`, 2 | *read*, *Generalplus SDK* |
-| 0x2CC, 0x2D0 | `R_TFT2_V_START`, `R_TFT2_V_END` | Vertical start, 1, and end | *read*, *Generalplus SDK* |
-| 0x2D4, 0x2D8 | `R_TFT2_H_PERIOD`, `R_TFT2_HS_WIDTH` | Horizontal period and sync width: `0x13F`, 2 | *read*, *Generalplus SDK* |
-| 0x2DC, 0x2E0 | `R_TFT2_H_START`, `R_TFT2_H_END` | Horizontal start, 1, and end | *read*, *Generalplus SDK* |
-| 0x2E4 | `R_TFT2_LINE_RGB_ORDER` | Order of the colour components; the stock firmware has a routine for bit 7 | *read*, *Generalplus SDK* |
+| 0x1FC | `R_PPU_ENABLE` | Bit 7: 1 enables the output of pixels (*inferred*: the stock firmware's enable routine sets it, and its disable routine writes 0 to the whole register). Bit 24: set by the stock firmware, role unknown. With `0x1000080`, the stock firmware's value, the frame buffer is sent; with 0, zeros are sent in place of the pixels (*seen*) | *Generalplus SDK*; 0 and that value *seen* |
+| 0x2C0 | `R_TFT2_CTRL` | Control. Bit 0: write 1 to start a transfer; **it reads 0 again at once, not at the end of the frame** (*seen*). Bits 3:1: clock divider; the stock firmware writes 2, and the division factor of each value is not known. Bits 7:4: mode, in the next table. Bits 8 and 9: 1 inverts the vertical (bit 8) or horizontal (bit 9) sync signal (*Generalplus SDK*). Bit 13: width of the bus, 1 for 8 bits, 0 for 16. The stock firmware writes `0x20D4` | bit 0 *seen*; the rest *read* |
+| 0x2C4, 0x2C8 | `R_TFT2_V_PERIOD`, `R_TFT2_VS_WIDTH` | Vertical period and width of the vertical sync. The stock firmware writes `0xEF` and 2 | *read*, *Generalplus SDK* |
+| 0x2CC, 0x2D0 | `R_TFT2_V_START`, `R_TFT2_V_END` | First and last line of the image in the vertical period. The stock firmware writes 1 to the first | *read*, *Generalplus SDK* |
+| 0x2D4, 0x2D8 | `R_TFT2_H_PERIOD`, `R_TFT2_HS_WIDTH` | Horizontal period and width of the horizontal sync. The stock firmware writes `0x13F` and 2 | *read*, *Generalplus SDK* |
+| 0x2DC, 0x2E0 | `R_TFT2_H_START`, `R_TFT2_H_END` | First and last pixel of the image in the horizontal period. The stock firmware writes 1 to the first | *read*, *Generalplus SDK* |
+| 0x2E4 | `R_TFT2_LINE_RGB_ORDER` | By its name, the order of the red, green and blue components in the data sent. The stock firmware writes 0, and the colours of an RGB565 frame buffer are then right (*seen*). The roles of the bits are not known | *read*; name from the *Generalplus SDK* |
 | 0x2EC | | Command or parameter byte to write. The first controller of the *Generalplus SDK* has `R_TFT_MEM_BUFF_WR` at the same relative offset | *read* |
 | 0x2F0 | | Value read from the panel, 16 bits; in the first controller, `R_TFT_MEM_BUFF_RD` | *read* |
 | 0x2F4, 0x2F8, 0x2FC | | Scaling: ratios, start, source size. The *Generalplus SDK* has `R_TFT2_VS_START`, `R_TFT2_VS_END`, `R_TFT2_HS_START` there: **not the same use** | *read*; roles *inferred* |
@@ -140,9 +140,9 @@ stock firmware it is the last stage before the display. *Seen*: all seven modes,
 | 0x0, 0x20 | Source address; the stock firmware writes it to both. Whether both are needed is not known | *read* |
 | 0x4 | Destination address | *seen* |
 | 0x8, 0xC | Width, height of the source, 12 bits | *seen* |
-| 0x10 | Control. Bits 2:0: mode, in the next table. Bits 13:12 = 2 with bits 5:4 = 0: RGB565. Bit 9: enables the interrupt. **Bit 11: must be 1**, otherwise bit 0 of +0x18 was not set. Bit 16, which the stock firmware sets too, made no difference | *seen*; other formats *read* |
+| 0x10 | Control. Bits 2:0: mode, in the next table. Bits 13:12 = 2 with bits 5:4 = 0: RGB565. Bit 9: 1 enables the interrupt. **Bit 11: must be 1**, otherwise bit 0 of +0x18 was not set. Bit 16, which the stock firmware sets too, made no difference | *seen*; other formats *read* |
 | 0x14 | Bit 0: write 1 to start; it reads 1 while the engine is busy | *seen*, *read* |
-| 0x18 | Status. Bit 0: done; write 1 to clear it. The other bits read `0x600E` | *seen* |
+| 0x18 | Status. Bit 0: reads 1 when the operation is done; write 1 to it to clear it. The other bits read `0x600E` | *seen* |
 | 0x1C | The stock firmware writes 1; role unknown | *read* |
 
 | Mode | Result | Duration for 320 x 240 pixels |
@@ -175,6 +175,7 @@ The stock firmware always uses mode 0 (*run*).
 Interrupt line `0x40`.
 
 **Sources.** Stock firmware: TFT controller `0x15F4C`, `0x16114` to `0x1626C`, `0x778D0`, `0x63E18`
-to `0x64004`, `0x77890`, `0x77924`, `0x77960`; of these, command write `0x63FA8`, parameter write
-`0x63FE8`; read of `R_RANDOM0` `0x70F7C`; rotation engine `0x137A0` to `0x13AB8`, used only by
-`0x64080`; the message `display:picture rotate`, printed first, `0x78168`.
+to `0x64004`, `0x77890`, `0x77924`, `0x77960`; of these, clock divider `0x15F84`, bus width
+`0x16040`, enable and disable `0xDCF8`, command write `0x63FA8`, parameter write `0x63FE8`; read of
+`R_RANDOM0` `0x70F7C`; rotation engine `0x137A0` to `0x13AB8`, used only by `0x64080`; the message
+`display:picture rotate`, printed first, `0x78168`.

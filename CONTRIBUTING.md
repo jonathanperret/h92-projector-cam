@@ -79,8 +79,9 @@ error and stops the publication.
   [the wording](docs/hardware/README.md#how-things-are-written).
 - **A table cell reads on its own.** First the role of the register, as a sentence; then each field
   as "Bit 19: …" or "Bits 3:1: …", with what it does or what its values mean. Not "Interrupt enable;
-  bit 19 frame sent", but "Enables the interrupts. Bit 19: end of frame, raised when the whole frame
-  has been sent".
+  bit 19 frame sent", but "Interrupt enable: 1 in a bit enables its interrupt, 0 disables it. Bit
+  19: end of frame, raised when the whole frame has been sent". For an enable, a flag or a status
+  bit, always say which value means what, after checking it; if it is not known, say so.
 - **A page starts with what the hardware is and does**, then the registers, then the sequences, as
   numbered steps with every value. Addresses in the stock firmware's code go in the "Sources" line
   at the foot of the page, each with what it shows, not in the text.

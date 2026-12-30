@@ -25,8 +25,8 @@ with correct output.
 | 0x23D4 | `R_JPG_RING_FIFO` | 0, or 9, 1, 3, 5, 7: decoded pixels go to a ring buffer of two halves of 16, 32, 64, 128 or 256 lines |
 | 0x23D8 | `R_JPG_IMAGE_SIZE` | Written with the size of the pixels in bytes |
 | 0x23DC | `R_JPG_RESET` | Bit 4: stop. The driver sets it and waits until it is 0; then it writes 3, reset (*Generalplus SDK*), and 0 |
-| 0x23E0 | `R_JPG_INT_CTRL` | Enables the interrupts, at the bits of the flags in `R_JPG_INT_FLAG` |
-| 0x23E4 | `R_JPG_INT_FLAG` | Interrupt flags; write 1 to a flag to clear it. Bit 0: encoding done. Bit 1: decoding done. Bit 2: a half of the ring buffer is full; not set for the last half. Bit 3: an input slice has been consumed. Bit 6: the buffer for encoded data is full |
+| 0x23E0 | `R_JPG_INT_CTRL` | Interrupt enable: 1 in a bit enables its interrupt, 0 disables it. Same bits as the flags in `R_JPG_INT_FLAG` |
+| 0x23E4 | `R_JPG_INT_FLAG` | Interrupt flags: a bit reads 1 when its event has occurred; write 1 to it to clear it. Bit 0: encoding done. Bit 1: decoding done. Bit 2: a half of the ring buffer is full; not set for the last half. Bit 3: an input slice has been consumed. Bit 6: the buffer for encoded data is full |
 | 0x23F4 | `R_JPG_ENCODE_VLC_CNT` | Length of the encoded data |
 
 | Bits of `R_JPG_CTRL` | Meaning |

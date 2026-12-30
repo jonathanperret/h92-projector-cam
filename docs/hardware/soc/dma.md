@@ -9,14 +9,14 @@
 | 0x8 | `R_DMA0_TAR_ADDR` | Destination |
 | 0xC | `R_DMA0_TX_COUNT` | Count, in units |
 | 0x10, 0x14 | `R_DMA0_SPRITE_SIZE`, `R_DMA0_TRANSPARENT` | For [copies of a sprite](#copy-a-sprite). +0x10: stride of the source in pixels, 0 for a linear copy. +0x14: transparent colour (*seen*) |
-| 0x18 | `R_DMA0_MISC` | Bits 11:4: timeout, 0 for none. Bit 12: enables the transparent colour (*seen*). Bit 14: write error (*Generalplus SDK*) |
+| 0x18 | `R_DMA0_MISC` | Bits 11:4: timeout, 0 for none. Bit 12: 1 enables the transparent colour (*seen*). Bit 14: write error (*Generalplus SDK*) |
 
 | Offset | Name | Meaning |
 |---|---|---|
 | 0x1F0 | `R_DMA_LINE_LEN` | Stride of the destination in pixels, for copies of a sprite; one register for all channels (*seen* on channel 3) |
 | 0x1F4 | `R_DMA_DEVICE` | Request number of each channel, 4 bits a channel |
 | 0x1F8 | `R_DMA_CEMODE` | Bits 11:8: the fifth bit of the request of channels 0 to 3 (*read*; the *Generalplus SDK* has no such bits) |
-| 0x1FC | `R_DMA_INT` | Status of the channels, n from 0 to 3; write 1 to a bit to clear it. Bit n: the transfer of channel n is done. Bit n + 4: channel n has timed out, which the stock firmware treats as a failure. Bit n + 8: channel n is busy (*Generalplus SDK*) |
+| 0x1FC | `R_DMA_INT` | Status of the channels, n from 0 to 3; a bit reads 1 when its condition is true; write 1 to it to clear it. Bit n: the transfer of channel n is done. Bit n + 4: channel n has timed out, which the stock firmware treats as a failure. Bit n + 8: channel n is busy (*Generalplus SDK*) |
 
 **Control as written** (*read*): `0x22109` for a copy (BootROM, seen below); `0x498D` from SPI0 and
 `0x454D` to it (BootROM); `0x2698D` from the card and `0x2654D` to it (stock firmware).
