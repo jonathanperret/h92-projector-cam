@@ -233,7 +233,7 @@ fn main() {
     );
     for (pc, (n, a)) in &m.bus.cache.stale {
         eprintln!(
-            "stale: {n} reads of old contents of the cache at pc 0x{pc:x}, the last of 0x{a:x}"
+            "stale: {n} reads of stale data from the cache at pc 0x{pc:x}, the last of 0x{a:x}"
         );
     }
     print_state(&m);

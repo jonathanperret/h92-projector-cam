@@ -34,7 +34,7 @@ class Flash:
         else: run_ram.write(s.c,BUFFER,b); s.flush(BUFFER)
         s.ask(0x12,a,checksum(b))     # not 02: the controller cannot fetch from the internal RAM, it writes zeros (seen)
     def flush(s,a):
-        """Disk mode: makes the processor's cache forget 512 bytes, by reading other addresses that use the same lines."""
+        """Disk mode: evicts 512 bytes from the processor's cache, by reading other addresses that use the same lines."""
         for o in range(a&0xfff,(a&0xfff)+512,16):
             for k in range(8): s.c.read(0x400000+k*run_ram.CACHE+o,4)
     def read(s,a,n):

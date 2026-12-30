@@ -1,14 +1,18 @@
 //! The CPU's cache: 16 KiB for code and data together (data sheet), 4 ways of 256 lines of 16 bytes (read in the
 //! stock firmware's routines, 0x17D64 to 0x17F58). Registers at 0xFF000000, tags at 0xF7000000. Only the CPU goes
-//! through it: DMA and the other bus masters read and write the memory, so a line can hold old contents (seen).
+//! through it: DMA and the other bus masters read and write the memory, so a line can be stale (seen).
 //!
 //! As the cache writes through, nearly every line is equal to the memory, and only its tag is kept here. A line gets
 //! data of its own when something else changes the memory under it, or in write-back mode.
 //!
-//! Inferred from what forget.s found on the camera, for 16 KiB: a write that misses brings no line in, and a set
-//! replaces its lines in an order, not at random. GUESSES: that this order is each way in turn; that a write that misses
-//! does bring its line in in write-back mode; only addresses below 0x80000000 are cached; a forget command also takes locked lines; the
-//! lockdown command reads the line in; the write buffer is always empty.
+//! Seen with cache.s: no write-allocate; 0x20000000 + address is another line than the same address from 0; code and
+//! data share the lines. Inferred, as nothing simpler gives what cache.s and invalidate.s found on the camera: a line
+//! fill replaces the way after the one that the CPU last used in the set, by a line fill, a read or a write that hits, and the fetches of the
+//! two instructions ahead count (docs/hardware/soc/clocks-power.md).
+//!
+//! GUESSES: an invalid way is filled first, the lowest one; write-allocate in write-back mode; only addresses below
+//! 0x80000000 are cached; an invalidate command also takes locked lines; the lockdown command does a line fill; the
+//! write buffer is always empty.
 use std::collections::BTreeMap;
 
 pub const SETS: usize = 256;
@@ -35,17 +39,17 @@ const WRITE_BACK: u32 = 4;
 const TAGS_OPEN: u32 = 4;
 // Bits of the commands
 const GO: u32 = 1 << 31;
-const FORGET: u32 = 1;
-const TO_MEMORY: u32 = 2;
+const INVALIDATE: u32 = 1;
+const DRAIN: u32 = 2;
 
 pub struct Cache {
-    /// For each set, the address of a line that can be read in the SDRAM without a search, or `NONE`
+    /// For each set, the address of the line last used, if it can be read in the SDRAM without a search, or `NONE`
     hint: [u32; SETS],
     /// Way w of set s at 4 * s + w
     lines: [u32; SETS * WAYS],
     data: Vec<[u8; LINE]>,
-    /// The way that the next new line of the set replaces, if all are in use
-    next: [u8; SETS],
+    /// The way last used in each set: a line fill replaces the one after it, if all are valid
+    last: [u8; SETS],
     ctrl: u32,
     config: u32,
     range_size: u32,
@@ -56,7 +60,7 @@ pub struct Cache {
     high: usize,
     /// A write to a hinted line needs a search all the same
     search_writes: bool,
-    /// Reads that gave old contents: for each program counter, how many, and the last address
+    /// Reads that gave stale contents: for each program counter, how many, and the last address
     pub stale: BTreeMap<u32, (u64, u32)>,
 }
 
@@ -66,7 +70,7 @@ impl Default for Cache {
             hint: [NONE; SETS],
             lines: [0; SETS * WAYS],
             data: vec![[0; LINE]; SETS * WAYS],
-            next: [0; SETS],
+            last: [0; SETS],
             ctrl: 0,
             config: 0,
             range_size: 0,
@@ -130,6 +134,17 @@ impl Cache {
         let first = set_of(a) * WAYS;
         (first..first + WAYS)
             .find(|i| self.lines[*i] & VALID != 0 && self.lines[*i] & ADDRESS == a & ADDRESS)
+    }
+
+    /// The CPU has used line `i`.
+    fn touch(&mut self, i: usize) {
+        let l = self.lines[i];
+        self.last[i / WAYS] = (i % WAYS) as u8;
+        self.hint[i / WAYS] = if l & OWN == 0 { l & ADDRESS } else { NONE };
+    }
+    /// The CPU fetches at `a`, but the instruction is not needed yet. False if it misses.
+    pub fn hit(&mut self, a: u32) -> bool {
+        self.find(a).map(|i| self.touch(i)).is_some()
     }
 
     /// Gives a line data of its own, from the SDRAM as it is now.
@@ -206,6 +221,7 @@ impl Cache {
     /// Reads `n` bytes of a line that is in the cache.
     pub fn read(&mut self, a: u32, n: usize, pc: u32, sdram: &[u8]) -> Option<u32> {
         let i = self.find(a)?;
+        self.touch(i);
         let l = self.lines[i];
         let at = a as usize % LINE;
         let o = in_sdram(l & ADDRESS, sdram.len());
@@ -215,7 +231,6 @@ impl Cache {
             u32::from_le_bytes(w)
         };
         if l & OWN == 0 {
-            self.hint[i / WAYS] = l & ADDRESS;
             return Some(word(&sdram[o?..]));
         }
         let v = word(&self.data[i]);
@@ -226,17 +241,17 @@ impl Cache {
         Some(v)
     }
 
-    /// Brings in the line of `a`, whose contents are `d`. False if all four ways are locked.
+    /// Line fill: brings in the line of `a`, whose contents are `d`. False if all four ways are locked.
     pub fn fill(&mut self, a: u32, d: &[u8], sdram: &mut [u8]) -> bool {
         let s = set_of(a);
         let free = (0..WAYS).find(|w| self.lines[s * WAYS + w] & VALID == 0);
         let turn = (0..WAYS)
-            .map(|k| (self.next[s] as usize + k) % WAYS)
+            .map(|k| (self.last[s] as usize + 1 + k) % WAYS)
             .find(|w| self.lines[s * WAYS + w] & LOCKED == 0);
         let Some(w) = free.or(turn) else {
             return false;
         };
-        self.next[s] = ((w + 1) % WAYS) as u8;
+        self.last[s] = w as u8;
         self.drain(s * WAYS + w, sdram);
         self.put(s * WAYS + w, a, d, sdram.len());
         true
@@ -285,9 +300,8 @@ impl Cache {
         }
         if self.lines[i] & OWN != 0 {
             self.data[i][a as usize % LINE..][..d.len()].copy_from_slice(d);
-        } else {
-            self.hint[i / WAYS] = a & ADDRESS;
         }
+        self.touch(i);
         back
     }
 
@@ -314,7 +328,7 @@ impl Cache {
             8 if go => self.act(set_of(v) * WAYS + way, v, sdram),
             0xc if go => return Command::Lock(v & ADDRESS),
             0x10 => {} // the write buffer: always empty here
-            0x14 if go => self.act(set_of(v) * WAYS + way, TO_MEMORY, sdram), // SDK only
+            0x14 if go => self.act(set_of(v) * WAYS + way, DRAIN, sdram), // SDK only
             0x18 if go => {
                 for s in 0..SETS {
                     self.act(s * WAYS + way, v, sdram);
@@ -338,10 +352,10 @@ impl Cache {
         Command::Done
     }
     fn act(&mut self, i: usize, v: u32, sdram: &mut [u8]) {
-        if v & TO_MEMORY != 0 {
+        if v & DRAIN != 0 {
             self.drain(i, sdram);
         }
-        if v & FORGET != 0 {
+        if v & INVALIDATE != 0 {
             self.change(i, 0);
         }
     }
@@ -381,7 +395,7 @@ mod tests {
 
     const CTRL: u32 = 0xff00_0000;
     const DRAIN: u32 = 0x8000_0002;
-    const FORGET: u32 = 0x8000_0001;
+    const INVALIDATE: u32 = 0x8000_0001;
     const UNCACHED: u32 = 0xa000_0000;
     const WAY: u32 = 0x1000;
     const A: u32 = 0x1_2340;
@@ -397,7 +411,7 @@ mod tests {
     }
 
     #[test]
-    fn stale_until_forgotten() {
+    fn stale_until_invalidated() {
         for way in 0..5 {
             let mut b = bus(3);
             b.write32(A, 1);
@@ -407,11 +421,11 @@ mod tests {
             assert_eq!(b.read32(UNCACHED | A), 2);
             assert_eq!(b.cache.stale.values().next(), Some(&(1, A)));
             match way {
-                0 => (0..4).for_each(|w| b.write32(CTRL + 8, FORGET | A & 0xff0 | w << 2)),
-                1 => (0..4).for_each(|w| b.write32(CTRL + 0x18, FORGET | w << 2)),
+                0 => (0..4).for_each(|w| b.write32(CTRL + 8, INVALIDATE | A & 0xff0 | w << 2)),
+                1 => (0..4).for_each(|w| b.write32(CTRL + 0x18, INVALIDATE | w << 2)),
                 2 => {
                     b.write32(CTRL + 0x1c, 16);
-                    b.write32(CTRL + 0x20, FORGET | A);
+                    b.write32(CTRL + 0x20, INVALIDATE | A);
                 }
                 // Other lines take its place
                 3 => (1..5).for_each(|k| _ = b.read32(A + k * WAY)),
@@ -428,14 +442,14 @@ mod tests {
         master(&mut b, 2);
         b.write32(CTRL + 0x1c, 0x100);
         for v in [
-            FORGET | (A + 16),
-            FORGET | (A - 0x100),
-            FORGET | 0x2000_0000 | A,
+            INVALIDATE | (A + 16),
+            INVALIDATE | (A - 0x100),
+            INVALIDATE | 0x2000_0000 | A,
             A | 1,
         ] {
             b.write32(CTRL + 0x20, v);
         }
-        b.write32(CTRL + 8, FORGET | (A + 16) & 0xff0);
+        b.write32(CTRL + 8, INVALIDATE | (A + 16) & 0xff0);
         b.write32(CTRL + 0x10, 1);
         assert_eq!(b.read32(A), 0);
     }
@@ -458,9 +472,9 @@ mod tests {
         b.write32(CTRL + 0x1c, 16);
         b.write32(CTRL + 0x20, DRAIN | A);
         assert_eq!(b.read32(UNCACHED | A), 1);
-        // Forgotten before it was in the memory: lost
+        // Invalidated before it was drained: lost
         b.write32(A, 2);
-        b.write32(CTRL + 0x20, FORGET | A);
+        b.write32(CTRL + 0x20, INVALIDATE | A);
         assert_eq!(b.read32(A), 1);
         // Written when others take its place
         b.write32(A, 3);
@@ -492,6 +506,27 @@ mod tests {
         assert_eq!(b.read32(A + 9 * WAY), 6);
     }
 
+    /// As cache.s and invalidate.s found on the camera
+    #[test]
+    fn the_way_after_the_last_used() {
+        let line = |k: u32| A + k * WAY;
+        // The last use of the first line: a read, a write; or of the third, a fetch ahead
+        for (how, gone) in [(0, 1), (1, 1), (2, 3)] {
+            let mut b = bus(3);
+            (0..4).for_each(|k| _ = b.read32(line(k)));
+            match how {
+                0 => _ = b.read32(line(0)),
+                1 => b.write32(line(0), 0),
+                _ => _ = b.fetch32(line(2) - 8),
+            }
+            b.read32(line(4));
+            for k in 0..5 {
+                let there = b.cache.find(line(k)).is_some();
+                assert_eq!(there, k != gone, "{how}: line {k}");
+            }
+        }
+    }
+
     #[test]
     fn flash_window() {
         let mut b = bus(3);
@@ -505,7 +540,7 @@ mod tests {
     #[derive(Default, Clone)]
     struct Plain {
         lines: Vec<Option<(u32, [u8; LINE], bool)>>,
-        next: Vec<usize>,
+        last: Vec<usize>,
         ctrl: u32,
     }
     impl Plain {
@@ -521,13 +556,14 @@ mod tests {
             }
         }
         fn line(&mut self, a: u32, m: &mut [u8]) -> usize {
+            let s = (a as usize >> 4) % SETS;
             if let Some(i) = self.find(a) {
+                self.last[s] = i % WAYS;
                 return i;
             }
-            let s = (a as usize >> 4) % SETS;
             let free = (0..WAYS).find(|w| self.lines[s * WAYS + w].is_none());
-            let w = free.unwrap_or(self.next[s]);
-            self.next[s] = (w + 1) % WAYS;
+            let w = free.unwrap_or((self.last[s] + 1) % WAYS);
+            self.last[s] = w;
             let i = s * WAYS + w;
             self.drain(i, m);
             let o = a as usize & 0x7f_fff0;
@@ -551,6 +587,9 @@ mod tests {
                 true => Some(self.line(a, m)),
                 false => self.find(a).filter(|_| cached),
             };
+            if let Some(i) = i {
+                self.last[i / WAYS] = i % WAYS;
+            }
             if let Some((_, d, dirty)) = i.and_then(|i| self.lines[i].as_mut()) {
                 d[o % LINE..][..4].copy_from_slice(&v);
                 *dirty |= back;
@@ -575,7 +614,7 @@ mod tests {
         let mut m = b.sdram.to_vec();
         let mut p = Plain {
             lines: vec![None; SETS * WAYS],
-            next: vec![0; SETS],
+            last: vec![0; SETS],
             ctrl: 3,
         };
         let mut seed = 1u64;

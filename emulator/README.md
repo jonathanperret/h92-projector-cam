@@ -79,8 +79,8 @@ cargo test --release -- --ignored                # the whole card update, about 
 
 Serial output goes to standard output, the rest to standard error. At the end comes a table of the
 accesses to registers that are guessed or not modelled. Lines that begin with `stale:` name the
-instructions that read old contents of the [cache](#cache): a mistake of the program. A changed flash or card is kept only with
-`--save-flash` or `--save-card`.
+instructions that read stale data from the [cache](#cache): a mistake of the program. A changed
+flash or card is kept only with `--save-flash` or `--save-card`.
 
 ## Parts
 
@@ -139,9 +139,10 @@ How the check works: [docs/notes/firmware.md](../docs/notes/firmware.md#the-chec
 
 The CPU reads code and data through a model of its
 [cache](../docs/hardware/soc/clocks-power.md#cache), always on; the other parts of the chip read and
-write the memory. A program that forgets to give the command after a DMA therefore fails here as on
-the camera. The stock firmware forgets nothing: it never reads old contents (*run*), its pictures,
-messages and times are the same as without the model, and the [tests](#tests) check that it stays so.
+write the memory. A program that does not invalidate the lines after a DMA therefore fails here as
+on the camera. The stock firmware always does: it never reads stale data (*run*), and the
+[tests](#tests) check that it stays so. The fetches of the two instructions ahead go through the
+model too, as they change which lines are there.
 
 The cache writes through, so the model keeps contents only for the lines that differ from the memory,
 which are few; for the others it keeps the tag. This is exact: a test compares it with a plain cache
@@ -302,12 +303,12 @@ described so.
 | The alarm comes when the counter reaches it, if enabled then; one already past does not ring | When the alarm rings |
 | Real-time clock: bit 15 of `R_RTC_CTRL` runs it; its seconds change together with the counter's | Up to 1 s between the time shown and the alarm |
 | Fuses, startup straps and every stored register read 0 at first | See the end-of-run table |
-| 2 clock cycles per instruction, whether the cache has it or not | All delays, and the speed that the page calls the camera's |
-| A data read through `0xA0000000` costs as much as a fetch there (*seen* for a loop: 17 cycles each), a write no more than usual | Speed of programs that use it; the stock firmware does not |
-| Cache: a new line replaces each way in turn, an empty one first. That each set has some order fits [what the camera did](../docs/hardware/soc/clocks-power.md#cache) | Which old contents are still seen |
-| Cache: with write back, a write that misses brings its line in | The same |
-| Cache: addresses below `0x80000000` are cached, the flash at `0x30000000` too; the internal RAM is not | Little: the stock firmware does not read there |
-| Cache: the lockdown command reads its line in; a forget command takes locked lines too; the write buffer is always empty | Little: the stock firmware locks nothing |
+| 2 clock cycles per instruction, whatever it is, and more for [slow accesses](../docs/hardware/soc/clocks-power.md#cache). The camera takes 1 to 5 (*seen*) | All delays, and the speed that the page calls the camera's |
+| A read of any peripheral costs 5 cycles more, as that of a timer (*seen*); a write to one, or to the internal RAM, no more than usual | Waits that count their turns |
+| Cache: a line fill takes an invalid way first. That it otherwise replaces the way after the last used one is *inferred* from [what the camera did](../docs/hardware/soc/clocks-power.md#cache) | Which stale data is still seen |
+| Cache: write-allocate with write back | The same |
+| Cache: addresses below `0x80000000` are cached, the flash at `0x30000000` too | Little: the stock firmware does not read there |
+| Cache: the lockdown command does a line fill; an invalidate command takes locked lines too; the write buffer is always empty | Little: the stock firmware locks nothing |
 | Interrupts masked at reset; lowest number first | Order of handlers |
 | Flash ID `85 60 17`, from the P25D64SH data sheet; erase and program take no time | Little |
 | DMA, SPI, card and analogue conversions take no time, but for a card command that nothing answers: 112 clocks of the card | Races are hidden |
