@@ -1,0 +1,18 @@
+[package]
+name = "usb-link"
+description = "What our programs ask of the camera over USB: the requests, and the part that loads and starts an app"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+bench = false
+test = false
+
+[dependencies]
+gpcv2247f = { path = "../gpcv2247f" }
+versions = { path = "../versions" }
+usb-device.workspace = true
+
+[lints]
+workspace = true

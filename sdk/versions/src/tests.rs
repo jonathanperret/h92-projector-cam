@@ -164,3 +164,37 @@ fn the_rescue_program() {
     c.data[RESCUE.start + PROGRAM + 9] ^= 1;
     assert_eq!(rescue(&c.data), None);
 }
+
+#[test]
+fn the_other_one_starts() {
+    let (a, b) = (some(1), some(2));
+    let both = |numbers: [u32; 2]| {
+        let mut c = Chip::blank();
+        c.lay_out();
+        c.put(Part::First, numbers[0], &a);
+        c.put(Part::Second, numbers[1], &b);
+        c
+    };
+    for (numbers, slot, program) in [([1, 2], Part::First, &a), ([7, 2], Part::Second, &b)] {
+        for cut in 0.. {
+            let mut c = both(numbers);
+            let old = c.starts().unwrap().to_vec();
+            c.cut = Some(cut);
+            if make_first(&mut c, slot).is_ok() {
+                assert!(cut == 3 && c.starts() == Some(&program[..]));
+                assert!(Part::SLOTS.iter().all(|s| is_whole(&c.data, *s)));
+                // Again: nothing to do
+                make_first(&mut c, slot).unwrap();
+                assert_eq!(c.operations, 3);
+                break;
+            }
+            assert!(c.starts() == Some(&old[..]), "{cut}");
+        }
+    }
+    // The other one is damaged, or missing: that slot may not be touched. Nor the flash of the stock firmware
+    let mut c = both([1, 2]);
+    c.data[Part::Second.range().start + PROGRAM + 9] ^= 1;
+    assert_eq!(make_first(&mut c, Part::First), Err(Broken));
+    assert_eq!(make_first(&mut Chip::blank(), Part::First), Err(Broken));
+    assert_eq!(c.operations, 0);
+}

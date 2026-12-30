@@ -253,8 +253,7 @@ pub struct Program {
     /// What goes to address 0, a multiple of 16 bytes; then room for [`TAIL`] words
     pub(crate) image: Vec<u32>,
 }
-/// Words that `exec` needs behind an image.
-pub(crate) const TAIL: usize = 32;
+pub(crate) use gpcv2247f::mem::TAIL;
 
 impl Program {
     /// Reads the program out of an ELF file.

@@ -6,7 +6,7 @@
 //! sound's second one 3: the controller looks at the settings of these.
 //!
 //! All of it runs in the USB interrupt, so nothing here may wait. What takes longer belongs in the app's own time.
-use super::link::Link;
+use super::link::{Link, Then};
 use super::{identity, interrupt, Bus, Irq, Speed};
 use alloc::boxed::Box;
 use alloc::vec::Vec;
@@ -17,6 +17,7 @@ use usb_device::class_prelude::*;
 use usb_device::control::{Recipient, RequestType};
 use usb_device::device::{UsbDevice, UsbDeviceState};
 use usb_device::endpoint::{Endpoint, EndpointDirection};
+use usb_link::wire::Leave;
 
 /// One or more interfaces that belong together: a webcam, a disk. The requests of [`UsbClass`] reach every function, so
 /// each must look at the interface that they are for. `get_configuration_descriptors` is not used.
@@ -276,13 +277,18 @@ pub(crate) fn tick() {
     // Outside of `with`: these do not come back
     match with(|d| {
         d.serve();
-        d.functions.link.leave_now()
+        d.functions.link.then()
     })
     .flatten()
     {
-        Some(super::link::Leave::Loader) => super::restart_to_loader(),
-        Some(super::link::Leave::DownloadMode) => super::restart_to_download_mode(),
-        None => {}
+        Some(Then::Leave(Leave::Loader)) => super::restart_to_loader(),
+        Some(Then::Leave(Leave::DownloadMode)) => super::restart_to_download_mode(),
+        #[cfg(target_os = "none")]
+        Some(Then::Start(program)) => {
+            super::disconnect();
+            crate::exec::start(program, 0)
+        }
+        _ => {}
     }
 }
 

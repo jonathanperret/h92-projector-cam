@@ -27,6 +27,8 @@ pub mod rtc;
 pub mod scaler;
 pub mod sdc;
 pub mod spifc;
+#[cfg(target_os = "none")]
+pub mod start;
 pub mod system;
 pub mod time;
 pub mod timer;

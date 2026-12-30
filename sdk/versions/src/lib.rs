@@ -13,11 +13,11 @@
 //! `../../image.py` lays it out. A record: a mark, a number, the program's offset in the flash, its length, its CRC-32, and the CRC-32
 //! of these five words. The first stage (`../../boot`) starts the program with the highest number whose checksums are right.
 #![no_std]
-#[cfg(any(test, feature = "chip"))]
+#[cfg(any(test, all(feature = "chip", not(target_os = "none"))))]
 extern crate alloc;
 use core::ops::Range;
 
-#[cfg(any(test, feature = "chip"))]
+#[cfg(any(test, all(feature = "chip", not(target_os = "none"))))]
 pub mod chip;
 #[cfg(test)]
 mod tests;
@@ -63,6 +63,8 @@ pub trait Flash {
     fn running(&self) -> Option<&[u8]> {
         None
     }
+    /// Called again and again while a slot is read, which can take a second: a place to feed a watchdog.
+    fn reading(&self) {}
     /// Makes a sector blank. `Ok` here and below: it was read back.
     fn erase(&mut self, part: Part, at: usize) -> Result<(), Broken>;
     /// Writes where it is blank.
@@ -74,6 +76,10 @@ impl dyn Flash + '_ {
     }
     pub fn is_ours(&self) -> bool {
         is_ours(self.contents())
+    }
+    /// [`is_whole`]
+    pub fn is_whole(&self, slot: Part) -> bool {
+        is_whole_with(self.contents(), slot, || self.reading())
     }
 }
 /// The flash or the source did not do what it should, or the flash is not ours to write.
@@ -111,8 +117,11 @@ pub fn program(flash: &[u8], slot: Part) -> Option<(u32, &[u8])> {
 }
 /// Whether the first stage would start what is in this slot. Reads all of it.
 pub fn is_whole(flash: &[u8], slot: Part) -> bool {
+    is_whole_with(flash, slot, || {})
+}
+fn is_whole_with(flash: &[u8], slot: Part, reading: impl Fn()) -> bool {
     let crc = word(flash, slot.range().start + 16);
-    program(flash, slot).is_some_and(|(_, d)| Crc::of(d) == crc)
+    program(flash, slot).is_some_and(|(_, d)| Crc::of_with(d, reading) == crc)
 }
 /// The rescue program, if it is whole. It starts at address 0.
 pub fn rescue(flash: &[u8]) -> Option<&[u8]> {
@@ -151,8 +160,15 @@ impl Crc {
         !self.0
     }
     pub fn of(data: &[u8]) -> u32 {
+        Crc::of_with(data, || {})
+    }
+    /// `reading` is called after each 64 KiB at least.
+    fn of_with(data: &[u8], reading: impl Fn()) -> u32 {
         let mut crc = Crc::new();
-        crc.add(data);
+        for part in data.chunks(0x1_0000) {
+            crc.add(part);
+            reading();
+        }
         crc.value()
     }
 }
@@ -271,13 +287,39 @@ pub fn place_for_rescue(flash: &dyn Flash) -> Option<(Part, u32)> {
         return None;
     }
     let numbers = Part::SLOTS.map(|s| program(d, s).map_or(0, |(n, _)| n));
-    let slot = match Part::SLOTS.map(|s| is_whole(d, s)) {
+    let slot = match Part::SLOTS.map(|s| flash.is_whole(s)) {
         [false, _] => Part::First,
         [true, false] => Part::Second,
         [true, true] if numbers[0] < numbers[1] => Part::First,
         [true, true] => Part::Second,
     };
     Some((slot, numbers[0].max(numbers[1]).checked_add(1)?))
+}
+
+/// Makes the version in this slot the one that starts, by a new number. Only if both versions are whole: should the power fail,
+/// the other one starts. Nothing is written if it is the one that starts already.
+pub fn make_first(flash: &mut dyn Flash, slot: Part) -> Result<(), Broken> {
+    let d = flash.contents();
+    if !is_laid_out(d) || !Part::SLOTS.iter().all(|s| flash.is_whole(*s)) {
+        return Err(Broken);
+    }
+    let [a, b] = Part::SLOTS.map(|s| program(d, s).map_or(0, |(n, _)| n));
+    let (own, other) = if slot == Part::First { (a, b) } else { (b, a) };
+    if own > other {
+        return Ok(());
+    }
+    let old = &d[slot.range()];
+    let header = Header {
+        version: [0; 16],
+        length: word(old, 12) as usize,
+        crc: word(old, 16),
+    };
+    let new = record(other.checked_add(1).ok_or(Broken)?, slot, &header);
+    let mut sector = [0; SECTOR];
+    sector.copy_from_slice(&old[..SECTOR]);
+    flash.erase(slot, 0)?;
+    flash.program(slot, PROGRAM, &sector[PROGRAM..])?;
+    flash.program(slot, 0, &new)
 }
 
 /// The writing of a version, a sector at a time, in an order that lets the camera start at every moment: the slot's old record goes
@@ -331,7 +373,7 @@ impl Writing {
     /// Compares the checksum of the program in the flash, and makes it the one that starts.
     pub fn finish(self, flash: &mut dyn Flash) -> Result<(), Broken> {
         let program = &flash.part(self.slot)[PROGRAM..][..self.done];
-        if self.done != self.header.length || Crc::of(program) != self.header.crc {
+        if self.done != self.header.length || Crc::of_with(program, || flash.reading()) != self.header.crc {
             return Err(Broken);
         }
         flash.program(self.slot, 0, &record(self.number, self.slot, &self.header))

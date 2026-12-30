@@ -118,7 +118,10 @@ def reach(look=False):
     p=port_of(APP)
     if not p: return None
     if look: raise SystemExit(f'{p}: a program of the SDK runs, which would give way to the loader: nothing done')
-    print(f'{p}: asks the program that runs for the loader'); touch(p); end=time.monotonic()+20
+    print(f'{p}: asks the program that runs for the loader'); touch(p); return wait()
+def wait():
+    """What comes in the place of a program that was asked to go: the path of the loader's port, or None for the stock firmware's disk."""
+    end=time.monotonic()+20
     while time.monotonic()<end:
         time.sleep(.3)
         if p:=port_of(LOADER): return p

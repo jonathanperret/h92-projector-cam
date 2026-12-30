@@ -51,7 +51,7 @@ So the camera can receive data in two ways only: endpoint 2, and control request
 
 A vendor interface (class `0xFF`, subclass `0x92`) without endpoints, which works by control
 requests: what the app prints, text for it, the loader, and what our other tools need. The table of
-its requests is at the top of [wire.rs](../../sdk/h92/src/usb/link/wire.rs), and how one is added at
+its requests is at the top of [wire.rs](../../sdk/usb-link/src/wire.rs), and how one is added at
 the top of [link.rs](../../sdk/h92/src/usb/link.rs). An answer has up to 65535 bytes, a request
 4096. On the computer: [usb_link.py](../../tools/usb_link.py). libusb reaches such an interface on
 macOS without root (*seen* with the probe, whose interface was the only one; beside a mounted disk:

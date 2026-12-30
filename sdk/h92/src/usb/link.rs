@@ -1,16 +1,15 @@
-//! The link in an app: who answers which requests. What they are, and their numbers, are in [`wire`].
+//! The link in an app: who answers which requests. What they are, and their numbers, are in [`usb_link::wire`].
 //!
 //! **To add requests**: a type with [`Part`], a field for it in [`Parts`], and a line with its numbers in [`Parts::of`].
-//! Then the table in [`wire`], and `tools/usb_link.py`.
-pub(crate) mod wire;
-
+//! Then the table in [`usb_link::wire`], and `tools/usb_link.py`.
 use super::composite::{Descriptors, Function, Kept};
 use super::{Bus, Ring};
+use crate::program::{Program, LARGEST, TAIL};
 use alloc::vec::Vec;
 use gpcv2247f::usb::{large_data, LARGE};
 use usb_device::class_prelude::*;
-pub(crate) use wire::Leave;
-use wire::{hello, is_for, CLASS, HELLO, LEAVE, PRINTED, TEXT};
+use usb_link::load::{Load, Store};
+use usb_link::wire::{hello, is_for, Leave, CLASS, HELLO, LEAVE, PRINTED, TEXT};
 
 /// What the computer has sent and the app has not read
 const RECEIVED: usize = 512;
@@ -24,12 +23,14 @@ pub(crate) trait Part {
 }
 struct Parts {
     basics: Basics,
+    load: Load<Heap>,
 }
 impl Parts {
     /// Who answers this request number
     fn of(&mut self, request: u8) -> Option<&mut dyn Part> {
         match request {
             0x00..=0x0F => Some(&mut self.basics),
+            0x10..=0x1F => Some(&mut self.load),
             _ => None,
         }
     }
@@ -39,7 +40,7 @@ impl Parts {
 struct Basics {
     printed: Ring,
     received: Ring,
-    /// And in how many calls of [`Link::leave_now`]
+    /// And in how many calls of [`Link::then`]
     leave: Option<(Leave, u8)>,
 }
 impl Part for Basics {
@@ -59,7 +60,7 @@ impl Part for Basics {
             // All of it or nothing: the computer tries again
             (TEXT, _) if data.len() <= self.received.room() => data.iter().for_each(|b| self.received.push(*b)),
             (LEAVE, _) => {
-                let to = Leave::of(value);
+                let to = Leave::of(value).filter(|to| matches!(to, Leave::Loader | Leave::DownloadMode));
                 // The computer has its answer by then
                 self.leave = to.map(|to| (to, 10)).or(self.leave);
                 return to.is_some();
@@ -69,8 +70,61 @@ impl Part for Basics {
         true
     }
 }
+/// The image under way: its size, and its words with room for `exec`
+#[derive(Default)]
+struct Heap(Option<(usize, Vec<u32>)>);
+impl Store for Heap {
+    fn room(&self) -> usize {
+        #[cfg(target_os = "none")]
+        let free = {
+            // What a new image takes the place of counts too
+            let had = self.0.as_ref().map_or(0, |i| 4 * i.1.len());
+            (crate::heap_free() + had).saturating_sub(0x1_0000)
+        };
+        #[cfg(not(target_os = "none"))]
+        let free = usize::MAX;
+        free.min(LARGEST as usize)
+    }
+    fn begin(&mut self, size: usize) -> bool {
+        self.0 = None;
+        let words = size.next_multiple_of(16) / 4 + TAIL;
+        let mut image = Vec::new();
+        if image.try_reserve_exact(words).is_err() {
+            return false;
+        }
+        image.resize(words, 0);
+        self.0 = Some((size, image));
+        true
+    }
+    fn image(&mut self) -> &mut [u8] {
+        let Some((size, words)) = &mut self.0 else {
+            return &mut [];
+        };
+        // SAFETY: the bytes of the words, of which there are more than `size` / 4
+        unsafe { core::slice::from_raw_parts_mut(words.as_mut_ptr().cast(), *size) }
+    }
+}
+/// Requests `0x10` to `0x1F`
+impl Part for Load<Heap> {
+    fn give(&mut self, request: u8, value: u16, most: usize) -> Option<Vec<u8>> {
+        let mut answer = alloc::vec![0; most.min(LARGE)];
+        let n = Load::give(self, request, value, &mut answer)?;
+        answer.truncate(n);
+        Some(answer)
+    }
+    fn take(&mut self, request: u8, value: u16, data: &[u8]) -> bool {
+        Load::take(self, request, value, data)
+    }
+}
+
+pub(crate) enum Then {
+    Leave(Leave),
+    Start(Program),
+}
 pub(crate) struct Link {
     interface: u8,
+    /// Calls of [`Link::then`] since the last request
+    quiet: u64,
     parts: Parts,
     kept: Kept,
 }
@@ -83,7 +137,11 @@ impl Link {
         };
         Link {
             interface: 0,
-            parts: Parts { basics },
+            quiet: 0,
+            parts: Parts {
+                basics,
+                load: Load::default(),
+            },
             kept: Kept::default(),
         }
     }
@@ -95,11 +153,16 @@ impl Link {
     pub fn received(&mut self) -> &mut Ring {
         &mut self.parts.basics.received
     }
-    /// Where the computer wants the camera to go, when it is time. To be called every 10 ms.
-    pub fn leave_now(&mut self) -> Option<Leave> {
+    /// What the computer wants in the place of the app, when it is time. To be called every 10 ms.
+    pub fn then(&mut self) -> Option<Then> {
+        self.quiet += 1;
+        if let Some(entry) = self.parts.load.due(10 * self.quiet) {
+            let (_, image) = self.parts.load.store.0.take()?;
+            return Some(Then::Start(Program { entry, image }));
+        }
         let (to, calls) = self.parts.basics.leave.as_mut()?;
         *calls = calls.saturating_sub(1);
-        (*calls == 0).then_some(*to)
+        (*calls == 0).then_some(Then::Leave(*to))
     }
 }
 impl UsbClass<Bus> for Link {
@@ -108,6 +171,7 @@ impl UsbClass<Bus> for Link {
         if !is_for(&r, self.interface) {
             return;
         }
+        self.quiet = 0;
         let part = self.parts.of(r.request);
         match part.and_then(|p| p.give(r.request, r.value, r.length as usize)) {
             Some(d) => self.kept.answer(x, d),
@@ -119,6 +183,7 @@ impl UsbClass<Bus> for Link {
         if !is_for(&r, self.interface) {
             return;
         }
+        self.quiet = 0;
         let taken = self.parts.of(r.request).is_some_and(|p| {
             if r.length > 0 {
                 return p.take(r.request, r.value, x.data());
@@ -156,5 +221,19 @@ mod tests {
         assert_eq!(p.give(1, 0, 4), Some(b"0123".to_vec()));
         assert_eq!(p.give(1, 0, 64), Some(b"456789".to_vec()));
         assert!(link.parts.of(0x70).is_none());
+    }
+    #[test]
+    fn an_app() {
+        let mut link = Link::new();
+        let p = link.parts.of(0x11).unwrap();
+        assert!(p.take(0x11, 0, &[20, 0, 0, 0]) && p.take(0x12, 0, &[7; 20]));
+        assert_eq!(p.give(0x10, 0, 4096).unwrap()[8..], [20, 0, 0, 0]);
+        let crc = versions::Crc::of(&[7; 20]).to_le_bytes();
+        assert!(p.take(0x13, 0, &[&[4, 0, 0, 0], &crc[..]].concat()));
+        assert!((0..9).all(|_| link.then().is_none()));
+        let Some(Then::Start(app)) = link.then() else { panic!() };
+        assert_eq!((app.entry, app.image.len()), (4, 8 + TAIL));
+        assert_eq!(app.image[3..6], [0x0707_0707, 0x0707_0707, 0]);
+        assert!(link.then().is_none());
     }
 }

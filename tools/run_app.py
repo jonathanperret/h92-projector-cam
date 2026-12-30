@@ -1,5 +1,6 @@
 """Runs an app of ours, an ELF file from the Rust SDK (sdk/), on the camera, in the place of what runs there until the next restart.
-Two ways, by what the camera shows on USB:
+Three ways, by what the camera shows on USB:
+- the link, of the rescue program or of an app or firmware of the SDK (usb_link.py, with the Python of .venv): nothing else is needed;
 - the SDK's own loader (usb_loader.py), or an app or firmware of the SDK whose serial port is on, which then makes way for the loader:
   nothing else is needed;
 - the stock firmware's disk mode, patched, with the broker running (gpbroker.py): what follows is about it.
@@ -11,7 +12,7 @@ moves it to address 0 and jumps to it. Until then, any failure puts the pointer 
 gap stays there. Once the app runs, the camera no longer answers over USB. Does not touch the flash: the stock firmware
 is back after the camera has been off, for which the Reset button does too."""
 import struct,sys,time,zlib
-import run_ram,usb_loader
+import run_ram,usb_link,usb_loader
 from gpbroker import CODE,HOOK
 MOST=0x500000           # the file's bytes end below: the same as in ram/load.s, emulator/src/elf.rs and sdk/h92/link.x
 SDRAM=0x800000
@@ -100,7 +101,20 @@ def main(args):
     if len(files)!=1 or files[0].startswith('-'): sys.exit(__doc__)
     try: b=open(files[0],'rb').read(); segments,entry=parse(b)
     except (OSError,NotAnApp) as x: sys.exit(f'{files[0]}: {x}')
+    link=usb_link.present()
+    if link:
+        l=usb_link.Link()
+        try: room=struct.unpack_from('<I',l.get(usb_link.IMAGE,12),4)[0]
+        except usb_link.Refused: room=None      # an app from before the link took apps
+        if look: print(f'the link is there, room for {room or 0:#x} bytes; nothing sent'); return
+        if room is not None:
+            try: l.start(usb_loader.flat(segments),entry)
+            except (RuntimeError,OSError) as x: sys.exit(f'the app was not started: {x}')
+            print('the app starts'); return
+        print('asks the program that runs for the loader'); l.put(usb_link.LEAVE,value=1); usb_loader.wait()
     if port:=usb_loader.reach(look): return usb_loader.run(port,segments,entry,look)
+    if link is None and any(d[:2]==(usb_loader.VID,usb_loader.PID) for d in usb_loader.devices()):
+        sys.exit('a program of the SDK runs on the camera, without a serial port: use the Python that has pyusb, .venv/bin/python')
     from gpmem import Cam
     c=Cam(); run(c,segments,entry,look); c.c.close()
 if __name__=='__main__': main(sys.argv[1:])

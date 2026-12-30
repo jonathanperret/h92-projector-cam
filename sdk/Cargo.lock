@@ -172,7 +172,9 @@ dependencies = [
  "fat",
  "gpcv2247f",
  "usb-device",
+ "usb-link",
  "usbd-serial",
+ "versions",
 ]
 
 [[package]]
@@ -314,6 +316,15 @@ checksum = "933ddfe67aeea136ba2f65e202de8a5944c3da53639ffc301aabbca2e8b4f06b"
 dependencies = [
  "heapless",
  "portable-atomic",
+]
+
+[[package]]
+name = "usb-link"
+version = "0.1.0"
+dependencies = [
+ "gpcv2247f",
+ "usb-device",
+ "versions",
 ]
 
 [[package]]
