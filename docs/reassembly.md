@@ -184,11 +184,15 @@ This is a view from the front, with the lens towards you.
    keep every wire out of the seam and clear of the fan. The two button boards stay out at the rear.
 3. Press the shells together until the clips meet all round. If a gap stays, open and look for a wire:
    do not force it.
-4. Fit the button boards and the rear part, around the screen.
+![The shells together, from the USB side](../photos/reassembly/9-shells.jpg)
+
+4. Check that a USB-C plug goes into its slot, and that the main screen and both button boards are
+   free at the rear.
+5. Fit the button boards and the rear part, around the screen.
 
 ![The front ring, beside the open shells](../photos/reassembly/9-ring.jpg)
 
-5. Put the blue ring back over the lens. The slots in the shells' front edge suggest that it is
+6. Put the blue ring back over the lens. The slots in the shells' front edge suggest that it is
    pushed on and turned (*inferred*).
 
 ## What the photos do not show
