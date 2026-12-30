@@ -74,11 +74,72 @@ comes back every millisecond.
 | Crate | What it holds | Described in |
 |---|---|---|
 | [h92](h92) | The camera: start-up, screen, keys, projector, and what else is on its board | [hardware/camera](../docs/hardware/camera) |
+| [fat](fat) | The files of a card, for any kind of disk; used through `h92::card` | |
 | [gpcv2247f](gpcv2247f) | The chip: one module for each peripheral | [hardware/soc](../docs/hardware/soc) |
 
 The drivers fit the usual crates: the screen is a `DrawTarget` of
 [embedded-graphics](https://docs.rs/embedded-graphics), pins and delays are those of
 [embedded-hal](https://docs.rs/embedded-hal). There is a heap: `alloc` works.
+
+## The memory card
+
+```rust
+let fs = h.card.mount()?;                         // call it again at any time: it notices another card
+let level = fs.read("GAMES/level 1.bin")?;        // the whole file, a Vec<u8>
+fs.write("GAMES/score.txt", b"1200")?;            // makes or replaces it; `append` adds to it
+for entry in fs.list("GAMES")? {
+    println!("{} {}", entry.name, entry.size);
+}
+let mut film = fs.open("VIDEO/film.bin")?;        // piece by piece: read, seek; `create` to write
+let n = film.read(&mut buffer)?;
+```
+
+- FAT16 and FAT32, long names, folders; FAT12 and exFAT work too. Small and capital letters in a
+  path are the same.
+- What `write`, `append`, `delete`, `rename` and `create_folder` do is on the card when they return.
+  What goes to an open file is there after `flush` or `close`.
+- An error has a text for the user: `println!("{e}")`. A card taken out gives `NoCard`; `mount`
+  again when there is one.
+- Large pieces are fast, small ones are not: read a file whole, or 32 KiB and more at a time.
+- **Never write to `xno_upgrade.bin` in the root folder**: the stock firmware takes that file for an
+  update.
+- `h.card.read_blocks` and `write_blocks` move blocks of 512 bytes without the file system.
+
+## A serial port on the computer
+
+```rust
+let mut serial = h.usb.serial();
+h92::usb::print_too(true);              // println! goes to the computer too
+let n = serial.read(&mut buffer);       // 0 if nothing has come
+serial.write(&buffer[..n]);             // how much found room
+```
+
+The camera is then a USB serial port, which needs no driver: `/dev/cu.usbmodem...` on macOS,
+`/dev/ttyACM0` on Linux. Nothing waits for the computer; while nobody reads, the last 4 KiB of
+printed text are kept.
+
+**The next app, without touching the camera**: open the port at 1200 bauds and close it
+(`stty -f /dev/cu.usbmodem... 1200`), and the stock firmware's disk comes back, ready to be sent
+another app. Tested in the emulator only.
+
+The camera identifies itself as `1209:0001`, which [pid.codes](https://pid.codes/1209/0001/) keeps for
+tests of one's own. A device that is given to others needs an identity of its own.
+
+## A disk of the computer
+
+`h.usb.disk(&mut h.card, || h.keys.poll().is_some())` shows the card to the computer until it is
+ejected or a key is pressed: [card_reader.rs](h92/examples/card_reader.rs). Anything made of blocks
+of 512 bytes can take the card's place: implement `h92::usb::Blocks`. USB does one thing at a time,
+the serial port or the disk.
+
+## Other USB devices
+
+`h.usb.bus(speed)` is the bus for any other class made for the crate
+[usb-device](https://docs.rs/usb-device). The hardware has three bulk endpoints each way and three
+interrupt endpoints to the computer; isochronous ones are not supported.
+
+**At the start of every app the camera leaves the USB bus**, so that the computer sees the stock
+firmware's disk go.
 
 ## For those who change the SDK
 
@@ -94,5 +155,6 @@ The drivers fit the usual crates: the screen is a `DrawTarget` of
 - What does not touch registers has unit tests. They run on the computer, from the repository's main
   folder, where this folder's cargo settings do not apply:
   `cargo test --manifest-path sdk/Cargo.toml --target-dir sdk/target/host --lib`
-- [tests](tests) runs the examples in the emulator, and looks at what comes out. In that folder:
-  `cargo test --release`
+- Apps are tested in the emulator by [tests](tests), a crate for the computer:
+  `cd sdk/tests && cargo test`. It needs the dumps. It runs the examples, and apps made only for
+  tests, in [test-apps](test-apps).

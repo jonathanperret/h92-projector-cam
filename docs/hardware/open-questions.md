@@ -8,7 +8,8 @@ goes to its page, marked *seen*, and into the emulator, in the same piece of wor
 program of ours in RAM ([run_ram.py](../../tools/run_ram.py)). *Bench*: a meter, an oscilloscope or
 the owner's hands. None needs the flash to be written. The USB broker passes few
 writes, so a test that writes a register needs a program in RAM. **Reading a register can change
-it** (queues, flags): look at its page first.
+it** (queues, flags): look at its page first. What is missing beside these questions, whole parts of
+peripherals included: [coverage.md](coverage.md).
 
 ## First, because others depend on them
 
@@ -16,17 +17,28 @@ it** (queues, flags): look at its page first.
 |---|---|---|
 | How long does the watchdog leave, for each period? | [clocks-power](soc/clocks-power.md#watchdog): it is on, period 5 | RAM: with interrupts off, loop without feeding it and time the restart; then again with bit 15 clear |
 
+## For apps
+
+What a game needs first ([coverage](coverage.md#what-an-app-needs)).
+
+| Question | What is known | Test |
+|---|---|---|
+| Which pairs of buttons can be told apart when held together? | [keys](camera/keys.md): five share one ADC input, so a pair gives one value, not known | Word or RAM: record the ADC while the owner holds each of the ten pairs, and each button with the power button |
+| Is the sound of our own code heard? | It is sent at the right pace ([audio](soc/audio.md#output)) | RAM: [tone](examples.md#tone-a-sound), while the owner listens, or with an oscilloscope on the loudspeaker |
+| Is there tearing on the screen, and in the projection, when pictures start on the refresh? | [display](soc/display.md#timing), [screen](camera/screen.md#the-projector) | RAM: a vertical bar that moves sideways, started on each edge of line 0, then without waiting; the owner looks |
+
 ## Chip
 
 | Question | What is known | Test |
 |---|---|---|
-| Must the write buffer be emptied before DMA? Does forgetting its lines make the cache see what DMA wrote? | [clocks-power](soc/clocks-power.md#cache) | RAM: [the dma example](examples.md#dma-a-copy-and-the-cache), started right after the last write; then with `R_CACHE_INVALID_LINE` before the normal read |
 | Does code copied to other addresses through the cache run right at once? | [clocks-power](soc/clocks-power.md#cache): it writes through, so it should (*inferred*) | [run_app.py](../../tools/run_app.py) with a small app, several times |
 | What replaces the BootROM by the SDRAM at address 0? | a *guess* | RAM: read `0xD0200000` to `+0x3FC` and `0xC0000100` to `+0x17C`; then look in the BootROM for the write |
 | Does our own code get sound from the microphone? Are the samples signed, what does the gain do, does the DMA go on to the second buffer by itself? | [audio](soc/audio.md#microphone): *read* | RAM: the app `check` of the [SDK](../../sdk/README.md) |
 | Do interrupts of the free timers 5 to 7 reach our own code? Do several bytes in one I2C transfer, and a repeated start, work? | [timers](soc/timers.md), [i2c](soc/i2c.md): *read* and *run*; the repeated start is untried | RAM: the app `check` of the [SDK](../../sdk/README.md); then a read of three registers at once, and a start without a stop before it |
 | What does timer source B do? Does the count go beyond 16 bits? | [timers](soc/timers.md) | RAM: a free timer (5 to 7) against timer 3, for each value of source B; then a preload of `0xFFF0`, to see whether it overflows at `0x10000` |
 | Do the time bases work as described? | *read* | RAM: start one with its interrupt off, watch bit 15 |
+| Does the board have the card's other three data wires, on `IOC13` to `IOC15`? | the stock firmware uses one ([sd](soc/sd.md)); `IOC13` is perhaps an output of the screen | Bench first: continuity from the socket's contacts 1, 8 and 9 to the chip's pins 19 to 21. Not by trying: the card would drive `IOC13` too |
+| Does our card driver work after the stock firmware, and at 36 MHz? | [sd](soc/sd.md): it follows the stock firmware, *run* only | RAM: an app that reads the first MiB twice, compares, and prints clock and speed |
 | Which IRQ wins when several wait? | the emulator: the lowest | RAM: mask all, raise two timers' flags, read `0xD0100028` |
 | Source of IRQ `0x27` | [interrupts](soc/interrupts.md) | RAM: mask all, read the pending number while each part is used |
 | Are +0x8, +0xC and +0x10 of a port what the *SDK* says? What does each attribute give? | [gpio](soc/gpio.md) | RAM and bench: on a pin that goes nowhere (to be found first), the eight settings, with a meter and a 10 kΩ resistor to each supply |
@@ -38,24 +50,27 @@ it** (queues, flags): look at its page first.
 | How do the scalers interpolate? Does Cb come before Cr in packed 4:2:0? | [scaler](soc/scaler.md): *guesses* | RAM: scale a small picture of known pixels on `SCALER1`, in each format and with both outputs |
 | Does the alarm switch the camera on? Does it keep to its weekdays, and ring again the next day? | the code says no to all three ([clocks-power](soc/clocks-power.md#switching-off-and-on-again), [emulator](../../emulator/README.md#date-and-time)) | Owner: in Tool, Alarm clock, set an alarm two minutes ahead for today, switch off, wait; then one for another weekday, camera on; then leave it on until the same time the next day |
 | Does the power key restart a camera that was switched off on its charger, when the charger came while it was on? | yes when it was off as the charger came (*seen*, [clocks-power](soc/clocks-power.md#switching-off-and-on-again)); in the other case the emulator says no: another task still feeds the watchdog every 0.3 s, so it depends on the period | Owner: camera on, plug in the charger, switch off, press the key for a second |
-| Does `R_RANDOM0` change by itself, and has it 16 bits or more? | [display](soc/display.md): *inferred* | Word: read `0xD0500380` ten times |
 | Do all the registers of the power unit survive a power-off? | its time does, and starts from 0 when the battery has been unplugged (*seen*, [clocks-power](soc/clocks-power.md#power-unit)) | RAM: read the signature after a power-off, and after the battery was unplugged |
 | What do bits 1, 2 and 5 of `0xD0000068` mean? | a second power key (*SDK*), the charger (*inferred*), unknown; `0x24` with USB in, `0x25` with the power button held too | USB off: a program that keeps the reading in RAM |
 | What is bit 15 of `R_SYSTEM_PLLEN`? | set on the camera, not in the emulator | Code first: who writes it. RAM: write it 0 and read it back, without a change of the other bits |
 | What do `0xC0150000`'s words mean? | [memory-map](soc/memory-map.md#peripherals): two are not 0 | Code first: what the BootROM does with them |
 | How many pictures a second does the sensor give, and what do the image processor's other registers do? | [camera-input](soc/camera-input.md): 30 is a *guess* | A video made by the camera; then RAM, with the sensor on: count bit 4 of `0xD0800164` |
-| Does the image converter turn the picture, and what are its modes? | *inferred* | RAM: a small picture converted in each of the modes 0 to 6 |
+| Do endpoints 8 to 11 work, and do they take data while endpoints 1 and 2 are in use? | [usb](soc/usb.md#endpoints): code that nothing calls; the queues of 8 and 9 answer | RAM: the SDK's `usb_serial` example, which receives on 9 and sends on 1; type into the port and look for the echo |
+| Which requests does the USB controller answer without the program, and does the program see their set-up packets too? | [usb](soc/usb.md#what-the-controller-answers-by-itself): *inferred* from what the two programs leave out | RAM: a program that keeps every set-up packet and every flag of `rSTANDARD_REQ_IF`, read back over the serial port |
+| What tells `SET_CONFIGURATION` 0 from 1? | bit 6 of `rUDC_STATUS` (*SDK*); neither program looks | The same program: select configuration 0 from the computer, read the register |
+| Does a bulk pipe switch itself off after each packet? | *SDK* (name of a bit) | RAM: receive on endpoint 9, leave the packet for 100 ms while the computer sends more, count what is lost |
+| Does the USB stall of endpoint 0 end by itself, and does `rUDC_STALL_CTRL` read back? | *inferred*; the emulator: yes, and it reads 0 (*guess*) | RAM: refuse a request, read the register, then ask for a descriptor |
+| Does the computer see the disconnection when a program takes over from the stock firmware? | [usb](soc/usb.md#start-connect-disconnect): *read* | RAM: start any app of the SDK with the disk mounted; the disk must go, and the computer's log tell of it |
+| Does the stock firmware start from a copy made in RAM by a program, without a reset of the chip? | *run*: [usb](soc/usb.md#restart-with-a-computer-on-the-cable). The emulator's peripherals may be more patient with a second start than the real ones | RAM: the `usb_serial` example; `stty -f /dev/cu.usbmodem... 1200` on the computer; the disk must come back |
 
 ## Camera
 
 | Question | What is known | Test |
 |---|---|---|
-| Is external line 0 the panel's tearing-effect output, and at what rate? | the emulator: 60 Hz, a *guess* | RAM: count its flag in `0xD0100020` for a second |
 | Which parts of the panel's set-up are needed, and in which state is it at power-on? | [screen](camera/screen.md#the-panel): asleep, off and not inverted, a *guess* | RAM: `0x01`, then the stock table with one command less at a time, and a picture after each |
 | Does the panel take a command while a picture is being sent? Is it black after `0x28`? | the emulator: no, and yes, both *guesses* | RAM: `0x21` 5 ms after a start, then `0x2C` and a picture; `0x28` for a second, with the light on |
 | Does mode `0xC` of `R_TFT2_CTRL` send pictures without end, and set bit 19 for each? How is it stopped? | *SDK* (name); the emulator: yes, and by any other write, *guesses* | RAM: start it, count bit 19 of `R_PPU_IRQ_STATUS` for a second, then write `0x20D4` |
 | Does the controller send commands itself, in modes `0x8` and `0xA`? | [display](soc/display.md): *read*, untried | RAM: `0x21` and `0x2C` that way |
-| What does a start do while a picture is being sent? | the emulator ignores it, a *guess* | RAM: start twice, 5 ms apart, and time bit 19 of `R_PPU_IRQ_STATUS` |
 | Is the pad `TX` the chip's serial output, at 115200 bauds? | [uart](soc/uart.md) | Bench: oscilloscope on the pad at power-up |
 | Which bits awaken the image sensor? | [board](camera/board.md#image-sensor): `0x2900`, `0x4800` and `0x19` in three registers, together (*seen*) | RAM, after a restart without opening Camera: the same with one bit less at a time; a restart after each success |
 | Which voltage does each battery step stand for? | [keys](camera/keys.md#battery) | Bench: meter on the battery while the ADC is read, at several charges |

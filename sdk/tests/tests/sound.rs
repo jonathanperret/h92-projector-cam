@@ -1,5 +1,5 @@
 //! The example `sound`: what comes out of the converter.
-use h92_app_tests::{amplitude, elf, frequency, heard, section, App};
+use h92_app_tests::{App, amplitude, elf, frequency, heard, section};
 use h92emu::cpu::Memory;
 
 const RATE: f64 = 16_000.0;

@@ -1,4 +1,7 @@
 //! Runs an example app in the emulator, for the tests in `tests/`.
+mod camera;
+pub use camera::*;
+
 use h92emu::machine::{Machine, Stop};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -44,7 +47,7 @@ pub fn elf(example: &str, mute: bool) -> Vec<u8> {
         .join("armv4t-none-eabi/release/examples");
     std::fs::read(sdk().join(examples).join(example)).unwrap()
 }
-fn dump(name: &str) -> Vec<u8> {
+pub(crate) fn dump(name: &str) -> Vec<u8> {
     std::fs::read(sdk().join("../dumps").join(name)).unwrap()
 }
 

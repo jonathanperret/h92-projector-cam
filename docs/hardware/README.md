@@ -61,6 +61,8 @@ nothing to the flash without explicit permission.
 
 [examples](examples.md): small programs that ran on the camera, with their results.
 
+[coverage](coverage.md): what is covered and what is not, by what an app needs and by peripheral.
+
 [open-questions](open-questions.md): what is not known, and the test that would settle it.
 
 ## How things are written

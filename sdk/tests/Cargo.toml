@@ -1,18 +1,26 @@
+[workspace]
+
 [package]
 name = "h92-app-tests"
+description = "Tests of the SDK on the computer: apps in the emulator"
 version = "0.1.0"
-edition = "2021"
-description = "Runs the example apps in the emulator"
+edition = "2024"
 publish = false
 
+[lib]
+bench = false
+
 [dependencies]
+fatfs = { version = "0.3.6", default-features = false, features = ["std", "alloc"] }
 h92emu = { path = "../../emulator" }
+
+[dev-dependencies]
+fat = { path = "../fat" }
 
 [lints.clippy]
 all = "deny"
 
-# Unoptimised, the emulator is too slow.
 [profile.test]
 opt-level = 2
-
-[workspace]
+[profile.dev]
+opt-level = 2

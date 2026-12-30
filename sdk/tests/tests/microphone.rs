@@ -1,5 +1,5 @@
 //! The example `microphone`: the emulator's room has a tone of 1000 Hz.
-use h92_app_tests::{frequency, heard, App};
+use h92_app_tests::{App, frequency, heard};
 
 const OK: u32 = 1;
 const PACE: u32 = 0xD000_0070;
