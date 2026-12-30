@@ -1,0 +1,18 @@
+[package]
+name = "h92-app-tests"
+version = "0.1.0"
+edition = "2021"
+description = "Runs the example apps in the emulator"
+publish = false
+
+[dependencies]
+h92emu = { path = "../../emulator" }
+
+[lints.clippy]
+all = "deny"
+
+# Unoptimised, the emulator is too slow.
+[profile.test]
+opt-level = 2
+
+[workspace]

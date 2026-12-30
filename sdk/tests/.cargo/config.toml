@@ -1,0 +1,6 @@
+# These tests run on the computer. The lists of ../../.cargo/config.toml stay in force, so `std` joins them.
+[build]
+target = "host-tuple"
+
+[unstable]
+build-std = ["std"]
