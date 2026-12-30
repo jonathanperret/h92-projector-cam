@@ -2,6 +2,7 @@
 use crate::cpu::Memory;
 use crate::log::{AccessLog, Model};
 use crate::periph::cdsp::Cdsp;
+use crate::periph::converter::upright;
 use crate::periph::usb::{Copy, In};
 use crate::periph::{pins, Dma, End, Peripherals};
 use crate::scene::Scene;
@@ -21,6 +22,8 @@ pub struct Bus {
     pub per: Peripherals,
     pub log: AccessLog,
     pub screen: Screen,
+    /// Why the last picture that was sent did not get to the panel, if so
+    pub refused: Option<&'static str>,
     /// What the camera looks at
     pub scene: Scene,
     /// Set by the machine before each instruction, for the log
@@ -28,34 +31,64 @@ pub struct Bus {
     pub step: u64,
 }
 
-/// The last picture that went to the display, RGB565
-#[derive(Default)]
+pub const SCREEN_WIDTH: usize = 320;
+pub const SCREEN_HEIGHT: usize = 240;
+
+/// What the panel shows, upright, RGB565. Its light is not in it: see `pins::BACKLIGHT`.
 pub struct Screen {
     pub width: usize,
     pub height: usize,
     pub pixels: Vec<u8>,
-    /// How many pictures there have been
+    /// How many pictures the panel has taken
     pub count: u64,
+    /// How many times `pixels` may have changed: by a picture, or by a command to the panel
+    pub changes: u64,
+    /// The panel's memory: its last picture, also while it is off
+    memory: Vec<u8>,
+}
+
+impl Default for Screen {
+    fn default() -> Self {
+        let black = vec![0; 2 * SCREEN_WIDTH * SCREEN_HEIGHT];
+        Screen {
+            width: SCREEN_WIDTH,
+            height: SCREEN_HEIGHT,
+            pixels: black.clone(),
+            count: 0,
+            changes: 0,
+            memory: black,
+        }
+    }
 }
 
 impl Screen {
     pub fn ppm(&self) -> Vec<u8> {
         let mut out = format!("P6 {} {} 255\n", self.width, self.height).into_bytes();
-        out.extend(self.rgba().chunks(4).flat_map(|p| [p[0], p[1], p[2]]));
+        out.extend(self.rgb());
         out
     }
-    pub fn rgba(&self) -> Vec<u8> {
-        let wide = |v: u16, bits: u32| (v as u32 * 255 / ((1 << bits) - 1)) as u8;
-        self.pixels
-            .as_chunks()
-            .0
-            .iter()
-            .flat_map(|p| {
-                let v = u16::from_le_bytes(*p);
-                [wide(v >> 11, 5), wide(v >> 5 & 63, 6), wide(v & 31, 5), 255]
-            })
-            .collect()
+    /// Red, green, blue, a byte each, line by line from the top left
+    pub fn rgb(&self) -> Vec<u8> {
+        let rgba = self.rgba();
+        rgba.chunks(4).flat_map(|p| [p[0], p[1], p[2]]).collect()
     }
+    /// The same for one pixel
+    pub fn pixel(&self, x: usize, y: usize) -> [u8; 3] {
+        assert!(x < self.width && y < self.height, "no pixel ({x}, {y})");
+        let at = 2 * (y * self.width + x);
+        let [r, g, b, _] = rgba([self.pixels[at], self.pixels[at + 1]]);
+        [r, g, b]
+    }
+    pub fn rgba(&self) -> Vec<u8> {
+        let pixels = self.pixels.as_chunks().0;
+        pixels.iter().flat_map(|p| rgba(*p)).collect()
+    }
+}
+
+fn rgba(rgb565: [u8; 2]) -> [u8; 4] {
+    let wide = |v: u16, bits: u32| (v as u32 * 255 / ((1 << bits) - 1)) as u8;
+    let v = u16::from_le_bytes(rgb565);
+    [wide(v >> 11, 5), wide(v >> 5 & 63, 6), wide(v & 31, 5), 255]
 }
 
 enum Place {
@@ -80,6 +113,7 @@ impl Bus {
             per,
             log: AccessLog::default(),
             screen: Screen::default(),
+            refused: None,
             scene: Scene::default(),
             pc: 0,
             step: 0,
@@ -209,7 +243,10 @@ impl Bus {
             ((1u32 << (8 * n)) - 1) << sh
         };
         let w = self.per.latched(a & !3) & !mask | v << sh & mask;
-        let model = self.per.write(a & !3, w, mask, self.step);
+        let mut model = self.per.write(a & !3, w, mask, self.step);
+        if self.per.display.begun && !self.send_picture() {
+            model = Model::Unmodelled;
+        }
         self.log.add(self.step, self.pc, a, n as u8, true, v, model);
         if let Some(r) = self.per.remap.take() {
             self.sdram_at_0 = r;
@@ -217,14 +254,12 @@ impl Bus {
         while let Some(d) = self.per.dma_request.pop() {
             self.dma(d);
         }
-        if let Some((from, w, h)) = self.per.conv.started.take() {
-            let (width, height) = (w as usize, h as usize);
-            self.screen = Screen {
-                width,
-                height,
-                pixels: self.peek(from, 2 * width * height),
-                count: self.screen.count + 1,
-            };
+        if let Some(c) = self.per.conv.started.take() {
+            let source = self.peek(c.from, 2 * c.width * c.height);
+            self.poke(c.to, &c.turned(&source));
+        }
+        if std::mem::take(&mut self.per.panel.changed) {
+            self.show();
         }
         if let Some((from, len)) = self.per.spifc.write_from.take() {
             // From the internal RAM the controller gets zeros (seen: tools/write_flash.py's first trial)
@@ -238,6 +273,41 @@ impl Bus {
         if a >> 16 == 0xd110 {
             self.usb_transfer();
         }
+    }
+
+    /// The display controller begins a picture: the panel gets it from the frame buffer. False if it cannot take it.
+    /// GUESS: the whole picture is read at that moment.
+    fn send_picture(&mut self) -> bool {
+        self.per.display.begun = false;
+        let at = self.per.display.source;
+        let len = 2 * SCREEN_WIDTH * SCREEN_HEIGHT;
+        let in_ram = matches!(self.place(at), Place::Sdram(o) if o + len <= SDRAM_SIZE);
+        self.refused = if in_ram {
+            let display = self.per.display.trouble();
+            display.or_else(|| self.per.panel.trouble())
+        } else {
+            Some("R_TV_FBI_ADDR is not in the SDRAM")
+        };
+        if self.refused.is_some() {
+            return false;
+        }
+        self.screen.memory = upright(&self.peek(at, len), SCREEN_WIDTH, SCREEN_HEIGHT);
+        self.screen.count += 1;
+        self.show();
+        true
+    }
+
+    /// Makes what is seen from the panel's memory and state.
+    fn show(&mut self) {
+        let s = &mut self.screen;
+        s.changes += 1;
+        s.pixels = match self.per.panel.shows() {
+            Some(inverted) => {
+                let turn = if inverted { 0xff } else { 0 };
+                s.memory.iter().map(|b| b ^ turn).collect()
+            }
+            None => vec![0; s.memory.len()],
+        };
     }
 
     /// What the projector shows, if it is on: its panel gets the same pictures as the screen (see `pins`).
@@ -270,6 +340,9 @@ impl Bus {
     #[cold]
     fn memory_work(&mut self) {
         let due = std::mem::take(&mut self.per.memory_work);
+        if due & 1 << 6 != 0 && self.per.display.begun {
+            self.send_picture();
+        }
         if due & 1 << 4 != 0 {
             self.camera_frame();
         }

@@ -290,10 +290,14 @@ pub extern "C" fn h92_sound_rate() -> u32 {
     })
 }
 
-/// How many pictures went to the display since power-on
+/// How many times the picture on the display may have changed since power-on
 #[no_mangle]
 pub extern "C" fn h92_pictures() -> u32 {
-    with(|w| w.machine.as_ref().map_or(0, |m| m.bus.screen.count as u32))
+    with(|w| {
+        w.machine
+            .as_ref()
+            .map_or(0, |m| m.bus.screen.changes as u32)
+    })
 }
 
 /// What is lit: bit 0 the screen, bit 1 the projector, which shows the same picture; bits 2 and 3 the blue and the red
