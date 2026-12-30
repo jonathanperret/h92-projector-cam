@@ -99,6 +99,12 @@ endian, ARM, linked at address 0, whose vectors come first. Its segments are cop
   144 MHz, watchdog on, panel set up. [load.s](../tools/ram/load.s), the loader for the camera,
   leaves the same state.
 
+The page runs apps the first way, with its "App…" button, and the key that switches the camera on is
+not passed to the app. When the app restarts the chip, as one of the SDK does at its end, the stock
+firmware starts; with the power key not held, it switches the camera off. The page goes on with the
+app at the next start, until "Stock firmware" is chosen. An app that never waits for an interrupt
+may run slower than on the camera: only the time spent waiting is skipped.
+
 The power key counts as held until `--release-power`. When a picture that was sent is not shown, a
 line at the end says why. The cache is not modelled: a program that forgets it works here and may
 fail on the camera.
