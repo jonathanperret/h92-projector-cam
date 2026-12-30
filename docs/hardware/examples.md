@@ -42,6 +42,7 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [cost](#cost-of-an-access) | The same less 1 cycle for each load and 3 for the multiplication; 6 a turn for the empty loop | **Read that hits 3 cycles, that misses 20.6, past the cache 19.4; write 2, past the cache 8; internal RAM and timer 8** |
 | [single, tags, writeback, lock](#the-cache-more-of-it) | The same, corrected after the camera | **Only a hit is a use of the way, not a word fetched ahead; an invalid tag holds the page of the program that invalidated it; write back works, without write-allocate; a locked line stays until its range is invalidated** |
 | [cost2, window, sram, flashcache](#the-cache-more-of-it) | The same costs, less 1 cycle for each load, but for the flash, which is not modelled as slow | **Internal RAM: write 7, fetch 6; flash 610, a line of it 860**; a second read soon after the first takes 560 |
+| [readahead](#readahead-the-flash-after-a-first-word) | The addresses and the waits, each checked; the flash is not modelled as slow | Not yet run on the camera |
 | [counters, buffer](#the-cache-more-of-it) | Neither has a model | **Writes count, accesses past the cache do not; 11 writes in a row at 2 cycles, then 5 each** |
 | [sensor](#sensor-which-image-sensor-is-it) | The same, corrected after the camera | Registers `0x09` to `0x0B`: `0x01`, `0x08`, `0x48`, a JX-H63P |
 | [projector](#projector-lamp-and-fan) | `IOC6` at 1 for 0.2000 s, then 1.0000 s | The same times; **the lamp lights, the fan turns, and the USB logo is projected** |
@@ -77,6 +78,7 @@ python3 tools/examples.py cache cost   # the same; the first opens the cache's t
 python3 tools/examples.py replace      # the same
 python3 tools/examples.py single tags counters cost2 buffer window  # more on the cache
 python3 tools/examples.py sram writeback flashcache lock            # the same
+python3 tools/examples.py readahead    # the same; only reads the flash, two words at a time
 python3 tools/tear.py                  # tear: 3 rounds of 8 s to watch; --projector for its panel
 python3 tools/ram/build.py             # after a change in a .s file
 ```
@@ -667,3 +669,37 @@ every value means.
 twice, each time with the same result or within some cycles. The meaning of the numbers is on the
 page of the [cache](soc/clocks-power.md#cache). In `counters`, the 87 hits of the first loop for 88
 accesses are a miss of the measuring code itself, so each number of hits after it is 1 too high.
+
+## readahead: the flash after a first word
+
+Why does a second read of the same word of the flash, just after the first,
+[take longer than it](soc/clocks-power.md#cache)? Two causes are possible, or both: the CPU gets its
+word before the line fill ends, and the flash controller reads further than it was asked. **Not yet
+run on the camera.** [readahead.s](../../tools/ram/examples/readahead.s)
+
+```asm
+        ldr     r0, [r4, #UPCOUNT]
+        ldr     r1, [r7]                @ a line that the cache does not have
+        ldr     r1, [r4, #UPCOUNT]
+1:      subs    r12, r12, #1            @ the wait, 4 cycles a turn
+        bpl     1b
+        ldr     r2, [r4, #UPCOUNT]
+        ldr     r3, [r9]                @ the second read
+        ldr     r3, [r4, #UPCOUNT]
+```
+
+- **Two reads**, with a wait from 4 to 1988 cycles between them, in steps of 32. Through the cache,
+  the second is of the same word, of the last one of the line, or of the first one of the next line;
+  through `0xB0000000`, of the next word, or of one `0x10000` further.
+- **32 reads in a row** through `0xB0000000`: the same word, words upwards, downwards, 16 bytes
+  apart, `0x1C710` bytes apart.
+
+Each point has a line that the cache does not have, after 5120 cycles without a read of the flash.
+Timer F counts, at half the CPU's clock.
+
+| Result | What it would mean (*inferred*) |
+|---|---|
+| The second read of the line gets shorter by as much as the wait gets longer, down to 12 | The CPU gets its word before the line fill ends |
+| It stays as long up to some wait, and is then 12 at once | It does not wait for the line fill, but asks the flash again |
+| Reads upwards through `0xB0000000` take clearly less than words far apart; after a long wait the next word, or the next line, takes less than a first read | The controller reads ahead |
+| All five orders take the same, and so does the next line after a long wait | It does not |

@@ -375,6 +375,125 @@ fn modes() {
     assert_eq!(e.ask(0)[0], 0x11);
 }
 
+/// Which words of the flash readahead.s reads, how long after one another, and from a line that the cache has or not. The
+/// time of a read of the flash is not modelled: on the camera it is some 610 cycles. The rest is put back, and nothing
+/// is written to the flash controller.
+#[test]
+fn readahead() {
+    const TIMER_F: u32 = 0xc002_00a0;
+    const CFG: u32 = R_CACHE_CTRL + 4;
+    /// Of the loads from the flash: the address, the cycle without the time of accesses, whether the cache had the line
+    fn watch(e: &mut Example, arg: u32) -> ([u32; 7], Vec<(u32, u64, bool)>, u64) {
+        let (mut reads, mut off, mut cycle) = (vec![], 0, 0);
+        let r = e.ask_and(arg, |m| {
+            cycle += CYCLES_PER_INSTRUCTION;
+            off += (m.cpu.cpsr() & 0xc0 == 0xc0) as u64 * CYCLES_PER_INSTRUCTION;
+            let pc = m.cpu.pc();
+            let w = m.bus.peek32(pc);
+            // ldr with an offset of 0, as all reads of the flash here
+            if w & 0x0ff0_0fff != 0x0590_0000 {
+                return;
+            }
+            let a = m.cpu.reg(w as usize >> 16 & 15);
+            if !matches!(a >> 28, 3 | 0xb) {
+                return;
+            }
+            m.bus.write32(CFG, 4);
+            let tag = |w: u32| m.bus.read32(0xf700_0000 + w * 0x10_0000 + (a & 0xff0));
+            let held = (0..4).map(tag).any(|t| t == 1 << 19 | (a >> 12 & 0x3_ffff));
+            m.bus.write32(CFG, 0);
+            reads.push((a, cycle, held));
+        });
+        (r, reads, off)
+    }
+    let mut e = Example::new("readahead");
+    let size = std::fs::metadata(image::dumps_dir().join("../tools/ram/examples/readahead.bin"));
+    assert!(size.unwrap().len() <= 0x800); // the lines under test are in the sets after it
+    let cpsr = e.m.cpu.cpsr();
+    e.m.cpu.set_cpsr(cpsr & !0xc0);
+    assert_eq!(e.ask(0)[0], 0x12);
+    free_flash(&mut e);
+    e.m.bus.per.write(TIMER_F + 8, 0x1234, !0, e.m.cpu.steps);
+    let memory = e.m.bus.peek(0, 0x80_0000);
+    e.m.bus.log.entries.clear();
+    let mut before = 0;
+    for (kind, further) in [0, 12, 16, 4, 0x1_0000].into_iter().enumerate() {
+        for n in [0, 1, 8, 200, 496, 1000] {
+            let (r, reads, off) = watch(&mut e, (kind as u32) << 16 | n);
+            println!("readahead {kind}, {n}: {r:?}, interrupts off for {off} cycles");
+            assert_eq!((r[0], reads.len()), (1, 4));
+            assert!(off < 72_000);
+            for (i, two) in reads.chunks(2).enumerate() {
+                let (first, second) = (two[0], two[1]);
+                let window = if kind < 3 { 3 } else { 0xb };
+                assert_eq!((first.0 >> 28, first.0 & 0x800), (window, 0x800));
+                assert_eq!(second.0, first.0 + further);
+                assert_ne!(first.0, before);
+                before = first.0;
+                // The cache has the line of the first read at the second, and no other
+                assert_eq!((first.2, second.2), (false, kind < 2));
+                // From read to read: the loop, and three instructions more
+                assert_eq!(second.1 - first.1, 4 * (n as u64 + 1) + 6);
+                // The program's own measure of the wait: the loop, and one read of the timer, 7 cycles
+                let waited = r[2 + 3 * i];
+                assert!(waited.abs_diff(4 * (n + 1) + 7) <= 1, "{waited} for {n}");
+                assert!(r[1 + 3 * i] <= 40 && r[3 + 3 * i] <= 40, "{r:?}");
+            }
+            assert!(reads[2].1 - reads[1].1 > 5000);
+        }
+    }
+    for (order, step) in [0, 4, -4, 16, 0x1_c710].into_iter().enumerate() {
+        let (r, reads, off) = watch(&mut e, 0x5_0000 | order as u32);
+        println!("readahead, order {order}: {r:x?}, interrupts off for {off} cycles");
+        assert_eq!((r[0], reads.len()), (1, 64));
+        // The camera takes some 610 cycles more for each of the 64
+        assert!(off + 64 * 610 < 72_000);
+        for (row, start) in reads.chunks(32).zip([0xb001_0000u32, 0xb004_0000]) {
+            for (i, x) in row.iter().enumerate() {
+                assert_eq!(x.0, start.wrapping_add_signed(step * i as i32));
+                assert!(x.0 < 0xb080_0000);
+            }
+        }
+        assert!(reads[32].1 - reads[31].1 > 5000);
+        // The loop's own time is right: a read of the flash takes no time here
+        assert!((r[1].abs_diff(r[3])).max(r[2].abs_diff(r[3])) < 32 * 30);
+    }
+    // Written: timer F, and of the cache the commands only, but for the watch above
+    let mut a = written_by_program(&e.m);
+    a.retain(|a| *a != CFG);
+    println!("written: {a:x?}");
+    assert!(a.iter().all(|a| [
+        TIMER_F,
+        TIMER_F + 8,
+        R_CACHE_CTRL + 0x10,
+        R_CACHE_CTRL + 0x18
+    ]
+    .contains(a)));
+    assert_eq!((e.reg(TIMER_F), e.reg(TIMER_F + 8)), (0, 0x1234));
+    assert_eq!(e.m.bus.read32(R_CACHE_CTRL), 3);
+    assert_eq!(e.m.cpu.cpsr() & 0xc0, 0);
+    // The memory: only the stack, the state of the USB code and the answer have changed
+    let now = e.m.bus.peek(0, 0x80_0000);
+    let answer = CODE + 0x90..CODE + 0xc0;
+    let own = |a: u32| (0x3d_ff00..0x3e_0000).contains(&a) || (ST..ST + 0x5c).contains(&a);
+    for (a, _) in (0u32..)
+        .zip(memory.iter().zip(&now))
+        .filter(|(_, (x, y))| x != y)
+    {
+        assert!(own(a) || answer.contains(&a), "{a:#x}");
+    }
+
+    for arg in [1001, 0x5_0005, 0x6_0000, 0xff_ffff] {
+        assert_eq!(e.ask(arg)[0], 0x10);
+    }
+    e.m.bus.write32(CFG, 1);
+    assert_eq!(e.ask(0)[0], 0x11);
+    e.m.bus.write32(CFG, 0);
+    e.m.bus.per.write(TIMER_F, 0x2061, !0, e.m.cpu.steps);
+    assert_eq!(e.ask(0)[0], 0);
+    assert_eq!(e.reg(TIMER_F) & 0x7fff, 0x2061);
+}
+
 /// A program put in memory by something else than the CPU at its own address runs as it was before, if that was in the
 /// cache. Reads of other addresses in the same set help only if each hits too: the line fills of single reads all replace
 /// the same way. `flush` in ../tools/run_ram.py reads each address twice for this.
