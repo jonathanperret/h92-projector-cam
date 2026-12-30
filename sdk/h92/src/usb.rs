@@ -260,6 +260,9 @@ pub(crate) fn print(args: Arguments) {
 /// After a plain restart with a cable in, the stock firmware switches the camera off unless the power key is held. So
 /// this copies it from the flash to the memory, as the BootROM does, and has it start as if the key were held. The flash
 /// is only read. If the flash holds another program, the chip restarts.
+///
+/// The computer gets the disk if a card is in, however long the card takes to be ready; without a card, the webcam, which
+/// takes no app. With the feature `mute`, the stock firmware leaves out the sounds of its menus and of its start.
 pub fn restart_to_loader() -> ! {
     disconnect();
     #[cfg(target_os = "none")]

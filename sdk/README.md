@@ -204,7 +204,9 @@ printed text are kept.
 
 **The next app, without touching the camera**: open the port at 1200 bauds and close it
 (`stty -f /dev/cu.usbmodem... 1200`), and the stock firmware's disk comes back, ready to be sent
-another app. Tested in the emulator only.
+another app. A card must be in: without one the stock firmware is a webcam, which takes no app. If
+the app was built with `mute`, the stock firmware starts without its sounds.
+Tested in the emulator only.
 
 The camera identifies itself as `1209:0001`, which [pid.codes](https://pid.codes/1209/0001/) keeps for
 tests of one's own. A device that is given to others needs an identity of its own.

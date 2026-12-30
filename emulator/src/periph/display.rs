@@ -26,10 +26,28 @@ const PICTURES: u32 = 12;
 const PICTURE: u32 = 13;
 /// Bit 13 of +0x2C0, for a bus of 8 bits (inferred, 0x16040)
 const NARROW: u32 = 1 << 13;
-/// GUESS: refreshes of the panel per second
-const REFRESH: u64 = 60;
+/// Microseconds between two refreshes of the panel: 49.76 a second (seen, docs/hardware/examples.md, refresh)
+const REFRESH_US: u64 = 20_097;
 /// A picture is sent in 16.04 ms at a CPU clock of 144 MHz (seen, the same example)
 const SEND_US: u64 = 16_040;
+/// Where there is no register, first and last (seen: reading one gives the value read just before in the block)
+const HOLES: [(u32, u32); 15] = [
+    (0x0, 0xdc),
+    (0xe4, 0xe4),
+    (0xec, 0xec),
+    (0x100, 0x100),
+    (0x108, 0x174),
+    (0x190, 0x1c8),
+    (0x1d0, 0x1d0),
+    (0x1d8, 0x1dc),
+    (0x1e8, 0x1ec),
+    (0x200, 0x234),
+    (0x2b8, 0x2bc),
+    (0x310, 0x35c),
+    (0x374, 0x378),
+    (0x39c, 0x39c),
+    (0x3f0, 0x3fc),
+];
 
 #[derive(Default)]
 pub struct Display {
@@ -52,6 +70,8 @@ pub struct Display {
     /// Clock cycles since power-on, and random numbers given
     clock: u64,
     given: u64,
+    /// The value last read in the block
+    last: u32,
 }
 
 impl Display {
@@ -59,9 +79,10 @@ impl Display {
     pub fn advance(&mut self, cycles: u64, hz: u64) -> bool {
         self.refresh += cycles;
         self.clock += cycles;
-        let edge = self.refresh >= hz / REFRESH;
+        let period = hz * REFRESH_US / 1_000_000;
+        let edge = self.refresh >= period;
         if edge {
-            self.refresh = 0;
+            self.refresh %= period;
         }
         if let Some(t) = &mut self.elapsed {
             *t += cycles;
@@ -92,7 +113,7 @@ impl Display {
             None
         }
     }
-    /// GUESS: 15 bits, evenly spread. The stock firmware divides the number as a signed one (0x97434) and uses the
+    /// 15 bits (seen), evenly spread (a GUESS). The stock firmware divides the number as a signed one (0x97434) and uses the
     /// remainder
     /// as a place in a table, so bit 31 cannot be set; it also takes the low 16 bits as signed (0x9454C). Here the
     /// number depends on the time and on how many came before, so the same run gives the same numbers.
@@ -104,7 +125,16 @@ impl Display {
         v = (v ^ v >> 27).wrapping_mul(0x94d0_49bb_1331_11eb);
         (v >> 49) as u32
     }
-    pub fn read(&mut self, o: u32) -> Option<(u32, Model)> {
+    /// `old` is the value last written there.
+    pub fn read(&mut self, o: u32, old: u32) -> Option<(u32, Model)> {
+        if HOLES.iter().any(|(a, b)| (*a..=*b).contains(&o)) {
+            return Some((self.last, Model::Modelled));
+        }
+        let r = self.register(o);
+        self.last = r.map_or(old, |(v, _)| v);
+        r
+    }
+    fn register(&mut self, o: u32) -> Option<(u32, Model)> {
         match o {
             0x188 => Some((self.enable, Model::Modelled)),
             0x18c => Some((self.status, Model::Modelled)),
@@ -124,7 +154,7 @@ impl Display {
             0x2c0 => {
                 let mode = v >> 4 & 15;
                 let pictures = v & START != 0 && matches!(mode, PICTURES | PICTURE);
-                // GUESS: a start during a picture is ignored
+                // A start during a picture is ignored (seen)
                 if pictures && self.elapsed.is_none() {
                     self.elapsed = Some(0);
                     self.begun = true;
@@ -146,5 +176,24 @@ impl Display {
     }
     pub fn pending(&self) -> bool {
         self.status & self.enable != 0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_register_gives_the_value_read_before() {
+        let mut d = Display::default();
+        d.write(0x1e0, 0x2012_cfc0);
+        d.write(0x2c4, 0xef);
+        for (o, v) in [(0x1e0, 0x2012_cfc0), (0x2c4, 0xef)] {
+            assert_eq!(d.read(o, 0).unwrap().0, v);
+            assert_eq!([0, 0x1c8, 0x3fc].map(|o| d.read(o, 5).unwrap().0), [v; 3]);
+        }
+        // A register that is not modelled keeps what was written, and counts as read too
+        assert!(d.read(0x1fc, 0xff).is_none());
+        assert_eq!(d.read(0x140, 0).unwrap().0, 0xff);
     }
 }

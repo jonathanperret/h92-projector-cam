@@ -1,5 +1,5 @@
 //! The USB driver and the serial port, with the emulator's computer at the other end of the cable.
-use h92_app_tests::{Camera, SECOND, elf};
+use h92_app_tests::{Camera, SECOND, elf, stock_firmware};
 use h92emu::cardimage;
 use h92emu::computer::{Device, Failure, Speed};
 use h92emu::image::{dumps_dir, load};
@@ -8,6 +8,7 @@ use h92emu::periph::sdc::Card;
 
 const OURS: (u16, u16) = (0x1209, 0x0001);
 const DISK: (u16, u16) = (0x1b3f, 0x8301);
+const WEBCAM: (u16, u16) = (0x1b3f, 0x2002);
 /// Endpoints of the serial port
 const IN: u8 = 0x81;
 const OUT: u8 = 9;
@@ -18,9 +19,7 @@ const fn lines(dtr: u8) -> [u8; 6] {
 }
 
 /// The stock firmware up to its home menu, with an empty card
-fn stock() -> Camera {
-    let dump = |name| load(&dumps_dir().join(name)).unwrap();
-    let mut m = Machine::from_reset(dump("bootrom.bin"), dump("flash.bin"));
+fn stock(mut m: Machine) -> Camera {
     m.bus.per.sdc.card = Some(Card::new(cardimage::with_files(&[]).unwrap()));
     m.power_key(true);
     let mut c = Camera { m };
@@ -57,11 +56,14 @@ fn after_an_unplug(c: &mut Camera, seconds: f64) -> Device {
 
 /// The stock firmware in its disk mode, then the app in its place
 fn after_the_stock_firmware() -> (Camera, Device) {
-    let mut c = stock();
+    app_after(stock_firmware(), true)
+}
+fn app_after(m: Machine, mute: bool) -> (Camera, Device) {
+    let mut c = stock(m);
     c.m.plug_in_computer();
     assert_eq!(c.m.enumerated(4.0).unwrap().id(), DISK);
     c.run(SECOND);
-    c.m.take_over(&elf("usb_serial", true)).unwrap();
+    c.m.take_over(&elf("usb_serial", mute)).unwrap();
     let d = after_an_unplug(&mut c, 3.0);
     (c, d)
 }
@@ -141,13 +143,55 @@ fn touch_for_the_next_app() {
     c.run(SECOND / 2);
     assert_eq!(c.m.bus.per.usb.host.unplugged, before);
 
-    c.m.control_out(lines(3), &[]).unwrap();
-    c.m.control_out(SET_LINE, &line_coding(1200)).unwrap();
-    c.m.control_out(lines(2), &[]).unwrap();
+    touch(&mut c);
+    c.m.take_sound();
     assert_eq!(after_an_unplug(&mut c, 8.0).id(), DISK);
+    // Started by a muted app, the stock firmware makes no sound either
+    assert!(c.m.take_sound().iter().all(|s| *s == 0));
     // And the next app
     c.m.take_over(&elf("usb_serial", true)).unwrap();
     assert_eq!(after_an_unplug(&mut c, 3.0).id(), OURS);
+}
+fn touch(c: &mut Camera) {
+    c.m.control_out(lines(3), &[]).unwrap();
+    c.m.control_out(SET_LINE, &line_coding(1200)).unwrap();
+    c.m.control_out(lines(2), &[]).unwrap();
+}
+
+/// The disk comes back with the start-up sound, and also when a random number leaves the sound out: the USB screen then
+/// opens before the card is ready.
+#[test]
+fn touch_with_and_without_the_start_up_sound() {
+    let (mut c, _) = app_after(stock_firmware(), false);
+    touch(&mut c);
+    c.m.take_sound();
+    assert_eq!(after_an_unplug(&mut c, 8.0).id(), DISK);
+    assert!(c.m.take_sound().iter().any(|s| *s != 0));
+
+    let dump = |name| load(&dumps_dir().join(name)).unwrap();
+    let copy = Machine::from_reset(dump("bootrom.bin"), dump("flash.bin"));
+    let (mut c, _) = app_after(copy, false);
+    let mut silent = 0;
+    for i in 0..12 {
+        touch(&mut c);
+        c.m.take_sound();
+        assert_eq!(after_an_unplug(&mut c, 8.0).id(), DISK, "touch {i}");
+        silent += c.m.take_sound().iter().all(|s| *s == 0) as u32;
+        c.run(SECOND / 100 * (i + 1));
+        c.m.take_over(&elf("usb_serial", false)).unwrap();
+        assert_eq!(after_an_unplug(&mut c, 3.0).id(), OURS);
+    }
+    println!("{silent} starts of 12 without the sound");
+    assert!((1..12).contains(&silent));
+}
+
+/// Without a card there is no disk, and nothing to wait for: the webcam comes.
+#[test]
+fn touch_without_a_card() {
+    let (mut c, _) = after_the_stock_firmware();
+    c.m.bus.per.sdc.card = None;
+    touch(&mut c);
+    assert_eq!(after_an_unplug(&mut c, 8.0).id(), WEBCAM);
 }
 
 /// A command to a disk, with data to the computer (`Ok(length)`) or from it: the data, and whether it worked

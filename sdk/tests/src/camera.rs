@@ -61,7 +61,7 @@ impl Camera {
     }
     /// The app takes over from the stock firmware, which has started, up to its home menu.
     pub fn taken_over(card: Option<Vec<u8>>, elf: &[u8]) -> Camera {
-        let mut m = Machine::from_reset(dump("bootrom.bin"), dump("flash.bin"));
+        let mut m = crate::stock_firmware();
         m.bus.per.sdc.card = card.map(Card::new);
         m.run(100_000_000, &[], |_| {});
         m.bus.per.sys.power = 0;

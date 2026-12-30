@@ -145,6 +145,10 @@ fn without_a_card() {
 fn with_an_empty_card() {
     let (_, flash) = dumps();
     let mut m = with_card(flash.clone(), &[]);
+    // With another flash chip, the stock firmware leaves out a sound one time in four, by R_RANDOM0 (read, 0x65B0C): then
+    // it does not wait for its start-up sound, and the home menu comes before the card is read
+    let id = image::load(&image::dumps_dir().join("flash-identity.bin")).unwrap();
+    m.bus.per.flash.set_identity(&id).unwrap();
     let out = runs_to(&mut m, "home : start", 400_000_000);
     assert!(out.contains("sdc normal"), "{out}");
     home_works(&mut m);

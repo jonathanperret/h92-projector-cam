@@ -276,15 +276,30 @@ impl Wrapped {
 const FLASH: *const u32 = 0xB000_0000 as *const u32;
 const IMAGE_AT: usize = 0x200;
 const IMAGE_SIZE: usize = 0xB_5400;
-/// "Go on if the power key is held", at the place where the firmware decides to stay on; and the same without the
-/// question
-const DECISION: usize = 0x2_02B0;
-const IF_HELD: u32 = 0x1A00_0005;
-const ALWAYS: u32 = 0xEA00_0005;
+/// A word changed in the copy of the image: its place, what the flash holds there, what the copy gets
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Change(usize, u32, u32);
+/// `soc/usb.md`, "Restart with a computer on the cable"
+const CHANGES: &[Change] = &[
+    // Stay on as if the power key were held: the branch is always taken
+    Change(0x2_02B0, 0x1A00_0005, 0xEA00_0005),
+    // The USB screen takes the webcam unless the card is ready (2). While the card is being prepared (1), wait:
+    // cmp r0, #1; sub r4, r0, #2; and to the `beq` that waits for the next message
+    Change(0x2_A7E8, 0xE250_4002, 0xE350_0001),
+    Change(0x2_A7EC, 0x13A0_4001, 0xE240_4002),
+    Change(0x2_A7F0, 0xEA00_0018, 0xEA00_0017),
+];
+/// For a muted app: the player of the menus' sounds, the start-up sound included, returns 0 without playing, as it
+/// can do by itself
+const SILENT: &[Change] = &[
+    Change(0x6_5B0C, 0xE59F_0328, 0xE3A0_0000),
+    Change(0x6_5B10, 0xEB00_0745, 0xEA00_0021),
+];
 /// The chip's own memory, which the image does not touch
 const IRAM: *mut u32 = 0xF800_0000 as *mut u32;
 
-// Position-independent. r0 source, r1 end of the source, r2 the changed word, r3 its place
+// Position-independent. r0 source, r1 end of the source, r2 the changes (`Change`), r3 their end
 global_asm!(
     r#"
     .section .text.copy_and_start, "ax"
@@ -299,7 +314,10 @@ _copy_and_start:
     stmia r5!, {{r6-r9}}
     cmp r0, r1
     blo 1b
-    str r2, [r3]
+2:  ldmia r2!, {{r6-r8}}
+    str r8, [r6]
+    cmp r2, r3
+    blo 2b
     mov r5, #1
     str r5, [r4, #0x10]     @ the write buffer is empty
     mov r5, #0
@@ -318,7 +336,8 @@ pub(crate) fn start_stock_firmware() {
     // is in memory that the image does not cover.
     unsafe {
         let image = FLASH.byte_add(IMAGE_AT);
-        if image.byte_add(DECISION).read_volatile() != IF_HELD {
+        let changes = || CHANGES.iter().chain(if dac::MUTE { SILENT } else { &[] });
+        if changes().any(|c| image.byte_add(c.0).read_volatile() != c.1) {
             return;
         }
         interrupt::disable();
@@ -330,11 +349,19 @@ pub(crate) fn start_stock_firmware() {
         system::feed_watchdog();
         let code = core::ptr::addr_of!(_copy_and_start).cast::<u32>();
         let end = core::ptr::addr_of!(_copy_and_start_end).cast::<u32>();
-        for i in 0..end.offset_from(code) as usize {
+        let size = end.offset_from(code) as usize;
+        for i in 0..size {
             IRAM.add(i).write_volatile(code.add(i).read_volatile());
         }
+        let first = IRAM.add(size).cast::<Change>();
+        let mut last = first;
+        for c in changes() {
+            last.write_volatile(*c);
+            last = last.add(1);
+        }
         cache::drain();
-        let start: extern "C" fn(*const u32, *const u32, u32, usize) -> ! = core::mem::transmute(IRAM);
-        start(image, image.byte_add(IMAGE_SIZE), ALWAYS, DECISION)
+        let start: extern "C" fn(*const u32, *const u32, *const Change, *const Change) -> ! =
+            core::mem::transmute(IRAM);
+        start(image, image.byte_add(IMAGE_SIZE), first, last)
     }
 }
