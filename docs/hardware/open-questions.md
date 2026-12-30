@@ -14,7 +14,6 @@ it** (queues, flags): look at its page first.
 
 | Question | What is known | Test |
 |---|---|---|
-| Does `IOC5` drive the backlight? | [board](camera/board.md#pins): the stock firmware's `lcd`; what it does with the pin fits | RAM: set it to 0 for a second in disk mode; does the screen go dark? |
 | How long does the watchdog leave, for each period? | [clocks-power](soc/clocks-power.md#watchdog): it is on, period 5 | RAM: with interrupts off, loop without feeding it and time the restart; then again with bit 15 clear |
 
 ## Chip

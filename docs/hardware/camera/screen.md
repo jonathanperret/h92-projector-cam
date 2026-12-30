@@ -75,8 +75,11 @@ measured.
   screen, the USB logo with "SS" (*seen*, *run*).
 - With a charger (*read* only): connecting it while the projector is on, or holding the button
   later, leads to the charging mode, which starts by writing 0 to the pin.
-- After 120 s without a button, the screen's light (`IOC5`) goes out and the projector stays on; a
-  button lights the screen again.
+- After 120 s without a button (*read*, *run*), the screen's light (`IOC5`) goes out and the
+  projector stays on; a button lights the screen again (*seen*, on the USB screen).
+- **The projection without the screen**: `IOC5` at 0 darkens the screen at once and leaves the
+  projection as it is; at 1 the screen is back, with its picture (*seen*,
+  [example](../examples.md#backlight-the-screens-light)).
 
 **The picture.** The stock firmware knows one panel: one table of set-up commands, sent once at
 start with one chip select, and one stream of pictures. Switching the projector writes to no other

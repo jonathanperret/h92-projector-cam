@@ -1,7 +1,7 @@
 //! 0xC0000000: what the camera has on its pins, seen from the outside. A pin's number is 16 * port + bit; each port
 //! takes 0x20 bytes, with the output level at +4 and the direction at +8 (read, 0x1B9FC and 0x1B960).
 //!
-//! IOC5, the stock firmware's device "lcd" (0x20180, 0x201B4): 1 while the screen is lit. Its backlight (inferred).
+//! IOC5, the stock firmware's device "lcd" (0x20180, 0x201B4): 1 while the screen is lit. Its backlight (seen).
 //! IOC6, the device "power" (0x20670, 0x206A0): 1 while the projector is on. The stock firmware turns it over (0x2106C)
 //! when
 //! button 2 has been held for 90 ticks of 10 ms (0x71660); it refuses during its first 500 ticks (0x20FE8), and in

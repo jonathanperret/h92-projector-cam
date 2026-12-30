@@ -63,7 +63,7 @@ The package's pin numbers are the data sheet's. How to drive a pin: [gpio](../so
 | `IOB2` | 14 | Screen: chip select, low | *read*; role *inferred* |
 | `IOB3` | 15 | Screen: write strobe, low | *read*; role *inferred* |
 | `IOC4` | 51 | Image sensor: the stock firmware's device `cmos-sensor`; set to 1 at start | *read* |
-| `IOC5` | 52 | Device `lcd`: 1 = on, probably the [screen](screen.md)'s backlight | *read*, *run*; role *inferred* |
+| `IOC5` | 52 | Device `lcd`: 1 = the [screen](screen.md)'s backlight on | *read*, *run*, *seen* |
 | `IOC6` | 53 | Device `power`: 1 = [projector](screen.md#the-projector) on, lamp and fan | *seen* |
 | `IOC7` | 54 | Device `led`: 1 from start, 0 while a photo is taken, blinks during an update and, a second each way, while a video is recorded; still 1 after switching off on a charger (*run*): the blue LED below the power button, lit while the camera is on and off for a moment when a photo is taken | *read*; the LED *seen* |
 | `IOC12`, `IOC13` | 18, 19 | Perhaps the tearing effect outputs of the screen and of the projector's panel; inputs in the stock firmware ([screen](screen.md#the-projector)) | *run*; role *inferred* |

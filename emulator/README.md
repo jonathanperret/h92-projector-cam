@@ -289,7 +289,6 @@ described so.
 | `IOC6` switches the projector, lamp included. That its panel is on the screen's bus and shows the same picture, with both lit, is *seen* | When the projector is on |
 | The stock firmware leaves `IOC7` at 1 when it switches off on a charger (*run*), but only red is lit then on the camera (*seen*): the blue LED is out once `0xD0000064` bit 0 is cleared | Power light |
 | The red LED is lit as long as a charger or a computer is in: the emulated battery never gets full. No pin follows the charger (*run*), so its chip, marked `4056E`, should drive the LED (*inferred*). The [data sheet of the TP4056](https://dlnmh9ip6v2uc.cloudfront.net/datasheets/Prototyping/TP4056.pdf) has a red LED on its output CHRG, lit while it charges and out when it has finished | Power light |
-| `IOC5` is the screen's backlight | When the screen is dark |
 | Battery value 512, full | The battery icon |
 | The picture on the display is the image converter's source | The screen shown |
 | The JPEG codec and the scalers handle one pixel per clock cycle; the codec's stop is immediate | Little; the stock firmware gives up a photo after 60 s |
