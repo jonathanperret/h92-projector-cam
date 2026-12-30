@@ -60,8 +60,7 @@ start with one chip select, and one stream of pictures. Switching the projector 
 register, but for lighting the screen (*read*, *run*). So the projector's panel is on the same bus
 as the screen and takes the same commands (*inferred*). It shows the same picture: the home menu
 looks identical in the projection (*seen*). Its own controller is not known; it must accept the
-NV3030A's commands. The screen stays lit beside the
-projection (*seen*).
+NV3030A's commands. The screen stays lit beside the projection (*seen*).
 
 **The lamp and the fan.** No other pin changes with the projector, so `IOC6` must switch the lamp's
 supply. The fan is either on the same supply or not controlled by the processor (*inferred*).

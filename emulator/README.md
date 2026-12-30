@@ -278,8 +278,7 @@ described so.
 | One sound sample is taken every second time timer 4 overflows | Speed of the sound |
 | Card controller: status bit 9 is "no answer", as in the SDK of related chips | Little: the stock firmware treats the three error bits alike |
 | The panel gives a pulse on external interrupt line 0 at each refresh, 60 times a second | How often the screen can change |
-| `IOC6` switches the projector, lamp included; its panel hangs on the screen's bus. That it shows the screen's picture is *seen* | When the projector is on |
-| The screen stays lit while the projector is on, as the stock firmware leaves `IOC5` at 1 | Whether both panels are lit |
+| `IOC6` switches the projector, lamp included; its panel hangs on the screen's bus. That it shows the screen's picture, with both lit, is *seen* | When the projector is on |
 | `IOC5` is the screen's backlight | When the screen is dark |
 | Battery value 512, full | The battery icon |
 | The picture on the display is the image converter's source | The screen shown |
