@@ -172,9 +172,12 @@ def sprite(c,at):
         assert line()==before,'not put back'
         assert arg==3 or (r[0]==1 and not bad)
 def forget(c,at):
-    for arg,name in enumerate(('nothing','each line, four ways','the range of addresses','the four ways whole')):
-        r=ask(c,arg); assert r[0]==1,'result '+hex(r[0])
-        print(f'{name}: {r[1]} of 64 words copied as written just before; then {r[2]} read wrong through the cache, {r[3]} without it; R_CACHE_CTRL {r[4]:#x}; {r[5]*256} cycles for the command')
+    assert any(a+0x10000<=0x700000 and b>=0x7ff000 for a,b in run_ram.gaps(c)),'the memory from 0x700000 on is not free'
+    for n in(64,1024,4096):
+        for arg,name in enumerate(('nothing','each line, four ways','the range of addresses','the four ways whole')):
+            r=ask(c,n<<8|arg); assert r[0]==1,'result '+hex(r[0])
+            print(f'{n*4} bytes, {name}: {r[1]} of {n} words copied as written just before; then {r[2]} read wrong through the cache, {r[3]} without it; R_CACHE_CTRL {r[4]:#x}; {r[5]*256} cycles for the command')
+            assert r[1]==n and r[3]==0 and (arg==0 or r[2]==0)
 ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square,turn=turn,refresh=refresh,sprite=sprite,forget=forget)
 NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate,tone=tone)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment, or make a sound
 def run(c,names,wait=1,look=False):

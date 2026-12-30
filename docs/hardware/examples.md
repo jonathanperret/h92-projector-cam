@@ -26,7 +26,7 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [refresh](#refresh-the-panels-pace) | 60 Hz, a guess; a second start is ignored | **49.76 Hz**, every 20.10 ms; a second start 4.98 ms after the first is ignored, the picture takes 16.03 ms |
 | [tone](#tone-a-sound) | 8000 samples, each as computed, at 16000 a second | 16000.1 samples a second; everything put back. **Not listened to yet** |
 | [sprite](#sprite-a-small-picture-into-a-larger-one) | Its sequence only: rectangles are not modelled yet | **Rectangle, transparent colour and fill all right**, each of 864 pixels compared; 10752 to 13568 cycles for 512 pixels |
-| [forget](#forget-see-what-dma-wrote) | Nothing stale: it has no cache | All 64 words read wrong with nothing done, **none after each of the three commands** |
+| [forget](#forget-see-what-dma-wrote) | Nothing stale: it has no cache | With nothing done, 64 words of 64 read wrong, 996 of 1024, 3728 of 4096; **none after each of the three commands** |
 | [sensor](#sensor-which-image-sensor-is-it) | The same, corrected after the camera | Registers `0x09` to `0x0B`: `0x01`, `0x08`, `0x48`, a JX-H63P |
 | [projector](#projector-lamp-and-fan) | `IOC6` at 1 for 0.2000 s, then 1.0000 s | The same times; **the lamp lights, the fan turns, and the USB logo is projected** |
 | [backlight](#backlight-the-screens-light) | `IOC5` at 0, then at 1 again | The same, the pin reads as it is set; **the screen goes dark and comes back, the projection stays** |
@@ -373,7 +373,8 @@ commands that make it forget them, and after none.
 [forget.s](../../tools/ram/examples/forget.s), [cache](soc/clocks-power.md#cache)
 
 ```asm
-range:  mov     r0, #WORDS * 4
+range:  ldr     r0, words
+        lsl     r0, r0, #2
         str     r0, [r10, #INVALID_RANGE_SIZE]
         orr     r0, r8, #GO
         orr     r0, r0, #1

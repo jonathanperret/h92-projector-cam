@@ -174,13 +174,15 @@ A loop of two instructions, 1000 turns, took 4014 cycles with the cache and 6894
   started just after the last write (*seen*). This fits bit 2 = 0, no write back.
 - **What DMA writes is not seen through the cache** if the old contents were in it (*seen*). Read it
   through `0xA0000000`, or forget the old lines first, after emptying the write buffer (+0x10 = 1).
-  All three ways work (*seen*, 256 bytes):
+  All three ways work (*seen*, for 256, 4096 and 16384 bytes):
 
 | To forget | Write | CPU cycles, at most |
 |---|---|---|
-| **A range of addresses**: the simplest | Its size in +0x1C, then `0x80000001` + address in +0x20 | 512 |
-| Lines | For each line and each way: `0x80000001` + bits 11:4 of the address + way x 4 in +0x8 | 1280, for 16 lines |
+| **A range of addresses**: the simplest | Its size in +0x1C, then `0x80000001` + address in +0x20 | 1024, whatever the size |
+| Lines | For each line and each way: `0x80000001` + bits 11:4 of the address + way x 4 in +0x8 | 1280 for 256 bytes, 54016 for 16384 |
 | Everything | `0x80000001` + way x 4 in +0x18, four times | 2560 |
+
+So one range is the best at every size tried; larger ones were not.
 
 The address is the normal one, from 0. While bit 2 of +0x0 is 0, forgetting loses nothing.
 

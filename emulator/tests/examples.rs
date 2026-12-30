@@ -163,12 +163,18 @@ fn sprite() {
 #[test]
 fn forget() {
     let mut e = Example::new("forget");
-    for arg in 0..4 {
-        let r = e.ask(arg);
-        println!("forget {arg}: {r:x?}");
-        assert_eq!(r[..4], [1, 64, 0, 0]);
+    for words in [64, 4096] {
+        for arg in 0..4 {
+            let r = e.ask(words << 8 | arg);
+            println!("forget {words} {arg}: {r:x?}");
+            assert_eq!(r[..4], [1, words, 0, 0]);
+        }
     }
-    assert_eq!(e.ask(4)[0], 0x10);
+    // No words, too many, an unknown command
+    assert_eq!(
+        [0, 4097 << 8, 64 << 8 | 4].map(|arg| e.ask(arg)[0]),
+        [0x10; 3]
+    );
 }
 
 /// The stock firmware in its home menu, switched on at 01:11:41
