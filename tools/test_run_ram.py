@@ -140,16 +140,18 @@ def sections(*named):    # APP with a table of sections
         i=len(names); names+=n+b'\0'; x=names if x is None else x; h.append(struct.pack('<10I',i,1,0,0,len(APP)+len(d),len(x),0,0,1,0)); d+=x
     b=bytearray(APP+d+b''.join(h)); struct.pack_into('<I',b,32,len(APP)+len(d)); struct.pack_into('<3H',b,46,40,len(h),len(h)-1); return bytes(b)
 S=b'.h92.sound'; OLD=sections((b'.text',b'code'),(S,b'sound')); assert run_app.parse(OLD)==(segments,entry)    # older apps have this section
+NEW=sections((b'.text',b'code'),(b'.h92.link',b'link')); assert run_app.parse(NEW)==(segments,entry)
 # main, with a stand-in for the module that opens the camera: nothing here can reach a real one
 class Opened(Exception): pass
 def opened(): raise Opened
 run_app.usb_loader.reach=lambda look=False:None    # no look at the real USB bus
 real=sys.modules.get('gpmem'); sys.modules['gpmem']=types.SimpleNamespace(Cam=opened)
 with tempfile.TemporaryDirectory() as t:
-    for b,args,want in((APP,[],Opened),(APP,['--look'],Opened),(OLD,[],Opened),(b'x',[],SystemExit)):
+    for b,args,want in((NEW,[],Opened),(NEW,['--look'],Opened),(APP,[],'USB link'),(OLD,[],'USB link'),(b'x',[],'not an app')):
         open(t+'/app','wb').write(b)
         try: run_app.main([t+'/app',*args])
-        except want as x: assert want is Opened or 'not an app' in str(x),x
+        except Opened: assert want is Opened,'taken'
+        except SystemExit as x: assert want is not Opened and want in str(x),x
         else: raise AssertionError('neither refused nor taken')
 if real: sys.modules['gpmem']=real
 else: del sys.modules['gpmem']
