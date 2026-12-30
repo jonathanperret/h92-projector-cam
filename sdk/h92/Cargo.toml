@@ -20,5 +20,9 @@ embedded-alloc.workspace = true
 name = "hello"
 test = false
 
+[[example]]
+name = "rows"
+test = false
+
 [lints]
 workspace = true
