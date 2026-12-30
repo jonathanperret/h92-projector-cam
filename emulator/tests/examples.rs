@@ -926,6 +926,62 @@ fn turn() {
     assert_eq!([0x200, 0x1_2808].map(|arg| e.ask(arg)[0]), [0x10, 0x10]);
 }
 
+/// The bar of `tear`, sent in one way for 0.4 s instead of 1.4: all put back. Tearing itself is not modelled.
+fn tear(arg: u32, pictures: u32) {
+    let mut c = disk_mode("tear");
+    let m = &mut c.m;
+    // add r11, r11, #140: the length in ticks
+    let length = (CODE..CODE + 0x400)
+        .step_by(4)
+        .find(|a| m.bus.peek32(*a) == 0xe28b_b08c);
+    m.bus.poke32(length.unwrap(), 0xe28b_b028);
+    let regs = |m: &mut Machine| {
+        [KECON, IRQMASK, TFT2_CTRL, 0xd050_0188, 0xd050_01e0]
+            .map(|a| m.bus.per.read(a, m.cpu.steps).0)
+    };
+    let before = regs(m);
+    assert_eq!(ask_over_usb(m, 1 | 3 << 8, |_| ())[0], 1);
+    // The bar is 32 pixels high in each line, the squares are 3 of 10 x 10
+    let white = |m: &mut Machine| {
+        [0x70_0000, 0x74_0000].map(|at| {
+            let p = m.bus.peek(at, 153_600);
+            p.chunks(2).filter(|p| *p == [0xff, 0xff]).count()
+        })
+    };
+    assert_eq!(white(m), [300; 2]);
+    m.bus.log.entries.clear();
+    let r = ask_over_usb(m, arg, |_| ());
+    println!("tear {arg:#x}: {r:?}");
+    assert_eq!(r[0], 1);
+    assert!(r[1].abs_diff(pictures) <= 2);
+    assert_eq!(white(m), [32 * 320 + 300; 2]);
+    assert_eq!(regs(m), before);
+    let ours = [KECON, IRQMASK, PPU_STATUS, 0xd050_01e0, TFT2_CTRL];
+    assert_eq!(written_by_program(m), ours);
+    assert_eq!(ask_over_usb(m, 4, |_| ())[0], 1);
+    m.bus.poke32(SENDING, 1);
+    assert_eq!(ask_over_usb(m, 2, |_| ())[0], 0x14);
+    m.bus.poke32(SENDING, 0);
+    for arg in [0, 5, 1 | 10 << 8, 2 | 2001 << 8] {
+        assert_eq!(ask_over_usb(m, arg, |_| ())[0], 0x10);
+    }
+    assert_eq!(regs(m), before);
+}
+/// At the emulator's 60 refreshes a second
+#[test]
+fn tear_refresh() {
+    tear(2, 24);
+}
+/// A picture every 16.04 ms
+#[test]
+fn tear_free() {
+    tear(3, 25);
+}
+#[test]
+fn tear_late() {
+    tear(2 | 100 << 8, 24);
+}
+
 /// Sends the command and runs until its answer is there; `each` is called before each instruction.
 fn ask_over_usb(m: &mut Machine, arg: u32, mut each: impl FnMut(&mut Machine)) -> [u32; 7] {
     send(m, arg);
