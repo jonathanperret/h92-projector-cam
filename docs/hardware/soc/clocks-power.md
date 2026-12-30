@@ -80,9 +80,11 @@ of the [power unit](#power-unit), then counts the days in RAM (*read*).
 ## Power unit
 
 `0xC0050000`, `EXT_RTC`, is a window on 8-bit registers, among them a clock that goes on while the
-camera is off (*inferred*: the BootROM keeps a signature there, and the stock firmware its time). It
-is the *SDK*'s external real-time clock, with the same registers in the same order, but at
-`0xC0090000` there; its names are in the driver, `drv_l1_rtc.h`. All *read*, but for what is marked:
+camera is off. *Seen*: after the battery had been unplugged and put back, the stock firmware's time
+counted from 0, within a minute of when the battery was put back, and a power-off in between did not
+stop it. The BootROM keeps a signature there (*read*). The block is the *SDK*'s external real-time
+clock, with the same registers in the same order, but at `0xC0090000` there; its names are in the
+driver, `drv_l1_rtc.h`. All *read*, but for what is marked:
 
 | Offset | Name | Meaning |
 |---|---|---|

@@ -1,5 +1,6 @@
 """Runs the examples of docs/hardware/examples.md (ram/examples/) from the camera's RAM and prints what they find. Disk mode, patched firmware, broker running.
     python3 tools/examples.py [NAME ...]     clock timer loop adc dma rtc square; all of them if none is named
+                                             sensor runs only if named
     python3 tools/examples.py --look         only reads: the state of the camera and where the code would go
 The code and the pointer are put back (see run_ram.py). Does not touch the flash."""
 import struct,sys,time
@@ -45,18 +46,32 @@ def square(c,at):
         r=ask(c); assert r[0]==1 and r[1]&0x7fffff==fb,r
         now=c.read(p,4); print(f'pixels 0x{now[::-1].hex()}; sent in {r[2]*256} cycles; bit 0 of R_TFT2_CTRL down after {r[3]*256}'); assert now==want
         time.sleep(1)
+I2C={0xc00b0000:0x2f,0xc00b0004:0xf0,0xc00b0010:~0,0xc00b0014:~0,0xc00b0018:~0,0xd000000c:~0,0xd0000058:~0,0xd0500244:~0}
+def sensor(c,at):
+    regs=lambda:[run_ram.word(c,a)&m for a,m in I2C.items()]
+    before=regs(); print('registers before: '+', '.join(f'{a:#x} = {v:#x}' for a,v in zip(I2C,before)))
+    for clock in(0,1):
+        r=ask(c,clock); v=[r[1]>>s&255 for s in(0,8,16)]; w=r[2]
+        print(f'sensor clock {"on" if clock else "untouched"}: '+{0:'the I2C or IOC4 is not as expected: nothing done',1:'read',2:'NO ANSWER: nothing acknowledges',3:'the I2C does not end a step'}[r[0]])
+        print(f'  registers 0x09, 0x0A, 0x0B: {v[0]:#04x} {v[1]:#04x} {v[2]:#04x}'+(' (only those before the stop)' if r[0]!=1 else ''))
+        print(f'  stopped at step {w&255}, register {w>>8&255:#04x}, R_I2C_ICSR {w>>16&255:#x}, flag left up {w>>31}; IOC4 {r[3]&15:#06b}, R_I2C_MISC {r[3]>>8:#x}, R_SYSTEM_CTRL {r[4]:#x}, R_SYSTEM_CKGEN_CTRL {r[5]:#x}, R_CSI_TG_CTRL1 {r[6]:#x}')
+        now=regs(); assert now==before,'not put back: '+' '.join(map(hex,now))
+        if r[0]!=2: break
+    if r[0]==1: print('  0x0A 0x63 is the number of the JX-H63' if v[1:]==[0x0a,0x63] else '  not the number of the JX-H63, 0x0A 0x63')
+    assert r[0]==1,'the sensor was not read'
 ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square)
+NAMED=dict(sensor=sensor)    # only when asked for: it switches the sensor's clock on for a moment
 def run(c,names,wait=1,look=False):
     failed=[]
     for n in names:
         print(f'--- {n}')
         with run_ram.loaded(c,f'examples/{n}.bin',wait,look) as at:
             if look: return
-            try: ALL[n](c,at)
+            try: (ALL|NAMED)[n](c,at)
             except AssertionError as x: failed.append(n); print('FAILED',x)
     print('FAILED: '+' '.join(failed) if failed else 'PASS')
 if __name__=='__main__':
     look='--look' in sys.argv; names=[a for a in sys.argv[1:] if a!='--look'] or list(ALL)
-    if set(names)-set(ALL): sys.exit(__doc__)
+    if set(names)-set(ALL|NAMED): sys.exit(__doc__)
     from gpmem import Cam
     c=Cam(); run(c,names,look=look); c.c.close()

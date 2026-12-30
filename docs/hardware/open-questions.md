@@ -38,7 +38,7 @@ it** (queues, flags): look at its page first.
 | Does the alarm switch the camera on? Does it keep to its weekdays, and ring again the next day? | the code says no to all three ([clocks-power](soc/clocks-power.md#switching-off-and-on-again), [emulator](../../emulator/README.md#date-and-time)) | Owner: in Tool, Alarm clock, set an alarm two minutes ahead for today, switch off, wait; then one for another weekday, camera on; then leave it on until the same time the next day |
 | Does the power key restart a camera that was switched off on its charger? | the code waits for the key, then for the watchdog, which another task still feeds every 0.3 s; it depends on the period | Owner: charger in, switch off, press the key for a second |
 | Does `R_RANDOM0` change by itself, and has it 16 bits or more? | [display](soc/display.md): *inferred* | Word: read `0xD0500380` ten times |
-| Do the power unit's registers survive a power-off? Without the battery? | *inferred* | RAM: read the signature after each |
+| Do all the registers of the power unit survive a power-off? | its time does, and starts from 0 when the battery has been unplugged (*seen*, [clocks-power](soc/clocks-power.md#power-unit)) | RAM: read the signature after a power-off, and after the battery was unplugged |
 | What do bits 1, 2 and 5 of `0xD0000068` mean? | a second power key (*SDK*), the charger (*inferred*), unknown; `0x24` with USB in, `0x25` with the power button held too | USB off: a program that keeps the reading in RAM |
 | What is bit 15 of `R_SYSTEM_PLLEN`? | set on the camera, not in the emulator | Code first: who writes it. RAM: write it 0 and read it back, without a change of the other bits |
 | What do `0xC0150000`'s words mean? | [memory-map](soc/memory-map.md#peripherals): two are not 0 | Code first: what the BootROM does with them |
@@ -52,8 +52,8 @@ it** (queues, flags): look at its page first.
 | Is external line 0 the panel's tearing-effect output, and at what rate? | the emulator: 60 Hz, a *guess* | RAM: count its flag in `0xD0100020` for a second |
 | What does a start do while a picture is being sent? | the emulator ignores it, a *guess* | RAM: start twice, 5 ms apart, and time bit 19 of `R_PPU_IRQ_STATUS` |
 | Is the pad `TX` the chip's serial output, at 115200 bauds? | [uart](soc/uart.md) | Bench: oscilloscope on the pad at power-up |
-| Which sensor is it? | probably H63P, by its cable and the version string, of the JX-H series, I2C `0x80` | RAM: read its registers over I2C; then compare with a data sheet |
+| Which sensor is it? | probably H63P, by its cable and the version string, I2C `0x80`. In disk mode it did not acknowledge that address, with its clock on or not (*seen*, [sensor.s](../../tools/ram/examples/sensor.s)) | See if the stock camera screen shows a picture; if so, find what else its start does, then read registers `0x0A` and `0x0B`: `0x0A` and `0x63` in a JX-H63, by OpenIPC's driver |
 | Which voltage does each battery step stand for? | [keys](camera/keys.md#battery) | Bench: meter on the battery while the ADC is read, at several charges |
 | Are there LEDs on the left button board, and what lights each? | [board](camera/board.md#connectors): two parts that look like it; `IOC7` is the stock firmware's `led` | Bench: look at them with the camera off, on, taking a photo (`IOC7` goes to 0), charging, and charged |
-| What does the button behind the `Reset` hole do? | [board](camera/board.md#connectors): a push button beside the USB socket | Bench: press it with the camera on, and look for a restart; then press it again with USB plugged in, and look for `1b3f:8006` |
+| What is the button behind the `Reset` hole wired to? | [board](camera/board.md#connectors): it switches the camera off with USB plugged in, and the clock runs on (*seen*) | Bench: follow its traces |
 | Which circuit is each converter on the board? | markings only | Bench: follow the traces, measure the outputs |

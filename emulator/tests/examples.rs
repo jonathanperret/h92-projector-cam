@@ -201,3 +201,86 @@ fn square() {
     assert_eq!(e.ask(0)[0], 1);
     assert!(e.m.bus.peek(FRAME, before.len()) == before);
 }
+
+/// Registers that the sensor example changes, with values that it must put back
+const SENSOR_REGS: [(u32, u32); 7] = [
+    (0xc00b_0000, 0x02),
+    (0xc00b_0004, 0xd0),
+    (0xc00b_0010, 0x33),
+    (0xc00b_0014, 0x44),
+    // Bit 7 as the Camera app leaves it
+    (0xc00b_0018, 0x80),
+    (0xd000_000c, 0x0802),
+    (0xd050_0244, 0x4080),
+];
+
+/// The image sensor's identification registers. Their values here are the test's own: this shows the I2C sequence only.
+#[test]
+fn sensor() {
+    let mut e = Example::new("sensor");
+    let set = |e: &mut Example, a, v| {
+        e.m.bus.per.write(a, v, !0, e.m.cpu.steps);
+    };
+    // IOC4 is not set up: nothing is done
+    assert_eq!(e.ask(0)[..3], [0, 0, 0]);
+    // As the firmware leaves IOC4: output, plain, 1
+    for a in [0xc000_0044, 0xc000_0048, 0xc000_004c] {
+        set(&mut e, a, 1 << 4);
+    }
+    for (a, v) in SENSOR_REGS {
+        set(&mut e, a, v);
+    }
+    e.m.bus.per.i2c.sensor.regs = std::array::from_fn(|i| i as u8 ^ 0x5a);
+    let before = e.m.bus.per.i2c.sensor.regs;
+    for clock in [0, 1] {
+        e.m.bus.log.entries.clear();
+        let r = e.ask(clock);
+        println!("sensor, clock {clock}: {r:x?}");
+        assert_eq!(r[..3], [1, 0x51_5053, 0]);
+        assert_eq!(r[3..], [0x800e, 0x0802, 0, 0x4080]);
+        assert_eq!(SENSOR_REGS.map(|(a, _)| (a, e.reg(a))), SENSOR_REGS);
+        // Nothing is written outside the I2C and, when asked, the sensor's clock
+        let clocks = [0xd000_000c, 0xd050_0244];
+        let mut written = 0;
+        for (a, write, ..) in e.m.bus.log.entries.keys() {
+            let i2c = (0xc00b_0000..0xc00b_001c).contains(a);
+            assert!(!write || i2c || clock == 1 && clocks.contains(a), "{a:x}");
+            written += (*write && clocks.contains(a)) as u32;
+        }
+        assert_eq!(written, 4 * clock);
+        let given = |a, v| {
+            let log = &e.m.bus.log.entries;
+            log.iter()
+                .any(|(k, x)| k.0 == a && k.1 && x.values.contains(&v))
+        };
+        assert_eq!(given(0xd000_000c, 0x2902), clock == 1);
+        assert_eq!(given(0xd050_0244, 0x4880), clock == 1);
+    }
+    assert_eq!(e.m.bus.per.i2c.sensor.regs, before);
+    // Another argument, or the firmware on the bus
+    assert_eq!(e.ask(2)[..3], [0, 0, 0]);
+    set(&mut e, 0xc00b_0018, 0x81);
+    assert_eq!(e.ask(1)[..3], [0, 0, 0]);
+    assert_eq!(e.reg(0xc00b_0018), 0x81);
+    set(&mut e, 0xc00b_0018, 0x80);
+
+    // The program changed to call an address where there is nothing, then never to start: two clear answers, all put back
+    let patch = |e: &mut Example, from: u32, to: u32| {
+        let code = e.m.bus.peek(CODE, 0x400);
+        let mut words = code.chunks(4);
+        let at = words.position(|w| w == from.to_le_bytes()).unwrap();
+        e.m.bus.poke32(CODE + 4 * at as u32, to);
+    };
+    // mov r2, #0x80 to mov r2, #0x60
+    patch(&mut e, 0xe3a0_2080, 0xe3a0_2060);
+    let r = e.ask(1);
+    println!("sensor, nobody there: {r:x?}");
+    assert_eq!((r[0], r[1], r[2] & 0xffff), (2, 0, 0x0901));
+    assert_eq!(SENSOR_REGS.map(|(a, _)| (a, e.reg(a))), SENSOR_REGS);
+    // orr r0, r0, #0x20 to orr r0, r0, #0
+    patch(&mut e, 0xe380_0020, 0xe380_0000);
+    let r = e.ask(1);
+    println!("sensor, no start: {r:x?}");
+    assert_eq!((r[0], r[1], r[2] & 0xffff), (3, 0, 0x0901));
+    assert_eq!(SENSOR_REGS.map(|(a, _)| (a, e.reg(a))), SENSOR_REGS);
+}
