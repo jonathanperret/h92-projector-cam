@@ -10,12 +10,16 @@ extern crate alloc;
 
 mod board;
 mod card;
+mod clock;
 mod draw;
 mod heap;
+mod microphone;
 mod printf;
 mod sound;
 mod stdlib;
 mod string;
+mod timers;
+mod usb;
 
 /// Text from C, for messages: bytes that are not UTF-8 are replaced. Null is an empty text.
 unsafe fn text<'a>(s: *const core::ffi::c_char) -> alloc::borrow::Cow<'a, str> {

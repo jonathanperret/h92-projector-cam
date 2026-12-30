@@ -1,6 +1,7 @@
 //! Apps in C.
 use fatfs::FatType;
 use h92_app_tests::{App, Silence, empty_card, files, fill, frequency, heard, noise, read, run, section};
+use h92emu::periph::rtc::{counter_seconds, parse_date};
 use h92emu::periph::sdc::Card;
 
 #[test]
@@ -97,4 +98,49 @@ fn a_title_for_the_launcher() {
     let elf = std::fs::read(&app).unwrap();
     std::fs::remove_file(&app).unwrap();
     assert_eq!(section(&elf, ".h92.about"), Some(&b"\x0C\0Hello from C"[..]));
+}
+
+#[test]
+fn timers_clock_microphone_and_usb() {
+    let mut m = App::in_c("tests/devices.c").m;
+    let date = counter_seconds(parse_date("2027-12-31 23:00:00").unwrap()).unwrap();
+    m.bus.per.pmu.set_seconds(date);
+    m.plug_in_computer();
+    for _ in 0..100 {
+        if m.serial().contains("all is well") {
+            break;
+        }
+        run(&mut m, 0.1);
+    }
+    let said = m.serial();
+    println!("{said}");
+    for line in [
+        "ticks 50 30",
+        "now 2027-12-31 23:00:0",
+        ", day 4",
+        "set 2028-01-01 23:00:0",
+        ", day 5",
+    ] {
+        assert!(said.contains(line), "{line}: {said}");
+    }
+    // The emulator's tone has 16 samples, whatever the rate
+    let number = |what: &str| -> u32 {
+        let rest = said.split_once(what).unwrap().1;
+        rest.split(|c: char| !c.is_ascii_digit())
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    assert!((498..=500).contains(&number("recorded ")) && (498..=500).contains(&number("listened ")));
+    assert!((990..=1020).contains(&number(" in ")));
+    assert!(said.contains("all is well"));
+    m.enumerated(3.0).unwrap();
+    assert_eq!(m.usb_in(0x81, 64, 0.5).unwrap(), b"all is well\r\n");
+    m.usb_out(9, b"Hello", 0.5).unwrap();
+    assert_eq!(m.usb_in(0x81, 64, 0.5).unwrap(), b"hELLO");
+    assert!(!m.bus.per.blue_led());
+    m.control_out([0x21, 0x22, 3, 0, 0, 0], &[]).unwrap();
+    run(&mut m, 0.05);
+    assert!(m.bus.per.blue_led());
 }
