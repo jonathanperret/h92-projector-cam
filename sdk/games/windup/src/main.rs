@@ -6,7 +6,7 @@ use games_kit::synth::{Change, Note, Tone, Wave, note};
 use games_shell::{Palette, Shell};
 use h92::chip::display::random;
 use h92::prelude::*;
-use windup_core::{Cue, Game, SoundState, palette};
+use windup_core::{Album, Cue, Game, SoundState, palette};
 
 h92::entry!(main);
 
@@ -93,7 +93,8 @@ fn follow(shell: &mut Shell, now: SoundState, was: &mut SoundState) {
 fn main(h: H92) {
     let mut shell = Shell::new(h);
     let colours = Palette::new(palette::colour);
-    let mut game = Box::new(Game::new(random() << 15 | random(), false));
+    let album = Box::leak(Box::new(Album::new()));
+    let mut game = Box::new(Game::new(random() << 15 | random(), album, false));
     let mut sounding = SoundState::default();
     let mut riding = None;
     while !game.quit {
@@ -105,9 +106,10 @@ fn main(h: H92) {
         follow(&mut shell, game.sound(), &mut sounding);
         if riding != game.riding {
             riding = game.riding;
+            let (x, y) = (game.x >> 16, game.y >> 16);
             match riding {
-                Some(car) => println!("in car {car} at {} {}", game.x >> 16, game.y >> 16),
-                None => println!("on foot at {} {}", game.x >> 16, game.y >> 16),
+                Some(car) => println!("in car {car} at {x} {y} heading {}", game.heading),
+                None => println!("on foot at {x} {y} heading {}", game.heading),
             }
         }
         game.draw(&mut shell.picture.0);

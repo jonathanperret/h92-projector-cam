@@ -48,7 +48,6 @@ pub struct Album {
 }
 
 impl Album {
-    /// Empty, and without its letters and tiles until [`Album::open`].
     pub const fn new() -> Self {
         Album {
             letters: Letters::blank(),
@@ -58,12 +57,16 @@ impl Album {
             portrait: false,
         }
     }
+    /// Empty, with its letters. To be called before anything else: its memory may hold anything.
     pub fn open(&mut self) {
         self.letters.load();
+        (self.hung, self.portrait) = (0, false);
         paint_all(&mut self.tiles);
     }
-    /// Latin 1 text. A key's marker (`icons`) is drawn as the key's icon.
-    pub fn text(&self, b: &mut Pixels, s: &str, x: i32, y: i32, size: Size, colour: u8) {
+    /// Latin 1 text, 7 x 13 or 10 x 20.
+    /// A key's marker (`icons`) is drawn as the key's icon.
+    pub fn text(&self, b: &mut Pixels, s: &str, x: i32, y: i32, big: bool, colour: u8) {
+        let size = if big { Size::Big } else { Size::Bold };
         icons::layout(s, x, size.advance(), IconSize::Small, |piece| match piece {
             Piece::Text(run, x) => self.letters.draw(b, run, x, y, size, colour),
             // no shadow under an icon: it would muddy its edge
@@ -77,39 +80,46 @@ impl Album {
     }
     /// Keeps a picture in a slot. `at` gives its colours, red, green and blue up to 255, for a place in 144 x 108.
     pub fn keep(&mut self, slot: usize, at: impl Fn(usize, usize) -> [i32; 3]) {
-        // the mean of the 3 x 3 places of a dot
-        let mean = |x: usize, y: usize| {
-            let mut sum = [0; 3];
-            for i in 0..9 {
-                let c = at(3 * x + i % 3, 3 * y + i / 3);
-                sum.iter_mut().zip(c).for_each(|(s, c)| *s += c);
-            }
-            sum.map(|s| s / 9)
-        };
+        const W: usize = 3 * SMALL_W;
+        const H: usize = 3 * SMALL_H;
+        let bright = |[r, g, b]: [i32; 3]| (77 * r + 150 * g + 29 * b) >> 8;
         // the contrast: the darkest and the brightest 2 % are let go
         let mut count = [0u32; 256];
-        for i in 0..SMALL_W * SMALL_H {
-            let [r, g, b] = mean(i % SMALL_W, i / SMALL_W);
-            count[((77 * r + 150 * g + 29 * b) >> 8).clamp(0, 255) as usize] += 1;
+        for y in 0..H {
+            for x in 0..W {
+                count[bright(at(x, y)).clamp(0, 255) as usize] += 1;
+            }
         }
-        let find = |mut order: &mut dyn Iterator<Item = usize>| {
+        let cut = (W * H / 50) as u32;
+        let find = |back: bool| {
             let mut n = 0;
-            let cut = (SMALL_W * SMALL_H / 50) as u32;
-            let past = |v: &usize| {
-                n += count[*v];
-                n > cut
-            };
-            Iterator::find(&mut order, past).unwrap_or(0) as i32
+            for i in 0..256 {
+                let v = if back { 255 - i } else { i };
+                n += count[v];
+                if n > cut {
+                    return v as i32;
+                }
+            }
+            0
         };
-        let (low, high) = (find(&mut (0..256)), find(&mut (0..256).rev()));
+        let (low, high) = (find(false), find(true));
         // no more than three times the contrast: a dark room stays one
         let gain = (255 << 8) / (high - low).max(85);
+        let clear = |v: i32| (((v - low) * gain) >> 8).clamp(0, 255);
         const DITHER: [i32; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
         for y in 0..SMALL_H {
             for x in 0..SMALL_W {
-                let d = DITHER[(y & 3) * 4 + (x & 3)] * 3 - 22;
-                let rgb = mean(x, y).map(|v| (((v - low) * gain) >> 8) + d);
-                self.small[slot][y * SMALL_W + x] = CUBE + cube(rgb);
+                // the brightness is made clearer, the colour stays
+                let (mut l, mut sum) = (0, [0; 3]);
+                for r in 0..3 {
+                    for c in 0..3 {
+                        let rgb = at(3 * x + c, 3 * y + r);
+                        l += clear(bright(rgb)) - bright(rgb);
+                        sum.iter_mut().zip(rgb).for_each(|(s, v)| *s += v);
+                    }
+                }
+                let more = l / 9 + DITHER[(y & 3) * 4 + (x & 3)] * 3 - 22;
+                self.small[slot][y * SMALL_W + x] = CUBE + cube(sum.map(|s| s / 9 + more));
             }
         }
     }

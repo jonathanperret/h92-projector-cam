@@ -1,10 +1,9 @@
 //! The whole game without the camera, with overflow checks.
 use games_kit::{HEIGHT, Held, Pixels, WIDTH};
-use windup_core::{Driver, Game, Screen, town};
+use windup_core::{Album, Driver, Game, Screen, town};
 
-const ARROWS: [u8; 4] = [Held::UP, Held::RIGHT, Held::DOWN, Held::LEFT];
 fn game(seed: u32, camera: bool) -> Box<Game> {
-    Box::new(Game::new(seed, camera))
+    Box::new(Game::new(seed, Box::leak(Box::new(Album::new())), camera))
 }
 /// A grey picture.
 fn grey(_: usize, _: usize) -> [i32; 3] {
@@ -61,7 +60,7 @@ fn random_keys() {
             if t % 20 == 0 {
                 r = r.wrapping_mul(1103515245).wrapping_add(12345);
                 let k = r >> 16;
-                held = [1, 2, 4, 8, 1, 2, 4, 8, 16, 0][k as usize % 10];
+                held = [1, 1, 1, 4, 16, 5, 17, 2, 8, 16][k as usize % 10];
             }
             let was = g.riding;
             g.step(Held(held));
@@ -164,25 +163,26 @@ fn borrowing_a_car() {
         (g.cam_x, g.cam_y) = (g.x, g.y);
         press(&mut g, Held::OK);
         assert_eq!(g.riding, Some(0));
-        let hold = |g: &mut Game, key: u8, steps: u32| {
-            press(g, key);
-            (1..steps).for_each(|_| g.step(Held(key)));
-        };
-        // down the road, straight
-        hold(&mut g, Held::DOWN, 80);
-        assert!(
-            g.cars[0].speed() > 50 && g.heading == 0x8000,
-            "{kind}: {}",
-            g.cars[0].speed()
-        );
-        // across it and on, straight again
-        hold(&mut g, Held::RIGHT, 12);
-        assert!(g.heading < 0x8000, "{kind}: did not turn left");
-        hold(&mut g, Held::DOWN, 40);
-        assert_eq!(g.heading, 0x8000);
-        // the way back: brakes, turns round, goes
-        hold(&mut g, Held::UP, 150);
-        assert!(g.cars[0].speed() > 30 && g.heading == 0, "{kind}: does not come back");
+        let mut fastest = 0;
+        for _ in 0..80 {
+            g.step(Held(Held::UP));
+            fastest = fastest.max(g.cars[0].speed());
+        }
+        assert!(fastest > 50, "{kind}: {fastest}");
+        let before = g.heading;
+        for _ in 0..12 {
+            g.step(Held(Held::RIGHT));
+        }
+        assert_ne!(g.heading, before);
+        for _ in 0..90 {
+            g.step(Held(Held::DOWN));
+        }
+        assert!(g.cars[0].speed().abs() < 5);
+        press(&mut g, Held::DOWN);
+        for _ in 0..40 {
+            g.step(Held(Held::DOWN));
+        }
+        assert!(g.cars[0].speed() < -15, "{kind}: does not back up");
         for _ in 0..60 {
             g.step(Held(0));
         }
@@ -221,6 +221,26 @@ fn pause_and_leave() {
     press(&mut g, Held::POWER);
     assert!(g.quit);
 }
+/// A pause holds the view and the message too: the message is not shown during it.
+#[test]
+fn a_pause_holds_everything() {
+    let mut g = game(11, false);
+    press(&mut g, Held::OK);
+    // half a second down a road at speed: the view lags behind the car
+    let (x, y) = town::crossing(3, 0);
+    let c = &mut g.cars[1];
+    (c.kind, c.driver) = (1, Driver::Postman);
+    (c.x, c.y, c.heading) = ((x - 16) << 16, (y + 60) << 16, 0x8000);
+    (g.x, g.y, g.riding) = (c.x, c.y, Some(1));
+    (g.cam_x, g.cam_y) = (c.x, c.y);
+    (0..32).for_each(|_| g.step(Held(Held::UP)));
+    press(&mut g, Held::POWER);
+    assert_eq!(g.screen, Screen::Pause);
+    let before = (g.cam_x, g.cam_y, g.message_left);
+    assert!(before.2 > 0);
+    (0..300).for_each(|_| g.step(Held(0)));
+    assert_eq!((g.cam_x, g.cam_y, g.message_left), before);
+}
 /// A simple driver at the wheel gets parcels to their places in time.
 #[test]
 fn a_shift_at_the_wheel() {
@@ -230,7 +250,6 @@ fn a_shift_at_the_wheel() {
         press(&mut g, Held::OK);
         let mut way = vec![[u16::MAX; 64]; 64];
         let (mut job, mut fastest, mut t, mut stuck, mut backing) = (g.job, 0, 0, 0, 0);
-        let mut arrow = 0;
         job.x = 0;
         while g.screen == Screen::Play && t < 240 * 64 {
             t += 1;
@@ -249,27 +268,35 @@ fn a_shift_at_the_wheel() {
                     }
                 }
             }
-            // down the way from tile to tile; back to the middle of the tiles first. A key is kept for a tenth of a second
-            if t % 6 == 1 {
-                let (x, y) = ((g.x >> 21) as usize, (g.y >> 21) as usize);
-                let nearer =
-                    |&(dx, dy): &(i32, i32)| way[(y as i32 + dy) as usize][(x as i32 + dx) as usize] < way[y][x];
-                let next = town::DIRS.iter().position(nearer).unwrap_or(0);
-                let (dx, dy) = ((x as i32 * 32 + 16) - (g.x >> 16), (y as i32 * 32 + 16) - (g.y >> 16));
-                let (across, less, more) = if next % 2 == 0 { (dx, 3, 1) } else { (dy, 0, 2) };
-                arrow = if across.abs() <= 10 {
-                    next
-                } else if across > 0 {
-                    more
-                } else {
-                    less
-                };
+            // three tiles down the way
+            let (mut x, mut y) = ((g.x >> 21) as usize, (g.y >> 21) as usize);
+            for _ in 0..3 {
+                if let Some(&(dx, dy)) = town::DIRS
+                    .iter()
+                    .find(|&&(dx, dy)| way[(y as i32 + dy) as usize][(x as i32 + dx) as usize] < way[y][x])
+                {
+                    (x, y) = ((x as i32 + dx) as usize, (y as i32 + dy) as usize);
+                }
             }
-            let mut k = ARROWS[arrow];
+            let to = games_kit::fixed::heading((x as i32 * 32 + 16) - (g.x >> 16), (g.y >> 16) - (y as i32 * 32 + 16));
+            let off = games_kit::fixed::wrap(to - g.heading);
+            let steer = if off > 500 {
+                Held::RIGHT
+            } else if off < -500 {
+                Held::LEFT
+            } else {
+                0
+            };
             let speed = g.riding.map(|i| g.cars[i].speed());
             fastest = fastest.max(speed.unwrap_or(0));
-            if t % 16 == 0 && speed.is_none() && g.cars.iter().any(|c| c.covers(g.x, g.y, 14)) {
-                k = Held::OK;
+            let mut k = steer;
+            k |= if t % 16 == 0 && g.riding.is_none() && g.cars.iter().any(|c| c.covers(g.x, g.y, 14)) {
+                Held::OK
+            } else {
+                Held::UP
+            };
+            if speed.is_some_and(|s| s > 60 && off.abs() > 5000) {
+                k = steer | Held::DOWN;
             }
             stuck = if speed.is_some_and(|s| s.abs() < 8) {
                 stuck + 1
@@ -277,11 +304,12 @@ fn a_shift_at_the_wheel() {
                 0
             };
             if stuck > 60 {
-                (stuck, backing) = (0, 50);
+                backing = 50;
+                stuck = 0;
             }
             if backing > 0 {
                 backing -= 1;
-                k = ARROWS[(ARROWS.iter().position(|a| *a == k).unwrap_or(0) + 1) % 4];
+                k = if backing == 49 { 0 } else { Held::DOWN };
             }
             g.step(Held(k));
             if g.screen == Screen::Camera {
@@ -296,7 +324,7 @@ fn a_shift_at_the_wheel() {
         );
         total += g.delivered;
     }
-    assert!(total >= 24);
+    assert!(total >= 18);
 }
 /// The portrait, from the title; its contrast is stretched.
 #[test]

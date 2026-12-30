@@ -170,13 +170,9 @@ pub const FOLK: usize = 14;
 pub const SPRING: i32 = 120;
 /// Mess for one more vacuum.
 const MESS: i32 = 100;
-/// The most that a car turns in a step.
-const LAST: i32 = 430;
-/// What the postman's car turns in a step when it stands.
-const SPIN: i32 = 1100;
 
 pub struct Game {
-    pub album: Album,
+    pub album: &'static mut Album,
     /// Whether there is a camera to take pictures with
     pub camera: bool,
     pub french: bool,
@@ -184,7 +180,6 @@ pub struct Game {
     pub quit: bool,
     /// What the picture is for: the stamp, or a postcard.
     pub portrait: bool,
-    /// The player has pressed the shutter.
     pub snap: bool,
     pub town: Town,
     pub screen: Screen,
@@ -198,6 +193,7 @@ pub struct Game {
     pub heading: i32,
     pub riding: Option<usize>,
     pub walking: bool,
+    go: bool,
     reverse: bool,
     pub job: Job,
     /// What is left in the mainspring, steps.
@@ -262,7 +258,7 @@ impl Car {
         if steer != 0 {
             // pushing against a wall it still turns, giving way a pixel at a time, so that it does not stay stuck
             let pace = if gas != 0 && v.abs() < 25 { 25 * gas } else { v };
-            let turn = (163 * pace / k.turn).clamp(-LAST, LAST) * steer;
+            let turn = (163 * pace / k.turn).clamp(-430, 430) * steer;
             let to = (self.heading + turn) & 0xffff;
             let (bx, by) = along(-gas.signum() * PX, self.heading);
             if self.fits(town, self.x, self.y, to) {
@@ -326,7 +322,8 @@ impl Car {
 
 impl Game {
     /// Sets up a game where it is: it is too large for the stack.
-    pub fn new(seed: u32, camera: bool) -> Self {
+    pub fn new(seed: u32, album: &'static mut Album, camera: bool) -> Self {
+        album.open();
         let car = Car {
             kind: 0,
             colour: 0,
@@ -345,7 +342,7 @@ impl Game {
             hurry: 0,
         };
         let mut g = Game {
-            album: Album::new(),
+            album,
             camera,
             french: true,
             quit: false,
@@ -378,6 +375,7 @@ impl Game {
             heading: 0x4000,
             riding: None,
             walking: false,
+            go: false,
             reverse: false,
             job: Job {
                 carrying: false,
@@ -404,7 +402,6 @@ impl Game {
             way: [[255; 64]; 64],
             queue: [(0, 0); 1024],
         };
-        g.album.open();
         g.town.build();
         g.start();
         g.screen = Screen::Title;
@@ -416,7 +413,7 @@ impl Game {
         (self.cam_x, self.cam_y) = (self.x, self.y);
         self.heading = 0;
         self.riding = None;
-        (self.walking, self.reverse) = (false, false);
+        (self.walking, self.go, self.reverse) = (false, false, false);
         self.spring = 90 * STEPS;
         (self.mess, self.score, self.delivered, self.streak, self.grabbed) = (0, 0, 0, 0, 0);
         self.pouch = 8;
@@ -596,31 +593,32 @@ impl Game {
             Screen::Camera => {
                 if pressed.has(Held::POWER) {
                     self.no_picture(false);
-                } else if pressed.has(Held::LEFT | Held::OK) {
+                } else if pressed.has(Held::LEFT) || pressed.has(Held::OK) {
                     self.snap = true;
                 }
                 return;
             }
             Screen::Title | Screen::Over => {
-                let title = self.screen == Screen::Title;
-                if title && pressed.has(Held::RIGHT) {
+                if self.screen == Screen::Title && (pressed.has(Held::UP) || pressed.has(Held::DOWN)) {
                     self.french = !self.french;
                 }
-                if title && self.camera && pressed.has(Held::LEFT) {
+                if self.camera && pressed.has(Held::LEFT) {
                     (self.screen, self.portrait, self.snap) = (Screen::Camera, true, false);
                     return;
                 }
                 if pressed.has(Held::POWER) {
-                    self.quit = title;
+                    self.quit = self.screen == Screen::Title;
                     self.screen = Screen::Title;
                 }
-                if pressed.has(Held::OK) {
+                // RIGHT steers: after a shift it may still be in use
+                if pressed.has(Held::OK) || self.screen == Screen::Title && pressed.has(Held::RIGHT) {
                     self.rng.0 = (self.rng.0 ^ self.clock.wrapping_mul(0x9e37_79b1)) | 1;
                     self.start();
                     self.cue(Cue::Parcel);
                     return;
                 }
                 // the town goes on by itself
+                self.go = false;
                 self.town_life(Held(0));
             }
             Screen::Pause => {
@@ -668,21 +666,29 @@ impl Game {
         self.cam_y = self.cam_y.clamp(120 * PX, (2048 - 102) * PX);
     }
 
-    /// The postman, on foot or at the wheel. Each arrow says where to go on the screen, and
-    /// the car's steering, accelerator and brake follow from it. Nothing moves by itself.
+    /// The postman, on foot or at the wheel.
     fn controls(&mut self, held: Held, pressed: Held) {
-        let arrows = [
-            (Held::UP, 0),
-            (Held::RIGHT, 0x4000),
-            (Held::DOWN, 0x8000),
-            (Held::LEFT, 0xc000),
-        ];
-        let want = arrows.into_iter().find(|a| held.has(a.0)).map(|a| a.1);
-        if pressed.has(Held::OK) && self.door() {
-            return;
-        }
+        // nothing moves by itself: only while UP or DOWN is held
+        self.go = held.has(Held::UP) && !held.has(Held::DOWN);
+        let steer = held.has(Held::RIGHT) as i32 - held.has(Held::LEFT) as i32;
+        // one key for the door, or else the marble or the horn
+        let door = pressed.has(Held::OK) && self.door();
         if let Some(i) = self.riding {
-            let hit = self.wheel(i, want, pressed);
+            let v = self.cars[i].speed();
+            if pressed.has(Held::DOWN) && v.abs() < 12 {
+                self.reverse = true;
+            } else if !held.has(Held::DOWN) {
+                self.reverse = false;
+            }
+            let gas = if self.go {
+                1
+            } else if self.reverse {
+                -1
+            } else {
+                0
+            };
+            let top = self.cars[i].kind().top;
+            let hit = self.cars[i].roll(&self.town, gas, held.has(Held::DOWN) && !self.reverse, steer, top);
             if hit > 60 {
                 self.make_mess(4);
                 self.cue(Cue::Bump);
@@ -691,10 +697,10 @@ impl Game {
             self.walking = false;
             return;
         }
-        self.walking = want.is_some();
-        if let Some(a) = want {
-            self.heading = (self.heading + wrap(a - self.heading).clamp(-4000, 4000)) & 0xffff;
-            let (dx, dy) = along(74 * SPEED, a);
+        self.heading = (self.heading + steer * 560) & 0xffff;
+        self.walking = self.go || held.has(Held::DOWN);
+        if self.walking {
+            let (dx, dy) = along(if self.go { 62 * SPEED } else { -34 * SPEED }, self.heading);
             if self.walkable(self.x + dx, self.y) {
                 self.x += dx;
             }
@@ -703,6 +709,7 @@ impl Game {
             }
         }
         if pressed.has(Held::OK)
+            && !door
             && self.pouch > 0
             && let Some(m) = self.marbles.iter_mut().find(|m| m.life == 0)
         {
@@ -718,62 +725,6 @@ impl Game {
             self.cue(Cue::Marble);
         }
     }
-    /// Drives the postman's car towards `want`: turns into it, slower when it is fast. When that is behind it brakes. A
-    /// standing car turns on the spot, as toys do; without the room for that it backs up. Says how hard it hit a wall.
-    fn wheel(&mut self, i: usize, want: Option<i32>, pressed: Held) -> i32 {
-        let car = &mut self.cars[i];
-        let (v, top) = (car.speed(), car.kind().top);
-        self.reverse &= want.is_some() && pressed.0 == 0;
-        let Some(a) = want else {
-            return car.roll(&self.town, 0, false, 0, top);
-        };
-        let ahead = wrap(a - car.heading);
-        if v.abs() < 30 && ahead.abs() > 0x1000 && !self.reverse {
-            // the short way round, or the long one: free all along, or it would sway to and fro in a corner
-            let short = ahead.signum();
-            let long = 0x1_0000 - ahead.abs();
-            let free = |x: i32, y: i32, way: i32, angle: i32| {
-                (1..=angle / (3 * SPIN) + 1).all(|n| {
-                    let to = car.heading + way * (n * 3 * SPIN).min(angle);
-                    car.fits(&self.town, x, y, to)
-                })
-            };
-            let ways = [(short, ahead.abs()), (-short, long)];
-            if let Some((way, _)) = ways.into_iter().find(|w| free(car.x, car.y, w.0, w.1)) {
-                car.heading = (car.heading + way * SPIN) & 0xffff;
-                return car.roll(&self.town, 0, true, 0, top);
-            }
-            // too close to a wall: slides off it to where there is room
-            let room = (1..=6)
-                .flat_map(|d| DIRS.map(|(dx, dy)| (dx, dy, 4 * d * PX)))
-                .find(|&(dx, dy, d)| {
-                    let (x, y) = (car.x + dx * d, car.y + dy * d);
-                    car.fits(&self.town, x, y, car.heading) && ways.into_iter().any(|w| free(x, y, w.0, w.1))
-                });
-            if let Some((dx, dy, _)) = room
-                && car.fits(&self.town, car.x + dx * PX, car.y + dy * PX, car.heading)
-            {
-                (car.x, car.y) = (car.x + dx * PX, car.y + dy * PX);
-                return car.roll(&self.town, 0, true, 0, top);
-            }
-            self.reverse = ahead.abs() > 0x6000;
-        }
-        let error = if self.reverse { wrap(ahead + 0x8000) } else { ahead };
-        let steer = if error.abs() < LAST { 0 } else { error.signum() };
-        let hit = if self.reverse {
-            car.roll(&self.town, -1, false, -steer, top)
-        } else if ahead.abs() > 0x6000 {
-            car.roll(&self.town, 0, true, 0, top)
-        } else {
-            car.roll(&self.town, 1, error.abs() > 0x1000 && v > 110, steer, top)
-        };
-        // the last bit at once: straight along the road
-        let to = (car.heading + error) & 0xffff;
-        if steer == 0 && error != 0 && car.fits(&self.town, car.x, car.y, to) {
-            car.heading = to;
-        }
-        hit
-    }
     fn walkable(&self, x: i32, y: i32) -> bool {
         let r = 5 * PX;
         [(r, 0), (-r, 0), (0, r), (0, -r)]
@@ -784,7 +735,7 @@ impl Game {
                 .iter()
                 .any(|c| c.covers(x, y, 4) && !c.covers(self.x, self.y, 4))
     }
-    /// Into the nearest car, or out of this one if it is slow enough. Says whether there was a door to open.
+    /// Into the nearest car, or out of this one if it is slow enough. Says whether it was done.
     fn door(&mut self) -> bool {
         if let Some(i) = self.riding {
             let c = self.cars[i];
@@ -802,6 +753,7 @@ impl Game {
                 if self.walkable(c.x + dx, c.y + dy) {
                     (self.x, self.y) = (c.x + dx, c.y + dy);
                     self.riding = None;
+                    self.go = false;
                     self.cars[i].driver = Driver::Nobody;
                     self.cue(Cue::Door);
                     return true;
@@ -831,6 +783,7 @@ impl Game {
         }
         self.cars[i].driver = Driver::Postman;
         self.riding = Some(i);
+        self.go = false;
         let name = self.cars[i].kind().name;
         self.say(name.0, name.1);
         self.cue(Cue::Door);
@@ -1236,7 +1189,7 @@ impl Game {
         (self.x, self.y) = ((x + 48) * PX, (y + 48) * PX);
         (self.cam_x, self.cam_y) = (self.x, self.y);
         self.vacuums.iter_mut().for_each(|v| v.on = false);
-        (self.mess, self.grabbed, self.streak) = (0, 0, 0);
+        (self.mess, self.grabbed, self.streak, self.go) = (0, 0, 0, false);
         self.spring -= 15 * STEPS;
         self.pouch = self.pouch.max(4);
         self.new_job(false);
@@ -1250,6 +1203,7 @@ impl Game {
         if !self.job.carrying {
             if self.job.card {
                 (self.screen, self.portrait, self.snap) = (Screen::Camera, false, false);
+                self.go = false;
                 return;
             }
             self.new_job(true);
