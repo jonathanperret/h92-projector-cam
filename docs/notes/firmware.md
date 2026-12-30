@@ -211,8 +211,29 @@ right results, and put the pointer and the memory back.
 - The broker passes `FD2A` only for `0x14`, the pointer (two values) and the 4 KiB at `0x7FE000`.
 
 [tools/test_run_ram.py](../../tools/test_run_ram.py) tests the loader, the screen program, the
-colour inversion and the broker's rules against the stock firmware's own command code in an
+colour inversion, the loader for apps and the broker's rules against the stock firmware's own command code in an
 emulator, without the cache.
+
+### An app in the place of the stock firmware
+
+[tools/run_app.py](../../tools/run_app.py) runs an app of ours, an ELF file linked at address 0, from
+disk mode, until the camera is switched off. Tested in the emulator only, **not yet on the camera**.
+With [load.s](../../tools/ram/load.s), loaded like `hello.s`:
+
+1. It puts the app at the top of the free gap, below `0x7FE000`, 8 bytes in each command, since the
+   broker passes no command that sends more. It looks again and again whether the gap is still free.
+2. `load.s` gives the CRC-32 of the memory, read through `0xA0000000`, past the cache.
+3. The last command is answered first. Then interrupts are masked, the sound is stopped as the stock
+   firmware does after one (`0x63DAC`), with the volume at 0, and the DMA channels are reset. After
+   29 ms, for the answer and the picture on its way, it copies the app to 0 and jumps there.
+
+The copy is written through the cache, so that a line that holds an old word of the stock firmware
+gets the new one; that the cache then agrees with the memory is *inferred* from its writing through
+([cache](../hardware/soc/clocks-power.md#cache)). `load.s` refuses to start an app if bit 2 of
+`R_CACHE_CTRL`, write back, is set. USB is left as it was, with nobody to answer the computer.
+
+Before the last command, a failure puts back the pointer and the memory of `load.s`. The bytes
+already written in the free gap stay.
 
 ## The screen
 

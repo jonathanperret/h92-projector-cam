@@ -1,8 +1,8 @@
 //! The games: each starts, is played with the keys, and its picture changes.
 //!
 //! With the environment variable `SHOTS`, a folder, the pictures are kept there as PPM files.
+use h92_app_tests::{alone, game, run};
 use h92emu::machine::{Machine, Stop};
-use sdk_tests::{alone, game, run};
 
 /// The codes of the keys, by what they do in games.
 #[derive(Clone, Copy)]
@@ -22,7 +22,7 @@ struct Play {
 
 impl Play {
     fn start(name: &'static str) -> Play {
-        let mut m = alone(&game(name));
+        let mut m = alone(&game(name, false));
         run(&mut m, 1.0);
         Play { name, m, shots: vec![] }
     }

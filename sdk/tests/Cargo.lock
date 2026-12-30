@@ -3,12 +3,12 @@
 version = 4
 
 [[package]]
-name = "h92emu"
-version = "0.1.0"
-
-[[package]]
-name = "sdk-tests"
+name = "h92-app-tests"
 version = "0.1.0"
 dependencies = [
  "h92emu",
 ]
+
+[[package]]
+name = "h92emu"
+version = "0.1.0"

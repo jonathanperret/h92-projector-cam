@@ -1,9 +1,9 @@
 //! Apps that work on pictures.
-use sdk_tests::{close, run, start};
+use h92_app_tests::{alone, close, elf, run};
 
 #[test]
 fn a_picture_in_rows_is_turned_for_the_screen() {
-    let mut m = start("rows");
+    let mut m = alone(&elf("rows", false));
     run(&mut m, 2.0);
     assert!(m.serial().contains("same picture: true"), "{}", m.serial());
     assert_eq!(m.bus.refused, None);

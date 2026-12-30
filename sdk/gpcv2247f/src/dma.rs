@@ -1,17 +1,32 @@
 //! DMA, four channels (`soc/dma.md`).
+use crate::interrupt::{self, Irq};
 use crate::reg::Reg;
 use crate::regs::dma::*;
 use crate::time::{wait_until, Micros};
 use crate::{cache, mem, peripherals, TimedOut};
+use core::cell::Cell;
+use critical_section::Mutex;
 
 const START: u32 = 1;
 const RESET: u32 = 1 << 9;
-const TO_PERIPHERAL: u32 = 1 << 10;
-const FROM_PERIPHERAL: u32 = 1 << 11;
+/// The peripheral is the destination, whose address stays (6); bit 2 is always set with these
+const TO_PERIPHERAL: u32 = 1 << 10 | 1 << 6 | 1 << 2;
+/// The peripheral is the source, whose address stays (7)
+const FROM_PERIPHERAL: u32 = 1 << 11 | 1 << 7 | 1 << 2;
 const PACED: u32 = 1 << 14;
-/// Bit 8, interrupt; bits 5:4 and 3:2 as the BootROM and the stock firmware leave them, 0
-const INTERRUPT: u32 = 1 << 8;
+/// Bit 8, interrupt; bit 3 is set with it in every transfer of the stock firmware
+const INTERRUPT: u32 = 1 << 8 | 1 << 3;
+const BURST_4: u32 = 1 << 16;
 const BURST_8: u32 = 2 << 16;
+
+/// Bursts as the stock firmware chooses them for a single transfer.
+const fn burst(count: usize) -> u32 {
+    match count {
+        c if c.is_multiple_of(8) => BURST_8,
+        c if c.is_multiple_of(4) => BURST_4,
+        _ => 0,
+    }
+}
 
 /// Who gives the pace, and the address of its data register.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +71,48 @@ macro_rules! token {
 }
 token!(Dma0 = 0, Dma1 = 1, Dma2 = 2, Dma3 = 3);
 
+/// Where a transfer really takes its data. With the feature `mute`, what goes to the sound output comes from zeros,
+/// whoever sends it.
+#[cfg(not(feature = "mute"))]
+fn source(from: u32, _to: u32, _count: usize) -> u32 {
+    from
+}
+#[cfg(feature = "mute")]
+fn source(from: u32, to: u32, count: usize) -> u32 {
+    #[repr(align(16))]
+    struct Zeros([u32; 4096]);
+    static ZEROS: Zeros = Zeros([0; 4096]);
+    if to & 0xFFFF_0000 != crate::regs::dac::BASE {
+        return from;
+    }
+    assert!(count <= ZEROS.0.len(), "muted, a buffer has 4096 samples at most");
+    mem::bus_address(ZEROS.0.as_ptr())
+}
+
+type Handler = Cell<Option<fn()>>;
+static HANDLERS: Mutex<[Handler; 4]> = Mutex::new([const { Cell::new(None) }; 4]);
+/// Transfers whose end the interrupt has seen, on channels without a handler: [`Channel::done`] still tells it.
+static SEEN: Mutex<Cell<u8>> = Mutex::new(Cell::new(0));
+
+/// The interrupt of all channels.
+fn serve() {
+    let status = R_DMA_INT.read();
+    for n in (0..4).filter(|n| status & 0x11 << n != 0) {
+        R_DMA_INT.write(0x11 << n);
+        let handler = critical_section::with(|cs| {
+            let handler = HANDLERS.borrow(cs)[n].get();
+            if handler.is_none() {
+                let seen = SEEN.borrow(cs);
+                seen.set(seen.get() | 1 << n);
+            }
+            handler
+        });
+        if let Some(handler) = handler {
+            handler()
+        }
+    }
+}
+
 /// One channel. All channels share the interrupt line [`crate::interrupt::Irq::Dma`].
 pub struct Channel {
     n: u8,
@@ -81,10 +138,19 @@ impl Channel {
     }
     /// Whether the transfer is over. Stays so until [`Channel::clear`] or the next start.
     pub fn done(&self) -> bool {
-        R_DMA_INT.any(1 << self.n)
+        R_DMA_INT.any(1 << self.n) || critical_section::with(|cs| SEEN.borrow(cs).get() & 1 << self.n != 0)
     }
     pub fn clear(&self) {
         R_DMA_INT.write(0x11 << self.n);
+        critical_section::with(|cs| {
+            let seen = SEEN.borrow(cs);
+            seen.set(seen.get() & !(1 << self.n));
+        })
+    }
+    /// Calls `handler` in the interrupt at the end of each transfer. [`Channel::done`] tells nothing any more then.
+    pub fn on_done(&self, handler: fn()) {
+        critical_section::with(|cs| HANDLERS.borrow(cs)[self.n as usize].set(Some(handler)));
+        interrupt::listen(Irq::Dma, serve);
     }
     pub fn wait(&self, limit: Micros) -> Result<(), TimedOut> {
         let r = wait_until(limit, || self.done());
@@ -101,6 +167,7 @@ impl Channel {
         })
     }
     fn go(&self, from: u32, to: u32, count: usize, ctrl: u32) {
+        let from = source(from, to, count);
         cache::drain();
         self.clear();
         self.reg(R_DMA0_SRC_ADDR).write(from);
@@ -115,8 +182,25 @@ impl Channel {
     /// The memory at `from` must stay as it is until the transfer is over.
     pub unsafe fn send(&mut self, from: *const u8, count: usize, unit: Unit, to: Request) {
         self.select(to.number);
+        let ctrl = PACED | TO_PERIPHERAL | burst(count) | (unit as u32) << 12;
+        self.go(mem::bus_address(from), to.register, count, ctrl);
+    }
+    /// As [`Channel::send`], for a stream without gaps: the channel stays on at the end, for
+    /// [`Channel::continue_send`]. [`Channel::reset`] ends it.
+    ///
+    /// # Safety
+    /// As for [`Channel::send`].
+    pub unsafe fn begin_send(&mut self, from: *const u8, count: usize, unit: Unit, to: Request) {
+        self.select(to.number);
         let ctrl = PACED | TO_PERIPHERAL | (unit as u32) << 12;
         self.go(mem::bus_address(from), to.register, count, ctrl);
+    }
+    /// The next buffer of a stream, when the one before is over: the peripheral's own queue bridges the gap.
+    ///
+    /// # Safety
+    /// As for [`Channel::send`].
+    pub unsafe fn continue_send(&mut self, from: *const u8, count: usize, to: Request) {
+        self.go_on(mem::bus_address(from), to.register, count);
     }
     /// Starts `count` units from a peripheral to memory. When it is over, [`cache::invalidate`] the memory before
     /// reading it, or read it through [`mem::uncached`].
@@ -125,8 +209,33 @@ impl Channel {
     /// Nothing else may use the memory at `to` until the transfer is over.
     pub unsafe fn receive(&mut self, to: *mut u8, count: usize, unit: Unit, from: Request) {
         self.select(from.number);
+        let ctrl = PACED | FROM_PERIPHERAL | burst(count) | (unit as u32) << 12;
+        self.go(from.register, mem::bus_address(to), count, ctrl);
+    }
+    /// As [`Channel::receive`], for a stream: see [`Channel::begin_send`].
+    ///
+    /// # Safety
+    /// As for [`Channel::receive`].
+    pub unsafe fn begin_receive(&mut self, to: *mut u8, count: usize, unit: Unit, from: Request) {
+        self.select(from.number);
         let ctrl = PACED | FROM_PERIPHERAL | (unit as u32) << 12;
         self.go(from.register, mem::bus_address(to), count, ctrl);
+    }
+    /// One more buffer for a stream, while the one before is being filled or right after it: the channel goes on to it
+    /// by itself.
+    ///
+    /// # Safety
+    /// As for [`Channel::receive`].
+    pub unsafe fn continue_receive(&mut self, to: *mut u8, count: usize, from: Request) {
+        self.go_on(from.register, mem::bus_address(to), count);
+    }
+    /// Source, target, count, in this order, with the control word left as it is: as the stock firmware does.
+    fn go_on(&self, from: u32, to: u32, count: usize) {
+        let from = source(from, to, count);
+        cache::drain();
+        self.reg(R_DMA0_SRC_ADDR).write(from);
+        self.reg(R_DMA0_TAR_ADDR).write(to);
+        self.reg(R_DMA0_TX_COUNT).write(count as u32);
     }
     /// Copies words within the memory, and waits for the end.
     pub fn copy(&mut self, from: &[u32], to: &mut [u32]) -> Result<(), TimedOut> {
@@ -154,4 +263,21 @@ pub fn reset_all() {
         R_DMA0_CTRL.step(n, STRIDE).write(0);
     }
     R_DMA_INT.write(0xFF);
+    // As the stock firmware's start: no line length; bit 0 of the mode set, its role unknown
+    R_DMA_LINE_LEN.write(0);
+    R_DMA_CEMODE.write(1);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// The control words that the stock firmware writes.
+    #[test]
+    fn control_words() {
+        let on = INTERRUPT | START;
+        assert_eq!(BURST_8 | (Unit::Word as u32) << 12 | on, 0x22109);
+        assert_eq!(PACED | TO_PERIPHERAL | (Unit::Halfword as u32) << 12 | on, 0x554D);
+        assert_eq!(PACED | FROM_PERIPHERAL | (Unit::Word as u32) << 12 | on, 0x698D);
+        assert_eq!((burst(24), burst(12), burst(6)), (BURST_8, BURST_4, 0));
+    }
 }
