@@ -91,8 +91,8 @@ leaves both as inputs (*run*). They are the panels' tearing effect outputs, not 
 once per refresh, for 1.9 ms, and not at the same moment, so the two panels refresh independently
 (*seen*, with the projector off). Pictures that start with the screen's refresh, `IOC12`, are
 therefore torn in the projection, in places that change (*seen*, [how](../soc/display.md#timing)).
-Started on a rise of `IOC13`, they should be whole there and torn on the screen (*inferred*). Do not
-drive them.
+Started on a rise of `IOC13`, they are whole there and torn on the screen (*seen*). Do not drive
+them.
 
 **The lamp and the fan.** `IOC6` switches both (*seen*): with nothing else changed, the lamp lights,
 the fan turns, and the projection shows the picture that the screen has, here the USB logo

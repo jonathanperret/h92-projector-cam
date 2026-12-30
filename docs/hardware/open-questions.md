@@ -24,7 +24,7 @@ What a game needs first ([coverage](coverage.md#what-an-app-needs)).
 | Question | What is known | Test |
 |---|---|---|
 | Do the values of the keys move with the battery? | [keys](camera/keys.md#two-keys-at-once): measured on USB only | RAM: each key held once with the battery low, [key_pairs.py](../../tools/key_pairs.py) for the pairs |
-| Is the projection whole when pictures start on a rise of `IOC13`? | On `IOC12` it is torn, the screen is not ([display](soc/display.md#timing)) | RAM: a fourth way in [tear.s](../../tools/ram/examples/tear.s), which looks at the pin instead of external line 0; the owner looks at the wall and at the screen |
+| Can a rise of `IOC13`, the projector's refresh, raise an interrupt? | [display](soc/display.md#timing); external lines 1 and 2 are not used ([interrupts](soc/interrupts.md)) | RAM: with their interrupts masked, switch lines 1 and 2 on in `R_INT_KECON` and look whether their flags follow the pin |
 
 ## Chip
 

@@ -91,11 +91,17 @@ sending, then for the edge, and start at once. What a white bar moving up and do
 
 | Pictures started | On the screen | [Projected](../camera/screen.md#the-projector) |
 |---|---|---|
-| **At each edge** | **Whole** | Broken, in places that change |
+| **At each edge of external line 0** (`IOC12`) | **Whole** | Broken, in places that change |
+| **At each rise of `IOC13`**, the projector's | Broken, in places that change | **Whole** |
 | As soon as the one before is sent, 62 a second | Broken, in places that change | The same |
-| 3 ms after each edge | Broken in one place, 2/3 from the left | The same |
+| 3 ms after the edge of line 0 | Broken in one place, 2/3 from the left | Broken, in places that change |
+| 3 ms after the rise of `IOC13` | | Broken in one place, 2/3 from the left |
 
-The third fits a panel that is read out from left to right, as held, during nearly the whole
+**So follow the projector's signal while it is on, and the screen's otherwise.** The two panels have
+clocks of their own, and one picture cannot be in step with both. No interrupt is known for `IOC13`:
+the program that did this read the pin in a loop (`0xC0000040`, bit 13), which is at 1 for 1.9 ms.
+
+The fixed break fits a panel that is read out from left to right, as held, during nearly the whole
 refresh: the writing, which is faster, then catches up with it at 0.7 of the width (*inferred*).
 
 **What moves fast up or down looks slightly slanted**, one way going up and the other going down,
