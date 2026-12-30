@@ -26,8 +26,9 @@ They go to the folder `APPS`, and "GBA games" is then in the camera's
 to the camera without the launcher, or run in the emulator:
 
 ```sh
-python3 gba/build.py --run --camera        # on the camera
-# in the emulator; button 1 is OK
+python3 gba/build.py --run --camera                 # on the camera
+python3 gba/build.py --run --card-file game.gba     # in the emulator's window
+# in the emulator, only the picture at the end; button 1 is OK
 python3 gba/build.py --run --card-file game.gba --press 72M:1:7M --limit 700M --screen a.ppm
 ```
 
