@@ -98,8 +98,8 @@ what it finds (*read*, `0x3792` to `0x37E4`, `0x3A54`, `0x3A76`; *run*).
 interrupts, watchdog and cache off, the transceiver switched on, the timer started by the function
 `0xF00024C1`, the stack pointer at `0xF8000F84`, then the call. The variables were not the cause:
 after a cold start, with the stock firmware's disk running, the internal RAM held the BootROM's
-first values unchanged in `0xF8000000` to `0xF80000E7`, its last message at `0xF80000E8`, and zeros to
-`0xF80009FF` (*seen*). The function `0x3646` sets the rest up, such as the pointer to the command
+first values unchanged in `0xF8000000` to `0xF80000E7`, its last message at `0xF80000E8`, and zeros
+to `0xF80009FF` (*seen*). The function `0x3646` sets the rest up, such as the pointer to the command
 dispatcher at `0xF80001BC`, 0 until then (*read*).
 
 The BootROM has three waits without a limit on the way (*read*), at which it may have stopped

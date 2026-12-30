@@ -179,8 +179,8 @@ on the camera, where they move; [command `0xB1`](../camera/screen.md#the-panel) 
 during a picture is ignored, the random numbers have 15 bits, and an address without a register
 gives the value read just before, all as on the camera.
 
-*Guesses*: the picture is read whole at the start; mode `0xC` sets bit 19 after each picture; a write
-does not change the value that an address without a register gives.
+*Guesses*: the picture is read whole at the start; mode `0xC` sets bit 19 after each picture; a
+write does not change the value that an address without a register gives.
 
 **Sources.** Stock firmware: `0x15F4C`, `0x16114` to `0x1626C`, `0x778D0`, `0x63E18` to `0x64004`,
 `0x77890`, `0x77924`, `0x77960`; converter `0x137A0` to `0x13AB8`, used by `0x64080`.
