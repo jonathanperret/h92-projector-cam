@@ -1,6 +1,6 @@
 //! What the card's driver writes, read back: **only for a spare card with nothing on it.** It writes to the last 2 MiB of the
-//! card, past the file system, and to files in the folder CARDTEST, which the card must have, empty, or it does nothing.
-//! Then `fsck_msdos -n` on the computer. It ends by itself.
+//! card, whatever is there, and to files in the folder CARDTEST, which the card must have, empty, or it does nothing.
+//! Then `fsck_msdos -n` on the computer. At the end it goes back to the disk by itself.
 #![no_std]
 #![no_main]
 use h92::card::{Error, BLOCK};
@@ -116,7 +116,14 @@ fn is_spare(h: &mut H92) -> Result<bool, Error> {
     Ok(marked)
 }
 
-fn main(mut h: H92) {
+fn main(h: H92) {
+    test(h);
+    // For the computer to read the last lines
+    sleep(Micros(5_000_000));
+    h92::usb::restart_to_loader()
+}
+
+fn test(mut h: H92) {
     match is_spare(&mut h) {
         Ok(true) => {}
         other => return println!("not a spare card with an empty folder {FOLDER}: {other:?}. Nothing written. end"),
