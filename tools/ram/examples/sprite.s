@@ -76,11 +76,11 @@ example:
         str     r0, [r4]
         mov     r0, #DONE
         str     r0, [r4, #INT]
-        mov     r0, #W                          @ both in pixels
+        mov     r0, #W                          @ stride of the source, in pixels
         str     r0, [r4, #SPRITE_SIZE]
-        mov     r0, #TW
+        mov     r0, #TW                         @ stride of the destination, in pixels
         str     r0, [r4, #LINE_LEN]
-        ldr     r0, =KEY
+        ldr     r0, =KEY                        @ the transparent colour, 0xF81F
         str     r0, [r4, #TRANSPARENT]
         bic     r0, r9, #0xff0                  @ no time limit
         bic     r0, r0, #1 << 12

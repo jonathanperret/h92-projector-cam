@@ -70,22 +70,22 @@ blank:  strh    r0, [r1], #2
         push    {r9, r10}
         str     r9, [r5, #16]
         orr     r0, r7, #0x20000000     @ the SDRAM's own address
-        str     r0, [r4]
-        str     r0, [r4, #SOURCE2]
+        str     r0, [r4]                @ source
+        str     r0, [r4, #SOURCE2]      @ the same, as the stock firmware does
         orr     r0, r8, #0x20000000
-        str     r0, [r4, #TARGET]
+        str     r0, [r4, #TARGET]       @ destination
         mov     r0, #W
         str     r0, [r4, #WIDTH]
         mov     r0, #H
         str     r0, [r4, #HEIGHT]
         mov     r0, r6
-        str     r0, [r4, #MODE]
-        ldr     r0, [r4, #MODE]
+        str     r0, [r4, #MODE]         @ 0x12800 + mode
+        ldr     r0, [r4, #MODE]         @ as it reads back, for the results
         str     r0, [r5, #20]
         ldr     r10, =R_TIMERD_UPCOUNT
-        ldr     r9, [r10]
+        ldr     r9, [r10]               @ the time at the start
         mov     r0, #1
-        str     r0, [r4, #START]
+        str     r0, [r4, #START]        @ start
         ldr     r2, =TURNS
         mov     r3, #2
 wait:   ldr     r0, [r4, #DONE]

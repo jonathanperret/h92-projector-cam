@@ -16,10 +16,10 @@ example:
         mov     r0, #0x8000
         str     r0, [r4, #PRELOAD]
         ldr     r0, =0x1234
-        str     r0, [r4, #UPCOUNT]
+        str     r0, [r4, #UPCOUNT]      @ another value in the count
         ldr     r0, =0x2064             @ run, source B 6 (always on), source A 4 (4096 Hz)
-        str     r0, [r4, #CTRL]
-        ldr     r0, [r4, #UPCOUNT]
+        str     r0, [r4, #CTRL]         @ start
+        ldr     r0, [r4, #UPCOUNT]      @ 0x8000 or 0x1234?
         str     r0, [r5, #4]
         mov     r0, #0
         str     r0, [r4, #CTRL]

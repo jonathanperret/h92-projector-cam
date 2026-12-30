@@ -166,25 +166,25 @@ again:  tst     r7, #1
         str     r0, [r4]
 free:   and     r12, r12, #0xf0
         add     r12, r12, #0x10
-        mov     r0, #CLOCK >> 8
+        mov     r0, #CLOCK >> 8         @ high part of the clock divider
         mov     r1, #MASTER_TX
         mov     r2, #SENSOR
-        bl      start
-        orreq   r12, r12, #1
-        str     r6, [r4, #IDSR]
-        bl      go_on
+        bl      start                   @ START, address 0x80: write
+        orreq   r12, r12, #1            @ acknowledged
+        str     r6, [r4, #IDSR]         @ number of the sensor's register
+        bl      go_on                   @ send it
         bl      ack
         orreq   r12, r12, #2
         mov     r1, #MASTER_TX
-        bl      stop
+        bl      stop                    @ STOP
         mov     r0, #ACKEN
         orr     r0, r0, #CLOCK >> 8
         mov     r1, #MASTER_RX
         mov     r2, #SENSOR | 1
-        bl      start
+        bl      start                   @ START, address 0x81: read
         orreq   r12, r12, #4
         bl      go_on                   @ without ACKEN: the only byte is the last one
-        ldr     r3, [r4, #IDSR]
+        ldr     r3, [r4, #IDSR]         @ the value of the register
         mov     r1, #MASTER_RX
         bl      stop
         tst     r7, #1

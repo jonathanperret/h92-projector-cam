@@ -270,10 +270,10 @@ refresh: add    r11, r11, #30
         ldr     r0, [r4]
         str     r0, [r5, #20]
 refresh_look:
-        irq_off r2                      @ the count before the pins: the edge that made it has then been seen
-        ldr     r0, [r7, #UPCOUNT]
-        ldr     r3, [r4, #UPCOUNT]
-        ldr     lr, [r10]
+        irq_off r2                      @ the count before the pins: they then show its edge
+        ldr     r0, [r7, #UPCOUNT]      @ the time, from timer D
+        ldr     r3, [r4, #UPCOUNT]      @ the count of timer F
+        ldr     lr, [r10]               @ the pins
         irq_back r2
         elapsed
         ldr     r0, [sp, #PINS]
@@ -464,11 +464,11 @@ quiet:  irq_off r2
         b       out
 
 3:      ldr     r12, [r7, #UPCOUNT]     @ from here to irq_back no interrupt reaches the CPU
-        ldr     r0, [r10, #IRQNUM]
+        ldr     r0, [r10, #IRQNUM]      @ the number before the test
         str     r0, [r5, #4]
-        ldr     r11, =TIMER_IRQS
+        ldr     r11, =TIMER_IRQS        @ the bits of IRQs 0x1C, 0x18 and 0x17
         ldr     r0, [r10, #IRQMASK_LOW]
-        bic     r0, r0, r11
+        bic     r0, r0, r11             @ unmask the three
         str     r0, [r10, #IRQMASK_LOW]
         tst     r6, #1
         moveq   r1, r4
