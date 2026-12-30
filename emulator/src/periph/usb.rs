@@ -4,6 +4,9 @@
 //! Not modelled: the isochronous endpoint 5, the pipe at +0x580 that receives sound, suspend by an idle bus, the bits of
 //! the video header, and the meaning of the transceiver's registers.
 //!
+//! The pairs 8, 9 and 10, 11, which the maker's kit has, are not on this chip: their registers read 0, and they pass
+//! nothing.
+//!
 //! GUESSES: what stops at the reset of bit 18 of +0x80 is everything but the transceiver, and the device is then
 //! disconnected; `rUDC_STALL_CTRL` reads 0; a set-up packet ends endpoint 0's stall and what it was sending; the
 //! program does not see the requests that the controller answers. Endpoint 7, of which only the program's side is read:
@@ -64,12 +67,12 @@ pub enum Answer {
 pub enum Copy {
     /// Length bytes from this address are wanted by endpoint 7
     Sound(u32, usize),
-    /// Length bytes from this address are wanted by the pair
-    FromMemory(usize, u32, usize),
+    /// So many bytes from this address go to the computer
+    FromMemory(u32, usize),
     ToMemory(u32, Vec<u8>),
 }
 
-/// A pair of bulk endpoints, with the queue that they share
+/// The bulk endpoints 1 and 2, with the queue that they share
 #[derive(Default)]
 struct Pair {
     ctrl: u32,
@@ -87,34 +90,14 @@ struct Pair {
     rx_full: bool,
 }
 
-/// Where the parts of a pair are: first endpoint, bits that switch in and out on, flags of a packet sent, received
-/// (+0x400 for the first pair, +0x420 for the others) and of the DMA to the host, flag of the DMA to memory (+0x88)
-struct Place {
-    first: u8,
-    on: [u32; 2],
-    flags: [u32; 3],
-    to_memory: u32,
-}
-const PLACES: [Place; 3] = [
-    Place {
-        first: 1,
-        on: [1 << 8, 1 << 9],
-        flags: [1 << 6, 1 << 7, DMA_SENT],
-        to_memory: 1 << 25,
-    },
-    Place {
-        first: 8,
-        on: [1 << 7, 1 << 8],
-        flags: [1 << 4, 1 << 5, 1],
-        to_memory: 1 << 29,
-    },
-    Place {
-        first: 10,
-        on: [1 << 7, 1 << 8],
-        flags: [1 << 10, 1 << 11, 1 << 6],
-        to_memory: 1 << 30,
-    },
-];
+// rEP12_CTRL
+const BULK_IN_ON: u32 = 1 << 8;
+const BULK_OUT_ON: u32 = 1 << 9;
+// rDLCIF_UDLC
+const BULK_SENT: u32 = 1 << 6;
+const BULK_RECEIVED: u32 = 1 << 7;
+/// rUDC_IRQ_FLAG
+const DMA_RECEIVED: u32 = 1 << 25;
 
 impl Pair {
     fn write_ctrl(&mut self, v: u32) {
@@ -205,12 +188,14 @@ const SMALL: [(u8, u32, usize, u32); 3] = [
     (4, 0x100, 32, 1 << 20),
     (6, 0x180, 8, 1 << 22),
 ];
-/// Endpoints whose stall is bits 0 to 7 of `rUDC_STALL_CTRL`
-const STALLS: [u8; 8] = [0, 1, 2, 3, 8, 9, 10, 11];
+/// Endpoints whose stall is bits 0 to 3 of `rUDC_STALL_CTRL`; bits 8 to 11 end it
+const STALLS: std::ops::Range<u32> = 0..4;
 
 #[derive(Default)]
 pub struct Usb {
-    pairs: [Pair; 3],
+    pair: Pair,
+    /// The DMA register of the pair 8, 9: it tells that the queue is empty, for which the stock firmware waits
+    dma_89: u32,
     small: [Small; 3],
     sound: Sound,
     /// A bit for each endpoint
@@ -246,7 +231,6 @@ pub struct Usb {
 
 const LINK: usize = 0;
 const REQUESTS: usize = 1;
-const NEW: usize = 2;
 const DMA: usize = 3;
 /// Offsets of a flag register, and of its enable
 const FLAGS: [(u32, u32); 4] = [(0x400, 0x404), (0x410, 0x414), (0x420, 0x424), (0x88, 0x84)];
@@ -379,11 +363,8 @@ impl Usb {
             self.flags[LINK] |= SMALL[i].3;
             return Answer::Data(std::mem::take(&mut self.small[i].tx));
         }
-        let Some(i) = PLACES.iter().position(|p| p.first == endpoint) else {
-            return Answer::Nak;
-        };
-        let (pair, place) = (&mut self.pairs[i], &PLACES[i]);
-        if pair.ctrl & place.on[0] == 0 {
+        let pair = &mut self.pair;
+        if endpoint != 1 || pair.ctrl & BULK_IN_ON == 0 {
             return Answer::Nak;
         }
         if let Some(q) = &mut pair.fetched {
@@ -391,16 +372,16 @@ impl Usb {
             let d = q.drain(..n).collect();
             if q.is_empty() {
                 (pair.fetched, pair.dma) = (None, 0);
-                pair.ctrl &= !place.on[0];
-                self.flags[i.min(1) * NEW] |= place.flags[2];
+                pair.ctrl &= !BULK_IN_ON;
+                self.flags[LINK] |= DMA_SENT;
             }
             return Answer::Data(d);
         }
         if !std::mem::take(&mut pair.ready) {
             return Answer::Nak;
         }
-        pair.ctrl &= !place.on[0];
-        self.flags[i.min(1) * NEW] |= place.flags[0];
+        pair.ctrl &= !BULK_IN_ON;
+        self.flags[LINK] |= BULK_SENT;
         Answer::Data(std::mem::take(&mut pair.tx))
     }
     /// The computer asks for a packet of an isochronous endpoint, once in each frame. None may come.
@@ -429,19 +410,16 @@ impl Usb {
             self.flags[LINK] |= EP0_OUT;
             return Answer::Ack;
         }
-        let Some(i) = PLACES.iter().position(|p| p.first + 1 == endpoint) else {
-            return Answer::Nak;
-        };
-        let (pair, place) = (&mut self.pairs[i], &PLACES[i]);
-        if pair.ctrl & place.on[1] == 0 || pair.rx_full {
+        let pair = &mut self.pair;
+        if endpoint != 2 || pair.ctrl & BULK_OUT_ON == 0 || pair.rx_full {
             return Answer::Nak;
         }
         pair.rx = d.iter().copied().collect();
         pair.rx_len = d.len() as u32;
         pair.rx_full = true;
         if pair.dma & (START | TO_MEMORY) != START | TO_MEMORY {
-            pair.ctrl &= !place.on[1];
-            self.flags[i.min(1) * NEW] |= place.flags[1];
+            pair.ctrl &= !BULK_OUT_ON;
+            self.flags[LINK] |= BULK_RECEIVED;
         }
         Answer::Ack
     }
@@ -468,34 +446,33 @@ impl Usb {
         if s.dma & START != 0 && !s.fetched {
             return Some(Copy::Sound(s.dma_addr, (s.dma & LENGTH) as usize));
         }
-        for (i, p) in self.pairs.iter_mut().enumerate() {
-            if p.dma & START == 0 {
-                continue;
-            }
-            let left = p.dma & LENGTH;
-            if p.dma & TO_MEMORY == 0 {
-                if p.fetched.is_none() {
-                    return Some(Copy::FromMemory(i, p.dma_addr, left as usize));
-                }
-            } else if p.rx_full {
-                let d: Vec<u8> = p.rx.drain(..).take(left as usize).collect();
-                p.rx_full = false;
-                let to = p.dma_addr;
-                p.dma_addr += d.len() as u32;
-                p.dma -= d.len() as u32;
-                if p.dma & LENGTH == 0 {
-                    p.dma = 0;
-                    p.ctrl &= !PLACES[i].on[1];
-                    self.flags[DMA] |= PLACES[i].to_memory;
-                }
-                return Some(Copy::ToMemory(to, d));
-            }
+        let p = &mut self.pair;
+        if p.dma & START == 0 {
+            return None;
         }
-        None
+        let left = p.dma & LENGTH;
+        if p.dma & TO_MEMORY == 0 {
+            let asked = p.fetched.is_none();
+            return asked.then_some(Copy::FromMemory(p.dma_addr, left as usize));
+        }
+        if !p.rx_full {
+            return None;
+        }
+        let d: Vec<u8> = p.rx.drain(..).take(left as usize).collect();
+        p.rx_full = false;
+        let to = p.dma_addr;
+        p.dma_addr += d.len() as u32;
+        p.dma -= d.len() as u32;
+        if p.dma & LENGTH == 0 {
+            p.dma = 0;
+            p.ctrl &= !BULK_OUT_ON;
+            self.flags[DMA] |= DMA_RECEIVED;
+        }
+        Some(Copy::ToMemory(to, d))
     }
     /// The answer to `Copy::FromMemory`
-    pub fn fetched(&mut self, pair: usize, d: Vec<u8>) {
-        self.pairs[pair].fetched = Some(d.into());
+    pub fn fetched(&mut self, d: Vec<u8>) {
+        self.pair.fetched = Some(d.into());
     }
 
     /// The answer to `Copy::Sound`
@@ -526,36 +503,28 @@ impl Usb {
             };
             return Some((set[i], Model::Modelled));
         }
-        let p = &mut self.pairs;
+        let p = &mut self.pair;
         let v = match o {
-            0 | 0x10 | 0x18 => p[pair_of_dma(o)].dma | EMPTY_DONE,
-            4 | 0x14 | 0x1c => p[pair_of_dma(o - 4)].dma_addr,
             8 => self.sound.dma,
             0xc => self.sound.dma_addr,
             0x1c0 => self.sound.ctl,
             0x1d0 => self.sound.lanes,
+            0 => p.dma | EMPTY_DONE,
+            4 => p.dma_addr,
+            0x10 => self.dma_89,
+            0x14 | 0x18 | 0x1c | 0x500..0x580 => 0,
             0x20 => old & !1,
             0x24 => self.phy_word,
             0x80 => self.control,
             // Endpoint 5: never busy
             0x148 => old & !2,
             0x174 => self.interfaces,
-            0x330 => p[0].read_ctrl(),
-            0x500 => p[1].read_ctrl(),
-            0x550 => p[2].read_ctrl(),
+            0x330 => p.read_ctrl(),
             // Bit 2, which half is current: always 0
-            0x334 => p[0].halves & !4,
-            0x504 => p[1].halves & !4,
-            0x554 => p[2].halves & !4,
-            0x370 => p[0].fifo(),
-            0x51c => p[1].fifo(),
-            0x56c => p[2].fifo(),
-            0x39c => p[0].rx_len & 0xff,
-            0x514 => p[1].rx_len & 0xff,
-            0x564 => p[2].rx_len & 0xff,
-            0x3a0 => p[0].rx_len >> 8,
-            0x518 => p[1].rx_len >> 8,
-            0x568 => p[2].rx_len >> 8,
+            0x334 => p.halves & !4,
+            0x370 => p.fifo(),
+            0x39c => p.rx_len & 0xff,
+            0x3a0 => p.rx_len >> 8,
             0x348 => {
                 self.ep0 &= !(SETUP_THERE * (self.setup.len() < 2) as u32);
                 self.setup.pop_front().unwrap_or(0)
@@ -600,10 +569,8 @@ impl Usb {
             }
             return Model::Modelled;
         }
-        let p = &mut self.pairs;
+        let p = &mut self.pair;
         match o {
-            0 | 0x10 | 0x18 => p[pair_of_dma(o)].write_dma(v),
-            4 | 0x14 | 0x1c => p[pair_of_dma(o - 4)].dma_addr = v,
             8 => {
                 // Bit 30 empties it, and is 0 again when that is done
                 if v & EMPTY_DONE != 0 {
@@ -624,6 +591,10 @@ impl Usb {
                 s.queue.truncate(SOUND_QUEUE);
             }
             0x1d0 => self.sound.lanes = v,
+            0 => p.write_dma(v),
+            4 => p.dma_addr = v,
+            0x10 => self.dma_89 = (v & 1 << 29) << 1,
+            0x14 | 0x18 | 0x1c | 0x500..0x580 => {}
             0x20 if v & 1 != 0 => {
                 let n = (self.phy_word >> 8) as u8;
                 if v & 2 != 0 {
@@ -640,23 +611,10 @@ impl Usb {
                 }
                 self.control = v & !SOFT_RESET;
             }
-            0x330 => p[0].write_ctrl(v),
-            0x500 => p[1].write_ctrl(v),
-            0x550 => p[2].write_ctrl(v),
-            0x334 => p[0].halves = v,
-            0x504 => p[1].halves = v,
-            0x554 => p[2].halves = v,
-            0x398 => p[0].lanes = v,
-            0x520 => p[1].lanes = v,
-            0x570 => p[2].lanes = v,
-            0x370 | 0x51c | 0x56c => {
-                let p = &mut p[match o {
-                    0x370 => 0,
-                    0x51c => 1,
-                    _ => 2,
-                }];
-                p.tx.extend(chosen(v, p.lanes));
-            }
+            0x330 => p.write_ctrl(v),
+            0x334 => p.halves = v,
+            0x398 => p.lanes = v,
+            0x370 => p.tx.extend(chosen(v, p.lanes)),
             0x340 => self.ep0_lanes = v,
             0x34c => {
                 let status = SETUP_THERE | IN_VALID | OUT_VALID;
@@ -679,11 +637,11 @@ impl Usb {
             0x3b0 => self.set0 = Some(v),
             0x3b4 => self.set1 = v,
             0x3bc => {
-                for (i, e) in STALLS.iter().enumerate() {
-                    if v >> (8 + i) & 1 != 0 {
+                for e in STALLS {
+                    if v >> (8 + e) & 1 != 0 {
                         self.stalled &= !(1 << e);
                     }
-                    if v >> i & 1 != 0 {
+                    if v >> e & 1 != 0 {
                         self.stalled |= 1 << e;
                     }
                 }
@@ -692,13 +650,5 @@ impl Usb {
             _ => return Model::Unmodelled,
         }
         Model::Modelled
-    }
-}
-
-fn pair_of_dma(o: u32) -> usize {
-    match o {
-        0 => 0,
-        0x10 => 1,
-        _ => 2,
     }
 }

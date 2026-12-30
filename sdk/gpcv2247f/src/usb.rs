@@ -1,11 +1,12 @@
 //! The USB device controller (`soc/usb.md`), as a bus of the crate [`usb_device`]: the classes written for that crate
 //! work, within what the hardware has.
 //!
-//! - **Endpoints have fixed numbers.** Three bulk ones go to the computer (1, 8, 10) and three from it (9, 2, 11), and
-//!   three interrupt ones to the computer (6, 4, 3: at most 8, 32 and 64 bytes). There is no interrupt endpoint from
-//!   the computer. The isochronous one for sound (7, at most 256 bytes) is supported, that for video (5) is not.
-//! - The two directions of a pair (1 and 2, 8 and 9, 10 and 11) share one queue, so the first endpoints given out are 1
-//!   and 9. A class with more than three bulk endpoints is refused.
+//! - **Endpoints have fixed numbers.** One bulk endpoint goes to the computer (1) and one comes from it (2), and three
+//!   interrupt ones go to the computer (6, 4, 3: at most 8, 32 and 64 bytes). There is no interrupt endpoint from the
+//!   computer. The isochronous one for sound (7, at most 256 bytes) is supported, that for
+//!   video (5) is not.
+//! - **The two bulk endpoints share one queue**, so they take turns: 2 listens but while a packet waits on 1, which can
+//!   only be written once what came on 2 has been read. A class must therefore read what comes, whatever it has to say.
 //! - The controller answers most standard requests itself. The driver tells `usb_device` of a new configuration as if
 //!   the request had come, so that its state is right.
 //!
@@ -35,6 +36,8 @@ const RESET: u32 = 1;
 const SETUP: u32 = 1 << 2;
 const EP0_OUT: u32 = 1 << 3;
 const EP0_IN: u32 = 1 << 4;
+const BULK_SENT: u32 = 1 << 6;
+const BULK_RECEIVED: u32 = 1 << 7;
 const SUSPEND: u32 = 1 << 16;
 const RESUME: u32 = 1 << 17;
 const CONFIGURED: u32 = 1 << 18;
@@ -70,13 +73,21 @@ const DMA_EMPTY_DONE: u32 = 1 << 30;
 const SOUND_ON: u32 = 9;
 const SOUND_EMPTY: u32 = 1 << 7;
 const SOUND_SENT: u32 = 1 << 23;
-// Control registers of the bulk pairs
+// REP12_CTRL, the bulk endpoints
 const STOP: u32 = 1;
 const FLUSH: u32 = 1 << 2;
 const PACKET_TAKEN: u32 = 1 << 3;
 const PACKET_READY: u32 = 1 << 4;
-/// Halves' registers: which half is current
+const IN_ON: u32 = 1 << 8;
+const OUT_ON: u32 = 1 << 9;
+/// RUDC_AS_CTRL: which half of the queue is current
 const HALF_1: u32 = 1 << 2;
+/// The numbers of the bulk endpoints
+const TO_COMPUTER: u8 = 1;
+const FROM_COMPUTER: u8 = 2;
+
+/// The time of a bulk packet of 64 bytes at full speed, with its handshake
+const LONGEST_PACKET: Micros = Micros(60);
 
 const CONTROL_SIZE: usize = 64;
 /// The isochronous endpoint for sound, and its queue
@@ -85,60 +96,6 @@ const SOUND_SIZE: usize = 256;
 /// How long the computer must see nothing to notice that the device has changed: a hub looks every 100 ms or so
 const UNPLUGGED: Micros = Micros::from_millis(250);
 
-/// A pair of bulk endpoints
-struct Pair {
-    ctrl: Reg,
-    halves: Reg,
-    /// Set when a packet is received
-    half: u32,
-    /// Low byte of the received length in either half; the high byte is in the next register
-    lengths: [Reg; 2],
-    data: Reg,
-    lanes: Reg,
-    dma: Reg,
-    flags: Reg,
-    enables: Reg,
-    /// First, its number, what switches it on, its flag. In, then out
-    ends: [(u8, u32, u32); 2],
-}
-const PAIRS: [Pair; 3] = [
-    Pair {
-        ctrl: REP12_CTRL,
-        halves: RUDC_AS_CTRL,
-        half: 1,
-        lengths: [REP12_POCNTL, REP12_CNTRL],
-        data: REP12_PIPO,
-        lanes: REP12_VB,
-        dma: RUDC_EP12DMA,
-        flags: RDLCIF_UDLC,
-        enables: RDLCIE_UDLC,
-        ends: [(1, 1 << 8, 1 << 6), (2, 1 << 9, 1 << 7)],
-    },
-    Pair {
-        ctrl: REP89_CTRL,
-        halves: REP89_PPC,
-        half: 1,
-        lengths: [REP89_CNT0, REP89_CNT1],
-        data: REP89_FIFO,
-        lanes: REP89_VB,
-        dma: REP89_DMA,
-        flags: RNEWEP_IF,
-        enables: RNEWEP_IE,
-        ends: [(8, 1 << 7, 1 << 4), (9, 1 << 8, 1 << 5)],
-    },
-    Pair {
-        ctrl: REPAB_CTRL,
-        halves: REPAB_PPC,
-        half: 2,
-        lengths: [REPAB_CNT0, REPAB_CNT1],
-        data: REPAB_FIFO,
-        lanes: REPAB_VB,
-        dma: REPAB_DMA,
-        flags: RNEWEP_IF,
-        enables: RNEWEP_IE,
-        ends: [(10, 1 << 7, 1 << 10), (11, 1 << 8, 1 << 11)],
-    },
-];
 /// Interrupt endpoints: number, control register (data 8 bytes further, lanes 12), size, flag in RDLCIF_UDLC. The
 /// smallest first.
 const SMALL: [(u8, Reg, usize, u32); 3] = [
@@ -146,10 +103,8 @@ const SMALL: [(u8, Reg, usize, u32); 3] = [
     (4, REP4CS, 32, 1 << 20),
     (3, REP3CS, 64, 1 << 14),
 ];
-/// The endpoints given out first, for bulk to the computer and from it: (pair, direction)
-const ORDER: [[usize; 3]; 2] = [[0, 1, 2], [1, 0, 2]];
-/// Endpoints of bits 0 to 7 of RUDC_STALL_CTRL; 8 bits further they end the stall
-const STALLS: [u8; 8] = [0, 1, 2, 3, 8, 9, 10, 11];
+/// Endpoints up to this one have a bit of RUDC_STALL_CTRL; 8 bits further it ends the stall
+const LAST_THAT_STALLS: u8 = 3;
 
 /// The control transfer that runs
 #[derive(Clone, Copy, Default)]
@@ -176,6 +131,8 @@ struct State {
     /// Packets that wait to be sent; that wait to be read
     busy: u16,
     waiting: u16,
+    /// A bulk packet has gone, and endpoint 2 does not listen again yet: the next packet may follow at once
+    turned: bool,
     stalled: [u16; 2],
 }
 
@@ -215,7 +172,7 @@ pub fn disconnect() {
     RSTANDARD_REQ_IE.write(0);
     RNEWEP_IE.write(0);
     RUDC_IRQ_ENABLE.write(0);
-    for dma in [RUDC_EP12DMA, RUDC_EP7DMA, REP89_DMA, REPAB_DMA] {
+    for dma in [RUDC_EP12DMA, RUDC_EP7DMA] {
         dma.write(0);
     }
     // Whatever becomes of the reset, the transceiver goes off
@@ -249,61 +206,54 @@ fn tune_transceiver() {
     }
 }
 
-impl Pair {
-    fn stop(&self) {
-        self.ctrl.set(STOP);
-        // Both, and the two bits above them, as the BootROM and the stock firmware do
-        self.ctrl.clear(self.ends[0].1 * 0xF);
-        self.ctrl.clear(STOP);
-    }
-    /// What both programs do at a bus reset
-    fn reset(&self) {
-        self.stop();
-        self.empty_dma();
-    }
-    fn empty_dma(&self) {
-        self.dma.write(DMA_LENGTH_WRITABLE);
-        self.dma.set(DMA_EMPTY);
-        // If it never ends there is nothing better to do than to go on
-        let _ = self.dma.wait_set(DMA_EMPTY_DONE, Micros(1000));
-    }
-    fn send(&self, d: &[u8]) {
-        let (_, on, flag) = self.ends[0];
-        self.stop();
-        self.ctrl.set(FLUSH);
-        self.halves.set(1);
-        self.ctrl.set(on);
-        fill(self.lanes, self.data, d);
-        self.flags.write(flag);
-        self.enables.set(flag);
-        self.ctrl.set(PACKET_READY);
-    }
-    /// Lets one packet in.
-    fn listen(&self) {
-        let (_, on, flag) = self.ends[1];
-        self.stop();
-        self.dma.write(DMA_LENGTH_WRITABLE);
-        self.halves.set(self.half);
-        self.ctrl.set(FLUSH);
-        self.flags.write(flag);
-        self.enables.set(flag);
-        self.ctrl.set(on);
-    }
-    fn received(&self) -> usize {
-        let low = self.lengths[self.halves.any(HALF_1) as usize];
-        ((low.read() & 0xFF) | (low.step(1, 4).read() & 0xFF) << 8) as usize
-    }
-    /// Its flag, if it is up and enabled; it is then down again.
-    fn event(&self, end: usize) -> bool {
-        event(self.flags, self.enables, self.ends[end].2)
-    }
+fn stop_bulk() {
+    REP12_CTRL.set(STOP);
+    // Both, and the two bits above them, as the BootROM and the stock firmware do
+    REP12_CTRL.clear(IN_ON * 0xF);
+    REP12_CTRL.clear(STOP);
+}
+fn empty_dma() {
+    RUDC_EP12DMA.write(DMA_LENGTH_WRITABLE);
+    RUDC_EP12DMA.set(DMA_EMPTY);
+    // If it never ends there is nothing better to do than to go on
+    let _ = RUDC_EP12DMA.wait_set(DMA_EMPTY_DONE, Micros(1000));
+}
+/// The bulk endpoints are stopped.
+fn send_bulk(d: &[u8]) {
+    REP12_CTRL.set(FLUSH);
+    RUDC_AS_CTRL.set(1);
+    REP12_CTRL.set(IN_ON);
+    fill(REP12_VB, REP12_PIPO, d);
+    RDLCIF_UDLC.write(BULK_SENT);
+    RDLCIE_UDLC.set(BULK_SENT);
+    REP12_CTRL.set(PACKET_READY);
+}
+/// Lets one packet in.
+fn listen_bulk() {
+    stop_bulk();
+    RUDC_EP12DMA.write(DMA_LENGTH_WRITABLE);
+    RUDC_AS_CTRL.set(1);
+    REP12_CTRL.set(FLUSH);
+    RDLCIF_UDLC.write(BULK_RECEIVED);
+    RDLCIE_UDLC.set(BULK_RECEIVED);
+    REP12_CTRL.set(OUT_ON);
+}
+fn bulk_received() -> usize {
+    // The low byte; the high one is in the next register
+    let low = if RUDC_AS_CTRL.any(HALF_1) {
+        REP12_CNTRL
+    } else {
+        REP12_POCNTL
+    };
+    ((low.read() & 0xFF) | (low.step(1, 4).read() & 0xFF) << 8) as usize
 }
 
-fn event(flags: Reg, enables: Reg, flag: u32) -> bool {
-    let up = flags.read() & enables.read() & flag != 0;
+/// A flag of RDLCIF_UDLC, if it is up and enabled; it is then down again, and not enabled.
+fn event(flag: u32) -> bool {
+    let up = RDLCIF_UDLC.read() & RDLCIE_UDLC.read() & flag != 0;
     if up {
-        enables.clear(flag);
-        flags.write(flag);
+        RDLCIE_UDLC.clear(flag);
+        RDLCIF_UDLC.write(flag);
     }
     up
 }
@@ -417,12 +367,7 @@ impl State {
         let free = |n: &u8| !self.allocated(*n, d) && wanted.is_none_or(|w| w.index() == *n as usize);
         let number = match kind {
             EndpointType::Control if size as usize <= CONTROL_SIZE => Some(0).filter(free),
-            // Nor the other direction of the same pair, whose queue it is too
-            EndpointType::Bulk if size <= largest => {
-                let pairs = ORDER[d].iter().map(|i| &PAIRS[*i]);
-                let mut pairs = pairs.filter(|p| !self.allocated(p.ends[1 - d].0, 1 - d));
-                pairs.find(|p| free(&p.ends[d].0)).map(|p| p.ends[d].0)
-            }
+            EndpointType::Bulk if size <= largest => Some([TO_COMPUTER, FROM_COMPUTER][d]).filter(free),
             EndpointType::Interrupt if direction == UsbDirection::In => {
                 let mut fit = SMALL.iter().filter(|e| e.2 >= size as usize);
                 fit.find(|e| free(&e.0)).map(|e| e.0)
@@ -439,21 +384,19 @@ impl State {
     fn allocated(&self, number: u8, direction: usize) -> bool {
         self.allocated[direction] >> number & 1 != 0
     }
-    /// The pairs in use: neither program ever touches the third
-    fn pairs(&self) -> impl Iterator<Item = &'static Pair> {
-        let used = self.allocated[0] | self.allocated[1];
-        PAIRS.iter().filter(move |p| used >> p.ends[0].0 & 3 != 0)
-    }
-    /// The endpoints from the computer that are in use
-    fn listeners(&self) -> impl Iterator<Item = &'static Pair> {
-        let out = self.allocated[1];
-        PAIRS.iter().filter(move |p| out >> p.ends[1].0 & 1 != 0)
+    /// Endpoint 2 listens again, if it is in use and nothing is in the queue.
+    fn listen(&mut self) {
+        self.turned = false;
+        let queue = self.busy >> TO_COMPUTER & 1 | self.waiting >> FROM_COMPUTER & 1;
+        if self.configured && queue == 0 && self.allocated(FROM_COMPUTER, 1) {
+            listen_bulk();
+        }
     }
     fn configure(&mut self) {
-        self.pairs().for_each(Pair::stop);
+        stop_bulk();
         self.stop_sound();
         (self.configured, self.busy, self.waiting, self.stalled) = (true, 0, 0, [0; 2]);
-        self.listeners().for_each(Pair::listen);
+        self.listen();
         self.setup = Some(SET_CONFIGURATION_1);
         self.control = Control {
             ours: true,
@@ -493,8 +436,11 @@ impl State {
         true
     }
     fn events(&mut self) -> PollResult {
-        if event(RDLCIF_UDLC, RDLCIE_UDLC, RESET) {
+        if event(RESET) {
             return PollResult::Reset;
+        }
+        if self.turned {
+            self.listen();
         }
         let (mut ep_setup, mut ep_out, mut ep_in_complete) = (0, 0, 0);
         if core::mem::take(&mut self.sent) {
@@ -518,10 +464,10 @@ impl State {
             // A packet of before must not begin what the computer hears next
             self.stop_sound();
         }
-        if event(RDLCIF_UDLC, RDLCIE_UDLC, SOUND_SENT) {
+        if event(SOUND_SENT) {
             ep_in_complete |= 1 << SOUND;
         }
-        if event(RDLCIF_UDLC, RDLCIE_UDLC, EP0_IN) {
+        if event(EP0_IN) {
             self.busy &= !1;
             ep_in_complete |= 1;
             let c = &self.control;
@@ -529,22 +475,21 @@ impl State {
                 Control::listen();
             }
         }
-        if event(RDLCIF_UDLC, RDLCIE_UDLC, EP0_OUT) {
+        if event(EP0_OUT) {
             self.waiting |= 1;
             ep_out |= 1;
         }
         for (n, .., flag) in SMALL {
-            if event(RDLCIF_UDLC, RDLCIE_UDLC, flag) {
+            if event(flag) {
                 ep_in_complete |= 1 << n;
             }
         }
-        for p in &PAIRS {
-            if p.event(0) {
-                ep_in_complete |= 1 << p.ends[0].0;
-            }
-            if p.event(1) {
-                ep_out |= 1 << p.ends[1].0;
-            }
+        if event(BULK_SENT) {
+            ep_in_complete |= 1 << TO_COMPUTER;
+            self.turned = true;
+        }
+        if event(BULK_RECEIVED) {
+            ep_out |= 1 << FROM_COMPUTER;
         }
         self.busy &= !ep_in_complete;
         self.waiting |= ep_out;
@@ -602,13 +547,26 @@ impl State {
                 return Err(UsbError::BufferOverflow);
             }
             send_sound(d);
-        } else {
-            let p = PAIRS.iter().find(|p| p.ends[0].0 == n);
-            let p = p.ok_or(UsbError::InvalidEndpoint)?;
+        } else if n == TO_COMPUTER {
             if d.len() > largest() {
                 return Err(UsbError::BufferOverflow);
             }
-            p.send(d);
+            if self.waiting >> FROM_COMPUTER & 1 != 0 {
+                return Err(UsbError::WouldBlock);
+            }
+            stop_bulk();
+            if RDLCIE_UDLC.any(BULK_RECEIVED) {
+                // It listened, and a packet may be on its way: it must be read before the queue is emptied. `events` will
+                // tell of it.
+                sleep(LONGEST_PACKET);
+                if RDLCIF_UDLC.any(BULK_RECEIVED) {
+                    return Err(UsbError::WouldBlock);
+                }
+                RDLCIE_UDLC.clear(BULK_RECEIVED);
+            }
+            send_bulk(d);
+        } else {
+            return Err(UsbError::InvalidEndpoint);
         }
         self.busy |= 1 << n;
         Ok(d.len())
@@ -642,14 +600,12 @@ impl State {
             }
             return fits.then_some(len).ok_or(UsbError::BufferOverflow);
         }
-        let p = PAIRS.iter().find(|p| p.ends[1].0 == n);
-        let p = p.ok_or(UsbError::InvalidEndpoint)?;
-        let len = p.received();
+        let len = bulk_received();
         let to = to.get_mut(..len).ok_or(UsbError::BufferOverflow)?;
-        drain(p.lanes, p.data, to);
-        p.ctrl.set(PACKET_TAKEN);
+        drain(REP12_VB, REP12_PIPO, to);
+        REP12_CTRL.set(PACKET_TAKEN);
         self.waiting &= !(1 << n);
-        p.listen();
+        self.listen();
         Ok(len)
     }
 }
@@ -688,10 +644,8 @@ impl UsbBus for Usb {
         let _ = reset_controller();
         REP5CTL.set(2);
         REP5CTL.clear(2);
-        for p in &PAIRS {
-            p.empty_dma();
-            p.dma.write(DMA_LENGTH_WRITABLE);
-        }
+        empty_dma();
+        RUDC_EP12DMA.write(DMA_LENGTH_WRITABLE);
         RUDC_IRQ_ENABLE.write(0);
         RUDLC_SET2.write(1);
         RUDLC_SET0.set(0x34);
@@ -722,7 +676,8 @@ impl UsbBus for Usb {
 
     fn reset(&self) {
         self.with(|s| {
-            s.pairs().for_each(Pair::reset);
+            stop_bulk();
+            empty_dma();
             s.stop_sound();
             RNEWEP_IE.write(0);
             RDLCIE_UDLC.write(ALWAYS);
@@ -751,9 +706,9 @@ impl UsbBus for Usb {
 
     fn set_stalled(&self, ep: EndpointAddress, stalled: bool) {
         let (n, d) = (ep.index() as u8, ep.is_out() as usize);
-        let Some(bit) = STALLS.iter().position(|e| *e == n) else {
+        if n > LAST_THAT_STALLS {
             return;
-        };
+        }
         self.with(|s| {
             // The next set-up packet ends that of endpoint 0
             let both = if n == 0 {
@@ -764,7 +719,7 @@ impl UsbBus for Usb {
             if both >> n & 1 == stalled as u16 || n == 0 && !stalled {
                 return;
             }
-            let (on, off) = (1 << bit, 1 << (bit + 8));
+            let (on, off) = (1 << n, 1 << (n + 8));
             RUDC_STALL_CTRL.modify(|v| if stalled { v & !off | on } else { v & !on | off });
             s.stalled[d] = s.stalled[d] & !(1 << n) | (stalled as u16) << n;
         })
@@ -810,12 +765,11 @@ mod tests {
         assert_eq!(ask(&mut b, In, sound, 257), Err(UsbError::Unsupported));
         assert_eq!(ask(&mut b, In, sound, 256), Ok(0x87));
         assert_eq!(ask(&mut b, In, sound, 64), Err(UsbError::EndpointOverflow));
-        assert_eq!(ask(&mut b, Out, Bulk, 64), Ok(9));
-        assert_eq!(ask(&mut b, In, Bulk, 64), Ok(0x81));
+        assert_eq!(ask(&mut b, Out, Bulk, 64), Ok(2));
         assert_eq!(ask(&mut b, In, Bulk, 512), Err(UsbError::Unsupported));
-        assert_eq!(ask(&mut b, Out, Bulk, 64), Ok(11));
-        // Pair 10, 11 is taken by 11
+        assert_eq!(ask(&mut b, In, Bulk, 64), Ok(0x81));
         assert_eq!(ask(&mut b, In, Bulk, 64), Err(UsbError::EndpointOverflow));
+        assert_eq!(ask(&mut b, Out, Bulk, 64), Err(UsbError::EndpointOverflow));
         let high = State::default().allocate(Speed::High, In, None, Bulk, 512);
         assert_eq!(high.map(u8::from), Ok(0x81));
     }
