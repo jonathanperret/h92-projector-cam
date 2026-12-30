@@ -684,8 +684,8 @@ are disabled, so the three are unmasked in the controller but never reach the CP
         str     r0, [r10, #IRQMASK_LOW]
 ```
 
-They are stopped, cleared and masked again before the CPU's interrupts are enabled. Run this test
-alone: if the controller did not behave as expected, the camera could hang.
+They are stopped, cleared and masked again before the CPU's interrupts are enabled. The test
+completed in all four orders, and the camera ran on normally (*seen*).
 
 ## panel: counting the projector's refreshes
 
@@ -799,8 +799,9 @@ firmware sets bit 2 as well for the alarm that is to switch the camera on (*read
 nothing if an alarm is set already. The alarm, the enable bits and the mask are restored; if that
 fails, the IRQ stays masked until a call with `0x40002` succeeds.
 
-**Stay beside the camera**, and do not press its buttons: nothing read shows that a running camera
-stays on after an alarm, and the stock firmware's code for the alarm does not take the semaphore.
+The camera stayed on each time that the alarm came (*seen*), with only bit 1 enabled; with bit 2 set
+as well this was not tried. Do not press its buttons during the test: the stock firmware's code for
+the alarm does not take the semaphore, so it could access the unit at the same time.
 
 ## wake: an alarm left on
 
