@@ -11,6 +11,9 @@
 //! +0x18 control: bits 7-0 clock divisor, 8 four data wires, 11 clock on, 27-16 block length
 //! +0x1C interrupt enable: the stock firmware never sets it
 //!
+//! Not modelled: the pins, how many data wires are used (the stock firmware uses one, read, 0xC690), and that bit 1
+//! needs clocks to change.
+//!
 //! Commands and transfers take no time, but for a command that nothing answers: see `UNANSWERED`. The card is an SDHC
 //! card: its answers follow the SD specification, for the commands that this firmware sends.
 use crate::log::Model;

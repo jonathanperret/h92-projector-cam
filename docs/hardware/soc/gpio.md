@@ -24,7 +24,7 @@ The stock firmware sets a pin up with two calls, one for each of these (*read*):
 |---|---|---|---|
 | Output | 1 | 1 | the level |
 | Input, as for buttons | 0 | 0 | 1 |
-| A third form, use not seen | 1 | 0 | |
+| A pin that a peripheral drives: the card's clock | 1 | 0 | |
 
 So an attribute of 1 gives a plain output. With an input, attribute 0 and an output bit of 1
 probably select the pull-up (*inferred*).

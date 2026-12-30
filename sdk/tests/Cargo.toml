@@ -1,0 +1,22 @@
+[workspace]
+
+[package]
+name = "sdk-tests"
+description = "Tests of the SDK on the computer: apps in the emulator"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+bench = false
+
+[dependencies]
+h92emu = { path = "../../emulator" }
+
+[lints.clippy]
+all = "deny"
+
+[profile.test]
+opt-level = 2
+[profile.dev]
+opt-level = 2

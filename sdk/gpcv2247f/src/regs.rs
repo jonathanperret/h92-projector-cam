@@ -42,6 +42,13 @@ pub mod adc {
         R_ADC_ASADC_DATA = 0x10, R_ADC_TP_CTRL = 0x14, R_ADC_USELINEIN = 0x18, R_ADC_SH_WAIT = 0x1C,
     );
 }
+pub mod sdc {
+    //! `soc/sd.md`
+    regs!(0xC026_0000;
+        R_SDC_DATA_TX = 0x0, R_SDC_DATA_RX = 0x4, R_SDC_CMMAND = 0x8, R_SDC_ARGUMENT = 0xC, R_SDC_RESPONSE = 0x10,
+        R_SDC_STATUS = 0x14, R_SDC_CTRL = 0x18, R_SDC_INTEN = 0x1C, SDC_24 = 0x24, SDC_28 = 0x28,
+    );
+}
 pub mod system {
     //! `soc/clocks-power.md`
     regs!(0xD000_0000;
