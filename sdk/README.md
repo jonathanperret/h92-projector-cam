@@ -89,6 +89,12 @@ let n = film.read(&mut buffer)?;
   update.
 - `h.card.read_blocks` and `write_blocks` move blocks of 512 bytes without the file system.
 
+## The flash
+
+`h.flash` only reads: `contents()` is the whole flash as a slice, `id()` tells the kind of chip, and
+`unique_number()` gives 16 bytes that no other camera has. **The SDK has no way to write the flash,
+and must not get one**: the camera starts from it.
+
 ## For those who change the SDK
 
 - A driver takes its peripheral's token from `Peripherals`, so that nothing is used twice. Register

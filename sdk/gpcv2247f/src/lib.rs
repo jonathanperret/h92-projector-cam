@@ -19,6 +19,7 @@ pub mod peripherals;
 pub mod reg;
 pub mod regs;
 pub mod sdc;
+pub mod spifc;
 pub mod system;
 pub mod time;
 pub mod uart;
