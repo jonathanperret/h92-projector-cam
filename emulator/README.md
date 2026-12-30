@@ -93,8 +93,10 @@ endian, ARM, linked at address 0, whose vectors come first. Its segments are cop
   masked, and all else as at power-on, without the BootROM: the clock at its lowest, the watchdog
   off, the panel not set up.
 - **With `--takeover N`** the stock firmware runs N instructions first. Then its last picture is
-  sent to its end, the interrupts are masked, the DMA channels reset, and the app starts with all else as
-  the stock firmware left it: clock at 144 MHz, watchdog on, panel set up.
+  sent to its end, the interrupts are masked, the sound is stopped with its volume at 0, the DMA
+  channels are reset, and the app starts with all else as the stock firmware left it: clock at
+  144 MHz, watchdog on, panel set up. [load.s](../tools/ram/load.s), the loader for the camera,
+  leaves the same state.
 
 The power key counts as held until `--release-power`. When a picture that was sent is not shown, a
 line at the end says why. The cache is not modelled: a program that forgets it works here and may
@@ -265,7 +267,9 @@ period, a guess. Take the charger out first.
   it with the right colours; Video records and stops, the file has its pictures and its tone, and
   Album plays it; a photo of 48M; a video of 1080P with Cyclic Record on.
 - [tests/app.rs](tests/app.rs): a small [app](tests/data/app.s) of ours, started both ways: it draws
-  in the frame buffer, with and without the set-up of the panel.
+  in the frame buffer, with and without the set-up of the panel. The loader for the camera,
+  [load.s](../tools/ram/load.s), beside the stock firmware in its home menu: the same state as
+  `take_over`. Its other half is tested by [test_run_ram.py](../tools/test_run_ram.py).
 - [tests/clock.rs](tests/clock.rs): both clocks alone; the alarm clock tool, from setting an alarm
   to its sound.
 - [tests/features.rs](tests/features.rs): the year, a theme and the volume set in the menus, and

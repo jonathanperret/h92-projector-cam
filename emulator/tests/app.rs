@@ -1,4 +1,5 @@
 //! Apps of ours, ELF files that have the whole camera: tests/data/app.s, built by ../tools/ram/build.py.
+use h92emu::cpu::Event;
 use h92emu::elf;
 use h92emu::image;
 use h92emu::machine::{Machine, Stop};
@@ -64,9 +65,7 @@ fn pictures_without_end() {
 
 #[test]
 fn takes_the_place_of_the_stock_firmware() {
-    let mut c = camera::Camera::new("2026-12-30T12:00:00", Some(&[]));
-    c.switch_on();
-    let mut m = c.m;
+    let mut m = home_menu();
     let (pictures, text) = (m.bus.screen.count, m.serial());
     assert!(pictures > 0 && corners(&m) != [BLACK; 5]);
     let flash = m.bus.per.flash.data.clone();
@@ -77,6 +76,137 @@ fn takes_the_place_of_the_stock_firmware() {
     assert_eq!(corners(&m), [RED, RED, GREEN, GREEN, BLUE]);
     assert_eq!(m.bus.screen.count, pictures + 1);
     assert!(m.bus.per.flash.data == flash);
+}
+
+fn home_menu() -> Machine {
+    let mut c = camera::Camera::new("2026-12-30T12:00:00", Some(&[]));
+    c.switch_on();
+    c.m
+}
+
+/// ../tools/ram/load.bin beside the stock firmware in its home menu: one command, as its dispatcher gives it. The
+/// routine that sends the answer over USB is replaced. Gives the answer, and whether the loader came back.
+fn ask_loader(m: &mut Machine, op: u8, body: &[u8]) -> ([u32; 2], bool) {
+    const STATE: u32 = 0xbbb6c;
+    const CODE: u32 = 0x7f_e000;
+    const SEND: u32 = 0x5_cfd0;
+    const END: u32 = 0x3f_0000;
+    let mut command = vec![0xf1, 0xf1, op];
+    command.extend(body);
+    command.resize(14, 0);
+    m.bus.poke(STATE + 0x3f, &command);
+    m.cpu.set_cpsr(0x13 | 0xc0);
+    m.cpu.set_reg(13, 0x3e_0000);
+    m.cpu.set_reg(14, END);
+    m.cpu.set_reg(0, 0xf1f1);
+    m.cpu.set_pc_bx(CODE);
+    let mut answer = None;
+    for _ in 0..20_000_000 {
+        match m.cpu.pc() {
+            END => return (answer.unwrap(), true),
+            0 => return (answer.unwrap(), false),
+            SEND => {
+                let d = m.bus.peek(m.cpu.reg(0), m.cpu.reg(1) as usize);
+                assert_eq!((d.len(), &d[..4]), (12, &b"H92L"[..]));
+                let word = |at: usize| u32::from_le_bytes(d[at..at + 4].try_into().unwrap());
+                answer = Some([word(4), word(8)]);
+                let back = m.cpu.reg(14);
+                m.cpu.set_pc_bx(back);
+            }
+            _ => assert_eq!(m.step(), Event::None),
+        }
+    }
+    panic!("the loader did not return");
+}
+
+/// The loader for the camera, and that it leaves the same state as `take_over`
+#[test]
+fn loader_for_the_camera() {
+    const HIGH: u32 = 0x7f_e000;
+    let file = app(0);
+    let app = elf::App::new(&file).unwrap();
+    let mut code = app.segments[0].1.to_vec();
+    code.resize(code.len().next_multiple_of(8), 0);
+    let mut by_loader = home_menu();
+    let loader = image::dumps_dir().join("../tools/ram/load.bin");
+    by_loader.bus.poke(HIGH, &image::load(&loader).unwrap());
+    let m = &mut by_loader;
+    // As if a sound were playing
+    for (a, v) in [
+        (0xc00e_0000, 0xb80f),
+        (0xc00e_002c, 63),
+        (0xc002_0080, 0x2060),
+    ] {
+        m.bus.per.write(a, v, !0, m.cpu.steps);
+    }
+    let len = code.len();
+    let low = (HIGH - len as u32) & !15;
+    let numbers = |a: u32, b: u32| [&a.to_be_bytes()[1..], &b.to_be_bytes()[1..]].concat();
+    assert_eq!(ask_loader(m, b'R', &numbers(low, HIGH)).0[0], 1);
+    for (i, d) in code.chunks(8).enumerate() {
+        let body = [&(low + 8 * i as u32).to_be_bytes()[1..], d].concat();
+        assert_eq!(ask_loader(m, b'P', &body).0[0], 1);
+    }
+    // Below the range: refused
+    let body = [&(low - 8).to_be_bytes()[1..], &[0; 8]].concat();
+    assert_eq!(ask_loader(m, b'P', &body).0[0], 0);
+    let crc = code.iter().fold(!0u32, |c, b| {
+        (0..8).fold(c ^ *b as u32, |c, _| (c >> 1) ^ ((c & 1) * 0xedb8_8320))
+    });
+    let got = ask_loader(m, b'C', &numbers(low, len as u32));
+    assert_eq!(got, ([1, !crc], true));
+    let go = [numbers(len as u32, 0), b"GO!!".to_vec()].concat();
+    assert_eq!(ask_loader(m, b'G', &go), ([1, len as u32], false));
+
+    let mut by_emulator = home_menu();
+    for (a, v) in [
+        (0xc00e_0000, 0xb80f),
+        (0xc00e_002c, 63),
+        (0xc002_0080, 0x2060),
+    ] {
+        by_emulator.bus.per.write(a, v, !0, by_emulator.cpu.steps);
+    }
+    by_emulator.take_over(&file).unwrap();
+    let state = |m: &mut Machine| {
+        let steps = m.cpu.steps;
+        // The registers of the interrupts, the DMA, the display, the clock, the watchdog and the sound
+        let regs = [
+            0xd010_0020,
+            0xd010_0030,
+            0xd010_0034,
+            0xd010_0038,
+            0xd010_0054,
+            0xd030_0000,
+            0xd030_0040,
+            0xd030_0080,
+            0xd030_00c0,
+            0xd030_01fc,
+            0xd050_02c0,
+            0xd000_005c,
+            0xd000_0028,
+            0xc00e_0000,
+            0xc00e_002c,
+            0xc002_0080,
+        ]
+        // The first one's flags of the external lines come with time, whether enabled or not
+        .map(|a| m.bus.per.read(a, steps).0 & if a == 0xd010_0020 { !0x1c0 } else { !0 });
+        let sending = m.bus.per.display.sending();
+        (m.cpu.cpsr() & 0xff, m.cpu.pc(), regs, sending)
+    };
+    assert_eq!(state(&mut by_loader), state(&mut by_emulator));
+    let (.., regs, sending) = state(&mut by_loader);
+    assert!(!sending);
+    // Silent: output stopped, volume 0, timer 4 off
+    assert_eq!(regs[13] & 0x4f, 0x40);
+    assert_eq!((regs[14] & 0x3f, regs[15] & 0x6000), (0, 0));
+    for m in [&mut by_loader, &mut by_emulator] {
+        let d = app.segments[0].1;
+        assert_eq!(m.bus.peek(0, d.len()), d);
+        assert_eq!(m.run_for(3.0), Stop::Limit);
+        assert!(m.serial().ends_with("app\nsent\n"));
+        assert_eq!(corners(m), [RED, RED, GREEN, GREEN, BLUE]);
+        assert!(m.bus.per.volume() == 0.0);
+    }
 }
 
 #[test]
