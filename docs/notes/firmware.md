@@ -287,6 +287,11 @@ right results, and put the pointer and the memory back.
   emulator with the same programs, until one also gave the 3728 stale words of 4096 seen before; the
   results are in [clocks-power](../hardware/soc/clocks-power.md#cache). That rule needs the CPU's
   fetches of two instructions ahead, which the emulator did not have.
+  `replace` ran later that day, twice with the same result, and showed that rule wrong in one point:
+  the line fill of a read is no use of the way. With that of a fetch as a use, the 3728 fit again.
+- **`flush` in run_ram.py does not do what it is for**, by that rule (*inferred*): `FD28` loads its
+  word once (*read*, `0x10558`), so its eight reads for each line replace the same way, and the
+  code's line can stay. Nothing was lost by it, as `FD2A` writes through the cache.
 - The broker passes `FD2A` only for `0x14`, the pointer (two values) and the 4 KiB at `0x7FE000`.
 
 [tools/test_run_ram.py](../../tools/test_run_ram.py) tests the loader, the screen program, the

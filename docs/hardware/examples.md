@@ -31,7 +31,7 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [sprite](#sprite-a-small-picture-into-a-larger-one) | Its sequence only: rectangles are not modelled yet | **Rectangle, transparent colour and fill all right**, each of 864 pixels compared; 10752 to 13568 cycles for 512 pixels |
 | [invalidate](#invalidate-see-what-dma-wrote) | The same, but 1024 of 1024 | With nothing done, 64 words of 64 are stale, 996 of 1024, 3728 of 4096; **none after each of the three commands** |
 | [cache](#cache-how-it-works) | The same, corrected after the camera, but for the tags of invalid lines and the counters | **No write-allocate; `0x20000000` is apart; code and data shared**; 16 0 16 16: the [way after the last used one](soc/clocks-power.md#cache) is replaced |
-| [replace](#replace-which-way-a-line-fill-replaces) | 16 16 0 16, 16 0 16 16, 16 0 0 16, 8 0: a guess for the first | **Not run yet** |
+| [replace](#replace-which-way-a-line-fill-replaces) | The same, corrected after the camera | 16 16 0 16, 16 0 16 16, 16 0 16 16, 8 0, twice: **an invalid way first; a write that hits is a use of the way, the line fill of a read is not; fetches ahead bring lines in** |
 | [cost](#cost-of-an-access) | The same less 1 cycle for each load and 3 for the multiplication; 6 a turn for the empty loop | **Read that hits 3 cycles, that misses 20.6, past the cache 19.4; write 2, past the cache 8; internal RAM and timer 8** |
 | [sensor](#sensor-which-image-sensor-is-it) | The same, corrected after the camera | Registers `0x09` to `0x0B`: `0x01`, `0x08`, `0x48`, a JX-H63P |
 | [projector](#projector-lamp-and-fan) | `IOC6` at 1 for 0.2000 s, then 1.0000 s | The same times; **the lamp lights, the fan turns, and the USB logo is projected** |
@@ -56,7 +56,7 @@ python3 tools/examples.py backlight    # the same; the screen goes dark for 2 s,
 python3 tools/examples.py alternate    # the same; lights the lamp: keep eyes away from the lens
 python3 tools/examples.py tone         # the same; a soft sound for half a second
 python3 tools/examples.py cache cost   # the same; the first opens the cache's tags
-python3 tools/examples.py replace      # the same; not run on the camera yet
+python3 tools/examples.py replace      # the same
 python3 tools/tear.py                  # tear: 3 rounds of 8 s to watch; --projector for its panel
 python3 tools/ram/build.py             # after a change in a .s file
 ```
@@ -448,7 +448,7 @@ The program uses 16 sets that its own code is not in, with interrupts off, and p
 
 ## replace: which way a line fill replaces
 
-**Not run on the camera yet.** What `cache` leaves open, on the same sets: whether an invalid way is
+What `cache` leaves open, on the same sets: whether an invalid way is
 filled first, whether a write that hits and a line fill count as a use of the way, and whether the
 CPU's fetches of the two instructions ahead bring lines in.
 [replace.s](../../tools/ram/examples/replace.s), [cache](soc/clocks-power.md#cache)
