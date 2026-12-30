@@ -7,7 +7,9 @@ fn the_c_library_works() {
     run(&mut m, 3.0);
     assert!(m.serial().contains("all is well"), "{}", m.serial());
     // The last thing it does, on purpose
-    assert!(m.serial().contains("is free already"), "{}", m.serial());
+    assert!(m.serial().contains("was freed before"), "{}", m.serial());
+    let [red, green, _] = m.bus.screen.pixel(300, 200);
+    assert!(red > 100 && green == 0, "the message is not on the screen");
 }
 
 #[test]

@@ -98,7 +98,7 @@ int main(void) {
     t = h92_micros() - t;
     assert(t >= 30000 && t < 32000);
     puts("all is well");
-    char *p = malloc(10);
+    char *volatile p = malloc(10);
     free(p);
     free(p);
 }

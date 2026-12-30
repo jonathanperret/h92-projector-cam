@@ -7,11 +7,10 @@ use core::ptr::null_mut;
 #[repr(C)]
 struct Header {
     size: u32,
-    /// How far back the memory begins, a power of two; the upper half is [`MARK`], or [`FREED`]
+    /// How far back the memory begins, a power of two; the upper half is [`MARK`] while the block is in use
     before: u32,
 }
 const MARK: u32 = 0x4892 << 16;
-const FREED: u32 = 0xDEAD << 16;
 const HEADER: usize = size_of::<Header>();
 
 fn layout(size: usize, before: usize) -> Option<Layout> {
@@ -48,11 +47,12 @@ unsafe fn header(p: *mut c_void) -> *mut Header {
     // SAFETY: a block of `allocate`, as the caller promises
     let h = unsafe { p.cast::<u8>().sub(HEADER).cast::<Header>() };
     // SAFETY: as above
-    match unsafe { (*h).before } & 0xFFFF_0000 {
-        MARK => h,
-        FREED => panic!("free: {p:p} is free already"),
-        _ => panic!("free: {p:p} is not from malloc, or was written over"),
-    }
+    let mark = unsafe { (*h).before } & 0xFFFF_0000;
+    assert!(
+        mark == MARK,
+        "free: {p:p} is not from malloc, was freed before, or was written over"
+    );
+    h
 }
 
 #[cfg_attr(target_os = "none", no_mangle)]
@@ -82,7 +82,7 @@ pub unsafe extern "C" fn free(p: *mut c_void) {
     unsafe {
         let h = header(p);
         let before = (*h).before & 0xFFFF;
-        (*h).before = FREED;
+        (*h).before = 0;
         let layout = layout((*h).size as usize, before as usize).expect("free: written over");
         alloc::alloc::dealloc(p.cast::<u8>().sub(before as usize), layout)
     }
