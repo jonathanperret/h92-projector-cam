@@ -9,6 +9,7 @@
 pub mod adc;
 pub mod cache;
 pub mod clock;
+pub mod dac;
 pub mod display;
 pub mod dma;
 pub mod gpio;

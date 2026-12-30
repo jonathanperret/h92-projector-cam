@@ -42,6 +42,13 @@ pub mod adc {
         R_ADC_ASADC_DATA = 0x10, R_ADC_TP_CTRL = 0x14, R_ADC_USELINEIN = 0x18, R_ADC_SH_WAIT = 0x1C,
     );
 }
+pub mod dac {
+    //! `soc/audio.md`
+    regs!(0xC00E_0000;
+        R_DAC_CHA_CTRL = 0x0, R_DAC_CHA_DATA = 0x4, R_DAC_CHA_FIFO = 0x8,
+        R_DAC_CHB_CTRL = 0x20, R_DAC_CHB_DATA = 0x24, R_DAC_CHB_FIFO = 0x28, R_DAC_PGA = 0x2C,
+    );
+}
 pub mod system {
     //! `soc/clocks-power.md`
     regs!(0xD000_0000;

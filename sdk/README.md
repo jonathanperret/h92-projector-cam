@@ -38,6 +38,17 @@ To run it on the camera, the camera needs the
 [USB patch](../docs/notes/firmware.md#unlocking-the-usb-memory-commands), a card in it, and the
 [broker](../README.md#tools) running.
 
+### Without sound
+
+With the feature `mute` of the crate `h92`, off by default, an app runs as usual, with the same
+timings, but **the loudspeaker stays silent**: the converter gets only zeros, at volume 0, and its
+last stage stays off, whatever the app asks of `h.sound` or of the drivers. Only an app that writes
+the sound output's registers by itself could go around it.
+
+```sh
+cargo run --release --example sound --features h92/mute -- --camera
+```
+
 ## Crates
 
 | Crate | What it holds | Described in |
@@ -63,3 +74,5 @@ The drivers fit the usual crates: the screen is a `DrawTarget` of
 - What does not touch registers has unit tests. They run on the computer, from the repository's main
   folder, where this folder's cargo settings do not apply:
   `cargo test --manifest-path sdk/Cargo.toml --target-dir sdk/target/host --lib`
+- [tests](tests) runs the examples in the emulator, and looks at what comes out. In that folder:
+  `cargo test --release`
