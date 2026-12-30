@@ -1,5 +1,5 @@
 //! Filling convex polygons in one colour.
-use crate::fixed::inverse;
+use crate::fixed::{inverse, sqrt};
 use crate::{HEIGHT, Pixels, WIDTH};
 
 /// Rows of the 3D view.
@@ -8,45 +8,62 @@ pub const ROWS: usize = HEIGHT;
 /// Screen point, 1/16 pixel.
 pub type P2 = (i32, i32);
 
+/// Fills the bytes from `p` to `end` with the byte that is four times in `colour`.
+///
+/// The largest pieces the address allows: a store takes as long for a byte as for a word. Volatile, or the compiler makes
+/// a call of memset of it, which for the few pixels of most rows takes longer than they do.
+///
+/// # Safety
+/// `p..end` is a part of a picture, or empty with `p <= end`.
+#[inline(always)]
+unsafe fn fill_bytes(mut p: *mut u8, end: *mut u8, colour: u32) {
+    let mut n = end.addr() - p.addr();
+    // SAFETY: each write is preceded by the test that so many bytes are left, and goes to an address of its alignment
+    unsafe {
+        if p.addr() & 1 != 0 && n > 0 {
+            p.write_volatile(colour as u8);
+            (p, n) = (p.add(1), n - 1);
+        }
+        if p.addr() & 2 != 0 && n > 1 {
+            p.cast::<u16>().write_volatile(colour as u16);
+            (p, n) = (p.add(2), n - 2);
+        }
+        let mut words = p.cast::<u32>();
+        while n >= 32 {
+            for i in 0..8 {
+                words.add(i).write_volatile(colour);
+            }
+            (words, n) = (words.add(8), n - 32);
+        }
+        for size in [4, 2, 1] {
+            if n & (4 * size) != 0 {
+                for i in 0..size {
+                    words.add(i).write_volatile(colour);
+                }
+                words = words.add(size);
+            }
+        }
+        p = words.cast();
+        if n & 2 != 0 {
+            p.cast::<u16>().write_volatile(colour as u16);
+            p = p.add(2);
+        }
+        if n & 1 != 0 {
+            p.write_volatile(colour as u8);
+        }
+    }
+}
+
 /// Fills columns x0..x1 of one row.
 #[inline(always)]
 pub fn span(buf: &mut Pixels, y: usize, x0: usize, x1: usize, colour: u8) {
     if x0 >= x1 || x1 > WIDTH || y >= HEIGHT {
         return;
     }
-    // Bytes to a word boundary, words, bytes: the CPU has no byte burst, and a call of memset for three bytes costs more than they do,
-    // hence the volatile writes, which the compiler leaves alone.
-    // SAFETY: x0 < x1 <= WIDTH and y < HEIGHT were checked; every write stays between p and end.
-    unsafe {
-        let start = buf.as_mut_ptr().add(y * WIDTH);
-        let (mut p, end) = (start.add(x0), start.add(x1));
-        while p.addr() & 3 != 0 && p < end {
-            p.write_volatile(colour);
-            p = p.add(1);
-        }
-        let c = colour as u32;
-        let c = c | c << 8;
-        let c = c | c << 16;
-        let mut words = (end.addr() - p.addr()) >> 2;
-        let mut w = p.cast::<u32>();
-        while words >= 8 {
-            for i in 0..8 {
-                w.add(i).write_volatile(c);
-            }
-            w = w.add(8);
-            words -= 8;
-        }
-        while words > 0 {
-            w.write_volatile(c);
-            w = w.add(1);
-            words -= 1;
-        }
-        p = w.cast::<u8>();
-        while p < end {
-            p.write_volatile(colour);
-            p = p.add(1);
-        }
-    }
+    let row = &mut buf[y * WIDTH..][..WIDTH];
+    let ends = row[x0..x1].as_mut_ptr_range();
+    // SAFETY: the two ends of a part of the picture
+    unsafe { fill_bytes(ends.start, ends.end, u32::from(colour) * 0x0101_0101) }
 }
 
 /// A rectangle, clipped.
@@ -54,6 +71,22 @@ pub fn rect(buf: &mut Pixels, x: i32, y: i32, w: i32, h: i32, colour: u8) {
     let (x0, x1) = (x.clamp(0, WIDTH as i32), (x + w).clamp(0, WIDTH as i32));
     for r in y.max(0)..(y + h).min(HEIGHT as i32) {
         span(buf, r as usize, x0 as usize, x1 as usize, colour);
+    }
+}
+
+/// A filled circle, clipped.
+pub fn disc(buf: &mut Pixels, x: i32, y: i32, r: i32, colour: u8) {
+    for dy in -r..=r {
+        let w = sqrt(((r * r - dy * dy) * 4) as u64) as i32 / 2;
+        if (0..HEIGHT as i32).contains(&(y + dy)) {
+            span(
+                buf,
+                (y + dy) as usize,
+                (x - w).clamp(0, 320) as usize,
+                (x + w + 1).clamp(0, 320) as usize,
+                colour,
+            );
+        }
     }
 }
 
@@ -134,20 +167,30 @@ impl Raster {
             a = b;
         }
         let rows = top as usize..bottom as usize;
-        for (y, (&d, &u)) in (top as usize..).zip(self.down[rows.clone()].iter().zip(&self.up[rows])) {
+        let borders = self.down[rows.clone()].iter().zip(&self.up[rows.clone()]);
+        // The columns from the first to before the second, clipped
+        let columns = |(&d, &u): (&i16, &i16)| {
             let (x0, x1) = if d < u { (d, u) } else { (u, d) };
-            let (x0, x1) = (x0.max(0) as usize, x1.clamp(0, WIDTH as i16) as usize);
-            if x0 < x1 {
-                if sparse {
-                    let mut x = x0 + ((x0 + y) & 1);
-                    while x < x1 {
-                        buf[y * WIDTH + x] = colour;
-                        x += 2;
-                    }
-                } else {
-                    span(buf, y, x0, x1, colour);
+            (i32::from(x0).max(0), i32::from(x1).min(WIDTH as i32))
+        };
+        if sparse {
+            for (y, border) in rows.zip(borders) {
+                let (x0, x1) = columns(border);
+                for x in (x0 + ((x0 + y as i32) & 1)..x1).step_by(2) {
+                    buf[y * WIDTH + x as usize] = colour;
                 }
             }
+            return;
+        }
+        let bytes = u32::from(colour) * 0x0101_0101;
+        let mut row = buf[rows.start * WIDTH..rows.end * WIDTH].as_mut_ptr();
+        for border in borders {
+            let (x0, x1) = columns(border);
+            if x0 < x1 {
+                // SAFETY: `row` is the start of a row of the picture, and 0 <= x0 < x1 <= WIDTH, its length
+                unsafe { fill_bytes(row.add(x0 as usize), row.add(x1 as usize), bytes) }
+            }
+            row = row.wrapping_add(WIDTH);
         }
     }
 }
@@ -176,5 +219,33 @@ fn edge(side: &mut [i16; HEIGHT], a: P2, b: P2, top: i32, bottom: i32) {
             *p = (x >> 16).clamp(-20_000, 20_000) as i16;
             x += slope;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Picture;
+    #[test]
+    fn spans_of_all_lengths_and_places() {
+        let mut b = Box::new(Picture([0; WIDTH * HEIGHT]));
+        for x0 in 0..9 {
+            for x1 in x0..90 {
+                b.0.fill(0);
+                span(&mut b.0, 1, x0, x1, 7);
+                for (x, &p) in b.0[WIDTH..2 * WIDTH].iter().enumerate() {
+                    assert_eq!(p == 7, (x0..x1).contains(&x), "{x0} to {x1}, at {x}");
+                }
+                assert!(b.0[..WIDTH].iter().chain(&b.0[2 * WIDTH..]).all(|&p| p == 0));
+            }
+        }
+    }
+    #[test]
+    fn a_square_beyond_the_edges() {
+        let mut b = Box::new(Picture([0; WIDTH * HEIGHT]));
+        let corners = [(-160, -160), (160, -160), (160, 160), (-160, 160)];
+        Raster::new().fill(&mut b.0, &corners, 7, false);
+        assert_eq!(b.0.iter().filter(|&&p| p == 7).count(), 100);
+        assert!(b.0[9 * WIDTH + 9] == 7 && b.0[10 * WIDTH] == 0 && b.0[10] == 0);
     }
 }

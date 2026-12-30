@@ -4,89 +4,10 @@ use crate::palette::{BODY, hud::*};
 use crate::talk::Who;
 use crate::tracks::TRACKS;
 use crate::vehicles::KINDS;
-use Size::*;
-use alloc::boxed::Box;
 use core::fmt::Write;
-use games_kit::fixed::sqrt;
-use games_kit::icons::{self, Icon, IconSize, Piece};
-use games_kit::letters::{Letters, Line, Size};
-use games_kit::raster::{line, rect, span};
-use games_kit::{HEIGHT, Pixels, WIDTH};
-
-/// The letters with their edges, and the keys' icons among them.
-pub struct Fonts(Box<Letters>);
-impl Fonts {
-    pub fn load() -> Self {
-        let mut letters = Box::new(Letters::blank());
-        letters.load();
-        Fonts(letters)
-    }
-    pub fn width(&self, s: &str, l: Size) -> i32 {
-        icons::width(s, l.advance(), IconSize::Small)
-    }
-    pub fn put(&self, buf: &mut Pixels, s: &str, x: i32, y: i32, l: Size, colour: u8) {
-        icons::layout(s, x, l.advance(), IconSize::Small, |piece| match piece {
-            Piece::Text(run, x) => self.0.draw(buf, run, x, y, l, colour),
-            Piece::Key(icon, x) => key(buf, icon, x, icons::top(y, l.height(), IconSize::Small), colour),
-        });
-    }
-    pub fn centred(&self, buf: &mut Pixels, s: &str, x: i32, y: i32, l: Size, colour: u8) {
-        self.put(buf, s, x - self.width(s, l) / 2, y, l, colour);
-    }
-    /// The dark edge of a text: every letter moved by each step of `edge`, all in one go. Keys have their own.
-    fn around(&self, buf: &mut Pixels, s: &str, x: i32, y: i32, l: Size, edge: &[(i32, i32)]) {
-        icons::layout(s, x, l.advance(), IconSize::Small, |piece| {
-            let Piece::Text(run, mut x) = piece else { return };
-            for c in run.chars() {
-                let mut rows = [0u32; 24];
-                for (r, &bits) in self.0.rows(c, l).iter().enumerate().filter(|b| *b.1 != 0) {
-                    for &(dx, dy) in edge {
-                        rows[(r as i32 + dy + 1) as usize] |= (bits as u32) << (8 - dx);
-                    }
-                }
-                for (r, &bits) in rows.iter().enumerate() {
-                    let yy = y + r as i32 - 1;
-                    let mut b = bits;
-                    while b != 0 {
-                        let k = b.leading_zeros() as i32;
-                        b &= !(0x8000_0000 >> k);
-                        // bit 23 is the letter's first column
-                        dot(buf, x + k - 8, yy, BLACK);
-                    }
-                }
-                x += l.advance();
-            }
-        });
-    }
-    /// With a dark edge, to be read over anything.
-    pub fn edged(&self, buf: &mut Pixels, s: &str, x: i32, y: i32, l: Size, colour: u8) {
-        // small letters would be drowned by an edge all around
-        let edge: &[(i32, i32)] = if l == Small {
-            &[(1, 1), (1, 0), (0, 1)]
-        } else {
-            &[(-1, 0), (1, 0), (0, -1), (0, 1), (1, 1), (2, 2)]
-        };
-        self.around(buf, s, x, y, l, edge);
-        self.put(buf, s, x, y, l, colour);
-    }
-    pub fn edged_centred(&self, buf: &mut Pixels, s: &str, x: i32, y: i32, l: Size, colour: u8) {
-        self.edged(buf, s, x - self.width(s, l) / 2, y, l, colour);
-    }
-}
-#[inline]
-fn dot(buf: &mut Pixels, x: i32, y: i32, colour: u8) {
-    if (x as u32) < WIDTH as u32 && (y as u32) < HEIGHT as u32 {
-        buf[y as usize * WIDTH + x as usize] = colour;
-    }
-}
-/// A key's icon: a white disc with a black symbol.
-fn key(buf: &mut Pixels, icon: Icon, x: i32, y: i32, colour: u8) {
-    icon.pixels(IconSize::Small, x, y, |x, y, cover, light| {
-        if cover >= 2 {
-            dot(buf, x, y, if light >= 2 && colour != BLACK { WHITE } else { BLACK });
-        }
-    });
-}
+use games_kit::Pixels;
+use games_kit::letters::{Line, Size::*};
+use games_kit::raster::{disc, line, rect};
 
 macro_rules! line_of {
     ($($a:tt)*) => {{ let mut l = Line::new(); let _ = write!(l, $($a)*); l }};
@@ -98,21 +19,6 @@ pub fn clock(steps: u32) -> Line {
 }
 pub fn nth(p: usize) -> &'static str {
     ["1er", "2e", "3e", "4e", "5e", "6e"][p.min(5)]
-}
-
-fn disc(buf: &mut Pixels, x: i32, y: i32, r: i32, colour: u8) {
-    for dy in -r..=r {
-        let w = sqrt(((r * r - dy * dy) * 4) as u64) as i32 / 2;
-        if (0..HEIGHT as i32).contains(&(y + dy)) {
-            span(
-                buf,
-                (y + dy) as usize,
-                (x - w).clamp(0, 320) as usize,
-                (x + w + 1).clamp(0, 320) as usize,
-                colour,
-            );
-        }
-    }
 }
 
 pub fn draw(g: &Game, buf: &mut Pixels) {
@@ -182,7 +88,7 @@ fn title(g: &Game, buf: &mut Pixels) {
     }
 }
 fn big_letter(g: &Game, buf: &mut Pixels, c: char, x: i32, y: i32, colour: u8) {
-    for (r, bits) in g.fonts.0.rows(c, Big).iter().enumerate() {
+    for (r, bits) in g.fonts.letters.rows(c, Big).iter().enumerate() {
         for b in 0..10 {
             if bits & (0x8000 >> b) != 0 {
                 rect(buf, x + b * 2, y + r as i32 * 2, 2, 2, colour);

@@ -66,6 +66,7 @@ cargo run --release -p windup --features mute -- --camera    # without sound
 |---|---|
 | [windup](games/windup) | Windup Post: carry parcels through a town of toys, on foot or in any car. In French and English |
 | [pagaille](games/pagaille) | La Grande Pagaille: races in odd vehicles over land, water, snow and other planets, with two commentators. In French |
+| [drive](games/drive) | Sunday Drive: a quiet drive through a small town, by day or night, with parcels to deliver or without. In French |
 
 The keys are shown on each game's first screen. A short press on the power key is a pause; pressed again, it leaves
 the race or the game.

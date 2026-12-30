@@ -4,12 +4,15 @@
 //! only: the processor has no floating point, and no divide instruction either.
 #![cfg_attr(target_os = "none", no_std)]
 
+extern crate alloc;
+
 pub mod fixed;
 pub mod icons;
 #[rustfmt::skip]
 mod icons_data;
 pub mod letters;
 pub mod raster;
+pub mod text;
 #[rustfmt::skip]
 mod trig;
 

@@ -1,0 +1,24 @@
+[package]
+name = "drive"
+description = "Sunday Drive: a quiet drive through a small town, for the H92 projector camera"
+version.workspace = true
+edition = "2024"
+publish.workspace = true
+
+[[bin]]
+name = "drive"
+test = false
+bench = false
+
+[features]
+# Plays without a sound
+mute = ["games-shell/mute"]
+
+[dependencies]
+games-kit = { path = "../kit" }
+games-shell = { path = "../shell" }
+h92 = { path = "../../h92" }
+drive-core = { path = "core" }
+
+[lints]
+workspace = true

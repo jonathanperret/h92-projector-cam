@@ -119,20 +119,27 @@ fn windup_driving() {
         p.hold(Key::Ok, 0.1);
         tries += 1;
     }
-    let (_, from) = told(&p).unwrap();
     p.shot("in-car");
+    // One way or the other is free. Out of the car the game tells where it is
+    let mut most = 0;
     for way in ways {
-        p.hold(way, 1.5);
-    }
-    p.shot("driving");
-    while told(&p).unwrap().0 {
-        p.wait(1.0);
+        let (_, from) = told(&p).unwrap();
+        p.hold(way, 2.0);
+        p.shot("driving");
+        while told(&p).unwrap().0 {
+            p.wait(1.0);
+            p.hold(Key::Ok, 0.1);
+        }
+        let (_, to) = told(&p).unwrap();
+        most = most.max((to[0] - from[0]).abs() + (to[1] - from[1]).abs());
+        if most > 60 {
+            break;
+        }
         p.hold(Key::Ok, 0.1);
+        assert!(told(&p).unwrap().0, "not in the car again");
     }
-    let (_, to) = told(&p).unwrap();
-    let way = (to[0] - from[0]).abs() + (to[1] - from[1]).abs();
-    println!("a car after {tries} tries, driven {way} pixels");
-    assert!(way > 60);
+    println!("a car after {tries} tries, driven {most} pixels");
+    assert!(most > 60);
     p.shot("out-of-car");
 }
 
@@ -169,5 +176,29 @@ fn pagaille() {
     p.power();
     p.wait(0.5);
     p.shot("menu-again");
+    p.ends();
+}
+
+#[test]
+fn drive() {
+    let mut p = Play::start("drive");
+    p.wait(1.0);
+    p.shot("title");
+    p.hold(Key::Ok, 0.1);
+    p.shot("menu");
+    p.hold(Key::Ok, 0.1);
+    p.wait(0.5);
+    p.shot("start");
+    p.hold(Key::Up, 0.1);
+    p.hold(Key::Up, 0.1);
+    p.hold(Key::Up, 0.1);
+    assert!(p.rate(6.0) > 30.0);
+    p.shot("street");
+    p.hold(Key::Left, 0.5);
+    p.shot("left");
+    p.hold(Key::Down, 1.0);
+    p.shot("brake");
+    p.power();
+    p.shot("pause");
     p.ends();
 }

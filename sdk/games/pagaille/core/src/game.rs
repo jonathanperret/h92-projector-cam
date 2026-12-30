@@ -1,5 +1,5 @@
 //! The game around the race: title, menu, countdown, results, the cup, the camera and the two commentators.
-use crate::hud::{self, Fonts};
+use crate::hud;
 use crate::models;
 use crate::palette::{self, Rgb};
 use crate::race::{Controls, Event, Race, TURBO};
@@ -10,6 +10,7 @@ use crate::vehicles::{DRIVERS, KINDS, YOU};
 use crate::world::World;
 use alloc::string::String;
 use games_kit::fixed::{Rng, cos, div, hypot, mul, q, sin, wrap};
+use games_kit::text::Fonts;
 use games_kit::{Held, Pixels};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -126,7 +127,7 @@ pub struct Game {
 
 impl Game {
     pub fn new(seed: u32) -> Self {
-        let fonts = Fonts::load();
+        let fonts = Fonts::load(palette::hud::BLACK, palette::hud::WHITE);
         let mut rng = Rng(seed | 1);
         let track = rng.below(8) as usize;
         Game {
