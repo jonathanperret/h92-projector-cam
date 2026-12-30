@@ -42,7 +42,7 @@
 //! of one's own: a device that is given to others needs its own.
 use crate::Micros;
 use alloc::boxed::Box;
-use core::cell::RefCell;
+use core::cell::{Cell, RefCell};
 use core::fmt::{self, Arguments, Write};
 use critical_section::Mutex;
 use gpcv2247f::interrupt::{self, Irq};
@@ -248,6 +248,9 @@ impl Device {
 /// Every 10 ms, in the interrupt: a restart that the computer has asked for.
 #[cfg_attr(not(target_os = "none"), allow(dead_code))] // called by the runtime
 pub(crate) fn tick() {
+    if let Some(go) = critical_section::with(|cs| LEAVING.borrow(cs).take()) {
+        go()
+    }
     composite::tick();
     let now = with(|d| d.restart_at.is_some_and(|t| Instant::now() >= t));
     if now == Some(true) {
@@ -371,6 +374,22 @@ pub(crate) fn print(args: Arguments) {
     }
 }
 
+/// What the main program wants in its place, for the next tick
+static LEAVING: Mutex<Cell<Option<WayOut>>> = Mutex::new(Cell::new(None));
+type WayOut = fn() -> !;
+
+/// Calls `go` in the interrupt of the tick, as when the computer asks for it, or here if the interrupts are off. After the
+/// end of the connection nothing may use the controller, whose transceiver is off: with the interrupts on, the tick would.
+fn from_the_tick(go: WayOut) -> ! {
+    if interrupt::enabled() {
+        critical_section::with(|cs| LEAVING.borrow(cs).set(Some(go)));
+        // Ten ticks: then nobody comes for it
+        gpcv2247f::time::sleep(Micros::from_millis(100));
+        interrupt::disable();
+    }
+    go()
+}
+
 /// Leaves the app for a loader, where the computer can send the next app with `tools/run_app.py`, with nobody at the camera.
 /// Which one depends on what the flash holds, all of which is checked first; it is only read.
 ///
@@ -381,17 +400,23 @@ pub(crate) fn print(args: Arguments) {
 ///
 /// An app that the SDK's loader starts comes back to the same home as this one ([`crate::exec`]), with 0 as its state.
 pub fn restart_to_loader() -> ! {
+    from_the_tick(to_loader)
+}
+fn to_loader() -> ! {
     disconnect();
     #[cfg(target_os = "none")]
     {
         crate::sound::silence();
         crate::rt::start_stock_firmware();
     }
-    start_own_loader()
+    to_own_loader()
 }
 
 /// The SDK's own loader, whatever the flash holds: see [`restart_to_loader`].
 pub fn start_own_loader() -> ! {
+    from_the_tick(to_own_loader)
+}
+fn to_own_loader() -> ! {
     disconnect();
     #[cfg(target_os = "none")]
     crate::rt::start_loader();
@@ -403,6 +428,9 @@ pub fn start_own_loader() -> ! {
 /// opening the case. This writes nothing. The way out is to switch the camera off. The last picture stays on the screen.
 /// A first stage without this crate calls `gpcv2247f::bootrom::usb_mode` itself.
 pub fn restart_to_download_mode() -> ! {
+    from_the_tick(to_download_mode)
+}
+fn to_download_mode() -> ! {
     #[cfg(target_os = "none")]
     crate::rt::download_mode();
     #[cfg(not(target_os = "none"))]
