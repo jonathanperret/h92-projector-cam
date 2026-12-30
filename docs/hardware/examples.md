@@ -968,156 +968,274 @@ The results give the address of the larger image, whose pixels the caller compar
 
 ## invalidate: see what DMA wrote
 
-Reads a copy made by DMA through the cache, whose lines are stale, after each of the three commands
-that invalidate them, and after none.
-[invalidate.s](../../tools/ram/examples/invalidate.s), [cache](soc/clocks-power.md#cache)
+Which cache commands let the CPU see what DMA wrote? Reads the source and the destination, so that
+both are in the cache, copies one to the other with DMA channel 3, gives a command, and counts the
+stale words in a normal read. [invalidate.s](../../tools/ram/examples/invalidate.s),
+[cache](soc/clocks-power.md#cache)
+
+The argument is the number of words x `0x100`, 1 to 4096, plus the command:
+
+| Command | What it invalidates |
+|---|---|
+| 0 | Nothing |
+| 1 | Each line of the destination, in the four ways |
+| 2 | The range of addresses |
+| 3 | The four ways, whole |
+
+For 2, with `r10` the address of the cache's registers, `0xFF000000`, and `r8` that of the
+destination, from 0; the write buffer has been drained before:
 
 ```asm
-range:  ldr     r0, words
-        lsl     r0, r0, #2
+range:  ldr     r0, words                       @ the size
+        lsl     r0, r0, #2                      @ in bytes
         str     r0, [r10, #INVALID_RANGE_SIZE]
-        orr     r0, r8, #GO
-        orr     r0, r0, #1
+        orr     r0, r8, #GO                     @ the address, and bit 31: start
+        orr     r0, r0, #1                      @ invalidate
         str     r0, [r10, #INVALID_RANGE_ADDR]
 ```
 
-The copy also starts right after the last write of its source, and is correct.
+*Seen*:
+
+| Words | Stale without a command | Stale after any of the three |
+|---|---|---|
+| 64 | 64 | 0 |
+| 1024 | 996 | 0 |
+| 4096 | 3728 | 0 |
+
+The range is [the fastest](soc/clocks-power.md#cache). The copy starts right after the last write of
+its source, and is correct: that direction needs no command, as the cache writes through.
+
+The copy goes from `0x700000` to `0x708000`; this memory must be free. The program does nothing if
+the cache is in write-back mode, where an invalidated line could hold the only copy of its data.
 
 ## cache: how it works
 
-Which line a line fill replaces, whether there is write-allocate, whether 0 and `0x20000000` are two
-addresses to the cache, whether it is unified for code and data, and what its tags hold.
-[cache.s](../../tools/ram/examples/cache.s), [cache](soc/clocks-power.md#cache)
+Four tests of how the cache works. [cache.s](../../tools/ram/examples/cache.s),
+[cache](soc/clocks-power.md#cache)
+
+The cache has four ways, so a set holds four lines whose addresses differ by a multiple of `0x1000`;
+a fifth replaces one of them. To see whether a line is still in the cache, the program writes
+another value to the memory through `0xA0000000`, then reads the address normally: the old value
+means that the line is there. Each test is made on 16 sets, or 16 lines, and each number of the
+first two rows says for how many of them the answer is yes:
+
+| Argument | What it does | Result (*seen*) |
+|---|---|---|
+| 0 | Reads lines A, B, C, D, A again, then a fifth, E. Are A, B, C, D still there? | 16 0 16 16: E replaced B in all sets, the [way after the last used one](soc/clocks-power.md#cache) |
+| 1 | Does a write that misses bring its line in? Is a line cached at its address from 0 missing at `0x20000000`? Is it stale there after a write at the address from 0? Does it stay there when the range from 0 is invalidated? | 0 16 16 16: there is no write-allocate, and the two addresses use separate lines |
+| 2 | Calls a routine that returns 1 and was read as data, after a write of a new one through `0xA0000000`; then after a normal write that makes it return 3; after one through `0xA0000000` that makes it return 4; after its line was invalidated. What does it return? | 1 3 3 4: the cache is unified for code and data. The CPU runs what it wrote normally, but stale code after a write that bypasses the cache |
+| 3 | Reads the tags of a set in which only way 0 is valid, and how much the two counters rise for 16 reads | `0x807F8`, then `0x7FE` three times; `0x61` accesses and `0x61` hits, with those of the loop |
+
+Arguments 4 to 6 are [further down](#the-cache-more-of-it). The code of 0, for one set: `r4` is line
+A of the first set, `r7` the offset of this set, `r12` is `0x1000`:
 
 ```asm
+1:      add     r0, r4, r7                      @ line A of this set
         ldr     r1, [r0]                        @ A
-        ldr     r1, [r0, r12]!
-        ldr     r1, [r0, r12]!
+        ldr     r1, [r0, r12]!                  @ B
+        ldr     r1, [r0, r12]!                  @ C
         ldr     r1, [r0, r12]!                  @ D
-        ldr     r1, [r4, r7]                    @ A
-        ldr     r1, [r0, r12]!                  @ the fifth
+        ldr     r1, [r4, r7]                    @ A again: a hit
+        ldr     r1, [r0, r12]!                  @ E: which line does it replace?
 ```
 
-A line is still in the cache if a normal read gives stale data after a write through `0xA0000000`.
-The program uses 16 sets that its own code is not in, with interrupts disabled, and restores the
-memory.
+The program uses sets that its own code is not in, with interrupts disabled, and restores the
+memory. It does nothing if `R_CACHE_CTRL` is not 3, the stock firmware's setting; so do the other
+programs for the cache, below.
 
 ## replace: which way a line fill replaces
 
-What `cache` leaves open, on the same sets: whether an invalid way is filled first, whether a write
-hit and a line fill count as a use of the way, and whether the CPU's prefetches of the next two
-instructions allocate lines. [replace.s](../../tools/ram/examples/replace.s),
+When does a line fill not replace the way after the last used one, and what counts as a use of a
+way? This is what `cache`, argument 0, leaves open. [replace.s](../../tools/ram/examples/replace.s),
 [cache](soc/clocks-power.md#cache)
 
+The method is the same: lines A, B, C and D fill a set, then E, or E and F, come in. For 0 to 2 the
+result is in how many of 16 sets A, B, C and D are still there at the end, in this order:
+
+| Argument | Question | What it does | Result (*seen*) |
+|---|---|---|---|
+| 0 | Is an invalid way filled first? | Reads A to D, A again, invalidates C, reads E | 16 16 0 16: **yes**, E took the way of C. Otherwise E would have replaced B |
+| 1 | Is a write that hits a use of the way? | Reads A to D, writes A, reads E | 16 0 16 16: **yes**, E replaced B, the line after A |
+| 2 | Is a line fill a use of the way? | Reads A to D, A again, E, which replaces B, then F | 16 0 16 16: **no**, F replaced E. Otherwise it would have replaced C |
+| 3 | Do the CPU's prefetches of the next two instructions allocate lines? | Runs a return that is the last word of its line, then one that is the first. In how many of 8 cases is the next line in the cache? | 8 0: **yes**; after the first word, the next two are still in the same line |
+
+Arguments 4 and 5 are [further down](#the-cache-more-of-it). The code of 0 to 2, for one set: `r0`
+is line A, also at `r4` + `r7`, `r12` is `0x1000`, and `r10` the address of the cache's registers:
+
 ```asm
+        ldr     r1, [r0]                        @ A
+        ldr     r1, [r0, r12]!                  @ B
+        ldr     r1, [r0, r12]!                  @ C
+        mov     r3, r0                          @ its address
+        ldr     r1, [r0, r12]!                  @ D
+        cmp     r6, #1                          @ the argument
+        ldrne   r1, [r4, r7]                    @ 0 and 2: read A again
+        moveq   r1, #1
+        streq   r1, [r4, r7]                    @ 1: write A
+        bhs     2f                              @ 1 and 2: C stays valid
+        mov     r1, #16
+        str     r1, [r10, #INVALID_RANGE_SIZE]
         orr     r1, r3, #GO
         orr     r1, r1, #1
-        str     r1, [r10, #INVALID_RANGE_ADDR]  @ C
+        str     r1, [r10, #INVALID_RANGE_ADDR]  @ 0: invalidate C
 2:      ldr     r1, [r0, r12]!                  @ E
+        cmp     r6, #2
+        ldreq   r1, [r0, r12]                   @ 2: F
 ```
 
 ## cost of an access
 
-64 times the same access, in a loop that runs from the cache: read and write hits, misses, and
-uncached accesses; on-chip RAM; registers. [cost.s](../../tools/ram/examples/cost.s),
-[cache](soc/clocks-power.md#cache)
+How many CPU cycles does an access take? Times 64 accesses of the same kind, in a loop that runs
+from the cache. [cost.s](../../tools/ram/examples/cost.s), [cache](soc/clocks-power.md#cache)
+
+| Argument | Access |
+|---|---|
+| 0 | None: the loop alone |
+| 1, 2, 3 | Read that hits, that misses, through `0xA0000000` |
+| 4, 5, 6 | Write that hits, that misses, through `0xA0000000` |
+| 7, 8, 9 | Read of the on-chip RAM, of `R_CACHE_CTRL`, of a timer's register |
+| 10 | None, but a multiplication by `0x12345678` |
+
+Arguments from 11 on are [below](#the-cache-more-of-it). The loop, where `\access` is the
+instruction under test; the step in `r8` is 16 where each access goes to a new line, otherwise 0:
 
 ```asm
-1:      \access
-        add     r3, r3, r8
-        subs    r2, r2, #1
+1:      \access                                 @ the access under test
+        add     r3, r3, r8                      @ its address, and the step
+        subs    r2, r2, #1                      @ 64 iterations
         bne     1b
 ```
 
+The results are the cycles of the loop, timed twice in a row. One access costs (cycles - cycles of
+argument 0) / 64. For argument 2 only the first time counts, as the second loop finds the lines in
+the cache.
+
+[The table of the costs](soc/clocks-power.md#cache) has the results. Timer F must be stopped before,
+and interrupts are disabled meanwhile.
+
 ## The cache: more of it
 
-More arguments of the three programs above, and [modes.s](../../tools/ram/examples/modes.s). The
-head of each program says what every value means.
+Further arguments of the three programs above, and those of
+[modes.s](../../tools/ram/examples/modes.s), which tries what the stock firmware never uses: write
+back, the flash through the cache, and the lockdown command. The names are those by which other
+pages refer to these tests. The head of each program says what every result means.
 
 | Name | Program, argument | Question | Result on the camera |
 |---|---|---|---|
-| `single` | [replace.s](../../tools/ram/examples/replace.s), 4 and 5 | Is the line fill of a fetch a use of the way? | 8 0 8 8: it is not one when one word is prefetched. 8 0 0 8: the hit of a second word is one |
-| `tags` | [cache.s](../../tools/ram/examples/cache.s), 4 and 5 | What do the tags of invalid lines hold, read by code in two different pages? | The program's page, `0x7FE`, both times: in 1007 tags of 1007, and in 1008 of 1008. It is not the page of the code that reads |
-| `counters` | cache.s, 6 | Do the two counters count writes, and uncached accesses? | They count writes, as a hit only if they hit. They do not count uncached accesses, nor accesses to registers |
+| `single` | [replace.s](../../tools/ram/examples/replace.s), 4 and 5 | Is the line fill of a fetch a use of the way? As argument 2 of `replace`, on 8 sets, with E brought in by a prefetch: of one of its words (4), or of two (5) | For 4, 8 0 8 8: no, F replaced E. For 5, 8 0 0 8: the fetch of the second word, which hits, is one, and F replaced C |
+| `tags` | [cache.s](../../tools/ram/examples/cache.s), 4 and 5 | What do the tags of invalid lines hold? Read by code in the program's page (4), and in another (5) | The program's page, `0x7FE`, both times: in 1007 tags of 1007, and in 1008 of 1008. It is not the page of the code that reads |
+| `counters` | cache.s, 6 | Do the two counters, of accesses and of hits, count writes, and uncached accesses? | They count writes, as a hit only if they hit. They do not count uncached accesses, nor accesses to registers |
 | `cost2` | [cost.s](../../tools/ram/examples/cost.s), 11 to 14 | What do writes to the on-chip RAM and to registers cost, and a read at `0xD0000000`? | A write to the on-chip RAM takes 7 cycles, one to a timer's register 6, one to `R_CACHE_CFG` 2; the read takes 7 |
-| `buffer` | cost.s, `0x100` + n and `0x200` + n | How many writes does the write buffer take? | 11 consecutive writes cost 2 cycles each, those after them about 5. Uncached writes cost 8 each |
-| `window` | cost.s, 15 | What does a read of the flash through `0xB0000000` cost, 16 bytes further each time? | It takes 607 and 619 cycles; [other orders](#readahead-the-flash-after-a-first-word) take less |
+| `buffer` | cost.s, `0x100` + n and `0x200` + n | How many consecutive writes does the write buffer take before the CPU waits? n writes, 0 to 64, each to another line, through the cache (`0x100`) or through `0xA0000000` (`0x200`) | 11 consecutive writes cost 2 cycles each, those after them about 5. Uncached writes cost 8 each |
+| `window` | cost.s, 15 | What does a read of the flash through `0xB0000000` cost, 16 bytes further each time? | It takes 607 and 619 cycles; the cost [depends on the distance](#readahead2-how-far-and-how-far-apart) |
 | `sram` | cost.s, 16 | What does a fetch from the on-chip RAM cost? | It takes 6 cycles: 414 for 64 instructions and the return, against 78 from the cache |
-| `writeback` | modes.s, 0 | Does write back work as described? | Yes; a write miss goes to the memory |
+| `writeback` | modes.s, 0 | Does [write-back mode](soc/clocks-power.md#write-back-and-lockdown) work? | Yes: a write that hits stays in the cache until the line is written back. A write that misses goes to the memory |
 | `flashcache` | modes.s, 1 | Is the flash at `0x30000000` cached, and what does a line fill from it cost? | Yes; 867 cycles for each of 16 new lines, with the loop. The second read of a word took 560 cycles in all three runs, the first 466 or 468: it [waits for the line fill](#readahead-the-flash-after-a-first-word) |
 | `lock` | modes.s, 2 | What does the lockdown command do, and what unlocks a line? | The line is filled and stays; the invalidate command on its range unlocks it |
 
 `single` ran once, `window`, `sram`, `writeback`, `flashcache` and `lock` three times, the others
-twice, each time with the same result to within some cycles. The meaning of the numbers is on the
-page of the [cache](soc/clocks-power.md#cache). In `counters`, the 87 hits of the first loop for 88
-accesses are a miss of the measuring code itself, so each number of hits after it is 1 too high.
+twice, each time with the same result to within some cycles. What follows
+from them is on the page of the [cache](soc/clocks-power.md#cache).
+
+In `counters`, a loop of 16 iterations without an access gives 88 accesses, and one with a counted
+access 16 more. But this first loop gives 87 hits, not 88, because of a miss of the measuring code
+itself. So the increase in hits from it to another loop is 1 too high.
+
+**In write-back mode an invalidate command alone loses the data written**, and the mode must be left
+in the [right order](soc/clocks-power.md#write-back-and-lockdown): `writeback` does it, with
+interrupts disabled.
 
 ## readahead: the flash after a first word
 
 Why does a second read of the same word of the flash, just after the first, [take longer than
 it](soc/clocks-power.md#cache)? Two causes are possible, or both: the CPU gets its word before the
 line fill ends, and the flash controller reads further than requested.
-[readahead.s](../../tools/ram/examples/readahead.s)
+[readahead.s](../../tools/ram/examples/readahead.s), [flash
+controller](soc/spi-flash.md#the-window)
+
+| Argument | What it times |
+|---|---|
+| k x `0x10000` + n | **Two reads**, with a wait of 4 x (n + 1) cycles between them, n up to 1000. Through the cache, at `0x30000000`, the second is of the same word (k = 0), of the last one of the line (1), or of the first one of the next line (2); through `0xB0000000`, of the next word (3), or of one `0x10000` further (4) |
+| `0x50000` + m | **32 consecutive reads** through `0xB0000000`: the same word (m = 0), words upwards (1), downwards (2), 16 bytes apart (3), `0x1C710` bytes apart (4) |
+
+The code of the two reads, the macro `timed_pair` in
+[window.inc](../../tools/ram/examples/window.inc). `r7` and `r9` are the addresses, `r12` is n, and
+`r4` + `UPCOUNT` the count of timer F, which counts the CPU clock / 2:
 
 ```asm
         ldr     r0, [r4, #UPCOUNT]
-        ldr     r1, [r7]                @ a line that the cache does not have
-        ldr     r1, [r4, #UPCOUNT]
-1:      subs    r12, r12, #1            @ the wait, 4 cycles a turn
+        ldr     r1, [r7]                @ the first read
+        ldr     r1, [r4, #UPCOUNT]      @ its end
+1:      subs    r12, r12, #1            @ the wait, 4 cycles per iteration
         bpl     1b
-        ldr     r2, [r4, #UPCOUNT]
+        ldr     r2, [r4, #UPCOUNT]      @ the end of the wait
         ldr     r3, [r9]                @ the second read
-        ldr     r3, [r4, #UPCOUNT]
+        ldr     r3, [r4, #UPCOUNT]      @ its end
 ```
 
-- **Two reads**, with a wait from 4 to 1988 cycles between them, in steps of 32. Through the cache,
-  the second is of the same word, of the last one of the line, or of the first one of the next line;
-  through `0xB0000000`, of the next word, or of one `0x10000` further.
-- **32 consecutive reads** through `0xB0000000`: the same word, words upwards, downwards, 16 bytes
-  apart, `0x1C710` bytes apart.
+The results are the cycles of the first read, from its end to the second, and of the second. A read
+timed so includes some 9 cycles of the measurement. Before each measurement the flash is not read
+for 5120 cycles, and the first word is in a line that the cache does not have. The program only
+reads the flash, and does nothing while the stock firmware uses it.
 
-Each point has a line that the cache does not have, after 5120 cycles without a read of the flash.
-Timer F counts, at half the CPU's clock.
+*Seen*, in cycles, with waits from 4 to 1988 in steps of 32; two runs gave the same:
 
-On the camera, two runs with the same result (*seen*), in cycles:
-
-| Second read | First, second and the wait together | Costs, once the wait is long enough |
+| Second read | First read, wait and second read together, while the second has to wait | Second read alone, once the wait is long enough |
 |---|---|---|
-| The same word, or the last one of the line | 1044 to 1048 | 10, a hit, from about 590 on |
+| The same word, or the last one of the line | 1044 to 1048 | 10, a hit, from a wait of about 590 on |
 | The first word of the next line | 1234 to 1238 | 16 to 18, from 750 on |
 | Uncached, the next word | 658 to 662 | 16, from 202 on |
 | Uncached, `0x10000` further | | 466 to 502, whatever the wait |
 
-32 consecutive reads: the same word 22.1 each, upwards 221.5, downwards and far apart 474.6, 16
-bytes apart 618.5. **Both causes apply** (*inferred*); the consequences are on the page of the
-[cache](soc/clocks-power.md#cache).
+A constant sum in the second column means that the second read ends at a fixed time after the start
+of the first, whenever it was made: it waits for something that the first one started.
+
+32 consecutive reads, in cycles for each: the same word 22.1, upwards 221.5, downwards and far apart
+474.6, 16 bytes apart 618.5. **Both causes apply** (*inferred*); the consequences are on the page of
+the [cache](soc/clocks-power.md#cache).
 
 ## readahead2: how far, and how far apart
 
 How far does the flash controller read ahead by itself, and why do words 16 bytes apart cost more
-than far ones? All through `0xB0000000`, each point after 5120 cycles without a read of the flash.
+than far ones? All reads are through `0xB0000000`, uncached.
 [readahead2.s](../../tools/ram/examples/readahead2.s) shares its checks and its timing with
-`readahead` in [window.inc](../../tools/ram/examples/window.inc).
+`readahead`, in [window.inc](../../tools/ram/examples/window.inc).
 
-- **A.** One word, a wait of up to 5000 cycles, then one word, from 4 words before to 67 after it:
-  what the second costs. Some 16 cycles: the controller had read it already. The first word is at
-  `0x0`, `0x4`, `0x8`, `0xC` or `0xFC` of 256 bytes.
-- **B.** One word, a wait, then 24 consecutive reads, with the time of each.
-- **C.** 32 consecutive reads, 4 to 64 bytes apart in steps of 4, then 128, 256 and 1024, upwards
-  and downwards. And `CTRL`, `CMD` and `PARA` of the controller, which hold the command it reads
-  with.
+Bits 23:22 of the argument select the test; the head of the source gives the other fields, for the
+wait, the distance and the first address:
 
-On the camera, two runs with the same result (*seen*), in cycles:
+| Bits 23:22 | Test |
+|---|---|
+| 0 | **A.** One read, a wait, then one read at a distance: what does the second cost? Some 16 cycles mean that the controller had read the word already |
+| 1, 2 | **B.** One read, a wait, then 24 consecutive reads: the time of each, 1 to 12 or 13 to 24 |
+| 3 | **C.** 32 consecutive reads at a fixed distance: the time of all. Also `CTRL`, `CMD` and `PARA` of the controller, which hold the command it reads with |
 
-- **A.** After 1606 cycles or more, words 0 to 7 cost 16 each, all others 466 to 470, for each of
-  the five starts. After a wait of 10, words 1 to 7 cost 182, 374, 566, 758, 950, 1142 and 1334: 192
-  more for each. The others cost 466 to 506 after any wait.
-- **B.** In order: 192 for each word, 474 for every 8th; after a wait of 5000, 22 for the first
+The loop of B: `r7` is the address, `r8` the distance in bytes, `r9` a table for the times, read
+from timer F at half the CPU clock:
+
+```asm
+2:      ldr     r1, [r7], r8            @ read, then go d words further
+        ldr     r1, [r4, #UPCOUNT]      @ the time at its end
+        strh    r1, [r9], #2
+        subs    r3, r3, #1              @ 24 reads
+        bne     2b
+```
+
+Before each measurement the flash is not read for 5120 cycles. *Seen*, in cycles; two runs gave the
+same:
+
+- **A**, with waits of up to 5000 cycles, distances from 4 words before to 67 after, and a first
+  word at `0x0`, `0x4`, `0x8`, `0xC` or `0xFC` of 256 bytes. After 1606 cycles or more, words 0 to
+  7, counted from the first one read, cost 16 each, all others 466 to 470, for each of the five
+  starts. After a wait of 10, words 1 to 7 cost 182, 374, 566, 758, 950, 1142 and 1334: 192 more for
+  each. The others cost 466 to 506 after any wait.
+- **B**, in order: 192 for each word, 474 for every 8th; after a wait of 5000, 22 for the first
   seven. 16 bytes apart: alternately 768 and 480. 32 bytes apart, or downwards: 480 each.
-- **C.** Upwards 221.5, 402.6, 537.6, 618.6, 714.6, 810.6 and 900.9 for 4 to 28 bytes; 474.6 from 32
-  bytes on, and downwards at every distance. `CTRL` = `0x2001`, `CMD` = `0x3`, `PARA` = `0x4000`.
+- **C**, each read: upwards 221.5, 402.6, 537.6, 618.6, 714.6, 810.6 and 900.9 for distances of 4 to
+  28 bytes, in steps of 4; 474.6 from 32 bytes on, and downwards at every distance. `CTRL` =
+  `0x2001`, `CMD` = `0x3`, `PARA` = `0x4000`.
 
-So the controller [reads 8 words at a time](soc/spi-flash.md#the-window), and does not skip those
-between.
+So the controller [reads 8 words at a time](soc/spi-flash.md#the-window), from the one requested on,
+and does not skip those between: a word 16 bytes further waits for the three before it.
 
 **Sources.** Stock firmware: its copy of the time in RAM, `0xCCB50`.
