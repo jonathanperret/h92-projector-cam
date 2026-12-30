@@ -119,7 +119,7 @@ fn trial_then_the_real_mode() {
     assert!(before.iter().any(|v| *v != 0), "the screen is black");
     assert_eq!(c.m.enumerated(15.0).unwrap().id(), DOWNLOAD);
     assert!(flash_header(&mut c) == flash[..512]);
-    c.run(SECOND * 30);
+    c.run(SECOND * 5);
     assert!(flash_header(&mut c) == flash[..512]);
     assert!(c.m.bus.per.flash.data == flash);
 }
@@ -134,6 +134,24 @@ fn a_failed_trial() {
     let text = c.until_said(SECOND * 40, "real mode now");
     assert!(text.contains("FAILED"), "{text}");
     c.m.bus.per.usb.computer = true;
-    c.run(SECOND * 62);
+    // Any key but the check mark: the disk at once
+    c.m.hold(Some(LEFT));
+    c.run(SECOND / 2);
+    c.m.hold(None);
+    assert_eq!(c.m.enumerated(20.0).unwrap().id(), DISK);
+}
+
+/// The controller has no clock for longer than the BootROM waits: the trial ends by itself, says where, and the disk comes back.
+#[test]
+fn a_trial_that_stops() {
+    let mut c = disk();
+    c.m.take_over(&elf("download_mode")).unwrap();
+    c.m.bus.per.usb.transceiver_start = 144_000 * 1_000_000;
+    let text = c.until_said(SECOND * 40, "or by a key");
+    println!("{text}");
+    assert!(text.contains("STOPPED") && text.contains("step 9 "), "{text}");
+    c.m.bus.per.usb.transceiver_start = 0;
+    // This one waits for the end of the report
+    c.run(SECOND * 9);
     assert_eq!(c.m.enumerated(20.0).unwrap().id(), DISK);
 }
