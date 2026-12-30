@@ -7,13 +7,15 @@ mod camera {
     use core::cell::Cell;
     use critical_section::Mutex;
     use firmware::app::{App, State};
-    use firmware::board::{AppFile, Board, Cable, FileError, Files, Lens};
+    use firmware::avi::{self, Avi, Sink};
+    use firmware::board::{AppFile, Board, Cable, FileError, Files, Lens, Recorder};
     use firmware::photo::{self, Effect, ZOOMS};
     use h92::card;
     use h92::chip::system;
     use h92::exec;
     use h92::image::{self, fit, jpeg_size};
     use h92::keys::Event;
+    use h92::microphone::Listening;
     use h92::prelude::*;
     use h92::screen::{Frame, HEIGHT, WIDTH};
     use h92::sensor::Size as SensorSize;
@@ -54,7 +56,28 @@ mod camera {
         }
     }
 
+    /// A video under way
+    struct Film {
+        avi: Avi<Video>,
+        quality: u8,
+        /// Before `Camera::h`, whose microphone it uses
+        listening: Listening<'static>,
+        /// Sound for the next block
+        sound: Vec<i16>,
+        path: String,
+    }
+    struct Video(card::File);
+    impl Sink for Video {
+        fn write(&mut self, data: &[u8]) -> Result<(), FileError> {
+            self.0.write(data).map_err(told)
+        }
+        fn rewrite_start(&mut self, data: &[u8]) -> Result<(), FileError> {
+            self.0.seek(0).and_then(|()| self.0.write(data)).map_err(told)
+        }
+    }
+
     struct Camera {
+        film: Option<Film>,
         h: H92,
         /// The clock's last answer, and when: it takes a while to ask
         date: Option<DateTime>,
@@ -207,6 +230,9 @@ mod camera {
         fn lens(&mut self) -> &mut dyn Lens {
             self
         }
+        fn recorder(&mut self) -> &mut dyn Recorder {
+            self
+        }
         fn start_app(&mut self, path: &str, state: u32) {
             self.h.projector.off();
             // The app must not find the key held
@@ -246,17 +272,98 @@ mod camera {
         }
     }
 
+    /// A second, as in the stock firmware's files
+    const SOUND_BLOCK: usize = avi::RATE as usize;
+    impl Film {
+        fn take_sound(&mut self) {
+            let had = self.sound.len();
+            self.sound.resize(had + self.listening.len(), 0);
+            let n = self.listening.read(&mut self.sound[had..]);
+            self.sound.truncate(had + n);
+        }
+    }
+    impl Recorder for Camera {
+        fn start(&mut self, path: &str) -> Result<(), FileError> {
+            let fs = self.card()?;
+            if fs.exists(path) {
+                return Err(FileError::Exists);
+            }
+            make_folder(&fs, path).map_err(told)?;
+            let file = Video(fs.create(path).map_err(told)?);
+            let avi = Avi::new(file, SensorSize::Middle.photo())?;
+            let filming = worked("film", self.h.sensor.start_film());
+            // SAFETY: `h` lives as long as `film`, which is dropped before it, and nothing else uses the microphone
+            let listening = self
+                .h
+                .microphone
+                .listen(avi::RATE)
+                .map(|l| unsafe { core::mem::transmute::<Listening<'_>, Listening<'static>>(l) });
+            let (true, Ok(listening)) = (filming, listening) else {
+                self.h.sensor.stop_film();
+                drop(avi);
+                let _ = fs.delete(path);
+                return Err(FileError::Failed);
+            };
+            self.film = Some(Film {
+                avi,
+                quality: avi::FIRST_QUALITY,
+                listening,
+                sound: Vec::with_capacity(2 * SOUND_BLOCK),
+                path: path.into(),
+            });
+            Ok(())
+        }
+        fn roll(&mut self) -> Result<u32, FileError> {
+            let film = self.film.as_mut().ok_or(FileError::Failed)?;
+            let picture = self.h.sensor.film_picture(film.quality).map_err(|e| {
+                println!("film: {e:?}");
+                FileError::Failed
+            })?;
+            film.quality = avi::next_quality(film.quality, picture.len());
+            film.avi.picture(&picture)?;
+            film.take_sound();
+            if film.sound.len() >= SOUND_BLOCK {
+                film.avi.sound(&film.sound)?;
+                film.sound.clear();
+            }
+            Ok(film.avi.millis() + film.sound.len() as u32 / (avi::RATE / 1000))
+        }
+        fn stop(&mut self) -> Result<(), FileError> {
+            let mut film = self.film.take().ok_or(FileError::Failed)?;
+            film.take_sound();
+            self.h.sensor.stop_film();
+            let Film {
+                mut avi,
+                listening,
+                sound,
+                path,
+                ..
+            } = film;
+            let lost = listening.lost();
+            drop(listening);
+            // The date of the end
+            let fs = self.card()?;
+            avi.sound(&sound)?;
+            println!("{path}: {} ms, {lost} sound samples lost", avi.millis());
+            avi.finish()?.0.close().map_err(told)?;
+            fs.flush().map_err(told)
+        }
+    }
+
+    fn make_folder(fs: &card::Fs, path: &str) -> Result<(), card::Error> {
+        match path.rsplit_once('/') {
+            Some((folder, _)) if !fs.exists(folder) => fs.create_folder(folder),
+            _ => Ok(()),
+        }
+    }
+
     impl Files for Camera {
         fn read(&mut self, path: &str) -> Result<Vec<u8>, FileError> {
             self.card()?.read(path).map_err(told)
         }
         fn write(&mut self, path: &str, content: &[u8]) -> Result<(), FileError> {
             let write = |fs: card::Fs| {
-                if let Some((folder, _)) = path.rsplit_once('/') {
-                    if !fs.exists(folder) {
-                        fs.create_folder(folder)?;
-                    }
-                }
+                make_folder(&fs, path)?;
                 fs.write(path, content)
             };
             write(self.card()?).map_err(told)
@@ -272,6 +379,12 @@ mod camera {
                 let _ = fs.delete(path);
             }
             done
+        }
+        fn delete(&mut self, path: &str) -> Result<(), FileError> {
+            self.card()?.delete(path).map_err(told)
+        }
+        fn free(&mut self) -> Result<u64, FileError> {
+            self.card()?.free().map_err(told)
         }
         fn list(&mut self, folder: &str) -> Result<Vec<String>, FileError> {
             let all = self.card()?.list(folder).map_err(told)?;
@@ -314,6 +427,7 @@ mod camera {
             }
         }
         let mut camera = Camera {
+            film: None,
             h,
             date: None,
             asked: None,

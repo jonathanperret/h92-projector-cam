@@ -7,11 +7,13 @@ extern crate alloc;
 
 pub mod app;
 pub mod art;
+pub mod avi;
 pub mod battery;
 pub mod board;
 pub mod draw;
 pub mod idle;
 pub mod input;
+pub mod names;
 pub mod photo;
 pub mod screens;
 pub mod settings;

@@ -1,5 +1,5 @@
 //! Our firmware in the emulator. Each test leaves its pictures in `sdk/target/pictures`, to be looked at.
-use h92_app_tests::{Camera, SECOND, built, close, empty_card, files, fill, read};
+use h92_app_tests::{Camera, SECOND, amplitude, built, close, empty_card, files, fill, frequency, read};
 use h92emu::machine::Stop;
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -88,6 +88,11 @@ impl Firmware {
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join(format!("{name}.ppm")), self.0.m.bus.screen.ppm()).unwrap();
         self.0.m.bus.screen.rgb()
+    }
+    fn set_date(&mut self, date: &str) {
+        use h92emu::periph::rtc::{counter_seconds, parse_date};
+        let seconds = counter_seconds(parse_date(date).unwrap()).unwrap();
+        self.0.m.bus.per.pmu.set_seconds(seconds);
     }
     /// Pictures on the screen in a second
     fn rate(&mut self) -> u64 {
@@ -395,6 +400,7 @@ fn jpeg_size(d: &[u8]) -> (usize, usize) {
 #[test]
 fn photos() {
     let mut f = Firmware::with(Some(card(&[("PHOTO/PHO00041.JPG", b"another")])), false, 0);
+    f.set_date("2027-08-09T10:11:12");
     f.run(700);
     f.press(&[SHUTTER]);
     f.run(1500);
@@ -450,6 +456,9 @@ fn photos() {
         .map(|e| e.unwrap())
         .filter(|e| e.is_file() && e.file_name() != "PHO00041.JPG")
         .map(|e| {
+            let time = e.modified();
+            assert_eq!((time.date.year, time.date.month, time.date.day), (2027, 8, 9));
+            assert_eq!((time.time.hour, time.time.min), (10, 11));
             let d = read(&card, &format!("PHOTO/{}", e.file_name()));
             let out = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../target/pictures");
             std::fs::write(out.join(e.file_name()), &d).unwrap();
@@ -464,20 +473,25 @@ fn photos() {
     drop(card);
 
     // The stock firmware's Album shows the last one
+    let m = stock_with(after, &[RIGHT, RIGHT, OK, OK]);
+    Firmware(Camera { m }).picture("camera-in-the-stock-album");
+}
+
+/// The stock firmware with this card, after these keys
+fn stock_with(card: Vec<u8>, keys: &[u32]) -> h92emu::machine::Machine {
     let mut m = h92_app_tests::stock_firmware();
-    m.bus.per.sdc.card = Some(h92emu::periph::sdc::Card::new(after));
+    m.bus.per.sdc.card = Some(h92emu::periph::sdc::Card::new(card));
     m.power_key(true);
     m.run_for(1.2);
     m.power_key(false);
     m.run_for(4.0);
-    for key in [RIGHT, RIGHT, OK, OK] {
-        m.hold(Some(key));
+    for key in keys {
+        m.hold(Some(*key));
         m.run_for(0.15);
         m.hold(None);
         m.run_for(1.5);
     }
-    let f = Firmware(Camera { m });
-    f.picture("camera-in-the-stock-album");
+    m
 }
 
 /// What stops a photo: no card, and a card that is full. The live picture goes on.
@@ -503,6 +517,173 @@ fn photos_that_cannot_be_kept() {
     let on_it = files(&mut after);
     let folder = on_it.root_dir().open_dir("PHOTO").unwrap();
     assert_eq!(folder.iter().filter(|e| e.as_ref().unwrap().is_file()).count(), 0);
+}
+
+/// The parts of a video file: pictures, sound, and microseconds from one picture to the next
+struct Avi {
+    pictures: Vec<Vec<u8>>,
+    sound: Vec<i16>,
+    picture_us: u32,
+}
+fn avi(d: &[u8]) -> Avi {
+    let word = |at: usize| u32::from_le_bytes(d[at..at + 4].try_into().unwrap()) as usize;
+    assert!(&d[..4] == b"RIFF" && &d[8..12] == b"AVI " && word(4) + 8 == d.len());
+    let movi = d.windows(4).position(|w| w == b"movi").unwrap();
+    let end = movi - 4 + word(movi - 4) + 4;
+    let mut film = Avi {
+        pictures: vec![],
+        sound: vec![],
+        picture_us: word(32) as u32,
+    };
+    let mut parts = vec![];
+    let mut at = movi + 4;
+    while at < end {
+        let (kind, length) = (&d[at..at + 4], word(at + 4));
+        let data = &d[at + 8..at + 8 + length];
+        parts.push((kind, at - movi, length));
+        match kind {
+            b"00dc" => film.pictures.push(data.to_vec()),
+            b"01wb" => film
+                .sound
+                .extend(data.chunks(2).map(|s| i16::from_le_bytes([s[0], s[1]]))),
+            _ => panic!("{kind:?}"),
+        }
+        at += 8 + length + (length & 1);
+    }
+    assert!(at == end && &d[end..end + 4] == b"idx1" && word(end + 4) == 16 * parts.len());
+    let index = d[end + 8..].chunks(16);
+    for ((kind, at, length), entry) in parts.into_iter().zip(index) {
+        let word = |at: usize| u32::from_le_bytes(entry[at..at + 4].try_into().unwrap()) as usize;
+        assert_eq!((&entry[..4], word(8), word(12)), (kind, at, length));
+    }
+    film
+}
+
+#[test]
+fn a_video_with_sound() {
+    let mut f = Firmware::with(Some(card(&[("VIDEO/MOV00006.AVI", b"another")])), false, 0);
+    f.set_date("2027-08-09T10:11:12");
+    f.run(700);
+    f.press(&[RIGHT, OK]);
+    f.run(1500);
+    f.picture("video-live");
+    shows_the_scene(&f, (0, 0), (320, 240));
+    f.press(&[SHUTTER]);
+    f.run(3100);
+    f.picture("video-records");
+    shows_the_scene(&f, (0, 0), (320, 240));
+    let shown = f.rate();
+    f.press(&[SHUTTER]);
+    f.run(500);
+    f.picture("video-kept");
+    f.run(2000);
+    let said = f.0.said();
+    println!("{said}\n{shown} pictures on the screen in a second while it records");
+    assert!(shown >= 8 && said.contains(" 0 sound samples lost"));
+    // The power key ends the next one
+    f.press(&[OK]);
+    f.run(1500);
+    f.power(200);
+    f.run(1000);
+    f.picture("video-left");
+    let lines = |f: &Firmware| f.0.m.bus.per.scaler[1].last_camera_line;
+    let last = lines(&f);
+    f.run(300);
+    assert_eq!(lines(&f), last);
+
+    let mut after = f.0.card().to_vec();
+    let on_it = files(&mut after);
+    assert_eq!(read(&on_it, "VIDEO/MOV00006.AVI"), b"another");
+    let folder = on_it.root_dir().open_dir("VIDEO").unwrap();
+    let all: Vec<_> = folder.iter().map(|e| e.unwrap()).filter(|e| e.is_file()).collect();
+    let names: Vec<_> = all.iter().map(|e| e.file_name()).collect();
+    assert_eq!(names, ["MOV00006.AVI", "MOV00007.AVI", "MOV00008.AVI"]);
+    let time = all[1].modified();
+    assert_eq!(
+        (time.date.year, time.date.month, time.date.day, time.time.hour),
+        (2027, 8, 9, 10)
+    );
+    for (name, seconds) in [("MOV00007.AVI", 4.4), ("MOV00008.AVI", 1.8)] {
+        let d = read(&on_it, &format!("VIDEO/{name}"));
+        let out = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../target/pictures");
+        std::fs::write(out.join(name), &d).unwrap();
+        let film = avi(&d);
+        let sound = film.sound.len() as f64 / 16000.0;
+        let pictures = film.pictures.len() as f64 * film.picture_us as f64 / 1e6;
+        println!(
+            "{name}: {} pictures, {pictures:.2} s, sound {sound:.2} s, {} KiB",
+            film.pictures.len(),
+            d.len() >> 10
+        );
+        assert!((sound - seconds).abs() < 0.4 && (pictures - sound).abs() < 0.1);
+        assert!(film.pictures.iter().all(|p| jpeg_size(p) == (960, 720)));
+        assert!(film.pictures.len() as f64 > 15.0 * sound);
+        // The emulator's room has a tone of 1000 Hz
+        let middle = &film.sound[4000..film.sound.len() - 4000];
+        let hz = frequency(middle, 16000.0);
+        assert!(
+            (hz - 1000.0).abs() < 5.0 && amplitude(middle, 1000.0, 16000.0) > 100.0,
+            "{hz}"
+        );
+    }
+    drop((all, folder));
+    drop(on_it);
+
+    // The stock firmware's Album plays the last one, with its sound
+    let m = stock_with(after, &[RIGHT, RIGHT, OK, RIGHT, OK]);
+    let mut stock = Firmware(Camera { m });
+    stock.picture("video-in-the-stock-album");
+    stock.0.m.take_sound();
+    stock.press(&[OK]);
+    stock.run(700);
+    stock.picture("video-played-by-the-stock-album");
+    let rate = stock.0.m.bus.per.sound_rate().unwrap() as f64;
+    let sound = stock.0.m.take_sound();
+    // The tone of the room, and not the key's
+    let played = &sound[sound.len() / 2..];
+    assert!(amplitude(played, 1000.0, rate) > 100.0, "{rate} Hz");
+}
+
+/// With the loop recording on, in French
+#[test]
+fn a_video_loop() {
+    let settings = b"language=fr\r\nloop=3\r\n";
+    let mut f = Firmware::with(Some(card(&[("SYSTEM/H92.CFG", settings)])), false, 0);
+    f.run(700);
+    f.press(&[RIGHT, OK]);
+    f.run(1500);
+    f.press(&[SHUTTER]);
+    f.run(1700);
+    f.picture("video-loop");
+}
+
+/// What stops a video: no card, and a card that is full
+#[test]
+fn a_video_that_cannot_be_kept() {
+    let mut f = Firmware::app();
+    f.press(&[RIGHT, OK]);
+    f.run(1500);
+    f.press(&[SHUTTER]);
+    f.run(300);
+    f.picture("video-no-card");
+    let mut nearly = empty_card(40, fatfs::FatType::Fat32);
+    let free = files(&mut nearly).stats().unwrap().free_clusters() as usize * 512;
+    fill(&mut nearly, &[("big", &vec![0; free - (17 << 20)])]);
+    f.0.m.bus.per.sdc.card = Some(h92emu::periph::sdc::Card::new(nearly));
+    f.run(3000);
+    f.press(&[SHUTTER]);
+    for _ in 0..60 {
+        f.run(1000);
+        if f.0.said().contains("sound samples lost") {
+            break;
+        }
+    }
+    f.run(300);
+    f.picture("video-full");
+    let mut after = f.0.card().to_vec();
+    let film = avi(&read(&files(&mut after), "VIDEO/MOV00000.AVI"));
+    println!("{} pictures until the card was full", film.pictures.len());
+    assert!(film.pictures.len() > 30);
 }
 
 #[test]

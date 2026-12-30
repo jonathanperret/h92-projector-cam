@@ -208,10 +208,28 @@ enum Photo {
     Done,
 }
 
+/// Who has each of the two buffers of a film: the last whole picture replaces one that nobody has taken.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Reel {
+    filling: Option<usize>,
+    ready: Option<usize>,
+    held: Option<usize>,
+}
+impl Reel {
+    /// A picture is complete: gives the buffer for the next one, or none if there is none free.
+    fn filled(&mut self) -> Option<usize> {
+        self.ready = self.filling.or(self.ready);
+        self.filling = (0..2).find(|b| self.ready != Some(*b) && self.held != Some(*b));
+        self.filling
+    }
+}
+
 /// What the interrupt handlers share with the app.
 struct Shared {
     live: Live,
     turns: Turns,
+    /// While a film is made: whose turn it is, and the buffers' addresses
+    film: Option<(Reel, [usize; 2])>,
     /// Addresses of the first pixel of a live picture in each buffer
     buffers: [usize; BUFFERS],
     photo: Photo,
@@ -256,7 +274,12 @@ fn finished() {
                     s.live.set_whole_target(None);
                     s.photo = Photo::Done;
                 }
-                Photo::None | Photo::Done => {}
+                Photo::None | Photo::Done => {
+                    if let Some((reel, buffers)) = &mut s.film {
+                        let next = reel.filled();
+                        s.live.set_whole_target(next.map(|b| buffers[b] as *mut u16));
+                    }
+                }
             }
         }
     })
@@ -295,6 +318,7 @@ pub struct Sensor {
 struct On {
     size: Size,
     buffers: [Box<Rows>; BUFFERS],
+    film: Option<[Pixels; 2]>,
     /// The exposure's product, and the balance, as they are now
     product: u32,
     balance: Balance,
@@ -319,6 +343,7 @@ impl Sensor {
         let s = Shared {
             live,
             turns: Turns::default(),
+            film: None,
             buffers: [0; BUFFERS],
             photo: Photo::None,
             seen: 0,
@@ -368,6 +393,7 @@ impl Sensor {
         self.on = Some(On {
             size,
             buffers,
+            film: None,
             product: self.exposure.map_or(auto::FIRST, product),
             balance,
             taken: 0,
@@ -454,9 +480,13 @@ impl Sensor {
 
     /// Takes a photo in the size given to [`Sensor::start`], and gives it as a JPEG file. `quality` goes from 1 to 100.
     /// The live pictures go on. While it works it needs 1.5 bytes of the heap for each pixel, and the same again in the
-    /// worst case.
+    /// worst case. Not while a film is made: [`image::Error::TimedOut`].
     pub fn take_photo(&mut self, quality: u8) -> Result<Vec<u8>, image::Error> {
-        let size = self.on.as_ref().ok_or(TimedOut)?.size.photo();
+        let on = self.on.as_ref().ok_or(TimedOut)?;
+        if on.film.is_some() {
+            return Err(image::Error::TimedOut);
+        }
+        let size = on.size.photo();
         let mut pixels = Pixels::new(Format::Gp420.len(size.0, size.1))?;
         cache::drain();
         let to = pixels.as_mut_slice().as_mut_ptr() as usize;
@@ -469,6 +499,62 @@ impl Sensor {
         }
         shared(|s| s.photo = Photo::None);
         image::compress(&mut self.codec, &pixels, size, quality)
+    }
+
+    /// From now on every picture is kept for [`Sensor::film_picture`] too, until [`Sensor::stop_film`] or
+    /// [`Sensor::stop`]. It takes 3 bytes of the heap for each pixel. The live pictures go on.
+    pub fn start_film(&mut self) -> Result<(), image::Error> {
+        self.stop_film();
+        let on = self.on.as_mut().ok_or(TimedOut)?;
+        let (width, height) = on.size.photo();
+        let len = Format::Gp420.len(width, height);
+        let film = on.film.insert([Pixels::new(len)?, Pixels::new(len)?]);
+        cache::drain();
+        let buffers = film.each_mut().map(|p| p.as_mut_slice().as_mut_ptr() as usize);
+        // The addresses are given at the end of the next picture (`finished`)
+        shared(|s| s.film = Some((Reel::default(), buffers)));
+        Ok(())
+    }
+    /// The next picture of a film, as a JPEG file in the size given to [`Sensor::start`]. Waits for it if there is no new
+    /// one. If the app is slower than the pictures, it gets the last one, and those before are left out.
+    pub fn film_picture(&mut self, quality: u8) -> Result<Vec<u8>, image::Error> {
+        let on = self.on.as_ref().ok_or(TimedOut)?;
+        let film = on.film.as_ref().ok_or(TimedOut)?;
+        let mut taken = None;
+        wait_until(LIMIT, || {
+            taken = shared(|s| {
+                let (reel, _) = s.film.as_mut()?;
+                reel.held = reel.ready.take();
+                reel.held
+            });
+            taken.is_some()
+        })?;
+        let pixels = &film[taken.ok_or(TimedOut)?];
+        let file = image::compress(&mut self.codec, pixels, on.size.photo(), quality);
+        shared(|s| {
+            if let Some((reel, _)) = &mut s.film {
+                reel.held = None;
+            }
+        });
+        file
+    }
+    /// Ends the film, and frees its memory.
+    pub fn stop_film(&mut self) {
+        if self.on.as_ref().is_none_or(|on| on.film.is_none()) {
+            return;
+        }
+        let from = shared(|s| {
+            s.film = None;
+            // SAFETY: nowhere
+            unsafe { s.live.set_whole_target(None) };
+            s.finished
+        });
+        // The picture under way still goes to the old address
+        let ended = wait_until(LIMIT, || shared(|s| s.finished.wrapping_sub(from)) >= 2);
+        match &mut self.on {
+            Some(on) if ended.is_ok() => on.film = None,
+            _ => self.halt(),
+        }
     }
 
     /// Sets the exposure by hand; `None`: by the pictures again.
@@ -515,6 +601,7 @@ impl Sensor {
         // Nothing more is written once a picture has ended with these
         let from = shared(|s| {
             interrupt::ignore(Irq::Scaler1);
+            s.film = None;
             // SAFETY: nowhere
             unsafe {
                 s.live.set_target(None);
@@ -566,6 +653,21 @@ fn balance_gains(b: Balance) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_film_has_the_last_picture() {
+        let mut r = Reel::default();
+        assert_eq!((r.filled(), r.ready), (Some(0), None));
+        assert_eq!((r.filled(), r.ready), (Some(1), Some(0)));
+        // Not taken: the newer one replaces it
+        assert_eq!((r.filled(), r.ready), (Some(0), Some(1)));
+        r.held = r.ready.take();
+        // While one is held and the other is ready, the next picture is lost, and the ready one stays
+        assert_eq!((r.filled(), r.ready), (None, Some(0)));
+        assert_eq!((r.filled(), r.ready), (None, Some(0)));
+        r.held = None;
+        assert_eq!((r.filled(), r.ready), (Some(1), Some(0)));
+    }
 
     /// Whatever the order of pictures and of the app, no buffer has two owners.
     #[test]

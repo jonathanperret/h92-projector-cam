@@ -6,6 +6,7 @@ use super::grid::{entry, Entry, Grid};
 use super::notice::Notice;
 use super::settings::List;
 use super::tools;
+use super::video::Video;
 use super::*;
 use h92::keys::Key;
 
@@ -14,7 +15,7 @@ const CAMERA: usize = 0;
 /// Those that only say so wait for their drivers.
 static ENTRIES: [Entry; 8] = [
     entry(Picture::Camera, RED, |t| t.camera, Camera::open),
-    entry(Picture::Video, ORANGE, |t| t.video, Notice::being_made),
+    entry(Picture::Video, ORANGE, |t| t.video, Video::open),
     entry(Picture::Album, YELLOW, |t| t.album, Notice::being_made),
     entry(Picture::Music, GREEN, |t| t.music, Notice::being_made),
     entry(

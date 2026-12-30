@@ -30,6 +30,7 @@ pub trait Board {
     fn set_volume(&mut self, volume: u8);
     fn files(&mut self) -> &mut dyn Files;
     fn lens(&mut self) -> &mut dyn Lens;
+    fn recorder(&mut self) -> &mut dyn Recorder;
     /// Starts an app in the place of this firmware, which starts again when the app ends: [`Board::returned`] is then
     /// `state`. Comes back from here only if the app cannot start.
     fn start_app(&mut self, path: &str, state: u32);
@@ -64,6 +65,17 @@ pub trait Lens {
     fn view(&mut self, file: &[u8]) -> bool;
 }
 
+/// Films with sound, from the open [`Lens`] to the card.
+pub trait Recorder {
+    /// Makes the file: [`FileError::Exists`] if there is one of this name.
+    fn start(&mut self, path: &str) -> Result<(), FileError>;
+    /// Waits for the next picture and keeps it, with the sound until now. Call it again and again. Gives the length of
+    /// the film in milliseconds.
+    fn roll(&mut self) -> Result<u32, FileError>;
+    /// Ends the file. It can be played even if [`Recorder::roll`] has failed, unless the card is gone.
+    fn stop(&mut self) -> Result<(), FileError>;
+}
+
 /// The memory card. Paths are like `SYSTEM/H92.CFG`.
 pub trait Files {
     fn read(&mut self, path: &str) -> Result<Vec<u8>, FileError>;
@@ -71,6 +83,9 @@ pub trait Files {
     fn write(&mut self, path: &str, content: &[u8]) -> Result<(), FileError>;
     /// Makes a new file, or none if that fails: [`FileError::Exists`] if there is one of this name.
     fn add(&mut self, path: &str, content: &[u8]) -> Result<(), FileError>;
+    fn delete(&mut self, path: &str) -> Result<(), FileError>;
+    /// Free bytes. The first call for a card can take seconds.
+    fn free(&mut self) -> Result<u64, FileError>;
     /// The names of the files in a folder, hidden ones left out.
     fn list(&mut self, folder: &str) -> Result<Vec<String>, FileError>;
     /// Whether there is a card. Looks for a new one if there was none.

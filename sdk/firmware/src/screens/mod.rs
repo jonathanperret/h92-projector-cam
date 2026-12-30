@@ -5,10 +5,12 @@ pub mod computer;
 pub mod date;
 pub mod grid;
 pub mod home;
+mod keep;
 pub mod notice;
 pub mod rows;
 pub mod settings;
 pub mod tools;
+pub mod video;
 
 use crate::art::Picture;
 use crate::board::Board;
@@ -17,6 +19,7 @@ use crate::input::Input;
 use crate::settings::Settings;
 use crate::text::Texts;
 use alloc::boxed::Box;
+use alloc::format;
 use alloc::string::String;
 use h92::clock::DateTime;
 use h92::Micros;
@@ -113,4 +116,9 @@ pub trait Screen {
 pub struct Look {
     pub picture: Picture,
     pub colour: Colour,
+}
+
+/// `3:05`
+fn minutes_seconds(seconds: u64) -> String {
+    format!("{}:{:02}", seconds / 60, seconds % 60)
 }

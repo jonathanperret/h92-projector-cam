@@ -1,9 +1,11 @@
 //! Camera: the live picture, and photos on the card.
+use super::keep::Counter;
 use super::*;
 use crate::art;
 use crate::board::FileError;
 use crate::draw::{Area, PictureSize, H, W};
-use crate::photo::{self, Effect, ZOOMS};
+use crate::names::PHOTOS;
+use crate::photo::{Effect, ZOOMS};
 use alloc::format;
 use alloc::vec::Vec;
 use h92::keys::Key;
@@ -64,8 +66,7 @@ pub struct Camera {
     /// Repeats of the key that is down: then it is for the zoom, and not for the effect
     repeats: u8,
     failures: u8,
-    /// The next photo's number, and the card that it is for
-    next: Option<(u32, u32)>,
+    names: Counter,
 }
 
 impl Camera {
@@ -77,7 +78,7 @@ impl Camera {
             zoom: 0,
             repeats: 0,
             failures: 0,
-            next: None,
+            names: Counter::new(&PHOTOS),
         })
     }
     fn effect(&self) -> Effect {
@@ -109,7 +110,7 @@ impl Camera {
     fn keep(&mut self, photos: Vec<Vec<u8>>, cx: &mut Context) -> Result<Now, FileError> {
         let mut last = None;
         for photo in photos {
-            let number = self.put(&photo, cx)?;
+            let number = self.names.create(cx, |cx, path| cx.board.files().add(path, &photo))?;
             last = Some((photo, number));
         }
         let (photo, number) = last.ok_or(FileError::Failed)?;
@@ -118,34 +119,6 @@ impl Camera {
             number,
             until: cx.board.now() + SHOW_PHOTO,
         })
-    }
-    /// Gives the photo's number. No file that is there already is written over.
-    fn put(&mut self, photo: &[u8], cx: &mut Context) -> Result<u32, FileError> {
-        let files = cx.board.files();
-        for _ in 0..2 {
-            let number = match self.next {
-                Some((number, card)) if card == cx.card => number,
-                _ => match files.list(photo::FOLDER) {
-                    Ok(names) => photo::next(names.iter().map(|n| n.as_str())).ok_or(FileError::Full)?,
-                    Err(FileError::NotFound) => 0,
-                    Err(e) => return Err(e),
-                },
-            };
-            match files.add(&photo::path(number), photo) {
-                // Another card than thought, or the numbers are used up
-                Err(FileError::Exists) => self.next = None,
-                Err(e) => {
-                    self.next = None;
-                    return Err(e);
-                }
-                Ok(()) => {
-                    // The last number has none after it: the next photo looks for a gap
-                    self.next = photo::after(number).map(|n| (n, cx.card));
-                    return Ok(number);
-                }
-            }
-        }
-        Err(FileError::Failed)
     }
 }
 
@@ -174,7 +147,7 @@ impl Screen for Camera {
         c.shade(BOTTOM);
         match &self.now {
             Now::Kept { number, .. } => {
-                let name = photo::title(*number);
+                let name = PHOTOS.title(*number);
                 let x = W / 2 - art::TEXT.width(&name) / 2;
                 c.picture(Picture::Check, PictureSize::Small, x - 16, MIDDLE, GREEN);
                 return c.centred(&art::TEXT, W / 2, MIDDLE, &name, WHITE);

@@ -1,40 +1,5 @@
-//! Photos: their names on the card, and what is done to the picture before it is kept.
-use alloc::format;
-use alloc::string::String;
+//! What is done to a photo before it is kept.
 use h92::image::{Error, Image};
-
-pub const FOLDER: &str = "PHOTO";
-const LAST: u32 = 99_999;
-
-/// The number in a name like `PHO00012.JPG`, the only kind that the stock firmware shows.
-pub fn number(name: &str) -> Option<u32> {
-    let head = name.get(..3)?;
-    let (digits, end) = (name.get(3..8)?, name.get(8..)?);
-    let ours = head.eq_ignore_ascii_case("PHO") && end.eq_ignore_ascii_case(".JPG");
-    (ours && digits.bytes().all(|b| b.is_ascii_digit())).then(|| digits.parse().ok())?
-}
-/// The name without its end.
-pub fn title(number: u32) -> String {
-    format!("PHO{number:05}")
-}
-pub fn path(number: u32) -> String {
-    format!("{FOLDER}/{}.JPG", title(number))
-}
-/// The number for the next photo: after the highest, or a free one if there is none after it.
-pub fn next<'a>(names: impl Iterator<Item = &'a str>) -> Option<u32> {
-    let mut taken: alloc::vec::Vec<u32> = names.filter_map(number).collect();
-    taken.sort_unstable();
-    taken.dedup();
-    match taken.last() {
-        None => Some(0),
-        Some(n) if *n < LAST => Some(n + 1),
-        Some(_) => (0..).zip(&taken).find(|(i, n)| i != *n).map(|(i, _)| i),
-    }
-}
-
-pub fn after(number: u32) -> Option<u32> {
-    (number < LAST).then_some(number + 1)
-}
 
 /// What the zoom takes from the middle of a photo, and of a live picture. A photo's width must be a multiple of 16, or
 /// the stock firmware does not show it.
@@ -114,33 +79,6 @@ impl Effect {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn names() {
-        assert_eq!(number("PHO00012.JPG"), Some(12));
-        assert_eq!(number("pho99999.jpg"), Some(99_999));
-        for other in [
-            "PHO0012.JPG",
-            "PHO00012.JPEG",
-            "MOV00012.AVI",
-            "PHO+0012.JPG",
-            "Été à la mer.jpg",
-            "",
-        ] {
-            assert_eq!(number(other), None, "{other}");
-        }
-        assert_eq!(path(7), "PHOTO/PHO00007.JPG");
-    }
-    #[test]
-    fn numbers() {
-        assert_eq!(next([].into_iter()), Some(0));
-        assert_eq!(next(["PHO00003.JPG", "x", "PHO00001.JPG"].into_iter()), Some(4));
-        assert_eq!(
-            next(["PHO99999.JPG", "PHO00000.JPG", "PHO00002.JPG"].into_iter()),
-            Some(1)
-        );
-        let all: alloc::vec::Vec<String> = (0..=LAST).map(|n| title(n) + ".JPG").collect();
-        assert_eq!(next(all.iter().map(|n| n.as_str())), None);
-    }
     #[test]
     fn zooms() {
         for z in &ZOOMS {

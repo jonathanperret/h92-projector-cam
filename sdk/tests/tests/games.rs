@@ -242,6 +242,14 @@ fn rocks() {
     p.shot("down");
     assert!(p.rate(6.0) > 45.0);
     p.shot("fire");
+    // The rocks lie elsewhere each time, by the time that the start took: until one is hit, which is loud
+    for _ in 0..30 {
+        if p.loudest > 2000 {
+            break;
+        }
+        p.hold(Key::Down, 0.3);
+        p.wait(0.6);
+    }
     p.power();
     p.shot("pause");
     p.hold(Key::Ok, 0.1);
