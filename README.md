@@ -43,6 +43,9 @@ macOS lets only root take a USB disk from its driver. [tools/gpbroker.py](tools/
 one program that runs as root; the others talk to it. It passes only a short list of commands
 that read, and word writes to a few RAM addresses.
 
+[tools/remote.py](tools/remote.py) drives an app of the [SDK](sdk/README.md), without the broker: it
+reads the screen, presses keys, shows pictures and sets the clock.
+
 Sessions that share the camera take turns with
 [tools/camqueue/camqueue.py](tools/camqueue/README.md), before any USB contact.
 
@@ -59,6 +62,8 @@ The project's journal: what was tried and when, and how each fact is known.
 
 - [usb-and-card.md](docs/notes/usb-and-card.md): the USB device, and the files the camera writes to a
   card
+- [usb-composite.md](docs/notes/usb-composite.md): the design of our own webcam, disk and
+  link to our tools in one USB device
 - [firmware.md](docs/notes/firmware.md): the stock firmware, the card updater, and the one-byte USB
   unlock patch
 - [bootrom.md](docs/notes/bootrom.md): the BootROM, its USB commands, and writing the flash from it

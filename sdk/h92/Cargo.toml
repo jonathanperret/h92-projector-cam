@@ -46,6 +46,10 @@ name = "card_reader"
 test = false
 
 [[example]]
+name = "remote"
+test = false
+
+[[example]]
 name = "usb_serial"
 test = false
 

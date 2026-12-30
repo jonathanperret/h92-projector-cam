@@ -1,13 +1,17 @@
-"""Runs an app of ours, an ELF file from the Rust SDK (sdk/), on the camera, in the place of the stock firmware until the next restart.
-Disk mode, patched firmware, broker running.
+"""Runs an app of ours, an ELF file from the Rust SDK (sdk/), on the camera, in the place of what runs there until the next restart.
+Two ways, by what the camera shows on USB:
+- the SDK's own loader (usb_loader.py), or an app or firmware of the SDK whose serial port is on, which then makes way for the loader:
+  nothing else is needed;
+- the stock firmware's disk mode, patched, with the broker running (gpbroker.py): what follows is about it.
     python3 tools/run_app.py APP.elf             load, check, start
     python3 tools/run_app.py APP.elf --look      only reads: the state of the camera and where the app would go
+    python3 tools/run_app.py --download-mode     no app: from the SDK's loader to the BootROM's USB mode, for write_flash.py
 The app goes to the top of the largest free gap of the firmware's heap, 8 bytes a command, by ram/load.s; its CRC is checked there; then load.s
 moves it to address 0 and jumps to it. Until then, any failure puts the pointer and the loader's memory back; what was written in the free
-gap stays there. Once the app runs, the camera no longer answers over USB. Does not touch the flash: the stock firmware
+gap stays there. Once the app runs, the camera is on USB as the app's own device, with the link: `usb_link.py leave` ends it. Does not touch the flash: the stock firmware
 is back after the camera has been off, for which the Reset button does too."""
 import struct,sys,time,zlib
-import run_ram
+import run_ram,usb_loader
 from gpbroker import CODE,HOOK
 MOST=0x500000           # the file's bytes end below: the same as in ram/load.s, emulator/src/elf.rs and sdk/h92/link.x
 SDRAM=0x800000
@@ -97,13 +101,19 @@ def run(c,segments,entry,look=False,wait=1):
         for o,d in pieces(b): assert ask(c,b'C',base+o,len(d))==zlib.crc32(d),f'wrong CRC at {base+o:#x}'
         print('CRC right'); assert free(c,base),'the heap has changed'
         sure=start(c,size,entry)
-        print('the app has started; the camera no longer answers over USB' if sure else 'the camera is gone: the app probably runs, look at its screen')
+        print('the app has started' if sure else 'the camera is gone: the app probably runs, look at its screen')
         raise run_ram.Started
 def main(args):
     look='--look' in args; files=[a for a in args if a!='--look']
+    if args==['--download-mode']:
+        port=usb_loader.reach()
+        if not port: sys.exit("only the SDK's loader leads there, and it is not on USB. Nothing done")
+        return usb_loader.download_mode(port)
     if len(files)!=1 or files[0].startswith('-'): sys.exit(__doc__)
     try: b=open(files[0],'rb').read(); segments,entry=parse(b)
     except (OSError,NotAnApp) as x: sys.exit(f'{files[0]}: {x}')
+    if section(b,b'.h92.link')!=b'link': sys.exit(f'{files[0]}: built before every app had the USB link: only its keys or the Reset button could end it. Build it again')
+    if port:=usb_loader.reach(look): return usb_loader.run(port,segments,entry,look)
     from gpmem import Cam
     c=Cam(); run(c,segments,entry,look); c.c.close()
 if __name__=='__main__': main(sys.argv[1:])

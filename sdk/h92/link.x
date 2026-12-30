@@ -8,6 +8,7 @@ SECTIONS
   .rodata : ALIGN(16) { *(.rodata .rodata.*) } > RAM
   /* Title and icon, for the launcher: `about!`. In the image, so that no tool strips it */
   .h92.about : { KEEP(*(.h92.about)) } > RAM
+  .h92.link : { KEEP(*(.h92.link)) } > RAM
   .data : ALIGN(16) { *(.data .data.*) . = ALIGN(16); } > RAM
   __image_end = .;
   .bss (NOLOAD) : ALIGN(16) { __bss_start = .; *(.bss .bss.* COMMON) . = ALIGN(16); __bss_end = .; } > RAM

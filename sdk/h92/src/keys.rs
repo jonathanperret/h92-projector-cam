@@ -3,6 +3,9 @@
 //! Any two keys are seen at once, and the power key with them. But for the shutter: **it counts alone**, and the others
 //! count as let go while it is held, as its pairs give nearly the same value. The third of three keys is not seen until
 //! another goes up. A press is certain 8 to 12 ms after the input is steady, if [`Keys::poll`] is called every 4 ms.
+//!
+//! A program on the computer can press them too ([`crate::remote`]), beside the real ones.
+use crate::remote;
 use core::ops::BitOr;
 use gpcv2247f::adc::Adc;
 use gpcv2247f::time::{sleep, Instant, Micros};
@@ -213,6 +216,7 @@ impl Keys {
     }
     /// What has changed since the last call, one key at a time. Call it often, at least every 20 ms: it never waits.
     pub fn poll(&mut self) -> Option<Event> {
+        remote::turn();
         let now = Instant::now();
         if now - self.at >= PACE {
             self.at = now;
@@ -220,7 +224,13 @@ impl Keys {
                 self.looks.add(value, system::power_key());
             }
         }
-        self.held.next(self.looks.down, Micros(now.as_micros()))
+        remote::battery(self.looks.battery);
+        let down = self.looks.down | KeySet(remote::pressed(now));
+        let event = self.held.next(down, Micros(now.as_micros()));
+        if let Some(event) = event {
+            remote::key_event(event);
+        }
+        event
     }
     /// As [`Keys::poll`], for a program that calls it only once a picture: while a key is changing it waits until that is
     /// certain, some 10 ms.

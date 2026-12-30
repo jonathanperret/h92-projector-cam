@@ -11,7 +11,17 @@
 //! ```
 //!
 //! **Loading the next app without touching the camera**: a computer that opens the serial port at 1200 bauds and closes
-//! it starts the stock firmware's USB mode, see [`restart_to_loader`].
+//! it brings the loader, see [`restart_to_loader`].
+//!
+//! For a firmware, whose serial port should always be there:
+//!
+//! ```ignore
+//! h.usb.serial();                         // when a cable comes; from then on a computer can load an app
+//! if h92::usb::is_connected() { .. }      // a computer, not a charger
+//! h.usb.disk(&mut h.card, end);           // instead of the serial port, which comes back after it
+//! h.usb.stop();                           // when the cable has gone
+//! h92::usb::restart_to_download_mode();   // to repair the flash
+//! ```
 //!
 //! The camera identifies itself as `1209:0001`, the pair that [pid.codes](https://pid.codes/1209/0001/) keeps for tests
 //! of one's own: a device that is given to others needs its own.
@@ -27,10 +37,15 @@ use usb_device::bus::UsbBusAllocator;
 use usb_device::device::{StringDescriptors, UsbDevice, UsbDeviceBuilder, UsbDeviceState, UsbVidPid};
 use usbd_serial::SerialPort;
 
+mod composite;
 mod disk;
+mod link;
+mod loader;
 
 pub use disk::{Blocks, DiskEnd};
 pub use driver::{disconnect, Speed, Usb as Bus};
+#[cfg(target_os = "none")]
+pub(crate) use loader::{crc32, run as run_loader};
 pub use usb_device;
 
 /// For tests of one's own: <https://pid.codes/1209/0001/>
@@ -38,9 +53,13 @@ pub const TEST_ID: UsbVidPid = UsbVidPid(0x1209, 0x0001);
 
 /// What waits for the computer: a few screens of text
 const QUEUE: usize = 4096;
+/// Of the device that [`Usb::connect`] makes
+const SPEED: Speed = Speed::Full;
 type Port = SerialPort<'static, Bus, [u8; 512], [u8; 128]>;
 
 struct Device {
+    /// The address of `device`'s bus, on the heap: freed after the two that use it
+    bus: usize,
     device: UsbDevice<'static, Bus>,
     port: Port,
     out: Ring,
@@ -64,7 +83,33 @@ impl Usb {
     /// The bus for the classes of [`usb_device`], once: `None` if it was taken before. The app must call
     /// `UsbDevice::poll` often, or from the interrupt `Irq::Usb`.
     pub fn bus(&mut self, speed: Speed) -> Option<UsbBusAllocator<Bus>> {
+        self.end_link();
         Some(UsbBusAllocator::new(Bus::new(self.token.take()?, speed)))
+    }
+
+    /// The link of every app makes way for another device.
+    fn end_link(&mut self) {
+        if composite::stop() {
+            self.is_free();
+        }
+    }
+
+    /// Connects the camera to the computer, as one device that works in the interrupt from then on: every app starts so,
+    /// and [`Usb::bus`] and [`Usb::serial`] end it. A program on the
+    /// computer, `tools/usb_link.py`, can then read what is printed, and bring the loader for the next app. Does nothing
+    /// if it is connected already.
+    ///
+    /// # Panics
+    /// If [`Usb::bus`] or [`Usb::serial`] was called before, and [`Usb::stop`] was not.
+    pub fn connect(&mut self) {
+        if composite::with(|_| ()).is_none() {
+            let bus = self.bus(SPEED).expect("USB is in use");
+            composite::start(bus, SPEED);
+        }
+    }
+    /// Takes what a program on the computer has sent to the app, up to the length of `to`; 0 if nothing has come.
+    pub fn read(&mut self, to: &mut [u8]) -> usize {
+        composite::with(|d| d.functions.link.received().take(to)).unwrap_or(0)
     }
 
     /// Makes the camera a serial port (CDC-ACM), which needs no driver on the computer. It works in the interrupt from
@@ -76,15 +121,18 @@ impl Usb {
         let running = critical_section::with(|cs| DEVICE.borrow(cs).borrow().is_some());
         if !running {
             let bus = self.bus(Speed::Full).expect("USB is in use");
-            // For the rest of the program: there is one
-            let bus: &'static UsbBusAllocator<Bus> = Box::leak(Box::new(bus));
+            let bus = Box::into_raw(Box::new(bus));
+            let address = bus as usize;
+            // SAFETY: it lives until `stop`, which drops all that uses it first
+            let bus: &'static UsbBusAllocator<Bus> = unsafe { &*bus };
             let port = SerialPort::new_with_store(bus, [0; 512], [0; 128]);
-            let device = identity(bus).composite_with_iads().build();
+            let device = identity(bus, "H92 projector camera").composite_with_iads().build();
             critical_section::with(|cs| {
                 *DEVICE.borrow(cs).borrow_mut() = Some(Device {
+                    bus: address,
                     device,
                     port,
-                    out: Ring::new(),
+                    out: Ring::new(QUEUE),
                     open: false,
                     restart_at: None,
                 });
@@ -93,13 +141,46 @@ impl Usb {
         }
         Serial(())
     }
+
+    /// Ends the serial port, and leaves the bus. Whether there was one. [`Usb::serial`] and [`Usb::bus`] can then be called again;
+    /// the [`Serial`]s of before do nothing, or serve the new port.
+    pub fn stop(&mut self) -> bool {
+        if composite::stop() {
+            self.is_free();
+            return true;
+        }
+        let Some(old) = critical_section::with(|cs| DEVICE.borrow(cs).borrow_mut().take()) else {
+            return false;
+        };
+        interrupt::ignore(Irq::Usb);
+        disconnect();
+        let bus = old.bus;
+        drop(old);
+        // SAFETY: made by `Box::into_raw` in `serial`; device and port, which borrowed it, are gone
+        drop(unsafe { Box::from_raw(bus as *mut UsbBusAllocator<Bus>) });
+        self.is_free();
+        true
+    }
+    /// The bus that [`Usb::bus`] gave is gone.
+    fn is_free(&mut self) {
+        // SAFETY: the token was in it
+        self.token = Some(unsafe { gpcv2247f::Peripherals::steal() }.usb);
+    }
+}
+
+/// Whether a computer has set the camera up as its serial port ([`Usb::serial`]): a charger never does. A second or so after
+/// the cable or the call.
+pub fn is_connected() -> bool {
+    gpcv2247f::system::external_power() && {
+        with(|d| d.configured()).unwrap_or(false) || composite::with(|d| d.configured()).unwrap_or(false)
+    }
 }
 
 /// Who the camera says it is
-fn identity(bus: &UsbBusAllocator<Bus>) -> UsbDeviceBuilder<'_, Bus> {
+fn identity<'a>(bus: &'a UsbBusAllocator<Bus>, product: &'static str) -> UsbDeviceBuilder<'a, Bus> {
     let texts = StringDescriptors::default()
         .manufacturer("H92 SDK")
-        .product("H92 projector camera")
+        .product(product)
         .serial_number("H92");
     UsbDeviceBuilder::new(bus, TEST_ID)
         .strings(&[texts])
@@ -114,7 +195,8 @@ fn with<T>(f: impl FnOnce(&mut Device) -> T) -> Option<T> {
     critical_section::with(|cs| Some(f(DEVICE.borrow(cs).try_borrow_mut().ok()?.as_mut()?)))
 }
 
-fn serve() {
+pub(crate) fn serve() {
+    composite::serve();
     with(|d| {
         while d.device.poll(&mut [&mut d.port]) {}
         d.watch_touch();
@@ -128,6 +210,8 @@ impl Device {
     }
     /// Gives the port what it takes of the text that waits.
     fn pump(&mut self) {
+        // What the port kept, because something that has come was in the way
+        let _ = self.port.flush();
         while self.configured() && !self.out.is_empty() {
             match self.port.write(self.out.front()) {
                 Ok(n) => self.out.skip(n),
@@ -146,7 +230,9 @@ impl Device {
 }
 
 /// Every 10 ms, in the interrupt: a restart that the computer has asked for.
+#[cfg_attr(not(target_os = "none"), allow(dead_code))] // called by the runtime
 pub(crate) fn tick() {
+    composite::tick();
     let now = with(|d| d.restart_at.is_some_and(|t| Instant::now() >= t));
     if now == Some(true) {
         restart_to_loader()
@@ -160,9 +246,9 @@ struct Ring {
     len: usize,
 }
 impl Ring {
-    fn new() -> Ring {
+    fn new(size: usize) -> Ring {
         Ring {
-            bytes: alloc::vec![0; QUEUE].into(),
+            bytes: alloc::vec![0; size].into(),
             start: 0,
             len: 0,
         }
@@ -184,6 +270,18 @@ impl Ring {
     /// The oldest bytes, as far as they lie together
     fn front(&self) -> &[u8] {
         &self.bytes[self.start..(self.start + self.len).min(self.bytes.len())]
+    }
+    /// Moves the oldest to `to`: how many
+    fn take(&mut self, to: &mut [u8]) -> usize {
+        let mut n = 0;
+        while n < to.len() && !self.is_empty() {
+            let part = self.front();
+            let len = part.len().min(to.len() - n);
+            to[n..n + len].copy_from_slice(&part[..len]);
+            self.skip(len);
+            n += len;
+        }
+        n
     }
     fn skip(&mut self, n: usize) {
         let n = n.min(self.len);
@@ -246,6 +344,9 @@ pub(crate) fn print(args: Arguments) {
             Ok(())
         }
     }
+    composite::with(|d| {
+        let _ = Text(d.functions.link.printed()).write_fmt(args);
+    });
     if critical_section::with(|cs| PRINT_TOO.borrow(cs).get()) {
         with(|d| {
             let _ = Text(&mut d.out).write_fmt(args);
@@ -254,15 +355,16 @@ pub(crate) fn print(args: Arguments) {
     }
 }
 
-/// Leaves the app for the stock firmware's USB mode, where the computer can load the next app, with nobody at the
-/// camera.
+/// Leaves the app for a loader, where the computer can send the next app with `tools/run_app.py`, with nobody at the camera.
+/// Which one depends on what the flash holds, all of which is checked first; it is only read.
 ///
-/// After a plain restart with a cable in, the stock firmware switches the camera off unless the power key is held. So
-/// this copies it from the flash to the memory, as the BootROM does, and has it start as if the key were held. The flash
-/// is only read. If the flash holds another program, the chip restarts.
+/// - **The stock firmware**, whole and with its USB commands unlocked: a copy of it starts from RAM, as if the power key
+///   were held, and shows its disk, never its webcam, which takes no app. Without a card that takes 7 seconds more. With
+///   the feature `mute`, the copy makes no sound.
+/// - **Anything else**: the SDK's own loader. It is part of every app, and needs neither the flash nor a card. The screen
+///   says that it waits. The power key, or ten seconds without a cable, end it as an app ends.
 ///
-/// The computer gets the disk if a card is in, however long the card takes to be ready; without a card, the webcam, which
-/// takes no app.
+/// An app that the SDK's loader starts comes back to the same home as this one ([`crate::exec`]), with 0 as its state.
 pub fn restart_to_loader() -> ! {
     disconnect();
     #[cfg(target_os = "none")]
@@ -270,15 +372,47 @@ pub fn restart_to_loader() -> ! {
         crate::sound::silence();
         crate::rt::start_stock_firmware();
     }
+    start_own_loader()
+}
+
+/// The SDK's own loader, whatever the flash holds: see [`restart_to_loader`].
+pub fn start_own_loader() -> ! {
+    disconnect();
+    #[cfg(target_os = "none")]
+    crate::rt::start_loader();
+    #[cfg(not(target_os = "none"))]
     crate::restart()
+}
+
+/// Leaves the app for the download mode of the BootROM, `1b3f:8006`, where `tools/write_flash.py` repairs the flash without
+/// opening the case. This writes nothing. The way out is to switch the camera off. Tried in the emulator only.
+pub fn restart_to_download_mode() -> ! {
+    disconnect();
+    // Long enough for the computer to notice
+    crate::sleep(Micros::from_millis(250));
+    #[cfg(target_os = "none")]
+    crate::rt::download_mode();
+    #[cfg(not(target_os = "none"))]
+    crate::restart()
+}
+
+/// Before the loader, which begins with an empty heap: nothing is freed, since the heap of before is no more.
+#[cfg(target_os = "none")]
+pub(crate) fn forget() {
+    core::mem::forget(critical_section::with(|cs| DEVICE.borrow(cs).take()));
+    composite::forget();
+    print_too(false);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    pub fn zeros(d: &[u32]) -> bool {
+        d.iter().all(|w| *w == 0)
+    }
     #[test]
     fn newest_text_stays() {
-        let mut r = Ring::new();
+        let mut r = Ring::new(QUEUE);
         (0..QUEUE + 3).for_each(|i| r.push(i as u8));
         assert_eq!((r.room(), r.front()[0], r.front().len()), (0, 3, QUEUE - 3));
         r.skip(QUEUE - 3);

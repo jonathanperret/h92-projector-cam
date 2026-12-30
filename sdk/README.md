@@ -225,6 +225,44 @@ python3 h92-c/build.py h92-c/examples/hello.c --run --camera  # or on the camera
 It needs clang beside rustup; on a Mac, the one of Xcode's command line tools will do. Its
 [README](h92-c/README.md) says more. A large program in C is [DOOM](../doom).
 
+## The computer looks and presses keys
+
+An app that calls `h.usb.connect()` once can be driven from the computer, without any more code: its
+screen, its keys, its printed text. So an app can be tested with nobody at the camera.
+[remote.py](../tools/remote.py) needs pyusb, and Pillow to show pictures, but no root:
+
+```sh
+uv pip install --python .venv/bin/python pyusb pillow
+.venv/bin/python tools/remote.py tap right tap ok still 0.5 shot album.png text
+.venv/bin/python tools/remote.py show slides 5          # a folder, 5 s for each picture
+.venv/bin/python tools/remote.py set-time time          # the camera's clock, by this computer's
+```
+
+Without a command it lists them all. In a test in Python:
+
+```python
+import remote
+camera = remote.Camera()
+camera.tap('ok'); camera.still()                # until the screen has rested for half a second
+picture = camera.picture(); picture.save('a.png'); print(picture.pixel(10, 20), camera.text())
+with camera.holding('power+left'): ...
+```
+
+- **Keys** take the way of the real ones, `h.keys`, which go on working beside them. The time of a
+  press counts from when the app has seen it. The pairs are those that a hand can press: any two but
+  for the shutter, which goes alone, and the power key with all of them. The power key held for 3 seconds ends the app.
+- **The screen** is always one whole picture, the last that the app has sent. If the app has left no
+  memory for a copy, it waits while the picture is read, a second at most.
+- **Pictures** cover the app's screen, in the projection too; the app goes on behind them.
+- **The lamp** is only lit by the command `lamp on`. **Make sure that nobody looks into the lens.**
+- Pictures and the clock wait until the app looks at its keys.
+- 3 seconds after the last request, or when the cable goes, the keys are let go, the app's screen is
+  back, and the lamp that the computer had lit is off.
+
+Any program on the computer can do all this while the camera is connected to it. The requests are
+those of [remote](h92/src/remote/mod.rs); none gives access to files or to the flash.
+[remote.rs](h92/examples/remote.rs) is an app to try them on.
+
 ## A serial port on the computer
 
 ```rust
@@ -238,10 +276,39 @@ The camera is then a USB serial port, which needs no driver: `/dev/cu.usbmodem..
 `/dev/ttyACM0` on Linux. Nothing waits for the computer; while nobody reads, the last 4 KiB of
 printed text are kept.
 
-**The next app, without touching the camera**: open the port at 1200 bauds and close it
-(`stty -f /dev/cu.usbmodem... 1200`), and the stock firmware's disk comes back, ready to be sent
-another app. A card must be in: without one the stock firmware is a webcam, which takes no app.
-Tested in the emulator only.
+**The next app, without touching the camera**: `python3 ../tools/run_app.py APP.elf` finds the
+port, asks the app that runs to leave, sends the next one, checks it and starts it. The sign to
+leave is the port opened at 1200 bauds and closed; any program can give it (`stty -f
+/dev/cu.usbmodem... 1200`). What comes then depends on what the flash holds:
+
+- **The stock firmware, whole and with its USB commands unlocked**: its disk, for which
+  `run_app.py` needs the [broker](../tools/gpbroker.py). It is never the
+  webcam, which takes no app; without a card, the disk comes some 7 seconds later.
+- **Anything else**, our own firmware alone or nothing at all: the SDK's loader. It is in every
+  app, and needs neither broker, nor card, nor flash. The power key ends it, and so do ten seconds
+  without a cable.
+
+An app started by the SDK's loader comes back, when it ends, to the same home as the one before
+it. A transfer that was cut short or damaged starts nothing: run the command again. An app that
+has panicked still gives way; one that keeps the interrupts off does not. Tested in the emulator
+only.
+
+For a firmware that a computer can always reach:
+
+```rust
+h.usb.serial();                          // when a cable comes: a computer can now load an app
+if h92::usb::is_connected() { .. }       // a computer has answered: not a charger
+h.usb.disk(&mut h.card, end);            // in the serial port's place, which comes back after it
+h.usb.stop();                            // when the cable has gone
+h92::usb::restart_to_loader();           // the same as the 1200 bauds
+h92::usb::start_own_loader();            // the SDK's loader, whatever the flash holds
+h92::usb::restart_to_download_mode();    // the BootROM's USB mode
+```
+
+The last one leads to `1b3f:8006`, where [write_flash.py](../tools/write_flash.py) repairs the
+flash without opening the case; from the computer, `run_app.py --download-mode` does it through
+the loader. Nothing is written by that. The way out is to switch the camera off. Tested in the
+emulator only.
 
 The camera identifies itself as `1209:0001`, which [pid.codes](https://pid.codes/1209/0001/) keeps for
 tests of one's own. A device that is given to others needs an identity of its own.
@@ -251,13 +318,13 @@ tests of one's own. A device that is given to others needs an identity of its ow
 `h.usb.disk(&mut h.card, || h.keys.poll().is_some())` shows the card to the computer until it is
 ejected or a key is pressed: [card_reader.rs](h92/examples/card_reader.rs). Anything made of blocks
 of 512 bytes can take the card's place: implement `h92::usb::Blocks`. USB does one thing at a time,
-the serial port or the disk.
+the serial port or the disk; a serial port that was there comes back after the disk.
 
 ## Other USB devices
 
 `h.usb.bus(speed)` is the bus for any other class made for the crate
-[usb-device](https://docs.rs/usb-device). The hardware has three bulk endpoints each way and three
-interrupt endpoints to the computer; isochronous ones are not supported.
+[usb-device](https://docs.rs/usb-device). The hardware has one bulk endpoint each way, which share
+a queue, and three interrupt endpoints to the computer; isochronous ones are not supported.
 
 **At the start of every app the camera leaves the USB bus**, so that the computer sees the stock
 firmware's disk go.
