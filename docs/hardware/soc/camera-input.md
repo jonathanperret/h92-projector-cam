@@ -41,10 +41,11 @@ the CPU (*run*).
 
 ## Pictures in the stock firmware
 
-- **Preview** (*run*): `SCALER0` takes its input from the image processor (`+0xC8` = `0x2181`) and
-  makes it smaller. In Camera the frame is packed 4:2:0, 480 pixels wide, and `SCALER0`'s second
-  pass from memory gives the RGB565 picture on the screen. In Video it is RGB565, 320 x 240, at
-  once.
+- **Preview** (*run*): the image processor takes the middle of the picture, 960 x 720 (+0xDC and
+  +0xE4 its place, +0xE0 and +0xE8 its size, +0xD8 on), and `SCALER1` takes its output (`+0xC8` =
+  `0x2181`) and makes it smaller. In Camera the frame is packed 4:2:0, 480 pixels wide, and
+  `SCALER0`, from memory, gives the RGB565 picture on the screen. In Video it is RGB565, 320 x 240,
+  at once.
 - **Photo** (*run*): the frame, 1152 x 864 after enlargement, or up to 8000 x 6000 from 640 x 480,
   goes through the JPEG codec in strips of 32 lines. Each strip is compressed on its own; the
   stock firmware writes a restart marker over the last byte of its end marker (*read*, `0x7BF10`). A
@@ -59,6 +60,56 @@ the CPU (*run*).
 *guess*. All flags of a picture come together at its end, a *guess*. Of the image processor's work
 only the colour matrix is modelled, and MIPI raises no interrupt; the pictures are taken to be right
 with the normal one.
+
+## The start, in order
+
+The stock firmware does this on its way to the home menu, not when Camera opens; an app only changes
+the part of the picture taken and the scalers (*run*).
+[camera_writes.py](../../../tools/camera_writes.py) takes the 500 or so writes from a run in the
+emulator and makes [a table for the SDK](../../../sdk/h92/src/sensor/stock.rs) of them; with
+`--print` it lists them with their places in the stock firmware. It tells the bits that the code
+sets from those it keeps from a read, by running again with other values read.
+
+1. Clocks: `R_SYSTEM_CLK_CTRL0` = `0x7FFF`, bit 11 of `0xD00000E0`, bit 3 of `0xD000001C`, `0x11` in
+   bits 4:0 of `R_SYSTEM_MIPI_CTRL`.
+2. The image processor: reset (+0x17C = 1, 0), its output addresses to "none", interrupts off.
+   MIPI off.
+3. The sensor's clock and input ([board](../camera/board.md#image-sensor)).
+4. The image processor's settings and tables. +0x0 opens a page of tables (`0xE0E`, `0x202`,
+   `0x101`, `0x1D1D`, `0x1C1C`, `0x1919`, `0x1A1A`), whose words are then at +0x800, for the last
+   two at +0xC00 too; 0 closes it.
+5. Two buffers of `0x400` bytes for measurements, at +0x418 and +0x41C; interrupts on; MIPI on.
+6. 20 ms later, the sensor's own settings over [I2C](i2c.md); then the exposure; then 2 in bits 5:4
+   of +0x228.
+7. After the first pictures, noise, edges and colour for the exposure (`0x2F9E0`): +0xEC, +0x10C,
+   +0x160, +0x184 to +0x190, +0x28C, +0x290, +0x2F0.
+
+## Exposure and white balance
+
+All *read* in the tasks `0x303A0` to `0x30590` and `0x30100` to `0x30990`, and *run* but for the
+light, which the emulator's scene does not change.
+
+**Measurements of the brightness.** The image processor fills the buffers at +0x418 and +0x41C in
+turn: the one to read is the first if bit 15 of +0x408 is set, else the second (`0x52B8C`).
+Each has 64 groups of four words, for 8 x 8 windows; the first word is the sum of the
+luminance. The mean of all of them is compared with a target.
+
+**The sensor's exposure** is in lines, registers `0x01` (low) and `0x02` (high), and its gain in
+register `0x00`: bits 6:4 how many times it is doubled, 3:0 sixteenths added to 1. They change
+together: the registers `0xC0` to `0xC5` take pairs of a register and a value, and `0x80` in
+`0x1F` makes the sensor use them.
+
+The table at `0xA5354`, for mains of 50 Hz (`0xA5F78`: 60 Hz), has steps of about 3.5 %, each of
+three words: lines, gain times 16, and 64. First the lines grow to 188; then they are 188, 376, 564
+and 752, and the gain fills the steps between, up to 12.5. So 188 lines are 10 ms, a period of the
+light of a lamp on 50 Hz, and a picture of about 750 lines 40 ms: **25 pictures a second**
+(*inferred*).
+
+**White balance.** Gains, bits 8:0, 64 stands for 1: +0xC0 red (at first `0xE6`), +0xC4 and +0xCC
+green (64), +0xC8 blue (`0xD2`); +0xD4 all colours. The measurements are of three groups of pixels,
+by brightness: how many at +0x468, +0x484 and +0x4A0, each followed by three sums of 64 bits, low
+word first, of red, green and blue; the order of the colours is *inferred*. The limits between the
+groups are at +0x1A4 to +0x1BC.
 
 **Sources.** Stock firmware: `0x1CBE4` to `0x1CEE0`, `0x50898`, `0x52014`, `0x31EA0` to `0x32384`,
 `0x34840`, `0x34890`, `0x79124`, `0x7A348`, `0x7BC80`.

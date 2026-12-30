@@ -27,7 +27,7 @@ way.
 
 The stock firmware sends pairs, a register and its value (`0x12 0x40`, `0x48 0x85`…), to the device
 `0x80`, the [image sensor](../camera/board.md#image-sensor).
-The pairs are at `0xB1E24`. It reads each register back, but does nothing with the answer: no
+The pairs are at `0xB1E22`, up to `0xFF 0xFF`. It reads each register back, but does nothing with the answer: no
 identification number is checked (*read*).
 
 **In the emulator**: a sensor at `0x80` keeps what is written and gives it back; it has the camera's

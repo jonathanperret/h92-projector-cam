@@ -36,8 +36,21 @@ pub struct Entry {
 
 const MAX_VALUES: usize = 4;
 
+/// One access, as it came.
+#[derive(Clone, Copy, Debug)]
+pub struct Access {
+    pub step: u64,
+    pub pc: u32,
+    pub addr: u32,
+    pub size: u8,
+    pub write: bool,
+    pub value: u32,
+}
+
 #[derive(Default)]
 pub struct AccessLog {
+    /// If there is a list, every access is added to it, repeats too
+    pub record: Option<Vec<Access>>,
     /// (address, write, pc, size, model) -> what was seen
     pub entries: BTreeMap<(u32, bool, u32, u8, Model), Entry>,
     /// Print unmodelled accesses as they come; the modelled ones too if `all`.
@@ -60,6 +73,16 @@ impl AccessLog {
         value: u32,
         model: Model,
     ) {
+        if let Some(r) = &mut self.record {
+            r.push(Access {
+                step,
+                pc,
+                addr,
+                size,
+                write,
+                value,
+            });
+        }
         let e = self
             .entries
             .entry((addr, write, pc, size, model))

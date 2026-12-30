@@ -93,8 +93,8 @@ After power-on it does not acknowledge its address until two things have been on
 - the image processor's input: `0x19` in bits 4:0 of `R_SYSTEM_MIPI_CTRL`, `0xD0000008`.
 
 Neither alone is enough, and MIPI is not needed. From then on it answers with both off again. All
-this is *seen*, in disk mode, Camera not opened since power-on. The stock firmware sets them when
-Camera opens (*read*, `0x18F48`, `0x18F74`, `0x50634`).
+this is *seen*, in disk mode, Camera not opened since power-on. The stock firmware sets them on its
+way to the home menu (*run*, `0x18F48`, `0x18F74`, `0x50634`).
 
 We found no data sheet for it. The stock firmware knows only this one: an event
 "csi flip" (`0xA00000`) only prints a message, and the routine that would mirror the picture,

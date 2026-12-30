@@ -51,7 +51,8 @@ external line 0 and on a start during a picture count too.
 | What is bit 15 of `R_SYSTEM_PLLEN`? | set on the camera, not in the emulator | Code first: who writes it. RAM: write it 0 and read it back, without a change of the other bits |
 | Must the image converter's pictures start at a multiple of some number of bytes? | [display](soc/display.md#image-converter): all those tried start at a multiple of 64, and the SDK insists on it | RAM: [turn](examples.md#turn-a-picture-turned) with source and target moved by 2, 4, 8, 16 and 32 bytes |
 | What do `0xC0150000`'s words mean? | [memory-map](soc/memory-map.md#peripherals): two are not 0 | Code first: what the BootROM does with them |
-| How many pictures a second does the sensor give, and what do the image processor's other registers do? | [camera-input](soc/camera-input.md): 30 is a *guess* | A video made by the camera; then RAM, with the sensor on: count bit 4 of `0xD0800164` |
+| How many pictures a second does the sensor give, and what do the image processor's other registers do? | [camera-input](soc/camera-input.md#exposure-and-white-balance): 25 *inferred* from the exposure table, 30 a *guess* of the emulator | A video made by the camera; then RAM, with the sensor on: count bit 4 of `0xD0800164` |
+| Which colour is each sum of the white balance's measurements, and do red and blue stand where we think in its gains? | [camera-input](soc/camera-input.md#exposure-and-white-balance): *inferred* | RAM, with the sensor on: a red sheet, then a blue one, before the lens, and read +0x468 to +0x480; then one gain doubled at a time |
 
 ## Camera
 
