@@ -1,0 +1,9 @@
+[build]
+target = "armv4t-none-eabi"
+
+[unstable]
+build-std = ["core", "alloc"]
+
+[target.armv4t-none-eabi]
+runner = "python3 run.py"
+rustflags = ["-Clink-arg=-Tlink.x"]

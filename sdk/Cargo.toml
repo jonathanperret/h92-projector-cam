@@ -1,0 +1,29 @@
+[workspace]
+members = ["gpcv2247f", "h92"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace.lints.clippy]
+all = "deny"
+
+[workspace.dependencies]
+critical-section = "1.2"
+embedded-hal = "1.0"
+embedded-graphics = "0.8"
+embedded-alloc = { version = "0.6", default-features = false, features = ["llff"] }
+
+# The drivers' busy loops are too slow without optimisation.
+[profile.dev]
+opt-level = 2
+panic = "abort"
+
+[profile.release]
+opt-level = 2
+lto = true
+codegen-units = 1
+debug = true
+panic = "abort"

@@ -1,0 +1,22 @@
+[package]
+name = "gpcv2247f"
+description = "Drivers for the Generalplus GPCV2247F, the processor of the H92 projector camera"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+bench = false
+test = false
+
+[features]
+# Lets critical-section use the processor's interrupt mask. The tests on the computer do without.
+default = ["critical-section-impl"]
+critical-section-impl = ["critical-section/restore-state-u32"]
+
+[dependencies]
+critical-section.workspace = true
+embedded-hal.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,251 @@
+//! From the first instruction to the app's `main`; exceptions; panics; the heap.
+use crate::H92;
+use core::arch::global_asm;
+use core::cell::Cell;
+use core::fmt::Write;
+use core::panic::PanicInfo;
+use critical_section::Mutex;
+use embedded_alloc::LlffHeap;
+use gpcv2247f::{cache, clock, dma, interrupt, mem, regs, system, time, Peripherals};
+
+// The image starts here: from the BootROM, or from the loader with the stock firmware's settings still in the chip.
+global_asm!(
+    r#"
+    .section .vectors, "ax"
+    .arm
+    .global _vectors
+_vectors:
+    ldr pc, =_start
+    ldr pc, =_undefined
+    ldr pc, =_software
+    ldr pc, =_prefetch
+    ldr pc, =_data
+    b   .
+    ldr pc, =_irq
+    b   .
+    .ltorg
+
+_start:
+    msr cpsr_c, #0xd3
+    mov r0, #0xff000000     @ cache off while the memory is prepared
+    mov r1, #0
+    str r1, [r0]
+    ldr r0, =0xd0100038     @ no interrupt from the controller
+    mov r1, #1
+    str r1, [r0]
+    msr cpsr_c, #0xd2
+    ldr sp, =__stack_irq
+    msr cpsr_c, #0xd7
+    ldr sp, =__stack_fault
+    msr cpsr_c, #0xdb
+    ldr sp, =__stack_fault
+    msr cpsr_c, #0xd1
+    ldr sp, =__stack_fault
+    msr cpsr_c, #0xd3
+    ldr sp, =__stack
+    ldr r0, =__bss_start
+    ldr r1, =__bss_end
+    mov r2, #0
+1:  cmp r0, r1
+    strlo r2, [r0], #4
+    blo 1b
+    ldr r0, ={main}
+    mov lr, pc
+    bx  r0
+    b   .
+
+_irq:
+    sub lr, lr, #4
+    push {{r0-r3, r12, lr}}
+    ldr r0, ={irq}
+    mov lr, pc
+    bx  r0
+    ldm sp!, {{r0-r3, r12, pc}}^
+
+@ Faults: number and address go to `fault`, on the main stack
+_undefined:
+    sub r1, lr, #4
+    mov r0, #0
+    b   2f
+_software:
+    sub r1, lr, #4
+    mov r0, #1
+    b   2f
+_prefetch:
+    sub r1, lr, #4
+    mov r0, #2
+    b   2f
+_data:
+    sub r1, lr, #8
+    mov r0, #3
+2:  msr cpsr_c, #0xd3
+    bic sp, sp, #7
+    ldr r2, ={fault}
+    bx  r2
+    .ltorg
+    "#,
+    main = sym start,
+    irq = sym irq,
+    fault = sym fault,
+);
+
+/// The interrupt's part in Rust.
+extern "C" fn irq() {
+    interrupt::dispatch()
+}
+
+extern "C" fn fault(kind: u32, at: u32) -> ! {
+    let what = ["undefined instruction", "software interrupt", "bad jump", "bad address"];
+    panic!("{} at {at:#x}", what[kind as usize & 3])
+}
+
+#[global_allocator]
+static HEAP: LlffHeap = LlffHeap::empty();
+
+extern "C" {
+    static mut __heap_start: u8;
+    static mut __heap_end: u8;
+    /// Defined by [`entry!`](crate::entry)
+    #[allow(improper_ctypes)] // Rust on both sides
+    fn h92_main(h: H92);
+}
+
+/// Priorities of the users of the memory, `R_MEM_M2_BUS_PRIORITY` on; the stock firmware skips the zeros.
+const BUS_PRIORITY: [u8; 28] = [
+    0x8f, 0xf, 0x8f, 1, 0xf, 0, 0, 0, 3, 1, 0x8f, 1, 0, 0, 0, 0x8f, 0x8f, 0x8f, 0x8f, 0x8f, 0, 0, 0, 0x8f, 0xbf, 0xbf,
+    0xbf, 1,
+];
+
+extern "C" fn start() -> ! {
+    // Off or at rest first: the stock firmware may have been running
+    interrupt::reset_controller();
+    dma::reset_all();
+    time::stop_all();
+    system::start_watchdog();
+    clock::set_144_mhz();
+    clock::enable_peripherals();
+    for (n, p) in BUS_PRIORITY.iter().enumerate().filter(|(_, p)| **p != 0) {
+        regs::mem::R_MEM_M2_BUS_PRIORITY.step(n, 4).write(*p as u32);
+    }
+    // Pin functions as in the stock firmware
+    regs::gpio::R_FUNPOS0.write(0x100_0200);
+    regs::gpio::R_FUNPOS1.write(0x40_0000);
+    regs::gpio::R_GPIOCTRL.write(0);
+    cache::enable();
+    // SAFETY: the linker script keeps this memory for the heap; once
+    unsafe {
+        let from = core::ptr::addr_of_mut!(__heap_start) as usize;
+        let to = core::ptr::addr_of_mut!(__heap_end) as usize;
+        debug_assert!(to <= mem::SDRAM_SIZE as usize);
+        HEAP.init(from, to - from);
+    }
+    time::start();
+    time::on_tick(watch_power_key);
+    // SAFETY: vectors, stacks and controller are ready
+    unsafe { interrupt::enable() };
+    let h = H92::new(Peripherals::take().expect("the peripherals are taken already"));
+    // SAFETY: `entry!` checks the function's type
+    unsafe { h92_main(h) };
+    system::restart()
+}
+
+/// Bytes of the heap that are free.
+pub fn heap_free() -> usize {
+    HEAP.free()
+}
+
+/// Ticks of 10 ms that the power key has been held.
+static HELD: Mutex<Cell<u16>> = Mutex::new(Cell::new(0));
+/// False until the key is up: it is still held from the start.
+static ARMED: Mutex<Cell<bool>> = Mutex::new(Cell::new(false));
+const RESTART_AFTER: u16 = 300;
+
+/// The way out of any app.
+fn watch_power_key() {
+    let restart = critical_section::with(|cs| {
+        let (held, armed) = (HELD.borrow(cs), ARMED.borrow(cs));
+        if !system::power_key() {
+            held.set(0);
+            armed.set(true);
+        } else if armed.get() {
+            held.set(held.get() + 1);
+        }
+        held.get() >= RESTART_AFTER
+    });
+    if restart {
+        // With nothing but the battery the key's hold keeps the supply: the stock firmware starts
+        lamp_off();
+        system::restart()
+    }
+}
+
+fn lamp_off() {
+    regs::gpio::R_IOA_O_DATA.step(2, regs::gpio::PORT_STRIDE).clear(1 << 6);
+}
+
+/// The message goes to the serial port and to the screen; a key then restarts the camera.
+#[panic_handler]
+fn panic(info: &PanicInfo) -> ! {
+    use embedded_graphics::mono_font::{ascii::FONT_6X13, MonoTextStyle};
+    use embedded_graphics::pixelcolor::Rgb565;
+    use embedded_graphics::prelude::*;
+    use embedded_graphics::text::Text;
+    static AGAIN: Mutex<Cell<bool>> = Mutex::new(Cell::new(false));
+    lamp_off();
+    interrupt::disable();
+    crate::println!("{info}");
+    if critical_section::with(|cs| AGAIN.borrow(cs).replace(true)) {
+        // A panic within the panic: no more drawing
+        system::restart()
+    }
+    // SAFETY: the app does not run any more
+    let mut h = H92::new(unsafe { Peripherals::steal() });
+    let mut text = Wrapped::default();
+    let _ = write!(text, "{info}\n\nPress a key to restart.");
+    let _ = h.screen.clear(Rgb565::CSS_DARK_RED);
+    let style = MonoTextStyle::new(&FONT_6X13, Rgb565::WHITE);
+    let text = core::str::from_utf8(&text.bytes[..text.len]).unwrap_or("?");
+    let _ = Text::new(text, Point::new(10, 20), style).draw(&mut h.screen);
+    let _ = h.screen.show();
+    loop {
+        system::feed_watchdog();
+        if let Some(crate::keys::Event::Pressed(_)) = h.keys.poll() {
+            system::restart()
+        }
+    }
+}
+
+/// A text in lines of 50 letters, without the heap.
+struct Wrapped {
+    bytes: [u8; 1024],
+    len: usize,
+    column: usize,
+}
+impl Default for Wrapped {
+    fn default() -> Self {
+        Wrapped {
+            bytes: [0; 1024],
+            len: 0,
+            column: 0,
+        }
+    }
+}
+impl Write for Wrapped {
+    fn write_str(&mut self, s: &str) -> core::fmt::Result {
+        for b in s.bytes() {
+            if self.column == 50 && b != b'\n' {
+                self.put(b'\n')?;
+            }
+            self.put(if b == b'\n' || b.is_ascii_graphic() { b } else { b' ' })?;
+        }
+        Ok(())
+    }
+}
+impl Wrapped {
+    fn put(&mut self, b: u8) -> core::fmt::Result {
+        *self.bytes.get_mut(self.len).ok_or(core::fmt::Error)? = b;
+        self.len += 1;
+        self.column = if b == b'\n' { 0 } else { self.column + 1 };
+        Ok(())
+    }
+}

@@ -1,0 +1,94 @@
+//! Board support for the H92 projector camera: everything an app needs, in Rust.
+//!
+//! ```ignore
+//! #![no_std]
+//! #![no_main]
+//! use h92::prelude::*;
+//!
+//! h92::entry!(main);
+//!
+//! fn main(mut h: H92) {
+//!     h.screen.clear(Rgb565::BLACK).ok();
+//!     h.screen.show().unwrap();
+//!     while h.keys.wait() != Key::Ok {}
+//! }
+//! ```
+//!
+//! The app has the whole camera: the stock firmware does not run beside it. When `main` returns, the camera restarts
+//! with the program in its flash. **Holding the power key for 3 seconds does the same at any time**, as long as
+//! interrupts are served.
+#![cfg_attr(target_os = "none", no_std)]
+extern crate alloc;
+
+pub mod keys;
+pub mod lamp;
+mod panel;
+#[cfg(target_os = "none")]
+mod rt;
+pub mod screen;
+pub mod serial;
+
+pub use embedded_graphics;
+pub use gpcv2247f as chip;
+pub use gpcv2247f::display::random;
+pub use gpcv2247f::system::{external_power, power_off, restart};
+pub use gpcv2247f::time::{sleep, Delay, Instant, Micros};
+pub use gpcv2247f::TimedOut;
+
+use gpcv2247f::{gpio, Peripherals};
+#[cfg(target_os = "none")]
+pub use rt::heap_free;
+
+/// Names the app's main function, `fn(H92)`. When it returns, the camera restarts.
+#[macro_export]
+macro_rules! entry {
+    ($main:path) => {
+        #[no_mangle]
+        extern "C" fn h92_main(h: $crate::H92) {
+            let main: fn($crate::H92) = $main;
+            main(h)
+        }
+    };
+}
+
+/// The usual names.
+pub mod prelude {
+    pub use crate::keys::{Event, Key, Keys};
+    pub use crate::screen::Screen;
+    pub use crate::{println, sleep, Instant, Micros, H92};
+    pub use alloc::{boxed::Box, format, string::String, vec, vec::Vec};
+    pub use embedded_graphics::pixelcolor::Rgb565;
+    pub use embedded_graphics::prelude::*;
+}
+
+/// The camera, given to the app's `main`.
+#[non_exhaustive]
+pub struct H92 {
+    /// 320 x 240 pixels; the projector shows the same picture
+    pub screen: screen::Screen,
+    pub keys: keys::Keys,
+    pub projector: lamp::Projector,
+    /// The blue LED below the power button
+    pub led: lamp::Led,
+}
+
+impl H92 {
+    /// Sets the board up. The runtime calls it once, with the clock, the interrupts and the time running.
+    pub fn new(p: Peripherals) -> H92 {
+        // SAFETY: these pins are the board's, each taken once: docs/hardware/camera/board.md
+        let (light, lamp, led) = unsafe {
+            (
+                p.pins.output(gpio::number('C', 5), false),
+                p.pins.output(gpio::number('C', 6), false),
+                p.pins.output(gpio::number('C', 7), true),
+            )
+        };
+        serial::start(p.uart1);
+        H92 {
+            screen: screen::Screen::new(p.display, &p.pins, light),
+            keys: keys::Keys::new(p.adc),
+            projector: lamp::Projector::new(lamp),
+            led: lamp::Led::new(led),
+        }
+    }
+}

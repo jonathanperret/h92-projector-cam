@@ -1,0 +1,5 @@
+# The processor is an ARM7TDMI, ARMv4T: Rust has no ready-made core library for it, and building one needs a nightly.
+[toolchain]
+channel = "nightly-2026-12-20"
+components = ["rust-src", "rustfmt", "clippy"]
+profile = "minimal"

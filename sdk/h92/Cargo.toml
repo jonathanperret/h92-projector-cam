@@ -1,0 +1,24 @@
+[package]
+name = "h92"
+description = "Board support for the H92 projector camera: write apps for it in Rust"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+bench = false
+test = false
+
+[dependencies]
+gpcv2247f = { path = "../gpcv2247f" }
+critical-section.workspace = true
+embedded-hal.workspace = true
+embedded-graphics.workspace = true
+embedded-alloc.workspace = true
+
+[[example]]
+name = "hello"
+test = false
+
+[lints]
+workspace = true

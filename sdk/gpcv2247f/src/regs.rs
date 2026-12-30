@@ -1,0 +1,100 @@
+//! Addresses of the registers, one module for each peripheral. Names and bits: the hardware reference,
+//! `docs/hardware/soc`. A register that has no name there has one of ours here, without `R_`.
+
+/// Declares registers as constants: `regs!(0xD000_0000: R_NAME = 0x28, ...)`.
+macro_rules! regs {
+    ($base:expr; $($(#[$doc:meta])* $name:ident = $offset:expr),* $(,)?) => {
+        pub const BASE: u32 = $base;
+        $(
+            $(#[$doc])*
+            // SAFETY: an address of the hardware reference
+            pub const $name: $crate::reg::Reg = unsafe { $crate::reg::Reg::at($base + $offset) };
+        )*
+    };
+}
+
+pub mod gpio {
+    //! `soc/gpio.md`
+    regs!(0xC000_0000;
+        /// The first of five ports, `PORT_STRIDE` apart
+        R_IOA_I_DATA = 0x0, R_IOA_O_DATA = 0x4, R_IOA_DIR = 0x8, R_IOA_ATT = 0xC, R_IOA_DRV = 0x10,
+        R_FUNPOS0 = 0x108, R_FUNPOS1 = 0x10C, R_KEYCH = 0x110, R_GPIOCTRL = 0x114, R_SYSMONI_CTRL = 0x140,
+    );
+    pub const PORT_STRIDE: u32 = 0x20;
+}
+pub mod timer {
+    //! `soc/timers.md`
+    regs!(0xC002_0000;
+        /// The first of eight timers, `STRIDE` apart
+        R_TIMERA_CTRL = 0x0, R_TIMERA_CCP_CTRL = 0x4, R_TIMERA_PRELOAD = 0x8, R_TIMERA_CCP_REG = 0xC,
+        R_TIMERA_UPCOUNT = 0x10,
+    );
+    pub const STRIDE: u32 = 0x20;
+}
+pub mod uart {
+    //! `soc/uart.md`
+    regs!(0xC007_0000; DATA = 0x0, RX_STATUS = 0x4, CTRL = 0x8, BAUD_RATE = 0xC, STATUS = 0x10, FIFO = 0x14);
+}
+pub mod adc {
+    //! `soc/adc.md`
+    regs!(0xC00D_0000;
+        R_ADC_SETUP = 0x0, R_ADC_MADC_CTRL = 0x4, R_ADC_MADC_DATA = 0x8, R_ADC_ASADC_CTRL = 0xC,
+        R_ADC_ASADC_DATA = 0x10, R_ADC_TP_CTRL = 0x14, R_ADC_USELINEIN = 0x18, R_ADC_SH_WAIT = 0x1C,
+    );
+}
+pub mod system {
+    //! `soc/clocks-power.md`
+    regs!(0xD000_0000;
+        R_SYSTEM_MIPI_CTRL = 0x8, R_SYSTEM_CTRL = 0xC,
+        /// Clocks of the peripherals, a bit each (inferred from the *SDK*'s `R_SYSTEM_CLK_CTRL0` and `1`)
+        R_SYSTEM_CLK_CTRL0 = 0x10, R_SYSTEM_CLK_CTRL1 = 0x14,
+        SYSTEM_1C = 0x1C, R_SYSTEM_WATCHDOG_CTRL = 0x28, R_SYSTEM_WATCHDOG_CLEAR = 0x2C, R_SYSTEM_POWER_STATE = 0x3C,
+        R_SYSTEM_PLLEN = 0x5C, R_SYSTEM_POWER_CTRL0 = 0x64, R_SYSTEM_POWER_CTRL1 = 0x68,
+        /// Pace of the microphone
+        MIC_CLOCK = 0x70,
+        /// Two words that unlock the watchdog's registers
+        KEY0 = 0x88, KEY1 = 0x8C,
+        R_SYSTEM_DDR_LDO = 0xAC,
+    );
+}
+pub mod int {
+    //! `soc/interrupts.md`
+    regs!(0xD010_0000;
+        R_INT_KECON = 0x20, R_INT_IRQNUM = 0x28, R_INT_FIQNUM = 0x2C, R_INT_IRQMASK = 0x30, R_INT_FIQMASK = 0x34,
+        R_INT_GMASK = 0x38,
+        /// Mask of IRQs 1 to 32
+        IRQMASK_LOW = 0x54,
+    );
+}
+pub mod mem {
+    //! `soc/clocks-power.md`, SDRAM
+    regs!(0xD020_0000; R_MEM_M2_BUS_PRIORITY = 0x80);
+}
+pub mod dma {
+    //! `soc/dma.md`
+    regs!(0xD030_0000;
+        /// The first of four channels, `STRIDE` apart
+        R_DMA0_CTRL = 0x0, R_DMA0_SRC_ADDR = 0x4, R_DMA0_TAR_ADDR = 0x8, R_DMA0_TX_COUNT = 0xC, R_DMA0_MISC = 0x18,
+        R_DMA_LINE_LEN = 0x1F0, R_DMA_DEVICE = 0x1F4, R_DMA_CEMODE = 0x1F8, R_DMA_INT = 0x1FC,
+    );
+    pub const STRIDE: u32 = 0x40;
+}
+pub mod ppu {
+    //! `soc/display.md`
+    regs!(0xD050_0000;
+        R_PPU_IRQ_EN = 0x188, R_PPU_IRQ_STATUS = 0x18C, R_TV_FBI_ADDR = 0x1E0, R_PPU_ENABLE = 0x1FC,
+        R_TFT2_CTRL = 0x2C0, R_TFT2_V_PERIOD = 0x2C4, R_TFT2_VS_WIDTH = 0x2C8, R_TFT2_V_START = 0x2CC,
+        R_TFT2_V_END = 0x2D0, R_TFT2_H_PERIOD = 0x2D4, R_TFT2_HS_WIDTH = 0x2D8, R_TFT2_H_START = 0x2DC,
+        R_TFT2_H_END = 0x2E0, R_TFT2_LINE_RGB_ORDER = 0x2E4,
+        R_RANDOM0 = 0x380, R_RANDOM1 = 0x384,
+        /// The stock firmware clears its bit 13 before it sets the screen up; role unknown
+        PPU_3C8 = 0x3C8,
+    );
+}
+pub mod cache {
+    //! `soc/clocks-power.md`, Cache
+    regs!(0xFF00_0000;
+        R_CACHE_CTRL = 0x0, R_CACHE_CFG = 0x4, R_CACHE_INVALID_LINE = 0x8, R_CACHE_LOCKDOWN = 0xC,
+        R_CACHE_DRAIN_WRITE_BUFFER = 0x10, R_CACHE_INVALID_BANK = 0x18,
+    );
+}
