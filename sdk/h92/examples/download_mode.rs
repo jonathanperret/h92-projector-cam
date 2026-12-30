@@ -18,9 +18,11 @@ h92::entry!(main);
 h92::about!("BootROM USB mode");
 
 const LOOK: u32 = 8;
-const TRIAL: u32 = 20;
+const TRIAL: u32 = 5;
 const NEXT: u32 = 10;
 const REPORT: u32 = 60;
+/// How long the report of a trial that stopped stays
+const STOPPED: u32 = 10;
 /// Of `rDLCIF_UDLC`: the computer has chosen the configuration
 const CONFIGURED: u32 = 1 << 18;
 
@@ -64,13 +66,34 @@ fn main(mut h: H92) {
         word(0xC007_0010),
         word(0xD000_0028),
     );
+    if let Some(step) = bootrom::last_step() {
+        println!("The trial before the restart stopped at step {step}, and the watchdog ended it");
+    }
     show(&mut h, &text);
     key(&mut h, LOOK);
     show(&mut h, &format!("2. Trial: 1b3f:8006 should\nbe on USB for {TRIAL} s"));
     sleep(Micros::from_millis(200));
     // The link would answer the computer in the BootROM's place
     h.usb.stop();
-    let r = h92::usb::rehearse_download_mode(TRIAL);
+    let r = match h92::usb::rehearse_download_mode(TRIAL) {
+        Ok(r) => r,
+        Err(s) => {
+            // The computer can read it too
+            h.usb.connect();
+            show(
+                &mut h,
+                &format!(
+                    "3. Trial: STOPPED\nstep {} turns {}\nat {:x}\nfrom {:x}\n\nDisk in {STOPPED} s, or by a key",
+                    s.progress >> 16,
+                    s.progress & 0xFFFF,
+                    s.at,
+                    s.link
+                ),
+            );
+            key(&mut h, STOPPED);
+            h92::usb::restart_to_loader()
+        }
+    };
     let good = r.flags & CONFIGURED != 0;
     let [sys, udccs, set0, set1, status] = r.registers;
     let (next, wait) = match good {

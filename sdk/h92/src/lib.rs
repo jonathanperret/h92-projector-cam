@@ -148,13 +148,14 @@ impl H92 {
     /// Sets the board up. The runtime calls it once, with the clock, the interrupts and the time running.
     pub fn new(p: Peripherals) -> H92 {
         #[cfg(target_os = "none")]
-        let lamp_on = exec::lamp_at_start();
+        let (lamp_on, set_up) = (exec::lamp_at_start(), exec::goes_on());
         #[cfg(not(target_os = "none"))]
-        let lamp_on = false;
+        let (lamp_on, set_up) = (false, false);
+        let light_on = set_up && remote::light();
         // SAFETY: these pins are the board's, each taken once: docs/hardware/camera/board.md
         let (light, lamp, led, sensor) = unsafe {
             (
-                p.pins.output(gpio::number('C', 5), false),
+                p.pins.output(gpio::number('C', 5), light_on),
                 p.pins.output(gpio::number('C', 6), lamp_on),
                 p.pins.output(gpio::number('C', 7), true),
                 p.pins.output(gpio::number('C', 4), true),
@@ -163,7 +164,7 @@ impl H92 {
         serial::start(p.uart1);
         let card = card::Card::new(p.sdc0, dma::Channel::new(p.dma0), &p.pins);
         H92 {
-            screen: screen::Screen::new(p.display, p.image_conv, &p.pins, light),
+            screen: screen::Screen::new(p.display, p.image_conv, &p.pins, light, set_up),
             keys: keys::Keys::new(p.adc),
             projector: lamp::Projector::new(lamp),
             images: image::Images::new(p.codec1, p.scaler0),

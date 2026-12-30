@@ -470,10 +470,13 @@ impl Bus {
     /// GUESS: the whole picture is read at that moment.
     fn send_picture(&mut self) -> bool {
         self.per.display.begun = false;
-        let zeros = self.per.display.sends_zeros();
+        let off = !self.per.sys.screen_on();
+        let zeros = off || self.per.display.sends_zeros();
         let held = self.per.uart.holds_ioa7();
         self.spoilt = if held {
             Some("the serial port is on (bit 12 of 0xC0070008) and holds the screen's data line IOA7 at 1")
+        } else if off {
+            Some("bits 6 and 7 of 0xD0000074 are not set, so the screen stays blank")
         } else {
             zeros.then_some("R_PPU_ENABLE is 0, so zeros are sent")
         };

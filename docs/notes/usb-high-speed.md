@@ -1,8 +1,41 @@
-# USB at high speed with our own driver
+# USB at high speed, and the disk of our firmware
 
-**State**: the driver and its DMA work at high speed on the camera
-([results](#on-the-camera-2026-12-30)). No app of the SDK uses it yet. Registers:
-[usb](../hardware/soc/usb.md).
+**State**: the driver and its DMA have worked at high speed on the camera, with a probe
+([results](#on-the-camera-2026-12-30)). The SDK's disk uses them, and works on the camera too
+([results](#the-disk-on-the-camera)). The link, the serial port, the loader and the rescue program
+stay at full speed. Registers: [usb.md](../hardware/soc/usb.md).
+
+## Why the disk needs it
+
+With the SDK's disk at full speed on the camera, macOS did not show a card of 31 GB (*seen*):
+
+- The disk gave 388 kB/s. macOS read some 7.7 MB, presumably the card's file allocation table.
+- After exactly 20 s macOS gave up, "unable to mount", status `0x16`, and the volume went.
+- The stock firmware's disk, at high speed, is there at once with the same card.
+
+These 7.7 MB are also what 20 s give at that speed: how much macOS wants in all is not known. Full
+speed leaves little room in any case: the bulk endpoints reached 1.15 MB/s at most there, by DMA and
+without a card (*seen*).
+
+## What the disk does now
+
+[disk.rs](../../sdk/h92/src/usb/disk.rs), with the transfers of
+[long.rs](../../sdk/gpcv2247f/src/usb/long.rs):
+
+- It describes itself for both speeds, 512 and 64 bytes a packet, and answers for the descriptors of
+  types 2, 6 and 7 itself: the crate `usb-device` serves one speed only. A port or a hub with full
+  speed alone gets the same disk, at that speed.
+- The blocks go by DMA in parts of 32 KiB, from two buffers: the card fills one while the other is
+  on its way. To the card it is the same, the other way round.
+- Endpoint 2 lets one packet in for each command. The data of a write, which the computer sends
+  right after it, wait until the DMA is ready for them, as with the stock firmware.
+- The reset of the class gives up the transfer that runs.
+
+In the emulator (*run*): 8 MiB in commands of 128 KiB take 0.22 s, 38.5 MB/s, and writing 36.4 MB/s;
+at full speed 1.3 both ways. Our firmware's Computer page gives 8 MiB in 0.21 s. The emulated card
+takes no time, so this is the speed of USB and of our code alone. On the camera the card is the
+limit: one data wire at 36 MHz carries 4.5 MB/s at most, which makes 1.7 s of 7.7 MB at best
+(*inferred*).
 
 ## What the stock firmware does (*read*)
 
@@ -22,54 +55,20 @@
    transfer at a time, after the status of the one before (`0x5D3EC`), so data never comes early.
    The disk reads the card into one of two buffers while the other is on its way.
 
-## Differences from our driver
-
-| What | The stock firmware | Ours |
-|---|---|---|
-| Speed at the start | as above | the app chooses; the same bit |
-| Transceiver's six registers | after the connection, read back | the same, not read back |
-| `rUDC_IRQ_ENABLE` at the start | `0x0F000000` (BootROM `0x0D000000`) | 0, and bit 25 during a DMA |
-| Descriptors at both speeds | yes | each device writes its own |
-| DMA | for multiples of 512 | was missing: `send_long`, `receive_long` |
-| Endpoint 2 | opened for one transfer | open all the time, or one packet at a time if a class asks |
-| Clocks | set by the stock firmware at its start | untouched after a take-over |
-
-The last line matters for a program that starts from our own flash, without the stock firmware
-before it: `0xD00000E0` = `0x193E` (`0x1188C`), `0xD000000C`, bits 13:8 of the PLL's register
-(`0x171D`; `0x1D` with ours) and a few more are then not written. Whether USB needs any of them is
-not known. Bit 11 of `0xD00000E0` is a clock of the camera.
-
-## Descriptors
-
-The crate `usb-device` serves types 1, 2, 3 and 15 only, for one speed. So a device that allows high
-speed answers for 2, 6 and 7 itself, before the crate does, for the speed that the bus has when the
-computer asks. [composite.rs](../../sdk/h92/src/usb/composite.rs) does so for our one device: each
-function describes itself for a speed. The probe has its own answers. At high speed bulk packets are
-always 512 bytes, and intervals are powers of 2 of microframes: one packet each millisecond is an
-interval of 4, and of 1 at full speed. The webcam of the stock firmware has 256, 512 and 1024 bytes
-in settings 1 to 3 at high speed, and 512 in setting 3 at full speed (*read*).
-
-## The probe
-
-[usb_speed.rs](../../sdk/h92/examples/usb_speed.rs) on the camera,
-[usb_speed.py](../../tools/usb_speed.py) on the computer. It starts at high speed. The computer has
-it connect again with other settings, changes of single registers included, without loading anything
-anew. It reports the speed, a log of bus events, the registers, the descriptors, and the throughput
-of the bulk endpoints by the processor and by DMA, with every byte compared.
-
-It comes back alone: not configured at high speed after 8 s, or no question for 25 s, it goes to
-full speed, and the log can be read there. After 25 s without a question at full speed it starts the
-stock firmware's disk.
+The clocks are another matter: the stock firmware sets some at its start, and our programs find them
+so after a take-over. A program that starts from our own flash does not: `0xD00000E0` = `0x193E`
+(`0x1188C`), `0xD000000C`, bits 13:8 of the PLL's register (`0x171D`; `0x1D` with ours) and a few
+more are then not written. Whether USB at high speed needs any of them is not known
+([open question](../hardware/open-questions.md)).
 
 ## On the camera, 2026-12-30
 
-First run of the probe, from RAM, five variants, 18 measurements in each (*seen*):
+A probe for this ran once from RAM, in the place of the stock firmware: five variants, 18
+measurements in each (*seen*). The probe and its tool are on the branch `sdk-usb-high`, not here.
 
 - **High speed is reached in all four high-speed variants**, 0.3 to 0.6 s after the request, also
-  with the transceiver's six registers as they are after it was off (`untuned`), and with the six
-  written before connecting or just after. Those values, registers 0 to 31: `80 1b 08 20 60 00 6d 07 00
-  01 00 00 83 a0 7a 07 00 00 00 00 00 0e 01 00 08 10 00 00 00 00 00 00`. While the transceiver is
-  off, all read `0xFF`. This was after a take-over: the clocks were the stock firmware's.
+  with the transceiver's six registers as they are after it was off, and with the six written before
+  connecting or just after. This was after a take-over: the clocks were the stock firmware's.
 - `rUDC_STATUS` says full speed (`0x22`) at the start of the bus reset and high (`0x20`) 2.3 ms
   later; flag 19 of `rDLCIF_UDLC` comes 50 ms after the start: it is the end of the reset. Bit 6 is
   set once the device is configured.
@@ -84,47 +83,45 @@ First run of the probe, from RAM, five variants, 18 measurements in each (*seen*
 | DMA of 16384 | 39.1 to 42.4 | 7.8 | 1.15 | 0.87 |
 | DMA of 65536 | 41.6 to 43.2 | 43.1 to 43.2 | 1.15 | 0.96 |
 
-- Two measurements timed out, and those after them worked: to the computer with DMA of 16384, and
-  from it by the processor, 64 KiB. The [next section](#requests-that-lost-their-data) is about them.
-- 4096 and 16384 from the computer are slow most likely because of the probe, not of the DMA: there
-  it compares each piece before it asks for the next, and with 65536 it does not (*read* in the
-  probe; *inferred*). `out,16384,8388608,blind` of the tool will tell.
+- 4096 and 16384 from the computer are slow most likely because the probe compared each piece before
+  it asked for the next (*inferred*).
 
-## Requests that lost their data
+**Two measurements timed out**: the 16 bytes of the control request that starts one were lost
+(*inferred*). Our driver can report a set-up packet and its data at once, and `usb-device` then
+drops the data; the stock firmware takes one event for each interrupt (`0x5C67C`), and switches
+endpoint 0 off after each packet (`0x10B2C`, `0x10BB4`). The correction is in the driver
+now, for [the display of macOS](mac-display.md): endpoint 0 goes off after each packet, one event is
+taken at a time, and data that came with their set-up packet are kept. It has run in the emulator
+only (*run*), and it changes the control requests of the link and the loader too.
 
-After both timeouts the probe still told the result of the measurement **before** (`1, 2097152`;
-`1, 512`): the new one had never begun, so the bulk endpoints had nothing to do. What was lost is
-the 16 bytes of the request that starts it, on endpoint 0 (*inferred*: the tool did not say then
-which step timed out; it does now). The variant and the kind of transfer do not matter. The register
-dumps are those of a bulk pair at rest that has been used; the ones "at rest" were read before any
-transfer.
+## The disk on the camera
 
-The driver differed from the stock firmware in two ways, and each can lose these data (*read*):
+Our firmware from RAM, after a take-over from the stock firmware, its Computer page, the card of
+31 GB, macOS, 2026-12-30 (*seen*):
 
-1. The stock firmware takes **one event for each interrupt**, the set-up packet first, and leaves
-   the other flags up (`0x5C67C`). Ours took all at once. If the data came between the opening of
-   endpoint 0 and the look at flag 3 a few instructions later, it reported both together;
-   `usb_device` then deals with the set-up packet only, and the flag was down already.
-2. The stock firmware **switches endpoint 0 off** (bit 8 of `rEP0_CTRL`) after each packet
-   (`0x10B2C`, `0x10BB4`), until it opens it for the next. Ours left it on. Data that come before
-   the driver has opened it would be thrown away when it does. Whether the controller takes them
-   that early is not known.
+- The files can be read 4 s after the key, at 480 Mbit/s. macOS has then read some 8.4 MB.
+- A file of 4.2 MB read past the computer's cache: 4.0 MB/s, all bytes right.
+- A file of 16 MB of random bytes written: 5.1 s with `sync`, 3.3 MB/s. After ejecting it and
+  opening the disk again, all bytes were right. No errors or repeated commands in macOS's count.
+- The link comes back after the disk is ejected.
 
-Both are corrected, in the way of the stock firmware; there is no retry. The first fits two failures
-in 90: it needs the data within a very short time (*inferred*).
+To try still:
 
-The emulator did not show it, because its computer sent a packet each 50 microseconds only. A real
-one repeats a refused packet at once. With that in the emulator, 600 of 900 requests failed before
-the correction, all with data from the computer, and none after (*run*). That rate says nothing
-about the camera: the emulated controller also takes data early, as in 2.
+1. Behind a hub or a port with full speed only.
+2. Once our firmware starts from the flash, with the clocks of our own start.
 
-**Not proved on the camera yet**: the corrected driver has only run in the emulator. The probe's way
-back to the disk, asked for by the tool at its end, worked on the camera once, with the driver before
-the correction (*seen*). The probe's part of it is unchanged, but the request passes through the
-corrected code. Its way back without a computer was not seen on the camera. So the first trial needs
-the owner near. It counts the failures by step:
+## Losses of the connection during copies
 
-```sh
-python3 tools/run_app.py sdk/target/armv4t-none-eabi/release/examples/usb_speed
-.venv/bin/python tools/usb_speed.py --repeat 1000 in,16384,65536 out,cpu,65536 in,cpu,512 out,16384,65536
-```
+On 2026-12-30 the disk was lost during large copies, with the stock firmware and with ours, after
+54 MB to 2.5 GB. The computer found it again within a second.
+
+- One loss came as the computer was moved; others came when the plug at the computer's end was
+  moved, with no copy going on (*seen*). The adapter there holds the cable's plug weakly.
+- Our record during a loss: bit 5 of `rUDC_STATUS` falls, a bus reset follows 0.1 to 0.2 s later.
+  In one the cable's input read 0 for 0.6 s too (*seen*), which no program can cause.
+- So the plug is the cause (*inferred*). A long copy with a firm plug was not made.
+
+After a loss the stock firmware's disk may not answer until the computer resets the device: its
+state byte, `0xBBB6C+0x2C`, stays busy, and the reset request of the disk's class (`0x10A88`) does
+not clear it (*read*). An error of the card in an earlier part of a write is dropped (`0xF500` to
+`0xF518`), so that write can be reported as good (*read*).

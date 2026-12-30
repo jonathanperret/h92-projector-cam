@@ -16,6 +16,7 @@ mod stage {
     use core::arch::{asm, global_asm};
     use core::ptr::addr_of;
     use gpcv2247f::regs::adc::*;
+    use gpcv2247f::regs::timer::*;
     use gpcv2247f::{bootrom, cache, clock, regs, system};
 
     global_asm!(
@@ -151,13 +152,13 @@ _start:
     const PROJECTOR: core::ops::RangeInclusive<u32> = 1401..=1900;
     const CHECK_MARK: core::ops::RangeInclusive<u32> = 2901..=3400;
 
-    /// What the input of the keys and the battery reads, once eight answers in a row are nearly equal: it rises to a key's value
-    /// through those of others. 0 if it does not settle, or if the converter does not answer: then no key counts.
+    /// What the input of the keys and the battery reads, once it is at rest: it rises to a key's value through those of others, and
+    /// from 0 after a reset, for some 10 to 30 ms. So 16 answers in a row, 1 ms apart, must be near the first of them. 0 if it does not settle, or if the converter does not answer: then no key counts.
     fn key() -> u32 {
         const DONE: u32 = 1 << 15;
         const ERRORS: u32 = 3 << 4;
         const START: u32 = 1 << 6;
-        const LOOKS: u32 = 64;
+        const LOOKS: u32 = 100;
         const EQUAL: u32 = 24;
         let look = || {
             R_ADC_MADC_CTRL.write(DONE | ERRORS);
@@ -173,19 +174,34 @@ _start:
         R_ADC_SETUP.write(1 << 15 | 1 << 10);
         R_ADC_SH_WAIT.write(0x807);
         R_ADC_USELINEIN.set(1);
-        let (mut last, mut row) = (0, 0);
+        let (mut first, mut row) = (0, 0);
         for _ in 0..LOOKS {
             let Some(value) = look() else { return 0 };
-            row = if value.abs_diff(last) <= EQUAL { row + 1 } else { 0 };
-            last = value;
-            if row == 8 {
+            if row > 0 && value.abs_diff(first) <= EQUAL {
+                row += 1;
+            } else {
+                (first, row) = (value, 1);
+            }
+            // Nothing connected to the converter yet reads as nearly 0
+            if row >= 16 && value > 100 {
                 return value;
             }
-            for _ in 0..10_000 {
-                core::hint::spin_loop();
-            }
+            wait_1_ms();
         }
         0
+    }
+
+    /// By timer 0. An empty loop would not do: the compiler leaves it out.
+    fn wait_1_ms() {
+        /// The CPU's clock / 256, always gated on, run; no interrupt
+        const RUN: u32 = 0x2061;
+        const COUNTS: u32 = 144_000_000 / 256 / 1000;
+        R_TIMERA_CTRL.write(1 << 15);
+        R_TIMERA_PRELOAD.write(0);
+        R_TIMERA_CTRL.write(RUN);
+        // It ends without the timer too
+        let _ = (0..100_000).any(|_| R_TIMERA_UPCOUNT.read() & 0xFFFF >= COUNTS);
+        R_TIMERA_CTRL.write(1 << 15);
     }
 
     /// The cache as after the power-on: off.

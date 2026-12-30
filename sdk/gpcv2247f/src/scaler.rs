@@ -248,7 +248,7 @@ pub const NOWHERE: u32 = 0xF850_0000;
 #[derive(Clone, Copy, Debug)]
 pub struct LiveFlags(u32);
 impl LiveFlags {
-    /// A picture is complete. Addresses set now are for the next one, if they come before it starts
+    /// A picture is complete. The scaler has taken the address for the next one: those set now are for the one after it
     pub fn end_of_picture(self) -> bool {
         self.0 & END_OF_PICTURE != 0
     }
@@ -303,20 +303,21 @@ impl Live {
         s.reg(INT_CTRL).write(INTERRUPTS);
         s.reg(R_SCALER_CTRL).write(ctrl | SECOND_ON | START);
     }
-    /// Where the pictures go from the next one on, `to_width * to_height` pixels each; `None`: nowhere.
+    /// Where the pictures go, `to_width * to_height` pixels each, from the one on that starts after the next
+    /// [`LiveFlags::end_of_picture`]; `None`: nowhere.
     ///
     /// # Safety
-    /// The memory is written until another target has been set and the picture under way has ended, or until
-    /// [`Live::stop`].
+    /// The memory is written until another target has been set and two pictures have ended, or until [`Live::stop`].
     pub unsafe fn set_target(&self, to: Option<*mut u16>) {
+        // The two are used in turn, always
         self.scaler.reg(OUT_ADDR_A).write(address(to));
+        self.scaler.reg(OUT_ADDR_B).write(address(to));
     }
     /// The same for the whole pictures, in [`Format::Gp420`].
     ///
     /// # Safety
     /// As for [`Live::set_target`].
     pub unsafe fn set_whole_target(&self, to: Option<*mut u16>) {
-        // Buffers are used in turn, and which is next is not known here
         self.scaler.reg(OUT2_ADDR_A).write(address(to));
         self.scaler.reg(OUT2_ADDR_B).write(address(to));
     }

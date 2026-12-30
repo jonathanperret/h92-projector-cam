@@ -5,7 +5,8 @@ The BootROM is 32 KiB, names itself `GP15F$iROM_V0.0.1`, and prints messages on 
 
 ## Order
 
-1. Read the startup straps (below).
+1. Keep the supply on, by bit 0 of [`R_SYSTEM_POWER_CTRL0`](clocks-power.md#switching-off-and-on-again)
+   (`0x39C4`): the power key may be let go. Then read the startup straps (below).
 2. Start the clock and the SDRAM.
 3. Look for an image header in the flash: ten times through its read-only window at `0xB0000000`,
    then over [SPI0](spi-flash.md#spi0), on three sets of pins. If there is one, load the image and
@@ -87,6 +88,19 @@ BootROM looks at bits `0x1D` (*read*):
 All were 0 at the camera's own start (*seen*, in the copy that the BootROM leaves at `0xF80001EC`).
 Which pins they are is not known; probably among `IOA0` to `IOA7` (*inferred*).
 
+## A program of ours in the flash
+
+**The BootROM starts a program at another place than the stock firmware's** (*seen*): with `0x20300000`
+as the address to copy to and `0x300000` as the one to start at in the
+[header](#image-header), it loaded our first stage of 4 KiB from the end of the flash and started it.
+That one started the stock firmware from its old place, or our rescue program.
+
+What the stock firmware sets up, and a program started by the BootROM has to do itself (*seen*, each
+by a start that failed without it):
+
+- [bits 6 and 7 of `0xD0000074`](clocks-power.md#register-0x74-the-screen), or the screen is blank;
+- waiting for [the keys' input](../camera/keys.md) to come to rest.
+
 ## Download mode from a program
 
 The mode is a function of the BootROM, `0xF00037E7` (Thumb), called with `0x11` and a second
@@ -94,26 +108,32 @@ number. With 1, as for the strap, it stays in USB whatever the flash holds. With
 header was found, it goes on looking for a header until a computer has reset the bus, and starts
 what it finds (*read*, `0x3792` to `0x37E4`, `0x3A54`, `0x3A76`; *run*).
 
-**A program that only did this got nothing on USB** (*seen*, twice, one of them after a cold start):
-interrupts, watchdog and cache off, the transceiver switched on, the timer started by the function
-`0xF00024C1`, the stack pointer at `0xF8000F84`, then the call. The variables were not the cause:
-after a cold start, with the stock firmware's disk running, the internal RAM held the BootROM's
-first values unchanged in `0xF8000000` to `0xF80000E7`, its last message at `0xF80000E8`, and zeros
-to `0xF80009FF` (*seen*). The function `0x3646` sets the rest up, such as the pointer to the command
-dispatcher at `0xF80001BC`, 0 until then (*read*).
+**It works on the camera** (*seen*, from an app that had used USB before; the mode stayed, and the
+whole flash was read through it), with these steps before the call:
 
-The BootROM has three waits without a limit on the way (*read*), at which it may have stopped
-(*inferred*):
+1. Interrupts and watchdog off, then what the BootROM's start writes (`0x64` to `0xE8`): peripherals
+   off.
+2. The timer started by `0xF00024C1`; the serial port on, or off if it does not take bytes.
+3. If the USB transceiver is on: off the bus. **If it is off, the controller must be left alone.** A
+   program that wrote to it then stopped for good, and in a second run, with the watchdog on and an
+   interrupt that would have ended a loop, the camera restarted (*seen*). So the processor probably
+   waits for an answer that never comes (*inferred*).
+4. The transceiver on, 20 ms of waiting, only then bit 2 of `rUDLC_SET1` cleared, and the
+   controller reset.
+5. Cache off, the BootROM's variables and stacks set up anew.
 
-- for the end of the USB controller's reset (`0x3166`), right after the transceiver is on, where the
-  stock firmware waits 10 ms;
-- for the queue of the controller's DMA to be empty (`0x3142`);
-- for room in the serial port, at each character that it prints (`0x350`).
+The code is the SDK's [bootrom.rs](../../../sdk/gpcv2247f/src/bootrom.rs). A program that did
+nothing but switch interrupts, watchdog and cache off, the transceiver and the timer on, and call,
+got nothing on USB (*seen*, twice); why is not known. The BootROM has three waits without a limit
+on the way (*read*): for the end of the controller's reset (`0x3166`), for the queue of its DMA to
+be empty (`0x3142`), and for room in the serial port, at each character that it prints (`0x350`).
+The variables were not the cause: after a cold start the internal RAM still held the BootROM's
+first values (*seen*).
 
-A program can see to all of it before the call: write what the BootROM's start writes (`0x64` to
-`0xE8`, `0x118` to `0x1AC`: peripherals off, variables, stacks), feed the serial port or switch it
-off, wait 20 ms after the transceiver is on, and reset the USB controller itself (*run*; the SDK's
-[bootrom.rs](../../../sdk/gpcv2247f/src/bootrom.rs)). The SDRAM may stay at address 0 (*run*).
+The BootROM's delay (`0x2502`) takes the timer for four times slower than it is at 144 MHz: 20 s
+measured with its rate were 5 s (*seen*).
+
+The SDRAM may stay at address 0 (*seen*).
 
 **In the emulator**: the BootROM runs from its reset vector, its USB download mode too, with the
 enumeration skipped. The straps read 0.

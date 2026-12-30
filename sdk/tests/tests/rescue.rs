@@ -1,18 +1,18 @@
 //! The rescue program, with `tools/rescue.py` and `tools/run_app.py` themselves at the other end of the cable. Only the emulator's copy
 //! of the flash is written.
 use h92_app_tests::{Camera, SECOND, built, dump, elf, stock_firmware};
-use h92emu::computer::{Device, Failure};
+use h92emu::computer::Device;
 use h92emu::machine::{Machine, Stop};
-use std::io::{ErrorKind, Read, Write};
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 #[path = "common/flash.rs"]
 mod flash;
 use flash::{SLOTS, crc32, firmware, made_as, target};
+
+#[path = "common/link.rs"]
+mod link;
+use link::{interface, tool_until};
 
 const RESCUE: &str = "H92 rescue";
 const APP: &str = "H92 projector camera";
@@ -72,94 +72,6 @@ fn next(c: &mut Camera) -> Device {
     c.m.enumerated(12.0).unwrap()
 }
 
-/// One request of the program on the computer, if there is one: `Test` in `tools/usb_link.py`
-fn serve(c: &mut Camera, s: &mut UnixStream) -> bool {
-    let mut setup = [0; 8];
-    match s.read(&mut setup) {
-        Ok(8) => {}
-        Ok(_) => return false,
-        // The tool was stopped before it read an answer: Linux says so, macOS gives an end of file
-        Err(e) if e.kind() == ErrorKind::ConnectionReset => return false,
-        Err(e) => {
-            assert_eq!(e.kind(), ErrorKind::WouldBlock);
-            return false;
-        }
-    }
-    s.set_nonblocking(false).unwrap();
-    // The link has the last interface of an app
-    let Some(device) = c.m.bus.per.usb.host.device.clone() else {
-        let _ = s.write_all(&[2, 0, 0, 0, 0]);
-        s.set_nonblocking(true).unwrap();
-        return true;
-    };
-    setup[4] = interface(&device);
-    let outcome = if setup[0] & 0x80 != 0 {
-        c.m.control_in(setup)
-    } else {
-        let mut d = vec![0; u16::from_le_bytes([setup[6], setup[7]]) as usize];
-        s.read_exact(&mut d).unwrap();
-        c.m.control_out(setup[..6].try_into().unwrap(), &d)
-    };
-    let (state, d) = match outcome {
-        Ok(d) => (0, d),
-        Err(Failure::Stall) => (1, vec![]),
-        Err(e) => {
-            println!("request {setup:x?}: {e:?}");
-            (2, vec![])
-        }
-    };
-    // The program may have been killed
-    let _ = s.write_all(&[&[state], &(d.len() as u32).to_le_bytes()[..], &d].concat());
-    s.set_nonblocking(true).unwrap();
-    true
-}
-fn interface(d: &Device) -> u8 {
-    let c = &d.configuration;
-    let mut at = 0;
-    while c[at + 1] != 4 || c[at + 5..at + 7] != [0xff, 0x92] {
-        at += c[at] as usize;
-    }
-    c[at + 2]
-}
-/// Runs a tool until it ends, or until `stop`, which is given the number of requests so far; whether it says that all went well, and what it printed.
-fn tool_until(c: &mut Camera, args: &[&str], stop: impl Fn(&Machine, usize) -> bool) -> (bool, String) {
-    static NUMBER: AtomicU32 = AtomicU32::new(0);
-    let name = format!("h92r-{}-{}", std::process::id(), NUMBER.fetch_add(1, Ordering::Relaxed));
-    let path = std::env::temp_dir().join(name);
-    let listener = UnixListener::bind(&path).unwrap();
-    listener.set_nonblocking(true).unwrap();
-    let mut python = Command::new("python3")
-        .arg("-Bu")
-        .arg(top().join("tools").join(args[0]))
-        .args(&args[1..])
-        .env("H92_LINK", &path)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let (mut port, mut served): (Option<UnixStream>, _) = (None, 0);
-    while python.try_wait().unwrap().is_none() {
-        if stop(&c.m, served) {
-            python.kill().unwrap();
-        }
-        match &mut port {
-            Some(p) => match serve(c, p) {
-                true => served += 1,
-                false => c.run(SECOND / 1000),
-            },
-            None => {
-                port = listener.accept().ok().map(|(p, _)| p);
-                if let Some(p) = &port {
-                    p.set_nonblocking(true).unwrap();
-                }
-            }
-        }
-    }
-    let _ = std::fs::remove_file(path);
-    let done = python.wait_with_output().unwrap();
-    let text = [done.stdout, done.stderr].concat();
-    (done.status.success(), String::from_utf8(text).unwrap())
-}
 fn tool(c: &mut Camera, args: &[&str]) -> (bool, String) {
     let r = tool_until(c, args, |_, _| false);
     println!("{args:?}\n{}", r.1);
@@ -573,5 +485,32 @@ fn the_link_of_our_firmware() {
     assert!(good, "{text}");
     assert_eq!(product(&next(c)), APP);
     c.run(SECOND / 5);
+    untouched(c, &flash);
+}
+
+/// The trial before the installation, `image.py trial`: the rescue program from the flash, beside the stock firmware, which it does not
+/// write over, and which it brings back.
+#[test]
+fn a_trial_beside_the_stock_firmware() {
+    let mut stock = dump("flash.bin");
+    h92emu::image::patch_usb_unlock(&mut stock).unwrap();
+    let (old, new) = (target("../unlocked.bin"), target("../rescue-trial.bin"));
+    std::fs::write(&old, stock).unwrap();
+    let rescue_elf = built("rescue", "--bin", "rescue");
+    let [helper, old, to] = [&rescue_elf, &old, &new].map(|f| f.to_str().unwrap());
+    flash::tool(&["trial", "--rescue", helper, "--flash", old, to]).unwrap();
+    let flash = std::fs::read(new).unwrap();
+    let c = &mut switched_on(flash.clone(), Some(CHECK_MARK), true);
+    assert_eq!(seen(c, 3.0), [RESCUE]);
+    c.m.power_key(false);
+    c.m.hold(None);
+    let text = rescue(c, &["status"]);
+    assert!(text.contains("whole in the flash") && text.contains("not laid out for our firmware"));
+    assert!(refused(c, &["write", &update()]).contains("nothing was written"));
+    c.m.bus.per.sdc.card = Some(h92emu::periph::sdc::Card::new(
+        h92emu::cardimage::with_files(&[]).unwrap(),
+    ));
+    rescue(c, &["disk"]);
+    assert_eq!(next(c).id(), (0x1b3f, 0x8301));
     untouched(c, &flash);
 }

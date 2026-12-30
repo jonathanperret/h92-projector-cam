@@ -133,7 +133,7 @@ impl Usb {
         composite::start(bus, Speed::High, true);
         // The controller writes to the memory by itself
         #[cfg(target_os = "none")]
-        crate::exec::before_leaving(disconnect);
+        crate::exec::before_leaving(pictures::stop);
         Pictures(())
     }
     /// Takes what a program on the computer has sent to the app, up to the length of `to`; 0 if nothing has come.
@@ -431,6 +431,19 @@ fn to_loader() -> ! {
     to_own_loader()
 }
 
+/// Leaves the app for its home, as by [`crate::exec::leave`]. Without a home, or with a damaged one, that would restart the
+/// chip, which can leave the camera switched off: then it is [`restart_to_loader`], so that the computer finds the camera again.
+pub fn leave_for_home() -> ! {
+    from_the_tick(to_home)
+}
+fn to_home() -> ! {
+    #[cfg(target_os = "none")]
+    if crate::exec::home_is_whole() {
+        crate::exec::leave()
+    }
+    to_loader()
+}
+
 /// The SDK's own loader, whatever the flash holds: see [`restart_to_loader`].
 pub fn start_own_loader() -> ! {
     from_the_tick(to_own_loader)
@@ -457,9 +470,9 @@ fn to_download_mode() -> ! {
 }
 
 /// The download mode for so many seconds, then the app goes on: for trials, see `examples/download_mode.rs`. Nothing else may use
-/// USB, sound, a timer or a card at the time.
+/// USB, sound, a timer or a card at the time. If a part of it stops for 3 s, it ends there and says where.
 #[cfg(target_os = "none")]
-pub fn rehearse_download_mode(seconds: u32) -> gpcv2247f::bootrom::Rehearsal {
+pub fn rehearse_download_mode(seconds: u32) -> Result<gpcv2247f::bootrom::Rehearsal, crate::rt::Stopped> {
     crate::rt::rehearse_download_mode(seconds)
 }
 

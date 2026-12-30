@@ -97,17 +97,17 @@ only. Nothing of it has been written to a camera. In this order:
 1. The BootROM's USB mode from a program must work on the camera: the SDK's example
    [download_mode](../../sdk/h92/examples/download_mode.rs). The earlier way failed twice (*seen*).
 2. The [rescue program](../../sdk/README.md#the-rescue-program), from RAM beside the stock firmware:
-   `status`, `save` and its screen work (*seen*); the way back to the disk does not yet
-   ([open](../hardware/open-questions.md)). Next, with somebody at the camera to press the power key:
-   `rescue.py disk`, then `rescue.py run` with the example `usb_link` and `usb_link.py leave`.
-   [stand_in](../../sdk/test-apps/src/bin/stand_in.rs), which tests put in its place, **must never go
-   into the flash**.
+   its screen, `status`, `save`, `disk` and `run` work (*seen*).
+   Still to do there: `rescue.py bootrom`.
+   [stand_in](../../sdk/test-apps/src/bin/stand_in.rs), which tests put in its place, **must never
+   go into the flash**.
 3. The rehearsals from RAM, and our firmware from RAM: keys, settings (which stay in RAM on a flash
    that is not ours), card, the computer's disk over endpoints 1 and 2, photo, video, album, music,
    clock, switching off.
-4. Only then the installation, with the owner's go-ahead. The first start from the flash is the one
-   part that no rehearsal reaches: the BootROM loads our stage to `0x20300000` and starts it at
-   `0x300000`, where the stock header has 0 for both (*run*).
+4. Only then [the trial beside the stock firmware and the installation](first-installation.md), step
+   by step, each with the owner's go-ahead. The first start from the flash is the one part that no
+   rehearsal from RAM reaches: the BootROM loads our stage to `0x20300000` and starts it at
+   `0x300000`, where the stock header has `0x20000000` and 0 (*run*).
 
 Known weak points:
 

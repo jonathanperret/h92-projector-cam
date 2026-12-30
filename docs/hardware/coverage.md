@@ -30,7 +30,7 @@ registers are known from the stock firmware, but our own code has not used them 
 | Keep running, switch off | Described | [clocks-power](soc/clocks-power.md#watchdog) | The watchdog's exact period; switching off by our own code |
 | Run without the stock firmware | Described | [boot](soc/boot.md) | Set-up of the panel, the sound and the clocks by our own code, from the start |
 | Take pictures | Gap | [camera-input](soc/camera-input.md) | Most of the image processor. The sensor answers our code ([board](camera/board.md#image-sensor)) |
-| Talk to a computer | Described | [usb](soc/usb.md) | Our own code sends and receives on the camera, at both speeds; a serial port and a disk of our own work in the emulator only |
+| Talk to a computer | Described | [usb](soc/usb.md) | Our own code sends and receives on the camera, at both speeds. Our own disk was too slow there at full speed ([why](../notes/usb-high-speed.md)); at high speed it works. Our serial port has run in the emulator only |
 
 ## By peripheral
 
@@ -45,7 +45,7 @@ runs may be missing, and a register described may still have unknown bits.
 | Interrupts | All | High |
 | Display controller | About 20 of 30. Missing: +0xE8, +0x240, +0x36C, +0x3A0, +0x3AC, +0x3C8 | High |
 | ADC | 8 of 14. Missing: those from +0x40 on, set with the microphone | Low |
-| System | About 20 of 24. Missing: +0x48, +0x74, +0x78 | Middle |
+| System | About 21 of 24. Missing: +0x48, +0x78 | Middle |
 | Scalers | About 20 of 30 | Middle |
 | Image converter | 9 of 10. Missing: +0x24 | High |
 | MIPI input | 4 of 9 | Low |

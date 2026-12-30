@@ -8,6 +8,8 @@
 use crate::regs::usb::*;
 use crate::regs::{system::*, uart};
 use crate::{cache, interrupt, system, usb};
+use core::cell::Cell;
+use critical_section::Mutex;
 
 /// What the BootROM's start writes first (`0x64` to `0xE8`): the codecs, scalers and image converter, the display, the card
 /// controllers and SPI0 off, the four DMA channels reset
@@ -76,21 +78,58 @@ pub fn changed_variables() -> (usize, Option<u32>) {
 struct Ready {
     reset_done: bool,
     serial_sends: bool,
+    watchdog: u32,
 }
 
-/// All but the jump.
-fn prepare() -> Ready {
+/// Where a trial is, for the one who watches it from an interrupt: it changes at each step, and at each turn of the loop
+static PROGRESS: Mutex<Cell<u32>> = Mutex::new(Cell::new(0));
+/// The same for after a restart, in a part of the SDRAM that the stock firmware leaves alone: a mark, then the step
+const LAST_STEP: *mut u32 = 0x7E_0000 as *mut u32;
+const MARK: u32 = 0x5354_4550;
+
+/// See [`rehearse`]: the step in the upper half, the turns of the loop in the lower one.
+pub fn progress() -> u32 {
+    critical_section::with(|cs| PROGRESS.borrow(cs).get())
+}
+fn step(n: u32) {
+    critical_section::with(|cs| PROGRESS.borrow(cs).set(n << 16));
+    // SAFETY: in a trial only, whose program leaves this memory free
+    unsafe {
+        LAST_STEP.write_volatile(MARK);
+        LAST_STEP.add(1).write_volatile(n);
+    }
+    cache::drain();
+}
+/// The step at which a trial before the last restart stopped, if it did not end. Forgets it.
+pub fn last_step() -> Option<u32> {
+    // SAFETY: only read, and written if it is ours
+    unsafe {
+        let there = LAST_STEP.read_volatile() == MARK;
+        let n = LAST_STEP.add(1).read_volatile();
+        there.then(|| LAST_STEP.write_volatile(0)).map(|_| n)
+    }
+}
+
+/// All but the jump. `watch` is called once everything is off, `step` before each part.
+fn prepare(watch: impl FnOnce(), step: fn(u32)) -> Ready {
     interrupt::disable();
     interrupt::mask_all();
     // Nothing feeds it there. Off as our programs do it, then 0 as the BootROM's start does
     system::feed_watchdog();
     system::stop_watchdog();
     R_SYSTEM_WATCHDOG_CTRL.write(0);
+    let watchdog = R_SYSTEM_WATCHDOG_CTRL.read();
+    watch();
+    step(1);
     START.iter().for_each(|(at, v)| write(*at, *v));
     write(IMAGE_CONVERTER, 0);
     // SAFETY: both need nothing but the timer's registers
-    let wait = |ms| unsafe { call(DELAY, ms) };
+    // The BootROM takes the timer for four times slower than it is at our clock
+    let wait = |ms: u32| unsafe { call(DELAY, 4 * ms) };
+    step(2);
     unsafe { call(START_TIMER, 0) };
+    wait(1);
+    step(3);
     // The BootROM prints, and waits while the transmitter is full. If ours takes the bytes, it stays as it is; if not, off, as at the
     // BootROM's own start
     uart::CTRL.write(0);
@@ -111,17 +150,23 @@ fn prepare() -> Ready {
         uart::CTRL.write(0);
     }
     // Off the bus, for long enough that the computer sees it
+    step(4);
     usb::let_go();
+    step(5);
     wait(250);
     // The BootROM finds the transceiver on, and does not wait for it: the stock firmware gives it 10 ms. Else the controller
     // could be reset without its clock
-    usb::leave_to_bootrom();
+    step(6);
+    usb::transceiver_on();
     wait(20);
+    step(7);
+    usb::leave_to_bootrom();
     RUDCCS_UDC.set(SOFT_RESET);
     let reset_done = (0..50).any(|_| {
         wait(1);
         !RUDCCS_UDC.any(SOFT_RESET)
     });
+    step(8);
     cache::disable();
     // SAFETY: internal RAM, which only the BootROM uses
     unsafe {
@@ -138,13 +183,14 @@ fn prepare() -> Ready {
     Ready {
         reset_done,
         serial_sends,
+        watchdog,
     }
 }
 
 /// Leaves for the USB mode as the BootROM's start does by the straps (`0x3A54`): it stays there, whatever the flash holds. The
 /// way out is to switch the camera off. The SDRAM stays as it is, at address 0 too.
 pub fn usb_mode() -> ! {
-    prepare();
+    prepare(|| (), |_| ());
     // SAFETY: nothing of the program goes on. The stacks are those of the BootROM's start (`0x138` to `0x1AC`)
     unsafe {
         core::arch::asm!(
@@ -193,22 +239,27 @@ pub struct Rehearsal {
 /// The same mode with its loop here instead of in the BootROM: for so many seconds, after which the camera leaves the bus and the
 /// program goes on. For trials: the computer can use it like the real one. The caller has to start the interrupts and the time
 /// anew. In supervisor mode only.
-pub fn rehearse(seconds: u32) -> Rehearsal {
+///
+/// `watch` is called when interrupts and watchdog are off. It may start them again, to look at [`progress`]: some parts can wait
+/// for ever.
+pub fn rehearse(seconds: u32, watch: impl FnOnce()) -> Rehearsal {
     // SAFETY: registers that can be read; put back at the end
     let old = START.map(|(at, _)| unsafe { (at as *const u32).read_volatile() });
     let converter = unsafe { (IMAGE_CONVERTER as *const u32).read_volatile() };
-    let ready = prepare();
+    let ready = prepare(watch, step);
     let mut r = Rehearsal {
         reset_done: ready.reset_done,
         serial_sends: ready.serial_sends,
-        watchdog: R_SYSTEM_WATCHDOG_CTRL.read(),
+        watchdog: ready.watchdog,
         ..Rehearsal::default()
     };
-    // Ticks of the timer in a second: a quarter of the clock, by 256
-    let per_second = crate::clock::cpu_hz() / 4 / 256;
+    // Ticks of the timer in a second
+    let per_second = crate::clock::cpu_hz() / 256;
     // SAFETY: the BootROM's functions, in its own order, all set up for them
     unsafe {
+        step(9);
         call(USB_START, DISK);
+        step(10);
         r.registers = [R_SYSTEM_MIPI_CTRL, RUDCCS_UDC, RUDLC_SET0, RUDLC_SET1, RUDC_STATUS].map(|r| r.read());
         let mut before = call(TICKS, 0);
         let mut ticks = 0;
@@ -223,9 +274,12 @@ pub fn rehearse(seconds: u32) -> Rehearsal {
             ticks += now.wrapping_sub(before) & 0xFFFF;
             before = now;
             r.turns += 1;
+            critical_section::with(|cs| PROGRESS.borrow(cs).set(10 << 16 | r.turns & 0xFFFF));
         }
     }
+    step(11);
     usb::let_go();
+    let _ = last_step();
     for ((at, _), v) in START.iter().zip(old) {
         // The DMA channels stay reset
         if at >> 16 != 0xD030 {

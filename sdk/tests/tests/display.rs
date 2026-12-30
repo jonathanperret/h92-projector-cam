@@ -1,13 +1,19 @@
 //! The app `display`, which projects pictures from the computer, with the emulator's computer at the other end. What the
 //! controller itself does with such transfers, only the camera can tell.
+#[path = "common/flash.rs"]
+mod flash;
+#[path = "common/link.rs"]
+mod link;
 mod pyusb;
-use h92_app_tests::{Camera, SECOND, built, elf, noise, stock_firmware};
+use h92_app_tests::{Camera, SECOND, built, dump, elf, noise, stock_firmware};
 use h92emu::cardimage;
 use h92emu::computer::{Device, Speed, Transfer};
 use h92emu::image::patch_usb_unlock;
+use h92emu::machine::Machine;
 use h92emu::periph::sdc::Card;
 use std::io::Read;
 use std::os::unix::net::UnixListener;
+use std::path::Path;
 use std::process::Command;
 
 const APP: (u16, u16) = (0x1209, 0x0001);
@@ -32,18 +38,23 @@ fn started(app: &[u8], full_speed: bool) -> (Camera, Device) {
     c.m.power_key(false);
     c.run(SECOND * 4);
     c.m.plug_in_computer();
+    let d = started_again(&mut c, app);
+    (c, d)
+}
+/// The same, once the disk is there
+fn started_again(c: &mut Camera, app: &[u8]) -> Device {
     assert_eq!(c.m.enumerated(4.0).unwrap().id(), DISK);
     c.run(SECOND);
     c.m.take_over(app).unwrap();
-    assert!(gone(&mut c, 2.0));
+    assert!(gone(c, 2.0));
     // The link of every app may come first, with one interface
     loop {
         let d = c.m.enumerated(3.0).unwrap();
         assert_eq!(d.id(), APP);
         if d.configuration[4] == 2 {
-            return (c, d);
+            return d;
         }
-        assert!(gone(&mut c, 2.0));
+        assert!(gone(c, 2.0));
     }
 }
 fn begin(c: &mut Camera) {
@@ -218,7 +229,7 @@ fn ways_out() {
     back_to_the_disk(&mut c);
 
     // It asks, while pictures come
-    let (mut c, _) = started(&elf("display"), false);
+    started_again(&mut c, &elf("display"));
     begin(&mut c);
     send(&mut c, &noise(LENGTH, 1));
     c.m.control_out([0x41, 3, 1, 0, LINK, 0], &[]).unwrap();
@@ -226,7 +237,7 @@ fn ways_out() {
     back_to_the_disk(&mut c);
 
     // The power key
-    let (mut c, _) = started(&elf("display"), false);
+    started_again(&mut c, &elf("display"));
     begin(&mut c);
     send(&mut c, &noise(LENGTH, 1));
     c.m.power_key(true);
@@ -248,8 +259,11 @@ fn the_probe() {
 #[test]
 fn after_a_panic() {
     let app = std::fs::read(built("test-apps", "--bin", "pictures_panic")).unwrap();
+    let (mut c, _) = started(&app, false);
     for in_the_middle in [false, true] {
-        let (mut c, _) = started(&app, false);
+        if in_the_middle {
+            started_again(&mut c, &app);
+        }
         if in_the_middle {
             const LEFT: u32 = 7;
             c.m.hold(Some(LEFT));
@@ -274,6 +288,147 @@ fn after_a_panic() {
     }
 }
 
+/// A camera whose flash holds our firmware and nothing else, and what its home menu looks like
+struct Ours {
+    c: Camera,
+    menu: Vec<u8>,
+    flash: Vec<u8>,
+}
+impl Ours {
+    /// Switched on by its key, with a cable, up to the home menu
+    fn on() -> Ours {
+        let mut m = Machine::from_reset(dump("bootrom.bin"), flash::image());
+        m.bus.per.flash.set_identity(&dump("flash-identity.bin")).unwrap();
+        m.bus.per.uart.echo = false;
+        m.plug_in_computer();
+        m.power_key(true);
+        let mut c = Camera { m };
+        c.run(SECOND * 3 / 2);
+        c.m.power_key(false);
+        assert_eq!(c.m.enumerated(5.0).unwrap().configuration[4], 1);
+        c.run(2 * SECOND);
+        let menu = c.m.bus.screen.rgb().to_vec();
+        std::fs::write(flash::target("display-home.ppm"), c.m.bus.screen.ppm()).unwrap();
+        assert!(menu.iter().any(|v| *v != 0));
+        let flash = c.m.bus.per.flash.data.clone();
+        Ours { c, menu, flash }
+    }
+    /// The app over the link, from the home menu, by `run_app.py`
+    fn load(&mut self, app: &Path) {
+        let (good, text) = link::tool_until(&mut self.c, &["run_app.py", app.to_str().unwrap()], |_, _| false);
+        assert!(good && text.contains("CRC right"), "{text}");
+        assert!(gone(&mut self.c, 2.0));
+        assert_eq!(self.c.m.enumerated(3.0).unwrap().configuration[4], 2);
+    }
+    /// The home's copy at the end of the memory, with its record: `exec.rs`
+    fn copy(&self) -> Vec<u8> {
+        let ram = &self.c.m.bus.sdram;
+        let record = &ram[ram.len() - 32..];
+        assert_eq!(&record[..4], b"H92h");
+        let start = u32::from_le_bytes(record[4..8].try_into().unwrap()) as usize;
+        ram[start..].to_vec()
+    }
+    /// But for the clock in the bar, which goes on, and the entry that is chosen: Camera at first, then Apps
+    fn shows_menu(&self) -> bool {
+        let now = self.c.m.bus.screen.rgb();
+        now.iter().zip(&self.menu).filter(|(a, b)| a != b).count() < self.menu.len() / 4
+    }
+    /// The firmware is there again, with its page Apps, from which the power key leads to the home menu. Nothing was
+    /// written to the flash.
+    fn is_home(&mut self) {
+        let d = self.c.m.enumerated(5.0).unwrap();
+        assert_eq!((d.id(), d.configuration[4]), (APP, 1));
+        self.c.run(2 * SECOND);
+        assert!(projection(&self.c).is_none(), "the lamp is on");
+        std::fs::write(flash::target("display-home-again.ppm"), self.c.m.bus.screen.ppm()).unwrap();
+        assert!(!self.shows_menu(), "Apps comes first");
+        // The first tap after a start counts for nothing: `input.rs` takes it for the one that switched the camera on
+        for _ in 0..2 {
+            self.c.m.power_key(true);
+            self.c.run(SECOND / 5);
+            self.c.m.power_key(false);
+            self.c.run(SECOND / 2);
+        }
+        std::fs::write(flash::target("display-menu-again.ppm"), self.c.m.bus.screen.ppm()).unwrap();
+        assert!(self.shows_menu(), "not the home menu");
+        let f = &self.c.m.bus.per.flash;
+        assert!(f.data == self.flash && f.erases == 0);
+    }
+}
+
+/// With our firmware in the flash: from its home menu and back, by each of the ways.
+#[test]
+fn home_and_back() {
+    elf("display");
+    let display = built("h92", "--example", "display");
+    let bad = built("test-apps", "--bin", "pictures_panic");
+    let mut o = Ours::on();
+
+    // The computer asks, after the probe and many pictures
+    o.load(&display);
+    let copy = o.copy();
+    pyusb::tool(&mut o.c, "pictures_probe.py", &[]);
+    begin(&mut o.c);
+    for i in 0..100 {
+        send(&mut o.c, &noise(LENGTH, i));
+    }
+    o.c.run(SECOND / 20);
+    assert!(shows(&o.c, &noise(LENGTH, 99)));
+    assert!(o.copy() == copy, "the home's copy has changed");
+    let (good, text) = link::tool_until(&mut o.c, &["remote.py", "leave"], |_, _| false);
+    assert!(good, "{text}");
+    assert!(gone(&mut o.c, 1.0));
+    o.is_home();
+    println!("asked: home");
+
+    // The power key
+    o.load(&display);
+    begin(&mut o.c);
+    send(&mut o.c, &noise(LENGTH, 1));
+    o.c.m.power_key(true);
+    o.c.run(SECOND / 5);
+    o.c.m.power_key(false);
+    assert!(gone(&mut o.c, 1.0));
+    o.is_home();
+    println!("power key: home");
+
+    // The computer is silent and the main program hangs, which shows the limit for one that does not too; then one that has
+    // panicked in the middle of the USB device's work
+    const LEFT: u32 = 7;
+    const RIGHT: u32 = 8;
+    for (app, key, least, most) in [(&bad, Some(RIGHT), 55, 66), (&bad, Some(LEFT), 18, 25)] {
+        o.load(app);
+        o.c.run(SECOND / 5);
+        o.c.m.hold(key);
+        o.c.run(SECOND / 10);
+        o.c.m.hold(None);
+        o.c.run(SECOND / 10);
+        begin(&mut o.c);
+        // The loop that hangs has taken it, and shows nothing
+        send(&mut o.c, &noise(LENGTH, 1));
+        let start = o.c.m.cpu.steps;
+        assert!(gone(&mut o.c, most as f64));
+        let seconds = (o.c.m.cpu.steps - start) / SECOND;
+        assert!(seconds >= least, "{seconds}");
+        o.is_home();
+        println!("alone, key {key:?}: home after {seconds} s");
+    }
+}
+
+/// Something has written into the home's copy: the loader comes, and the camera stays on.
+#[test]
+fn a_damaged_home() {
+    let mut o = Ours::on();
+    elf("display");
+    o.load(&built("h92", "--example", "display"));
+    let at = o.c.m.bus.sdram.len() - 0x1000;
+    o.c.m.bus.sdram[at] ^= 1;
+    o.c.m.control_out([0x41, 3, 1, 0, LINK, 0], &[]).unwrap();
+    assert!(gone(&mut o.c, 1.0));
+    let d = o.c.m.enumerated(5.0).unwrap();
+    assert_eq!(d.strings[1].as_deref(), Some("H92 loader"));
+}
+
 /// The program for macOS itself, `display/`, built before: its display is projected, for a look at the file. It needs the
 /// permission to record the screen.
 #[test]
@@ -284,20 +439,26 @@ fn the_mac_program() {
     let program = concat!(env!("CARGO_MANIFEST_DIR"), "/../../display/.build/release/display");
     let mut program = Command::new(program).env("H92_DISPLAY", &path).spawn().unwrap();
     let mut socket = listener.accept().unwrap().0;
-    let (mut c, _) = started(&elf("display"), false);
-    begin(&mut c);
+    elf("display");
+    let mut o = Ours::on();
+    o.load(&built("h92", "--example", "display"));
+    let c = &mut o.c;
+    begin(c);
     let mut picture = vec![0; LENGTH];
     // The first ones were taken before the desktop was complete
     for _ in 0..40 {
         socket.read_exact(&mut picture).unwrap();
-        send(&mut c, &picture);
+        send(c, &picture);
     }
     c.run(SECOND / 20);
     program.kill().unwrap();
     program.wait().unwrap();
     std::fs::remove_file(path).unwrap();
-    assert!(shows(&c, &picture));
+    assert!(shows(c, &picture));
     let file = std::env::temp_dir().join("h92-projection.ppm");
-    std::fs::write(&file, [b"P6 320 240 255\n", &projection(&c).unwrap()[..]].concat()).unwrap();
+    std::fs::write(&file, [b"P6 320 240 255\n", &projection(c).unwrap()[..]].concat()).unwrap();
     println!("the projection: {}", file.display());
+    // Nothing more comes
+    assert!(gone(c, 66.0));
+    o.is_home();
 }

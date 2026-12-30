@@ -31,19 +31,20 @@ code). It was due at about 20:04:24, and the disk takes 4 to 7 s more. The other
 - After a panic in the middle of the USB device's work, nothing would have ended the app. That was a
   gap: now it ends after 20 s (*run*). After any other panic, endpoint 0 goes on being served.
 
-**So while endpoint 0 was silent**, the interrupt of the tick ran, and the driver looked for events of
-the controller every 10 ms in it. **The main program need not have been alive**: the limit is in the
-interrupt. So it may have been stuck from its first picture on.
+**So while endpoint 0 was silent**, the interrupt of the tick ran, and the driver looked for events
+of the controller every 10 ms in it. **The main program need not have been alive**: the limit is in
+the interrupt. So it may have been stuck from its first picture on.
 
-**A cause for that** (*inferred*, not proved): the app listened to both external lines, and its handler
-cleared the flag of the projector's only. If the flag of a line that is off gives an interrupt too, this
-one never ended. The tick and USB have higher numbers, so they went on. In the emulator such a line
-gives none, a *guess*. Now the other line is masked, and both flags are cleared. The refresh of the
-projector itself is there with the lamp off (*seen*), and a picture waits 25 ms for it at most (*read*).
-This does not explain that no picture came: the controller takes them without the main program.
+**A cause for that** (*inferred*, not proved): the app listened to both external lines, and its
+handler cleared the flag of the projector's only. If the flag of a line that is off gives an
+interrupt too, this one never ended. The tick and USB have higher numbers, so they went on. In the
+emulator such a line gives none, a *guess*. Now the other line is masked, and both flags are
+cleared. The refresh of the projector itself is there with the lamp off (*seen*), and a picture
+waits 25 ms for it at most (*read*). This does not explain that no picture came: the controller
+takes them without the main program.
 
-Differences from [the probe](usb-high-speed.md#the-probe), with which receiving worked; each is now
-removed, and none is proved to be the cause:
+Differences from [the probe](usb-high-speed.md#on-the-camera-2026-12-30), with which receiving
+worked; each is now removed, and none is proved to be the cause:
 
 | Then | Now |
 |---|---|
@@ -60,3 +61,32 @@ Two more changes in the driver:
 While it waits, the app shows the state of the reception on the screen, which does not need endpoint
 0. [pictures_probe.py](../../tools/pictures_probe.py) reads the same over USB, and how far the main
 program got.
+
+## With our firmware in the flash
+
+The app is started from the firmware's home menu, over the link. **All ways out lead back to the
+firmware**, by `exec::leave()`, which starts the copy of the firmware at the end of the SDRAM.
+Without a home, or if the sum of the copy is wrong, that would restart the chip, and the camera
+would stay off until its power key is pressed. The app then goes to a loader instead, so that the
+computer finds it.
+
+| Way out | Taken in | In the emulator (*run*) |
+|---|---|---|
+| Power | The main program, which has the tick do it | The firmware |
+| `remote.py leave` | The interrupt of the tick | The firmware |
+| 60 s without a picture and without a request | The same | The firmware, also with a main program that hangs |
+| 20 s after a panic in the middle of the USB device's work | The loop after a panic | The firmware |
+| Any of them, with one byte of the copy changed | | The SDK's loader, `H92 loader` |
+
+- The firmware comes back with its page Apps, as after any app (*run*). The link answers there. The
+  power key leads to the home menu, at the second tap: the firmware takes the first after each start
+  for the one that switched the camera on (*read*, `input.rs`; *run*).
+- The limit needs neither the main program nor the heap, but the interrupts. With those dead, the
+  watchdog restarts the chip, and the camera is off.
+- Before the jump, `exec::before_leaving` switches the lamp off, stops the DMA and disconnects.
+- The heap ends where the copy begins (`exec::begin`), and the frames are on the heap. After the
+  probe and 100 pictures the copy and its record were unchanged (*run*).
+
+**Not seen on the camera**: any of these ways out, any picture, and high speed after a start from
+our own flash, without the stock firmware's clocks
+([open question](../hardware/open-questions.md)).

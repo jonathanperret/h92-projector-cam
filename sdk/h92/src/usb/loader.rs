@@ -191,7 +191,7 @@ mod camera {
     pub(crate) fn run(p: Peripherals) -> ! {
         // SAFETY: the light of the screen, taken once: nothing of the app is left
         let light = unsafe { p.pins.output(gpio::number('C', 5), false) };
-        let mut screen = screen::Screen::new(p.display, p.image_conv, &p.pins, light);
+        let mut screen = screen::Screen::new(p.display, p.image_conv, &p.pins, light, false);
         let style = MonoTextStyle::new(&FONT_10X20, Rgb565::WHITE);
         let _ = screen.clear(Rgb565::BLACK);
         let _ = Text::new(TEXT, Point::new(20, 90), style).draw(&mut screen);

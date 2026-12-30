@@ -96,6 +96,12 @@ every 3 ms). When all keys are let go the time constant is 9.7 ms; with keys hel
 9.7 ms / (1 + G) (*inferred*): 1.1 ms with the shutter. Pressing a key slowly takes longer: up to
 25 ms were seen from the first change to the final value.
 
+**After a reset the input is still rising** (*seen*): with the check mark held at power-on, the first
+100 readings of a program that the BootROM had started went from 1505 to 2107, on the way to 2938,
+in some 1.7 ms (time *inferred* from the constant above). So the first readings are those of other
+keys. The first stage waits for 16 readings in a row, 1 ms apart, within 24 of the first of them;
+with that the check mark is recognised (*seen*, four starts).
+
 ### How the SDK reads them
 
 [keys.rs](../../../sdk/h92/src/keys.rs) looks at the input every 4 ms. A look is the median of 5

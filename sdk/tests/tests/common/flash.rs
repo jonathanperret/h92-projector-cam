@@ -38,7 +38,7 @@ pub fn made_as(name: &str, what: &str, options: &[&str], elf: Option<PathBuf>) -
     let out = target(&format!("../{name}.bin"));
     let rescue = built("test-apps", "--bin", "stand_in");
     let brought = ["--rescue", rescue.to_str().unwrap()];
-    let options = if matches!(what, "image" | "rehearse") {
+    let options = if matches!(what, "image" | "rehearse" | "trial") {
         [options, &brought].concat()
     } else {
         options.to_vec()

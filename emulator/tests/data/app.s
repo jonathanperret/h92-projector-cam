@@ -1,7 +1,8 @@
 @ A small app of ours for the tests of the emulator and of the loader (../app.rs), linked at 0: vectors first, ARM state.
 @ It says "app" on the serial port, sets the panel up if bit 0 of `flags` is 1, draws, sends the picture (without end if bit 1 is 1),
 @ says "sent" when it is over, then feeds the watchdog for ever. With bit 2 it leaves the picture processor off, with bit 3 it switches
-@ the serial port on, which holds the screen's data line IOA7. The tests change `flags`. Build: python3 tools/ram/build.py
+@ the serial port on, which holds the screen's data line IOA7, with bit 4 the set-up
+@ leaves out bits 6 and 7 of 0xD0000074, which the screen needs after a reset. The tests change `flags`. Build: python3 tools/ram/build.py
         .syntax unified
         .arm
         .equ    IOA, 0xc0000000
@@ -30,6 +31,11 @@ entry:  mov     sp, #0x400000
         ldr     r0, flags
         tst     r0, #1
         beq     draw
+        tst     r0, #16
+        ldreq   r1, =0xd0000074         @ the screen on: the stock firmware does it before its first picture
+        ldreq   r0, [r1]
+        orreq   r0, r0, #0xc0
+        streq   r0, [r1]
         mov     r0, #0xff
         str     r0, [r4, #0x0c]
         str     r0, [r4, #0x08]

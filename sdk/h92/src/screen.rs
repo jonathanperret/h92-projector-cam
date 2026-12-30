@@ -120,15 +120,22 @@ pub struct Screen {
 }
 
 impl Screen {
+    /// `set_up`: the panel is as this function leaves it, from the program before. Its set-up takes 0.2 s in the dark, and
+    /// is left out then: the old picture gives way to a black one, with the light on.
     pub(crate) fn new(
         token: peripherals::Display,
         converter: peripherals::ImageConv,
         pins: &peripherals::Pins,
         light: Output,
+        set_up: bool,
     ) -> Screen {
         let mut display = Display::new(token);
         let mut bus = Bus::new(pins);
-        bus.set_up();
+        if set_up {
+            bus.invert(false);
+        } else {
+            bus.set_up();
+        }
         display.start(HEIGHT as u32, WIDTH as u32);
         // SAFETY: there is one token, so this runs once
         let [back, front] = unsafe { &mut *core::ptr::addr_of_mut!(FRAMES) };

@@ -268,11 +268,9 @@ mod camera {
             self.h.keys.battery_raw()
         }
         fn cable(&self) -> Cable {
-            // To tell them apart needs the USB driver. A program in RAM came from a computer, most likely.
-            match (h92::external_power(), from_flash()) {
-                (false, _) => Cable::None,
-                (true, true) => Cable::Charger,
-                (true, false) => Cable::Computer,
+            match h92::external_power() {
+                true => Cable::In,
+                false => Cable::None,
             }
         }
         fn frame(&mut self) -> &mut Frame {
@@ -342,6 +340,8 @@ mod camera {
             self.h.clock.set(date).is_ok()
         }
         fn repair(&mut self) {
+            // Before the flash is read, which takes a while: the computer shall not see this program first
+            h92::chip::usb::disconnect();
             // As in the first stage: the rescue program, if it is whole
             let rescue = versions::rescue(self.h.flash.contents());
             if let Some(Ok(p)) = rescue.map(Program::from_image) {

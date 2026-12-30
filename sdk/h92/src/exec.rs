@@ -141,9 +141,13 @@ pub fn has_home() -> bool {
     critical_section::with(|cs| HOME.borrow(cs).get().is_some() && !IS_HOME.borrow(cs).get())
 }
 
+/// Whether a program of this SDK ran just before, which leaves the screen set up.
+pub(crate) fn goes_on() -> bool {
+    critical_section::with(|cs| GOES_ON.borrow(cs).get())
+}
 /// Whether the projector is to be on from the start, as the program before left it.
 pub(crate) fn lamp_at_start() -> bool {
-    critical_section::with(|cs| GOES_ON.borrow(cs).get()) && crate::lamp::is_on()
+    goes_on() && crate::lamp::is_on()
 }
 
 /// Calls `stop` before another program takes the memory over, with interrupts off. A driver whose peripheral writes to
@@ -180,12 +184,19 @@ pub fn replace(program: Program) -> ! {
     unsafe { jump(image.as_mut_ptr(), length as u32, entry) }
 }
 
+/// The home to go back to, if its copy is whole: the app may have written where it must not.
+fn whole_home() -> Option<Record> {
+    let home = critical_section::with(|cs| HOME.borrow(cs).get().filter(|_| !IS_HOME.borrow(cs).get()));
+    home.filter(|h| Record::read().is_some_and(|r| (r.start, r.sum) == (h.start, h.sum)) && h.copy_is_whole())
+}
+/// Whether [`leave`] would find the home whole now. This reads all of the copy.
+pub(crate) fn home_is_whole() -> bool {
+    whole_home().is_some()
+}
+
 /// Ends the app: goes back to the home that it came from, or restarts the camera.
 pub fn leave() -> ! {
-    let home = critical_section::with(|cs| HOME.borrow(cs).get().filter(|_| !IS_HOME.borrow(cs).get()));
-    // The app may have written where it must not
-    let home =
-        home.filter(|h| Record::read().is_some_and(|r| (r.start, r.sum) == (h.start, h.sum)) && h.copy_is_whole());
+    let home = whole_home();
     quiet();
     let Some(home) = home else { crate::restart() };
     let state = Record::read().map_or(0, |r| r.state);

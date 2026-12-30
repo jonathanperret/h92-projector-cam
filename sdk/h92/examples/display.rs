@@ -1,7 +1,8 @@
 //! Projects what the program in `display/` sends: the picture of a display that macOS believes to be there.
 //!
 //! It only receives and shows: the pictures come in the panel's own format. Each starts with the projector's refresh, so
-//! none is torn there; of those that come between two refreshes the newest is shown. Power ends it.
+//! none is torn there; of those that come between two refreshes the newest is shown. Power ends it, and the menu that
+//! it was started from comes back.
 #![no_std]
 #![no_main]
 use embedded_graphics::mono_font::{ascii::FONT_10X20, ascii::FONT_6X13, MonoTextStyle};
@@ -89,6 +90,5 @@ fn main(mut h: H92) {
             }
         }
     }
-    h.projector.off();
-    h92::usb::restart_to_loader()
+    h92::usb::leave_for_home()
 }

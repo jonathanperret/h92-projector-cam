@@ -521,7 +521,7 @@ fn board() -> u8 {
     flag(cable(), CABLE) | flag(lamp::is_on(), LAMP_ON) | flag(light(), LIGHT)
 }
 #[cfg(target_os = "none")]
-fn light() -> bool {
+pub(crate) fn light() -> bool {
     use gpcv2247f::regs::gpio::{PORT_STRIDE, R_IOA_O_DATA};
     R_IOA_O_DATA.step(2, PORT_STRIDE).any(1 << 5)
 }
@@ -529,7 +529,7 @@ fn light() -> bool {
 use crate::external_power as cable;
 /// On the computer, for the tests.
 #[cfg(not(target_os = "none"))]
-fn light() -> bool {
+pub(crate) fn light() -> bool {
     true
 }
 #[cfg(not(target_os = "none"))]

@@ -77,9 +77,9 @@ fn a_cartridge_from_the_launcher() {
         &mut card,
         &[
             ("APPS/GBA.ELF", &app),
-            ("APPS/another one.gba", &[0; 4096]),
-            ("APPS/._test.gba", &[0; 4096]),
-            ("APPS/test.gba", &rom),
+            ("ROMS/GBA/another one.gba", &[0; 4096]),
+            ("ROMS/GBA/._test.gba", &[0; 4096]),
+            ("ROMS/GBA/test.gba", &rom),
         ],
     );
     let launcher = std::fs::read(built("launcher", "--bin", "launcher")).unwrap();
@@ -97,11 +97,11 @@ fn a_cartridge_from_the_launcher() {
         // The second of two games
         press(&mut c, LEFT, 0.1);
         press(&mut c, OK, 0.1);
-        c.until_said(8 * SECOND, "APPS/test.sav: written");
+        c.until_said(8 * SECOND, "ROMS/GBA/test.sav: written");
         assert!(c.said().contains("test.gba: 32 KiB"), "{}", c.said());
         c.run(SECOND / 5);
         let mut card = c.card().to_vec();
-        let saved = read(&files(&mut card), "APPS/test.sav");
+        let saved = read(&files(&mut card), "ROMS/GBA/test.sav");
         assert_eq!(saved.len(), 32 * 1024);
         let text = String::from_utf8_lossy(saved.split(|b| *b == 0xFF).next().unwrap()).into_owned();
         assert!(text.ends_with("timer ok\nall is well ok\n"), "{text}");
@@ -229,7 +229,7 @@ fn cartridges_of_others() {
     for name in ["arm/arm.gba", "thumb/thumb.gba", "memory/memory.gba", "save/none.gba"] {
         let mut card = empty_card(40, FatType::Fat32);
         let rom = std::fs::read(Path::new(&folder).join(name)).unwrap();
-        fill(&mut card, &[("APPS/test.gba", &rom)]);
+        fill(&mut card, &[("ROMS/GBA/test.gba", &rom)]);
         let mut c = Camera::with_app(Some(card), &app);
         c.run(SECOND);
         press(&mut c, OK, 0.1);

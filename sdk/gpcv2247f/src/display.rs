@@ -3,6 +3,7 @@
 use crate::interrupt::{self, Irq};
 use crate::regs::int::R_INT_KECON;
 use crate::regs::ppu::*;
+use crate::regs::system::SYSTEM_74;
 use crate::time::{wait_until, Instant, Micros};
 use crate::{cache, mem, peripherals, TimedOut};
 use core::cell::Cell;
@@ -122,6 +123,8 @@ impl Display {
                 address.borrow(cs).set(0);
             }
         });
+        // Off after a reset; the stock firmware sets them before its first picture
+        SYSTEM_74.set(0xC0);
         R_PPU_ENABLE.write(ENABLE);
         R_PPU_IRQ_EN.write(0);
         PPU_3C8.clear(1 << 13);

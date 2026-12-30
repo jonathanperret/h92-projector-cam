@@ -139,6 +139,7 @@ impl Peripherals {
             .advance(self.pmu.advance(cycles, self.sys.cpu_hz()));
         self.usb.advance(cycles, self.sys.cpu_hz());
         self.sdc.advance(cycles);
+        self.adc.advance(cycles, self.sys.cpu_hz());
         self.flash.advance(cycles, self.sys.cpu_hz());
         self.display.advance(cycles, self.sys.cpu_hz());
         for (line, high) in self.display.refreshes().into_iter().enumerate() {

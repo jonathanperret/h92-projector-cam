@@ -120,11 +120,13 @@ impl Kept {
 }
 
 /// Answers for the descriptors, first of all classes: `usb_device` has no room for ours, and one speed only.
-struct Layout {
+pub(super) struct Layout {
     full: Vec<u8>,
     high: Vec<u8>,
     /// The device can do both
     both: bool,
+    /// The device's class, subclass and protocol
+    class: [u8; 3],
     kept: Kept,
 }
 impl UsbClass<Bus> for Layout {
@@ -141,7 +143,12 @@ impl UsbClass<Bus> for Layout {
                 self.kept.answer(x, d);
             }
             // What it would be at the other speed: the device, and its configuration
-            QUALIFIER if self.both => self.kept.answer(x, [10, 6, 0, 2, 0xEF, 2, 1, 64, 1, 0].into()),
+            QUALIFIER if self.both => {
+                let [class, subclass, protocol] = self.class;
+                // USB 2.1, as `usb_device` says in the device's descriptor
+                self.kept
+                    .answer(x, [10, 6, 0x10, 2, class, subclass, protocol, 64, 1, 0].into());
+            }
             OTHER_SPEED if self.both => {
                 let mut d = self.of(if now == Speed::High { Speed::Full } else { Speed::High });
                 d[1] = OTHER_SPEED as u8;
@@ -155,23 +162,30 @@ const CONFIGURATION: u16 = 2;
 const QUALIFIER: u16 = 6;
 const OTHER_SPEED: u16 = 7;
 impl Layout {
-    fn new(functions: &mut Functions, speed: Speed) -> Layout {
-        let mut first = 0;
-        for f in functions.all() {
-            f.place(first);
-            first += f.interfaces();
-        }
+    /// `describe` writes the interfaces and endpoints for a speed.
+    pub fn new(speed: Speed, class: [u8; 3], mut describe: impl FnMut(&mut Descriptors)) -> Layout {
         let mut of = |speed| {
             let mut d = Descriptors::new(speed);
-            functions.all().iter().for_each(|f| f.describe(&mut d));
+            describe(&mut d);
             d.finish()
         };
         Layout {
             full: of(Speed::Full),
             high: of(Speed::High),
             both: speed == Speed::High,
+            class,
             kept: Kept::default(),
         }
+    }
+    fn of_functions(functions: &mut Functions, speed: Speed) -> Layout {
+        let mut first = 0;
+        for f in functions.all() {
+            f.place(first);
+            first += f.interfaces();
+        }
+        Layout::new(speed, [0xEF, 2, 1], |d| {
+            functions.all().iter().for_each(|f| f.describe(d))
+        })
     }
     fn of(&self, speed: Speed) -> Vec<u8> {
         match speed {
@@ -210,7 +224,7 @@ pub(crate) fn start(bus: UsbBusAllocator<Bus>, speed: Speed, pictures: bool) {
     // SAFETY: it lives until `stop`, which drops all that uses it first
     let bus: &'static UsbBusAllocator<Bus> = unsafe { &*bus };
     let mut functions = Functions::new(bus, pictures);
-    let layout = Layout::new(&mut functions, speed);
+    let layout = Layout::of_functions(&mut functions, speed);
     let device = identity(bus, "H92 projector camera").composite_with_iads().build();
     critical_section::with(|cs| {
         *DEVICE.borrow(cs).borrow_mut() = Some(Composite {
@@ -290,14 +304,15 @@ pub(crate) fn tick() {
         if then.is_some() {
             d.functions.pictures.lamp_off();
         }
-        then
+        then.map(|t| (t, d.functions.pictures.is_there()))
     })
     .flatten()
     {
-        Some(Then::Leave(Leave::Loader)) => super::restart_to_loader(),
-        Some(Then::Leave(Leave::DownloadMode)) => super::restart_to_download_mode(),
+        Some((Then::Leave(Leave::Loader), true)) => super::leave_for_home(),
+        Some((Then::Leave(Leave::Loader), _)) => super::restart_to_loader(),
+        Some((Then::Leave(Leave::DownloadMode), _)) => super::restart_to_download_mode(),
         #[cfg(target_os = "none")]
-        Some(Then::Start(program)) => {
+        Some((Then::Start(program), _)) => {
             super::disconnect();
             crate::exec::start(program, 0)
         }

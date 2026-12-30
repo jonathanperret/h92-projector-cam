@@ -170,24 +170,28 @@ impl Size {
 }
 
 const PIXELS: usize = WIDTH * HEIGHT;
-const BUFFERS: usize = 3;
+const BUFFERS: usize = 4;
+const FILM_BUFFERS: usize = 3;
 /// The longest that a picture is waited for
 const LIMIT: Micros = Micros::from_millis(500);
 
-/// Who has each buffer: one is being filled, one may be ready, and the app may hold one.
+/// Who has each buffer: one is being filled, the scaler has the address of the next, one may be ready, and the app may
+/// hold one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Turns {
     filling: usize,
+    next: usize,
     ready: Option<usize>,
     held: Option<usize>,
 }
 impl Turns {
-    /// A picture is complete: gives the buffer for the next one.
+    /// A picture is complete: gives the buffer for the one after the next.
     fn filled(&mut self) -> usize {
         self.ready = Some(self.filling);
-        let taken = [self.ready, self.held];
-        self.filling = (0..BUFFERS).find(|b| !taken.contains(&Some(*b))).unwrap_or(0);
-        self.filling
+        self.filling = self.next;
+        let taken = [self.ready, self.held, Some(self.filling)];
+        self.next = (0..BUFFERS).find(|b| !taken.contains(&Some(*b))).unwrap_or(0);
+        self.next
     }
     /// The app takes the last picture and gives the one before back.
     fn take(&mut self) -> Option<usize> {
@@ -203,24 +207,29 @@ enum Photo {
     None,
     /// Wanted, at this address
     Asked(usize),
+    /// The scaler has the address; the picture after the one that is coming goes there
+    Given,
     /// The picture that is coming goes there
     Coming,
     Done,
 }
 
-/// Who has each of the two buffers of a film: the last whole picture replaces one that nobody has taken.
+/// Who has each buffer of a film: the last whole picture replaces one that nobody has taken.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Reel {
     filling: Option<usize>,
+    next: Option<usize>,
     ready: Option<usize>,
     held: Option<usize>,
 }
 impl Reel {
-    /// A picture is complete: gives the buffer for the next one, or none if there is none free.
+    /// A picture is complete: gives the buffer for the one after the next, or none if there is none free.
     fn filled(&mut self) -> Option<usize> {
         self.ready = self.filling.or(self.ready);
-        self.filling = (0..2).find(|b| self.ready != Some(*b) && self.held != Some(*b));
-        self.filling
+        self.filling = self.next;
+        let taken = [self.ready, self.held, self.filling];
+        self.next = (0..FILM_BUFFERS).find(|b| !taken.contains(&Some(*b)));
+        self.next
     }
 }
 
@@ -229,7 +238,7 @@ struct Shared {
     live: Live,
     turns: Turns,
     /// While a film is made: whose turn it is, and the buffers' addresses
-    film: Option<(Reel, [usize; 2])>,
+    film: Option<(Reel, [usize; FILM_BUFFERS])>,
     /// Addresses of the first pixel of a live picture in each buffer
     buffers: [usize; BUFFERS],
     photo: Photo,
@@ -253,7 +262,8 @@ fn seen() {
     }
 }
 
-/// The scaler's interrupt. After the end of a picture there is time to set the addresses for the next.
+/// The scaler's interrupt, at the end of a picture. The scaler already has the address for the next one: those set now
+/// are for the one after it.
 fn finished() {
     shared(|s| {
         if !s.live.flags().end_of_picture() {
@@ -268,12 +278,13 @@ fn finished() {
             match s.photo {
                 Photo::Asked(to) => {
                     s.live.set_whole_target(Some(to as *mut u16));
+                    s.photo = Photo::Given;
+                }
+                Photo::Given => {
+                    s.live.set_whole_target(None);
                     s.photo = Photo::Coming;
                 }
-                Photo::Coming => {
-                    s.live.set_whole_target(None);
-                    s.photo = Photo::Done;
-                }
+                Photo::Coming => s.photo = Photo::Done,
                 Photo::None | Photo::Done => {
                     if let Some((reel, buffers)) = &mut s.film {
                         let next = reel.filled();
@@ -303,7 +314,7 @@ fn abandon() {
 struct Measurements([u32; 512]);
 static mut MEASUREMENTS: Measurements = Measurements([0; 512]);
 
-/// The image sensor. In `h.sensor`. It uses the heap from [`Sensor::start`] to [`Sensor::stop`]: 450 KiB.
+/// The image sensor. In `h.sensor`. It uses the heap from [`Sensor::start`] to [`Sensor::stop`]: 600 KiB.
 pub struct Sensor {
     codec: Codec,
     /// High, as the stock firmware sets it at start: its device `cmos-sensor`
@@ -318,7 +329,7 @@ pub struct Sensor {
 struct On {
     size: Size,
     buffers: [Box<Rows>; BUFFERS],
-    film: Option<[Pixels; 2]>,
+    film: Option<[Pixels; FILM_BUFFERS]>,
     /// The exposure's product, and the balance, as they are now
     product: u32,
     balance: Balance,
@@ -502,13 +513,15 @@ impl Sensor {
     }
 
     /// From now on every picture is kept for [`Sensor::film_picture`] too, until [`Sensor::stop_film`] or
-    /// [`Sensor::stop`]. It takes 3 bytes of the heap for each pixel. The live pictures go on.
+    /// [`Sensor::stop`]. It takes 4.5 bytes of the heap for each pixel. The live pictures go on.
     pub fn start_film(&mut self) -> Result<(), image::Error> {
         self.stop_film();
         let on = self.on.as_mut().ok_or(TimedOut)?;
         let (width, height) = on.size.photo();
         let len = Format::Gp420.len(width, height);
-        let film = on.film.insert([Pixels::new(len)?, Pixels::new(len)?]);
+        let film = on
+            .film
+            .insert([Pixels::new(len)?, Pixels::new(len)?, Pixels::new(len)?]);
         cache::drain();
         let buffers = film.each_mut().map(|p| p.as_mut_slice().as_mut_ptr() as usize);
         // The addresses are given at the end of the next picture (`finished`)
@@ -658,15 +671,18 @@ mod tests {
     fn a_film_has_the_last_picture() {
         let mut r = Reel::default();
         assert_eq!((r.filled(), r.ready), (Some(0), None));
-        assert_eq!((r.filled(), r.ready), (Some(1), Some(0)));
+        // The picture that was coming when the film began went nowhere
+        assert_eq!((r.filled(), r.ready), (Some(1), None));
+        assert_eq!((r.filled(), r.ready), (Some(2), Some(0)));
         // Not taken: the newer one replaces it
         assert_eq!((r.filled(), r.ready), (Some(0), Some(1)));
         r.held = r.ready.take();
-        // While one is held and the other is ready, the next picture is lost, and the ready one stays
-        assert_eq!((r.filled(), r.ready), (None, Some(0)));
+        assert_eq!((r.filled(), r.ready), (None, Some(2)));
+        // One is held and one is ready: the ready one is replaced, and then there is a picture with no buffer
+        assert_eq!((r.filled(), r.ready), (Some(2), Some(0)));
         assert_eq!((r.filled(), r.ready), (None, Some(0)));
         r.held = None;
-        assert_eq!((r.filled(), r.ready), (Some(1), Some(0)));
+        assert_eq!((r.filled(), r.ready), (Some(0), Some(2)));
     }
 
     /// Whatever the order of pictures and of the app, no buffer has two owners.
@@ -674,17 +690,22 @@ mod tests {
     fn buffers_take_turns() {
         let mut t = Turns::default();
         assert_eq!(t.take(), None);
+        // Both addresses are the first buffer's until the first picture has ended: `Sensor::start` waits for two
+        (t.filled(), t.filled());
+        t.ready = None;
         let mut last = None;
         for i in 0..200u32 {
             if i.wrapping_mul(2_654_435_761) >> 30 != 0 {
-                let was = t.filling;
+                let (was, given) = (t.filling, t.next);
                 let next = t.filled();
-                assert_eq!((t.ready, next != was), (Some(was), true));
+                assert_eq!((t.ready, t.filling), (Some(was), given));
+                assert!(![Some(was), Some(given), t.held].contains(&Some(next)));
                 last = Some(was);
             } else if let Some(b) = t.take() {
                 assert_eq!((Some(b), t.ready), (last, None));
             }
             assert!(t.ready != Some(t.filling) && t.held != Some(t.filling));
+            assert!(t.ready != Some(t.next) && t.held != Some(t.next) && t.filling != t.next);
             assert!(t.ready.is_none() || t.ready != t.held);
         }
     }

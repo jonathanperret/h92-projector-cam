@@ -27,14 +27,14 @@ const TELL: u8 = 2;
 const PIECE: usize = LENGTH / 3;
 /// Without a new picture on the screen for so long, the lamp goes off
 const DARK_AFTER: Micros = Micros::from_secs(2);
-/// And without one, or a request of the link, for so long, the app makes way for the loader
+/// And without one, or a request of the link, for so long, the app ends
 const LEAVE_AFTER: Micros = Micros::from_secs(60);
 
 /// Pictures from the computer for the projector, made by [`Usb::pictures`](super::Usb::pictures).
 ///
 /// The first one lights the lamp. It goes off when no new one has been shown for 2 seconds, whatever the reason: the
-/// cable, the computer or the app. After 60 seconds without one, and without a request of the link, the app makes way for
-/// the loader, also if it has panicked.
+/// cable, the computer or the app. After 60 seconds without one, and without a request of the link, the app ends by
+/// [`leave_for_home`](super::leave_for_home), also if it has panicked. So it does when the computer asks for the loader.
 pub struct Pictures(pub(crate) ());
 
 impl Pictures {
@@ -60,6 +60,13 @@ impl Pictures {
 /// last of these; bytes in one DMA; bytes of the picture that is coming, without the DMA that runs; whole pictures; then the
 /// registers rUDC_EP12DMA, rEP12_CTRL, rUDC_IRQ_FLAG, rUDC_IRQ_ENABLE, rDLCIF_UDLC and rDLCIE_UDLC.
 pub type State = [u32; 12];
+
+/// Before another program takes the memory: no DMA writes to it any more, and the lamp is off.
+#[cfg(target_os = "none")]
+pub(super) fn stop() {
+    lamp::set(false);
+    super::disconnect();
+}
 
 /// The function of the device. Without its endpoint it has no interface, and does nothing.
 pub(crate) struct Inlet {
@@ -132,6 +139,10 @@ impl Inlet {
     /// Nothing for so long that the app must end. `link`: since its last request
     pub fn is_over(&self, link: Micros) -> bool {
         self.endpoint.is_some() && link.min(self.last_shown.elapsed()) >= LEAVE_AFTER
+    }
+    /// The app has pictures, and ends in its home rather than in the loader.
+    pub fn is_there(&self) -> bool {
+        self.endpoint.is_some()
     }
     pub fn lamp_off(&mut self) {
         if core::mem::take(&mut self.lit) {

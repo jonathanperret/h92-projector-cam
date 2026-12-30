@@ -193,16 +193,21 @@ impl Usb {
 /// Goes from the bus, as if the cable were pulled, and stops the controller, whoever used it. The computer needs a
 /// quarter of a second to notice: a new connection waits for that.
 pub fn disconnect() {
-    if R_SYSTEM_MIPI_CTRL.read() & TRANSCEIVER_OFF == TRANSCEIVER_OFF {
+    let connected = let_go();
+    long::forget();
+    if !connected {
         return;
     }
-    let_go();
     let now = Instant::now().as_micros();
     critical_section::with(|cs| UNPLUGGED_AT.borrow(cs).set(now));
 }
 
-/// What [`disconnect`] does, whatever the state, and without the time.
-pub(crate) fn let_go() {
+/// What [`disconnect`] does, without the time. False if the transceiver is off already: the controller is not touched then, since an
+/// access to it may never be answered (`soc/usb.md`).
+pub(crate) fn let_go() -> bool {
+    if R_SYSTEM_MIPI_CTRL.read() & TRANSCEIVER_OFF == TRANSCEIVER_OFF {
+        return false;
+    }
     RUDLC_SET1.set(DISCONNECT_TOO);
     RUDLC_SET0.set(SOFT_DISCONNECT);
     RUDCCS_UDC.set(DISCONNECT);
@@ -218,14 +223,18 @@ pub(crate) fn let_go() {
     let _ = reset_controller();
     RUDLC_SET0.set(SOFT_DISCONNECT);
     R_SYSTEM_MIPI_CTRL.set(TRANSCEIVER_OFF);
+    true
 }
 
-/// After [`disconnect`], for the BootROM: it takes for granted that two switches are as at power-on. The computer still sees
-/// nothing.
+/// After [`let_go`], for the BootROM: the transceiver, on. The controller must be left alone for some ms.
+#[cfg_attr(not(target_os = "none"), allow(dead_code))]
+pub(crate) fn transceiver_on() {
+    R_SYSTEM_MIPI_CTRL.clear(TRANSCEIVER_OFF);
+}
+/// Then: the BootROM takes for granted that these switches are as at power-on. The computer still sees nothing.
 #[cfg_attr(not(target_os = "none"), allow(dead_code))]
 pub(crate) fn leave_to_bootrom() {
     RUDLC_SET1.clear(DISCONNECT_TOO | FULL_SPEED_ONLY);
-    R_SYSTEM_MIPI_CTRL.clear(TRANSCEIVER_OFF);
 }
 
 fn reset_controller() -> core::result::Result<(), TimedOut> {
@@ -270,6 +279,20 @@ fn empty_dma() {
     // If it never ends there is nothing better to do than to go on
     let _ = RUDC_EP12DMA.wait_set(DMA_EMPTY_DONE, Micros(1000));
 }
+/// Stops both bulk endpoints, so that the queue can be used for something else. Not if a packet has come: it stays in the
+/// queue, and `events` will tell of it.
+fn stop_listening() -> Result<()> {
+    stop_bulk();
+    if RDLCIE_UDLC.any(BULK_RECEIVED) {
+        // It listened, and a packet may be on its way
+        sleep(LONGEST_PACKET);
+        if RDLCIF_UDLC.any(BULK_RECEIVED) {
+            return Err(UsbError::WouldBlock);
+        }
+        RDLCIE_UDLC.clear(BULK_RECEIVED);
+    }
+    Ok(())
+}
 /// The bulk endpoints are stopped.
 fn send_bulk(d: &[u8]) {
     REP12_CTRL.set(FLUSH);
@@ -289,20 +312,6 @@ fn listen_bulk() {
     RDLCIF_UDLC.write(BULK_RECEIVED);
     RDLCIE_UDLC.set(BULK_RECEIVED);
     REP12_CTRL.set(OUT_ON);
-}
-/// Stops both bulk endpoints, so that the queue can be used for something else. Not if a packet has come: it stays in the
-/// queue, and `events` will tell of it.
-fn stop_listening() -> Result<()> {
-    stop_bulk();
-    if RDLCIE_UDLC.any(BULK_RECEIVED) {
-        // It listened, and a packet may be on its way
-        sleep(LONGEST_PACKET);
-        if RDLCIF_UDLC.any(BULK_RECEIVED) {
-            return Err(UsbError::WouldBlock);
-        }
-        RDLCIE_UDLC.clear(BULK_RECEIVED);
-    }
-    Ok(())
 }
 fn bulk_received() -> usize {
     // The low byte; the high one is in the next register
@@ -473,6 +482,7 @@ impl State {
         // Those of endpoint 0 are left from the transfer before
         RDLCIE_UDLC.clear(BULK_SENT | BULK_RECEIVED | EP0_IN | EP0_OUT);
         RDLCIF_UDLC.write(EP0_IN | EP0_OUT);
+        cancel_long();
         long::forget();
         (self.configured, self.busy, self.waiting, self.stalled) = (true, 0, 0, [0; 2]);
         self.listen();
@@ -742,7 +752,7 @@ pub fn speed() -> Speed {
         Speed::High
     }
 }
-/// The largest bulk packet at the speed of the bus. A shorter one ends a transfer.
+/// The largest bulk packet at the speed of the bus: 64 or 512 bytes. A shorter one ends a transfer.
 pub fn bulk_packet() -> usize {
     match speed() {
         Speed::Full => 64,
@@ -808,9 +818,9 @@ impl UsbBus for Usb {
         self.with(|s| {
             stop_bulk();
             empty_dma();
-            s.stop_sound();
             RUDC_IRQ_ENABLE.write(0);
             long::forget();
+            s.stop_sound();
             RNEWEP_IE.write(0);
             RDLCIE_UDLC.write(ALWAYS);
             *s = State {

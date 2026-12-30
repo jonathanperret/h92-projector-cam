@@ -17,7 +17,9 @@ nothing else changed (*seen*). All the code found that writes the register keeps
 looks at it (*read*): so it is probably 1 at reset (*inferred*); its role is not known. One of these
 writes, of the flash's divider, is made at full speed with no precaution (*read*, `0x15284`).
 
-Bits 13:9 are a divider for the flash (*read*). To change the clock, the stock firmware waits until
+Bits 13:9 are a divider for the flash (*read*). The stock firmware has 11 there. The BootROM writes
+7, and 6 before it loads an image (*read*, `0x33F4`, `0x34F6`); a program that it starts finds
+`0x8C1D`, with 144 MHz (*run*). To change the clock, the stock firmware waits until
 `R_SYSTEM_POWER_STATE` (+0x3C) is not 0, before and after (*read*). It read 2 on the camera, with
 the stock firmware running (*seen*).
 
@@ -41,8 +43,9 @@ Beside the stock firmware, a program called over USB need not feed it while inte
 more urgent task of that firmware does (`0x6531C`; *read*, *run*). 1 s without giving way does not
 restart the camera (*seen*, [example](../examples.md#projector-lamp-and-fan)).
 
-Both control registers are written after `+0x88` = `0xA12B` and `+0x8C` = `0x2495`, probably a key
-that unlocks them (*inferred*).
+Both control registers are written after `+0x88` = `0xA12B` and `+0x8C` = `0x2495`, a key that
+unlocks them: from the BootROM's USB mode the watchdog did not start without it, and did with it
+(*seen*).
 
 ## SDRAM
 
@@ -165,6 +168,16 @@ Tried with [wake](../examples.md#wake-an-alarm-left-on), nothing lit up at the a
 which decides nothing: [open questions](../open-questions.md#chip). In passing: the stock firmware
 switches itself off again after such a start ([how it switches off and
 on](../../notes/firmware.md#switching-off-and-on)).
+
+## Register 0x74: the screen
+
+**Bits 6 and 7 of `0xD0000000+0x74` must be 1 for the screen** (*seen*): after a reset, a program that
+sets up the panel and the display controller but not these bits has a lit, blank screen; with `0xC0`
+there, the same program shows its pictures. The stock firmware sets both before its first picture
+(*read*, `0x63F6C` and `0xDF68`), and leaves them on, so a program started after it never sees the
+difference. What each does alone is not known. The register is not in the *SDK*.
+
+**In the emulator**: without both bits the pictures are blank (a *guess* for one bit alone).
 
 ## Power inputs
 
@@ -456,8 +469,8 @@ other registers of the power unit are a memory, zeros without a battery, so four
 on the camera (*seen*): `0x03` 0 for 2, `0x60` `0x0F` for `0x1F`, `0x66` `0xC7` for `0xFF`, `0x69` 0
 for `0xC0`. They and the counter outlive a power-off. The camera goes off when bit 0 of +0x64 is
 cleared and neither the power key nor a charger supplies it (*inferred*). An alarm switches it on if
-bits 1 and 2 of `0x50` are set (*guess*). The watchdog is modelled, with a period that doubles at
-each step from 0.5 s for 2 (a *guess* but for the 0.5 s).
+bits 1 and 2 of `0x50` are set (*guess*). The watchdog is modelled, its lock too, with a period that
+doubles at each step from 0.5 s for 2 (a *guess* but for the 0.5 s).
 
 The cache is modelled for its contents: DMA, codecs, scalers, microphone and USB write the memory
 only, so what was *seen* around DMA happens there too, and `h92emu` lists at its end the

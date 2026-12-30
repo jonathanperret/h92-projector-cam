@@ -11,6 +11,7 @@ const SET_UP: u32 = 1;
 const ENDLESS: u32 = 2;
 const NO_PROCESSOR: u32 = 4;
 const PORT_ON: u32 = 8;
+const SCREEN_OFF: u32 = 16;
 const RED: [u8; 3] = [255, 0, 0];
 const GREEN: [u8; 3] = [0, 255, 0];
 const BLUE: [u8; 3] = [0, 0, 255];
@@ -51,6 +52,17 @@ fn nothing_without_the_set_up_of_the_panel() {
     assert_eq!(m.serial(), "app\nsent\n");
     assert!(m.bus.refused.is_some());
     assert_eq!((corners(&m), m.bus.screen.count), ([BLACK; 5], 0));
+}
+
+/// After a reset the screen stays blank without bits 6 and 7 of 0xD0000074, though the panel is set up and the controller
+/// says that the picture is sent.
+#[test]
+fn blank_without_the_bits_of_the_screen() {
+    let mut m = started(SET_UP | SCREEN_OFF);
+    assert_eq!(m.run_for(1.0), Stop::Limit);
+    assert_eq!(m.serial(), "app\nsent\n");
+    assert_eq!((corners(&m), m.bus.refused), ([BLACK; 5], None));
+    assert!(m.bus.spoilt.unwrap().contains("0xD0000074"));
 }
 
 #[test]

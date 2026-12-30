@@ -93,18 +93,18 @@ impl Play {
 fn windup() {
     let mut p = Play::start("windup");
     p.shot("title");
-    p.hold(Key::Right, 0.1);
+    p.hold(Key::Up, 0.1);
     p.shot("title-english");
     p.hold(Key::Ok, 0.1);
     p.shot("start");
     p.hold(Key::Up, 1.0);
     p.shot("walk");
-    p.m.hold(Some(Key::Left as u32));
+    p.m.hold_two([Key::Up, Key::Right].map(|k| k as u32));
     assert!(p.rate(3.0) > 30.0);
     p.shot("street");
     p.hold(Key::Ok, 0.1);
     p.hold(Key::Down, 1.5);
-    p.shot("south");
+    p.shot("back");
     p.power();
     p.shot("pause");
     p.hold(Key::Ok, 0.1);
@@ -114,51 +114,77 @@ fn windup() {
     p.ends();
 }
 
-/// Walks about until a car is near enough to get in, drives it and gets out.
+/// What Windup Post told last: whether the postman is in a car, where, and the direction he faces.
+fn told(p: &Play) -> Option<(bool, [i32; 3])> {
+    let text = p.m.serial();
+    let line = text
+        .lines()
+        .rfind(|l| l.contains(" heading ") && l.ends_with(char::is_numeric))?;
+    let (what, place) = line.split_once(" at ")?;
+    let mut numbers = place.split(' ').filter_map(|n| n.parse().ok());
+    let place = [(); 3].map(|_| numbers.next().unwrap());
+    Some((what.starts_with("in car"), place))
+}
+
+/// Walks about until a car is near enough to get in, drives it with one key and with two, and gets out.
 #[test]
 fn windup_driving() {
     let mut p = Play::start("windup");
     p.hold(Key::Ok, 0.1);
-    let ways = [Key::Right, Key::Up, Key::Left, Key::Down];
-    // The last place the game told, and whether that was in a car
-    let told = |p: &Play| -> Option<(bool, Vec<i32>)> {
-        let text = p.m.serial();
-        let line = text
-            .lines()
-            .rfind(|l| l.contains(" at ") && l.ends_with(char::is_numeric))?;
-        let (what, place) = line.split_once(" at ")?;
-        let place = place.split(' ').map(|n| n.parse().unwrap()).collect();
-        Some((what.starts_with("in car"), place))
-    };
     let mut tries = 0;
     while told(&p).is_none() {
         assert!(tries < 60, "no car to be found");
-        // A little further each time round
-        p.hold(ways[tries % 4], 0.5 + tries as f64 * 0.05);
+        // A little further each time round, then a quarter turn
+        p.hold(Key::Up, 0.5 + tries as f64 * 0.05);
         p.hold(Key::Ok, 0.1);
+        if told(&p).is_none() {
+            p.hold(Key::Right, 0.46);
+        }
         tries += 1;
     }
     p.shot("in-car");
-    // One way or the other is free. Out of the car the game tells where it is
-    let mut most = 0;
-    for way in ways {
-        let (_, from) = told(&p).unwrap();
-        p.hold(way, 2.0);
+    // Holds the keys, then gets out, as the game tells then where the car is, and in again.
+    // Gives the pixels driven and the turn, clockwise, 65536 for a whole one
+    let drive = |p: &mut Play, keys: &[Key], seconds: f64| {
+        let (_, from) = told(p).unwrap();
+        match *keys {
+            [one, two] => p.hold_two([one, two], seconds),
+            _ => p.hold(keys[0], seconds),
+        }
         p.shot("driving");
-        while told(&p).unwrap().0 {
+        let mut waits = 0;
+        while told(p).unwrap().0 {
+            assert!(waits < 10, "cannot get out");
             p.wait(1.0);
             p.hold(Key::Ok, 0.1);
+            waits += 1;
         }
-        let (_, to) = told(&p).unwrap();
-        most = most.max((to[0] - from[0]).abs() + (to[1] - from[1]).abs());
+        let (_, to) = told(p).unwrap();
+        p.hold(Key::Ok, 0.1);
+        assert!(told(p).unwrap().0, "not in the car again");
+        let driven = (to[0] - from[0]).abs() + (to[1] - from[1]).abs();
+        (driven, i32::from((to[2] - from[2]) as i16))
+    };
+    // Its driver may have been under way: to a halt first
+    drive(&mut p, &[Key::Down], 0.3);
+    // Steering alone does not turn a car that stands: the turns below take both keys at once
+    let (_, turn) = drive(&mut p, &[Key::Right], 0.5);
+    assert_eq!(turn, 0, "turns on the spot");
+    let (_, left) = drive(&mut p, &[Key::Up, Key::Left], 0.8);
+    assert!(left < -1000, "accelerating, steering left: turned {left}");
+    // One way or the other is free
+    let mut most = 0;
+    for _ in 0..4 {
+        let (_, right) = drive(&mut p, &[Key::Up, Key::Right], 0.8);
+        assert!(right > 1000, "accelerating, steering right: turned {right}");
+        most = most.max(drive(&mut p, &[Key::Up], 1.5).0);
         if most > 60 {
             break;
         }
-        p.hold(Key::Ok, 0.1);
-        assert!(told(&p).unwrap().0, "not in the car again");
     }
     println!("a car after {tries} tries, driven {most} pixels");
     assert!(most > 60);
+    p.hold(Key::Ok, 0.1);
     p.shot("out-of-car");
 }
 
