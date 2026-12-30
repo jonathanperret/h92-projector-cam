@@ -5,7 +5,8 @@ The BootROM is 32 KiB, names itself `GP15F$iROM_V0.0.1`, and prints messages on 
 
 ## Order
 
-1. Read the startup straps (below).
+1. Keep the supply on, by bit 0 of [`R_SYSTEM_POWER_CTRL0`](clocks-power.md#switching-off-and-on-again)
+   (`0x39C4`): the power key may be let go. Then read the startup straps (below).
 2. Start the clock and the SDRAM.
 3. Look for an image header in the flash: ten times through its read-only window at `0xB0000000`,
    then over [SPI0](spi-flash.md#spi0), on three sets of pins. If there is one, load the image and

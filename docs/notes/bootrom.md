@@ -108,8 +108,18 @@ longer starts can be repaired without opening it if its header is blank, or with
 3. The tool saves the flash as it was, writes only the sectors that differ, and reads each back
    through `0xB0000000`.
 
-The first sector, with the header, is erased first and written last. If the work stops half-way the
-BootROM finds no header and comes back to USB, and the tool can be run again (*run*).
+The first sector, with the header, goes first and is written last (*run*):
+
+1. The header's first word is made 0, then its sector is erased. Nothing else is touched before the
+   sector reads back as blank.
+2. All other sectors that differ, each erased, written and read back; then the whole flash is read
+   and compared once more.
+3. The first sector but for its first word, and that word at the very end, alone.
+
+So at each moment before the last there is no header, or no whole one: the BootROM comes back to USB,
+and the tool can be run again. Until 2026-12-30 the tool did not check that first erase. Had it
+failed, the old header would have stayed in front of a program half replaced, which only the needle
+repairs.
 
 The broker refuses the operations that change the flash unless it is started with
 `--allow-flash-write`: start it so only with the owner's go-ahead.

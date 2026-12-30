@@ -50,19 +50,40 @@ u.ask('poke f8000178 900600f8')
 run(full); idle(); assert u.ask('peek f8000178 4')=='000600f8'; stops('--allow-flash-write',full,'--write'); idle(); assert u.contents()==bad and u.stats()[0]==0 and pointer()=='311700f0'
 # 2. Repaired; the stock firmware starts
 u.flash=True; run(full,'--write'); idle(); assert u.contents()==IMG and pointer()=='311700f0'
-n=u.stats(); print('  erases, page programs, commands too early, lowest stack pointer:',*n[:3],hex(n[3])); assert n[0]==1 and n[2]==0
+n=u.stats(); print('  erases, page programs, commands too early, lowest stack pointer:',*n[:3],hex(n[3])); assert n[0]==2 and n[2]==0
 assert u.ask('boot')=='firmware'; print('  the firmware starts')
 # 3. A blank flash with data where there should be none; stopped half-way; done again from the state that this leaves
 r=random.Random(1); bad=bytearray(b'\xff'*len(IMG))
 for a in (0x3000,0x600000,0x7ff000): bad[a:a+SECTOR]=r.randbytes(SECTOR)
 bad=bytes(bad); u.start(bad); real=write_flash.Flash.write_sector; left=[100]
-def breaks(s,a,b,old):
+def breaks(s,a,b):
     if not left[0]: raise OSError('cable pulled')
-    left[0]-=1; real(s,a,b,old)
+    left[0]-=1; real(s,a,b)
 write_flash.Flash.write_sector=breaks; stops('cable pulled',full,'--write'); idle(); write_flash.Flash.write_sector=real
 half=u.contents(); assert half!=IMG and half[:SECTOR]==b'\xff'*SECTOR
 assert u.ask('boot')=='usb'; print('  half-way, the BootROM comes back to USB by itself')
 u.start(half); run(full,'--write'); idle(); assert u.contents()==IMG and u.stats()[2]==0
+# Over a flash that starts: until the last word there is no header that the BootROM takes
+other=bytearray(IMG); other[0x100000:0x100000+3*SECTOR]=r.randbytes(3*SECTOR); other=bytes(other); F=write_flash.Flash
+def stopped_at(name,test,why='the power fails'):
+    """write_flash.py over `other`, until F.name is called with what `test` is true for: the flash then"""
+    real=getattr(F,name); u.start(other)
+    def f(s,*a):
+        if test(*a): raise OSError(why)
+        return real(s,*a)
+    setattr(F,name,f)
+    try: stops(why,full,'--write')
+    finally: setattr(F,name,real)
+    idle(); d=u.contents(); assert u.ask('boot')=='usb'; return d
+assert stopped_at('erase',lambda a:a==0)==bytes(4)+other[4:]
+assert stopped_at('erase',lambda a:a!=0)==b'\xff'*SECTOR+other[SECTOR:]
+assert stopped_at('program',lambda a,b:a==0 and b[:4]==IMG[:4])==b'\xff'*4+IMG[4:]
+print('  the BootROM comes back to USB from each')
+# The erase of the header does nothing, though the chip says that it is done; and a sector that has changed after it was written
+real=F.erase; F.erase=lambda s,a:a and real(s,a); u.start(other); stops('sector 0x0 could not be written',full,'--write'); F.erase=real
+idle(); assert u.contents()==bytes(4)+other[4:]
+real=F.read; F.read=lambda s,a,n:(lambda d:d[:0x5000]+bytes([d[0x5000]^1])+d[0x5001:] if n==len(IMG) else d)(real(s,a,n)); u.start(other)
+stops('no header was written',full,'--write'); F.read=real; idle(); assert u.contents()==b'\xff'*SECTOR+IMG[SECTOR:]
 # 4. The trial on a blank sector, and its refusals
 u.start(bad); stops('not blank','--try','0x3000'); idle(); assert u.stats()[0]==0
 run('--try','0x7f0000'); idle(); assert u.contents()==bad and u.stats()[:2]==(2,2)

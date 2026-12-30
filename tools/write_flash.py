@@ -4,8 +4,8 @@
     python3 tools/write_flash.py --try ADDRESS    in disk mode (1b3f:8301) or the BootROM: erases the BLANK sector at ADDRESS, writes 512 bytes
                                                   there, reads them back, erases it again. The broker must run with --allow-flash-write
 Every write to the flash needs the owner's go-ahead (AGENTS.md). The flash as it was is saved in build/ first.
-The header's sector is erased first and written last: if the work stops half-way, the BootROM finds no valid header and comes back to
-its USB mode by itself, so it can be done again. The code that runs on the camera is ram/flash.inc. How it works: docs/notes/bootrom.md."""
+The header's sector is erased first and written last, its first word at the very end: if the work stops half-way, the BootROM finds no valid
+header and comes back to its USB mode by itself, so it can be done again. The code that runs on the camera is ram/flash.inc. How it works: docs/notes/bootrom.md."""
 import contextlib,os,struct,sys,time
 import gpbroker,run_ram
 from gpbroker import BUFFER
@@ -41,14 +41,14 @@ class Flash:
         if s.c.rom: return b''.join(s.c.block(WINDOW+a+i,min(n-i,0x4000)) for i in range(0,n,0x4000))
         for i in range(0,n,512): s.flush(a+i)
         return s.c.read(WINDOW+a,n)
-    def write_sector(s,a,b,old):
-        """Gives nothing back; raises if the sector does not read back as b."""
+    def write_sector(s,a,b):
+        """Raises if the sector does not read back as b. It is erased even if it reads as blank: after a power cut in
+        the middle of an erase, a sector may read as blank without being so for good."""
         for again in range(3):
-            if old!=b'\xff'*SECTOR: s.erase(a)
+            s.erase(a)
             for i in range(0,SECTOR,512):
                 if b[i:i+512]!=b'\xff'*512: s.program(a+i,b[i:i+512])
-            old=s.read(a,SECTOR)
-            if old==b: return
+            if s.read(a,SECTOR)==b: return
             print(f'sector {a:#x} reads back wrong',flush=True)
         raise OSError(f'sector {a:#x} could not be written')
 @contextlib.contextmanager
@@ -74,11 +74,18 @@ def compare(img,old): return [a for a in range(0,SIZE,SECTOR) if img[a:a+SECTOR]
 def update(f,img,old):
     todo=compare(img,old); t=time.time()
     if not todo: return
-    if todo!=[0]: f.erase(0); old=b'\xff'*SECTOR+old[SECTOR:]     # from here to the end, no valid header
-    order=[a for a in todo if a]+[0]
+    # From here to the last step, no valid header; nothing else is touched before that is certain. Its first word is made zeros before the erase,
+    # which could stop with the words that the BootROM looks at still whole and the others not
+    if old[:4]!=b'\xff'*4: f.program(0,bytes(4)+b'\xff'*508)
+    f.write_sector(0,b'\xff'*SECTOR)
+    order=[a for a in todo if a]
     for n,a in enumerate(order,1):
-        f.write_sector(a,img[a:a+SECTOR],old[a:a+SECTOR])
+        f.write_sector(a,img[a:a+SECTOR])
         if n%64==0 or n==len(order): print(f'{n} of {len(order)} sectors, {time.time()-t:.0f} s',flush=True)
+    print('all but the header is written; reading it back',flush=True)
+    if bad:=compare(b'\xff'*SECTOR+img[SECTOR:],f.read(0,SIZE)): raise SystemExit(f'{len(bad)} sectors read back wrong, the first at {bad[0]:#x}: no header was written. Run this again')
+    # The BootROM takes a header by its first word and the sixth. The first word goes last, alone: a header cut short is none
+    f.write_sector(0,b'\xff'*4+img[4:SECTOR]); f.program(0,img[:4]+b'\xff'*508)
 def attempt(f,a):
     b=bytes((i*i+i//256*7+1)&255 for i in range(512)); blank=b'\xff'*512
     if a%SECTOR or not 0<a<SIZE: raise SystemExit('the address of a sector, a multiple of 0x1000, not 0')

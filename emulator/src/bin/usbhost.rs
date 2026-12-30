@@ -142,14 +142,18 @@ fn main() -> Result<(), String> {
     };
     let mut data = image::load(flash.as_ref())?;
     data.resize(image::FLASH_SIZE, 0xff);
+    // As with the needle: the BootROM does not see the header, if there is one, until its USB mode has come
+    let header = data[..4].to_vec();
+    data[..4].fill(0);
     let mut h = Host::new(image::load(&rom)?, data);
     let say = |s: &str| {
         println!("{s}");
         std::io::stdout().flush().map_err(|e| e.to_string())
     };
     if h.m.run(PATIENCE, &[LOOP], |_| {}) != Stop::Breakpoint(LOOP) {
-        return Err("the BootROM did not come to its USB mode: is the flash header valid?".into());
+        return Err("the BootROM did not come to its USB mode".into());
     }
+    h.m.bus.per.flash.data[..4].copy_from_slice(&header);
     h.enumerate()?;
     say("ready")?;
     for line in std::io::stdin().lock().lines() {
