@@ -138,10 +138,10 @@ code ([notes](../../docs/notes/firmware.md)). *Waits for*: the driver that must 
 |---|---|---|---|
 | Start | Goes on only if the power key is still held after 0.3 s | Done | |
 | Home menu | Eight pictures in place of six: Camera, Video, Album, Music, Apps, Tools, Settings, Computer. The key with the camera opens Camera | Done | |
-| Projector key | Held for 0.9 s; not in Camera and Video, not on a charger | Done | |
+| Projector key | Held for 0.9 s; on a charger, in Camera and in Video too, unlike the stock firmware; not on the Computer and Update pages | Done | |
 | Screen time-out | Off, 1, 2 or 3 minutes. With the projector on, the screen goes dark after 2 minutes and the projection stays | Done | |
 | Switching off | Power key, time-out (off, 1, 3 or 5 minutes), empty battery. The projector always goes out first | Done | |
-| Battery, charger screen | Battery steps of the stock firmware; "Charging" 3 s after it is switched on with a charger in; a computer is told from a charger by USB | Done | Nothing |
+| Battery | Battery steps of the stock firmware; a bolt while a cable is in. A charger changes nothing else: no page "Charging", unlike the stock firmware | Done | |
 | Settings | Date and time, volume, photo size, video size, loop recording, time-outs, language, defaults, version, format | Done | |
 | Update | [From the card](#updates), after a question; the version before stays | Done | A trial on the camera |
 | Photos | `PHOTO/PHOnnnnn.JPG`, burst of 3 and 5, self-timer of 3, 5 and 10 s, zoom, colour effects of our own. The stock firmware's Album shows them | Done | A trial on the camera, for 1280 x 720 |

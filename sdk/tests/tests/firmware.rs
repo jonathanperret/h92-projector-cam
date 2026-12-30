@@ -222,29 +222,16 @@ fn from_the_flash_the_held_key_starts_and_a_longer_hold_does_not_switch_off() {
 #[test]
 fn charger() {
     let mut f = Firmware::start(true, KEY | CABLE);
-    // It takes 3 s to know that no computer answers
-    f.run(5600);
+    f.run(2600);
     f.0.m.bus.per.sys.power = CABLE;
-    f.picture("charging");
-    f.press(&[OK]);
+    f.picture("home-on-charger");
     f.hold(PROJECTOR, 1000);
-    f.picture("no-projector-on-charger");
-    assert!(!f.projects());
+    assert!(f.projects());
     // Off with the charger in: dark, until the key restarts the camera
     f.power(1100);
     f.run(4000);
     f.0.m.bus.per.sys.power = KEY | CABLE;
     assert_eq!(f.end(4000), Stop::Reset);
-}
-
-#[test]
-fn a_computer_is_no_charger() {
-    let mut f = Firmware::start(true, KEY | CABLE);
-    f.0.m.plug_in_computer();
-    f.run(5000);
-    f.0.m.bus.per.sys.power = CABLE;
-    f.hold(PROJECTOR, 1000);
-    assert!(f.projects());
 }
 
 #[test]

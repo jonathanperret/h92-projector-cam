@@ -483,14 +483,28 @@ fn the_projector_key() {
     assert!(t.b.projector);
     t.hold(Projector, 1000);
     assert!(!t.b.projector);
-    t.b.cable = Cable::Computer;
+    t.b.cable = Cable::In;
     t.hold(Projector, 1000);
     assert!(t.b.projector);
-    t.b.cable = Cable::Charger;
+    t.b.cable = Cable::None;
     t.run(20);
-    assert!(!t.b.projector);
-    t.hold(Projector, 1000);
-    assert!(!t.b.projector);
+    t.b.cable = Cable::In;
+    t.run(20);
+    assert!(t.b.projector);
+}
+#[test]
+fn the_projector_in_camera_and_video() {
+    for way in [&[Key::Ok][..], &[Right, Key::Ok]] {
+        let mut t = Test::new();
+        t.hold(Projector, 1000);
+        t.press(way);
+        t.run(100);
+        assert!(t.b.projector && t.depth() == 2);
+        t.hold(Projector, 1000);
+        assert!(!t.b.projector);
+        t.hold(Projector, 1000);
+        assert!(t.b.projector && t.depth() == 2);
+    }
 }
 #[test]
 fn switches_off_with_the_projector_off() {
@@ -535,35 +549,14 @@ fn an_empty_battery_but_not_on_a_cable() {
     assert_eq!(t.run(2000), State::Running);
     assert_eq!(t.run(2000), State::Off);
     let mut t = Test::new();
-    t.b.cable = Cable::Charger;
+    t.b.cable = Cable::In;
     t.b.raw = 400;
     assert_eq!(t.run(5000), State::Running);
 }
 #[test]
-fn a_charger_at_the_start() {
-    let mut t = Test::with(Cable::Charger, true, BTreeMap::new());
-    t.run(400_000);
-    assert_eq!(t.depth(), 2);
-    t.press(&[Key::Ok, Key::Ok]);
-    assert_eq!(t.depth(), 1);
-}
-#[test]
-fn a_computer_at_the_start() {
-    let mut t = Test::with(Cable::Computer, true, BTreeMap::new());
-    t.run(2000);
-    assert_eq!(t.depth(), 1);
-    // Taken for a charger until it answers, late
-    t.b.cable = Cable::Charger;
-    t.run(100);
-    assert_eq!(t.depth(), 2);
-    t.b.cable = Cable::Computer;
-    t.run(100);
-    assert_eq!(t.depth(), 1);
-    // Not after a key
-    let mut t = Test::with(Cable::Computer, true, BTreeMap::new());
-    t.press(&[Left]);
-    t.b.cable = Cable::Charger;
-    t.run(100);
+fn a_cable_at_the_start() {
+    let mut t = Test::with(Cable::In, true, BTreeMap::new());
+    t.run(4000);
     assert_eq!(t.depth(), 1);
 }
 #[test]
@@ -607,7 +600,7 @@ fn apps() {
     assert_eq!(t.b.started.take(), Some(("APPS/c".to_string(), 2)));
     // When it ends, the list is there again, with that app chosen
     t.b.returned = Some(2);
-    t.b.cable = Cable::Charger;
+    t.b.cable = Cable::In;
     t.app = App::new(&mut t.b);
     t.run(100);
     assert_eq!(t.depth(), 2);
@@ -1178,7 +1171,7 @@ fn an_update() {
         (t.depth(), t.b.chip.operations, says(&t)),
         (2, 0, Some(texts.too_empty))
     );
-    t.b.cable = Cable::Charger;
+    t.b.cable = Cable::In;
     t.press(&[Key::Ok, Left, Key::Ok]);
     t.run(100);
     assert_eq!(t.depth(), 3);
@@ -1284,11 +1277,7 @@ fn a_file_that_changes_under_way() {
 
 #[test]
 fn a_cable_with_the_check_mark_held() {
-    for (key, cable, expected) in [
-        (Key::Ok, Cable::Computer, 1),
-        (Key::Ok, Cable::Charger, 1),
-        (Left, Cable::Computer, 0),
-    ] {
+    for (key, cable, expected) in [(Key::Ok, Cable::In, 1), (Left, Cable::In, 0)] {
         let mut t = Test::new();
         // The key opens Settings: the camera does not come back from the USB mode, this one does
         t.press(&[Left, Left]);
@@ -1301,7 +1290,7 @@ fn a_cable_with_the_check_mark_held() {
         assert_eq!((t.b.repaired, t.b.projector), (expected, expected == 0));
     }
     // The cable first, then the key: nothing. Nor when the cable goes
-    let mut t = Test::with(Cable::Computer, true, BTreeMap::new());
+    let mut t = Test::with(Cable::In, true, BTreeMap::new());
     t.b.event = Some(Event::Pressed(Key::Ok));
     t.run(300);
     t.b.cable = Cable::None;

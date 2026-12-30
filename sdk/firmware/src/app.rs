@@ -8,7 +8,7 @@ use crate::idle::{self, Idle};
 use crate::input::{Input, Inputs};
 use crate::screens::apps::Apps;
 use crate::screens::home::Home;
-use crate::screens::notice::{draw_farewell, Charging};
+use crate::screens::notice::draw_farewell;
 use crate::screens::{Action, Context, Screen, View, BAR, BLACK, GREEN, GREY, NIGHT, RED, WHITE, YELLOW};
 use crate::settings::{Item, Settings};
 use crate::store;
@@ -54,10 +54,6 @@ pub struct App {
     words: Option<(&'static str, Micros)>,
     minute: Option<u8>,
     draw: bool,
-    /// Started with a cable in, and no key since: what a charger shows may come
-    untouched: bool,
-    /// [`Charging`] lies on the home menu
-    charging: bool,
 }
 
 impl App {
@@ -67,8 +63,7 @@ impl App {
         board.set_volume(settings.get(Item::Volume));
         let cable = board.cable();
         let mut screens: Vec<Box<dyn Screen>> = vec![Box::new(Home::default())];
-        let returned = board.returned();
-        if let Some(app) = returned {
+        if let Some(app) = board.returned() {
             screens.push(Box::new(Apps::new(Apps::LOOK, app as usize)));
         }
         App {
@@ -89,8 +84,6 @@ impl App {
             words: None,
             minute: None,
             draw: true,
-            untouched: cable != Cable::None && returned.is_none(),
-            charging: false,
         }
     }
 
@@ -104,7 +97,6 @@ impl App {
             }
         }
         self.watch_power(board, now);
-        self.show_charging();
         if now - self.looked >= LOOK {
             self.looked = now;
             self.watch_card(board);
@@ -138,7 +130,6 @@ impl App {
     fn key(&mut self, input: Input, board: &mut dyn Board) -> State {
         let now = board.now();
         self.active = now;
-        self.untouched = false;
         if self.dark {
             self.dark = false;
             self.woke = true;
@@ -237,8 +228,6 @@ impl App {
             board.set_projector(false);
             self.draw = true;
             return;
-        } else if self.cable == Cable::Charger {
-            t.no_projector_on_charger
         } else if !allowed {
             t.no_projector_here
         } else {
@@ -248,18 +237,6 @@ impl App {
         self.say(words, board.now());
     }
 
-    /// The page for a charger, until a key or until a computer is found on the cable
-    fn show_charging(&mut self) {
-        self.untouched &= self.cable != Cable::None;
-        self.charging &= self.screens.len() == 2;
-        if self.cable == Cable::Charger && core::mem::take(&mut self.untouched) {
-            self.screens.push(Box::new(Charging::new()));
-            (self.charging, self.draw) = (true, true);
-        } else if self.cable == Cable::Computer && core::mem::take(&mut self.charging) {
-            self.screens.pop();
-            self.draw = true;
-        }
-    }
     fn watch_power(&mut self, board: &mut dyn Board, now: Micros) {
         let cable = board.cable();
         if cable != self.cable {
@@ -270,10 +247,6 @@ impl App {
             self.cable = cable;
             self.active = now;
             self.draw = true;
-            if cable == Cable::Charger && board.projector() {
-                board.set_projector(false);
-                self.say(self.settings.texts().no_projector_on_charger, now);
-            }
         }
         let level = self.battery.step(board.battery(), now);
         if level != self.level {

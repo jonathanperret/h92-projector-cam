@@ -282,9 +282,6 @@ impl Screen for Camera {
     fn leave(&mut self, board: &mut dyn Board) {
         board.lens().close()
     }
-    fn allows_projector(&self) -> bool {
-        false
-    }
     fn keeps_awake(&self) -> bool {
         matches!(self.now, Now::Counting { .. })
     }
