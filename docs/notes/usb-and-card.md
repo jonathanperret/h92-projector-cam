@@ -100,5 +100,24 @@ had it:
   (`SOF0`), then a comment `GPEncoder`, two quantization tables, a restart interval, four
   Huffman tables; the scan starts at offset 610. No JFIF and no Exif segment.
 - `GPEncoder` is also the comment in the K27's photos.
-- No video has been recorded yet, so the container and its strings are not known.
+- No video had been recorded at that first look. On 2026-12-30 `VIDEO/` held `MOV00000.AVI`
+  (11.8 MB) and `MOV00001.AVI` (5.1 MB); their content has not been examined.
 - macOS added `.Spotlight-V100/` and `.fseventsd/` to the root when it mounted the card.
+
+## A video from elsewhere
+
+On 2026-12-30 a video of 3 min 39 s, made on the computer, was copied to the card as
+`VIDEO/MOV00002.AVI`, the first free number. The owner was asked to play it from Album, My videos,
+with the projector on, and reports that it was fine (*seen*). The file: AVI, Motion JPEG 640x480
+4:2:0 at 30 pictures a second, 16-bit mono sound at 16000 samples a second, 76 MB, made with
+
+```sh
+ffmpeg -i IN.mp4 -map_metadata -1 -fflags +bitexact -vf scale=640:480,fps=30 \
+  -c:v mjpeg -huffman default -pix_fmt yuvj420p -q:v 4 \
+  -c:a pcm_s16le -ar 16000 -ac 1 MOV00002.AVI
+```
+
+`scale=640:480` suits a 4:3 picture. `-huffman default` keeps the standard Huffman tables, as a
+precaution: whether the camera takes ffmpeg's own was not tried. In the emulator the same file plays
+in the projection as well, with the projector switched on in the home menu before Album is opened
+(*run*).

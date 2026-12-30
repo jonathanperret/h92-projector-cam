@@ -42,6 +42,16 @@ pub mod adc {
         R_ADC_ASADC_DATA = 0x10, R_ADC_TP_CTRL = 0x14, R_ADC_USELINEIN = 0x18, R_ADC_SH_WAIT = 0x1C,
     );
 }
+pub mod image_conv {
+    //! `soc/display.md`, Image converter
+    regs!(0xC024_0000;
+        SOURCE = 0x0, TARGET = 0x4, WIDTH = 0x8, HEIGHT = 0xC, MODE = 0x10, START = 0x14, DONE = 0x18,
+        /// The stock firmware writes 1; role unknown
+        CONV_1C = 0x1C,
+        /// The source again
+        SOURCE2 = 0x20,
+    );
+}
 pub mod system {
     //! `soc/clocks-power.md`
     regs!(0xD000_0000;
@@ -96,5 +106,7 @@ pub mod cache {
     regs!(0xFF00_0000;
         R_CACHE_CTRL = 0x0, R_CACHE_CFG = 0x4, R_CACHE_INVALID_LINE = 0x8, R_CACHE_LOCKDOWN = 0xC,
         R_CACHE_DRAIN_WRITE_BUFFER = 0x10, R_CACHE_INVALID_BANK = 0x18,
+        /// Spelt so in the *SDK*
+        R_CACHE_INVALID_RANGE_SEZE = 0x1C, R_CACHE_INVALID_RANGE_ADDR = 0x20,
     );
 }

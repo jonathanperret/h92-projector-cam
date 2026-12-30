@@ -85,7 +85,7 @@ impl H92 {
         };
         serial::start(p.uart1);
         H92 {
-            screen: screen::Screen::new(p.display, &p.pins, light),
+            screen: screen::Screen::new(p.display, p.image_conv, &p.pins, light),
             keys: keys::Keys::new(p.adc),
             projector: lamp::Projector::new(lamp),
             led: lamp::Led::new(led),

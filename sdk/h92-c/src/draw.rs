@@ -7,7 +7,7 @@ use h92::embedded_graphics::mono_font::MonoTextStyle;
 use h92::embedded_graphics::pixelcolor::raw::RawU16;
 use h92::embedded_graphics::text::{Baseline, Text};
 use h92::prelude::*;
-use h92::screen::{HEIGHT, WIDTH};
+use h92::screen::{Rows, HEIGHT, WIDTH};
 
 /// The part of `len` pixels from `from` that is in 0..max.
 fn clip(from: c_int, len: c_int, max: usize) -> Range<usize> {
@@ -31,6 +31,24 @@ pub extern "C" fn h92_swap() -> bool {
 #[no_mangle]
 pub extern "C" fn h92_screen_invert(on: bool) {
     camera().screen.invert(on)
+}
+
+#[no_mangle]
+pub extern "C" fn h92_screen_in_step(on: bool) {
+    camera().screen.set_in_step(on)
+}
+#[no_mangle]
+pub unsafe extern "C" fn h92_draw_rows(rows: *const u16) -> bool {
+    if rows.is_null() {
+        return false;
+    }
+    if rows.cast::<Rows>().is_aligned() {
+        // SAFETY: the caller's whole picture, aligned
+        return camera().screen.draw_rows(unsafe { &*rows.cast::<Rows>() }).is_ok();
+    }
+    // SAFETY: the caller's whole picture
+    unsafe { h92_draw(0, 0, WIDTH as c_int, HEIGHT as c_int, rows, WIDTH) };
+    true
 }
 
 #[no_mangle]

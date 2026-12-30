@@ -20,11 +20,14 @@ enum { H92_WIDTH = 320, H92_HEIGHT = 240 };
 #define H92_RGB(r, g, b) ((uint16_t)(((r) & 0xF8) << 8 | ((g) & 0xFC) << 3 | ((b) & 0xFF) >> 3))
 
 /* What is drawn stays in memory until h92_show or h92_swap sends it. Both return at once unless the picture before is
- * still on its way: 62 pictures a second at most. False: the screen did not answer, which should not happen.
+ * still on its way. False: the screen did not answer, which should not happen.
  * h92_show keeps the picture, to go on drawing on it. h92_swap goes on with an older one: for programs that draw each
  * picture whole, and faster. */
 bool h92_show(void);
 bool h92_swap(void);
+/* Pictures start with the panel's refresh, so that none is shown half old, half new: 49.76 a second at most. With false
+ * they do not, and 62 a second can be sent. */
+void h92_screen_in_step(bool on);
 
 /* These are clipped to the screen; a width or height below 0 is nothing. */
 void h92_clear(uint16_t colour);
@@ -36,6 +39,10 @@ void h92_draw(int x, int y, int width, int height, const uint16_t *pixels, size_
 /* The same with 8 bits a pixel, looked up in a palette of 256 colours. */
 void h92_draw_indexed(int x, int y, int width, int height, const uint8_t *pixels, size_t pitch,
                       const uint16_t *palette);
+
+/* A whole picture held in rows, 320 x 240. The chip's image converter does it, in 2.7 ms, if the picture starts at a
+ * multiple of 64 bytes: aligned_alloc(64, ...) or _Alignas(64). False: the converter did not answer. */
+bool h92_draw_rows(const uint16_t *rows);
 
 /* The picture in memory, for direct access. The panel is mounted a quarter turn round, so the pixels go UP THE COLUMNS:
  * (x, y) is at h92_at(x, y). Going up or down a column is therefore the fast way to draw. The address changes with each

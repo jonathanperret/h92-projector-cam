@@ -1,0 +1,3 @@
+# Not the target of ../../.cargo/config.toml, but this computer
+[build]
+target = "host-tuple"

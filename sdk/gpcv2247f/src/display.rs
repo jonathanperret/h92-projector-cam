@@ -1,32 +1,72 @@
 //! The display controller: sends pictures from memory to a panel on an 8-bit bus (`soc/display.md`). The panel's own
 //! set-up is the board's business.
+use crate::interrupt::{self, Irq};
+use crate::regs::int::R_INT_KECON;
 use crate::regs::ppu::*;
-use crate::time::{wait_until, Micros};
+use crate::time::{wait_until, Instant, Micros};
 use crate::{cache, mem, peripherals, TimedOut};
+use core::cell::Cell;
+use critical_section::Mutex;
 
 const SENT: u32 = 1 << 19;
 /// Memory mode, one picture for each start; speed and polarity as in the stock firmware
 const ONE_PICTURE: u32 = 0x20D4;
 const START: u32 = 1;
-/// A picture takes 16.04 ms
-const PICTURE: Micros = Micros(40_000);
+/// A picture takes 16.03 ms, and may wait 20.10 ms for the refresh.
+const PICTURE: Micros = Micros(60_000);
+/// Longer than the time between two refreshes
+const NO_REFRESH: Micros = Micros(25_000);
+
+/// External line 0, the panel's refresh: on, with the stock firmware's edge; and its flag
+const LINE_0: u32 = 0x9;
+const LINE_0_FLAG: u32 = 1 << 6;
+
+/// Address of the picture that waits for the refresh, and since when.
+static WAITING: Mutex<Cell<Option<(u32, Instant)>>> = Mutex::new(Cell::new(None));
+
+/// The panel begins a refresh. A picture is sent faster than the panel shows it, so one that starts now stays ahead,
+/// and no picture is shown half old, half new.
+fn refresh() {
+    R_INT_KECON.write(LINE_0 | LINE_0_FLAG);
+    start_waiting(Micros(0));
+}
+
+/// Starts the picture that has waited for `least`.
+fn start_waiting(least: Micros) {
+    critical_section::with(|cs| {
+        let waiting = WAITING.borrow(cs);
+        if let Some((address, _)) = waiting.get().filter(|(_, since)| since.elapsed() >= least) {
+            waiting.set(None);
+            R_TV_FBI_ADDR.write(address);
+            R_PPU_IRQ_STATUS.write(SENT);
+            R_TFT2_CTRL.set(START);
+        }
+    })
+}
 
 pub struct Display {
     _token: peripherals::Display,
+    /// A picture has been given, and its end not been seen
     sending: bool,
+    /// Pictures start with the panel's refresh
+    in_step: bool,
 }
 
 impl Display {
     /// The controller lets go of the pins until [`Display::start`].
     pub fn new(token: peripherals::Display) -> Display {
+        critical_section::with(|cs| WAITING.borrow(cs).set(None));
         R_PPU_ENABLE.write(0);
         R_PPU_IRQ_EN.write(0);
         PPU_3C8.clear(1 << 13);
         R_TFT2_CTRL.write(0);
         R_PPU_IRQ_STATUS.write(!0);
+        R_INT_KECON.write(LINE_0 | LINE_0_FLAG);
+        interrupt::listen(Irq::External0, refresh);
         Display {
             _token: token,
             sending: false,
+            in_step: true,
         }
     }
     /// Takes the pins, for pictures of `lines` lines of `columns` pixels, in the panel's own directions.
@@ -45,9 +85,16 @@ impl Display {
         let _ = self.wait();
         R_TFT2_CTRL.write(0);
     }
-    /// Whether a picture is on its way.
+    /// Whether pictures wait for the panel's refresh, 49.76 times a second; they do at first. Otherwise up to 62 a
+    /// second are sent, of which the panel shows parts.
+    pub fn set_in_step(&mut self, on: bool) {
+        self.in_step = on;
+    }
+    /// Whether a picture is on its way, or waits for the refresh.
     pub fn busy(&self) -> bool {
-        self.sending && !R_PPU_IRQ_STATUS.any(SENT)
+        // Without a signal from the panel the picture goes out all the same, only later
+        start_waiting(NO_REFRESH);
+        self.sending && (critical_section::with(|cs| WAITING.borrow(cs).get().is_some()) || !R_PPU_IRQ_STATUS.any(SENT))
     }
     /// Waits until the last picture is sent.
     pub fn wait(&mut self) -> Result<(), TimedOut> {
@@ -55,17 +102,19 @@ impl Display {
         self.sending = false;
         r
     }
-    /// Starts to send a picture, RGB565, after the one on its way.
+    /// Sends a picture, RGB565, after the one on its way. Returns before it is sent.
     ///
     /// # Safety
     /// `picture` must have all its pixels, and must stay until the picture is sent.
     pub unsafe fn send(&mut self, picture: *const u16) -> Result<(), TimedOut> {
         self.wait()?;
         cache::drain();
-        R_TV_FBI_ADDR.write(mem::bus_address(picture));
-        R_PPU_IRQ_STATUS.write(SENT);
-        R_TFT2_CTRL.set(START);
+        let waiting = (mem::bus_address(picture), Instant::now());
+        critical_section::with(|cs| WAITING.borrow(cs).set(Some(waiting)));
         self.sending = true;
+        if !self.in_step {
+            start_waiting(Micros(0));
+        }
         Ok(())
     }
 }
