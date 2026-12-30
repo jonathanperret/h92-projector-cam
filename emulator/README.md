@@ -17,6 +17,7 @@ those of the stock firmware in memory (flash offset = address + `0x200`).
 ```
 cd emulator
 ./build-web.sh           # once, and after a change in Rust; needs: rustup target add wasm32-unknown-unknown
+./build-apps.py          # the same for the apps of the SDK; needs rustup and clang
 ./serve.py               # http://127.0.0.1:8692/
 ```
 
@@ -29,6 +30,34 @@ starts at this computer's local time, and goes on while the camera is off. Hold 
 as on the camera, and press it to switch on again. The page reloads itself when a file of [web](web)
 changes. The server listens on this computer only, since it hands the dumps to the page: do not
 publish them.
+
+### The page's apps
+
+The list under "Program" starts the stock firmware or an app of the [SDK](../sdk/README.md): the
+launcher, our own firmware, the games with [DOOM](../doom/README.md), and the examples. A line below
+it says what the app does and which keys it takes. An app is fetched when it is chosen. The page's
+address then names it, `?app=rocks`, and starts it when it is opened again.
+
+**DOOM and the launcher put in a new card**, since they need files on it: `doom1.wad`, or all the
+apps and `doom1.wad`. What was on the card before is lost. If a card with these files is there
+already, it stays, with DOOM's saved game. The other apps leave the card as it is. The launcher's
+card does not hold our own firmware, which can write to the flash of a camera.
+
+[build-apps.py](build-apps.py) builds the apps from source into `web/apps`, which is not in the
+repository: about 10 MB, of which 4 MB are DOOM's data. With them come `list.json` for the page and
+`LICENSES.txt`, the licences of all that is in them. The list is [apps.json](apps.json):
+
+| Field | |
+|---|---|
+| `id` | The name of the file, and in the page's address |
+| `from` | `sdk:` and a program of the SDK's workspace, `example:` and one of the crate `h92`, `c:` and one of `h92-c`, or `doom` |
+| `title` | Only if the app has none of its own, from `h92::about!`, or needs another one here |
+| `say` | What the page says about it |
+| `card` | The files that it needs in the card's folder `APPS`; `all` stands for all the apps |
+
+**A new program of the SDK must go into this list**, or its package, with the reason, into
+`left_out`: the script stops otherwise. `build-apps.py --check` only compares, and the SDK's tests
+do so too.
 
 ### The camera's back
 
@@ -100,9 +129,9 @@ endian, ARM, linked at address 0, whose vectors come first. Its segments are cop
   144 MHz, watchdog on, panel set up. [load.s](../tools/ram/load.s), the loader for the camera,
   leaves the same state.
 
-The page runs apps the first way, with its "App…" button, and the key that switches the camera on is
-not passed to the app. When the app restarts the chip, as one of the SDK does at its end, the stock
-firmware starts; with the power key not held, it switches the camera off. The page goes on with the
+The page runs apps the first way: those of [its list](#the-pages-apps), and with "App…" an ELF file
+of one's own. The key that switches the camera on is not passed to the app. When the app restarts
+the chip, as one of the SDK does at its end, the stock firmware starts; with the power key not held, it switches the camera off. The page goes on with the
 app at the next start, until "Stock firmware" is chosen. An app that never waits for an interrupt
 may run slower than on the camera: only the time spent waiting is skipped.
 
@@ -139,6 +168,7 @@ For tests in Rust, `Machine` ([src/machine.rs](src/machine.rs)) has `app`, `star
 | [src/main.rs](src/main.rs) | Command line |
 | [src/bin/usbhost.rs](src/bin/usbhost.rs) | The BootROM's USB mode, for a program that plays the computer |
 | [web-core](web-core/src/lib.rs), [web](web), [serve.py](serve.py) | The web page: WebAssembly module, page, local server |
+| [apps.json](apps.json), [build-apps.py](build-apps.py) | The apps that the page offers |
 
 ## What runs, and what does not
 

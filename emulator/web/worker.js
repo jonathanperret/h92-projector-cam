@@ -2,6 +2,7 @@
 let h, on = false, shown = 0, lights = 0, sounding = false;
 const SLICE = 0.01;        // seconds of the camera
 let start = 0, begun = 0;  // wall clock and camera time that belong together
+let early = null;          // the app chosen before the emulator was there
 let first = 0, passed = 0; // when it was first switched on, and the time that its clock has counted before this start
 
 const give = (bytes) => {
@@ -18,6 +19,12 @@ const log = () => {
   if (d.length) postMessage({ log: new TextDecoder().decode(d) });
 };
 const pace = () => { start = performance.now() / 1000; begun = h.h92_seconds(); };
+
+// Puts in a new card with these files; not 0 if it cannot
+function fill(files) {
+  for (const f of files) h.h92_card_file(...give(new TextEncoder().encode(f.name)), ...give(new Uint8Array(f.data)));
+  return h.h92_card_new();
+}
 
 // How it went on or off
 function now(state, more) {
@@ -68,17 +75,17 @@ const actions = {
   card(m) {
     let failed = 0;
     if (m.image) h.h92_load(3, ...give(new Uint8Array(m.image)));
-    else if (m.card) {
-      for (const f of m.card) h.h92_card_file(...give(new TextEncoder().encode(f.name)), ...give(new Uint8Array(f.data)));
-      failed = h.h92_card_new();
-    } else h.h92_card_none();
+    else if (m.card) failed = fill(m.card);
+    else h.h92_card_none();
     log();
     if (failed) now(false); else power(true);
   },
-  // An app (name, data) to run in the place of the stock firmware, or null for the stock firmware
+  // An app (name, data) to run in the place of the stock firmware, or null for the stock firmware. With `card`, a list
+  // of files, a new card is put in for it
   app({ app }) {
-    if (!h) return;
-    const failed = h.h92_app(...give(new Uint8Array(app?.data ?? 0)));
+    if (!h) return void (early = app);
+    let failed = h.h92_app(...give(new Uint8Array(app?.data ?? 0)));
+    if (!failed && app?.card) failed = fill(app.card);
     if (!failed) power(true);
     log();
     postMessage({ app: app?.name ?? null, failed: failed !== 0 });
@@ -91,6 +98,10 @@ const actions = {
   save() { postMessage({ image: get(3) }); },
 };
 onmessage = ({ data }) => { for (const k in actions) if (k in data) return actions[k](data); };
+
+// Browsers make a timer that is set again and again wait 4 ms; a message does not, for when there is no time to lose
+const again = new MessageChannel();
+again.port1.onmessage = () => loop();
 
 let reported = 0, last = 0;
 function loop() {
@@ -125,7 +136,7 @@ function loop() {
     reported = t;
     last = s;
   }
-  setTimeout(loop, 1);
+  if (h.h92_seconds() - begun < due) again.port2.postMessage(0); else setTimeout(loop, 1);
 }
 
 async function file(name) {
@@ -147,7 +158,7 @@ try {
   // The camera's clock keeps local time, and has no time zone
   h.h92_clock(Date.now() / 1000 - new Date().getTimezoneOffset() * 60);
   first = performance.now();
-  now(h.h92_power_on(1) === 0);
+  if (early) actions.app({ app: early }); else now(h.h92_power_on(1) === 0);
   loop();
 } catch (e) {
   postMessage({ error: String(e.message ?? e) });

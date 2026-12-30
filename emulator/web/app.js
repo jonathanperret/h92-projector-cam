@@ -141,17 +141,89 @@ setSound();
 
 $("cable").onchange = (e) => worker.postMessage({ cable: Number(e.target.value) });
 
-$("app-none").onclick = () => worker.postMessage({ app: null });
+// The apps of the SDK: apps/list.json and the files that it names, made by emulator/build-apps.py
+const apps = new Map(), fetched = new Map();
+let asked = 0;             // counts the choices, so that a late file of an old one is dropped
+let onCard = new Set();    // the files on the card that the page itself has put in
+function appFile(name) {
+  if (!fetched.has(name)) {
+    const file = fetch(`apps/${name}`).then((r) => {
+      if (!r.ok) throw new Error(`${name}: ${r.status}`);
+      return r.arrayBuffer();
+    });
+    file.catch(() => fetched.delete(name));   // the next choice tries again
+    fetched.set(name, file);
+  }
+  return fetched.get(name);
+}
+// What is said about the choice, and the page's address, which starts the same app again
+function chosen(id, text) {
+  $("app-list").value = id;
+  $("app-about").textContent = text;
+  $("app-about").hidden = !text;
+  $("app-doom").hidden = !apps.get(id)?.card?.includes("doom1.wad");
+  const url = new URL(location);
+  if (apps.has(id)) url.searchParams.set("app", id); else url.searchParams.delete("app");
+  history.replaceState(null, "", url);
+}
+async function run(id) {
+  const mine = ++asked, app = apps.get(id);
+  if (!app) {
+    chosen("", "");
+    return worker.postMessage({ app: null });
+  }
+  const needs = app.card?.some((f) => !onCard.has(f)) ? app.card : [];
+  chosen(id, app.say);
+  $("app").textContent = `Loading ${app.title}…`;
+  try {
+    const [data, ...files] = await Promise.all([app.file, ...needs].map(appFile));
+    if (mine !== asked) return;
+    let card;
+    if (needs.length) {
+      card = files.map((d, i) => ({ name: needs[i].replace(/^.*\.elf$/, (n) => n.toUpperCase()), data: d }));
+      onCard = new Set(needs);
+      const others = needs.length - 1;
+      $("card").textContent = `New card: ${others ? `${others} apps, ` : ""}doom1.wad`;
+      $("app-about").textContent += " A new card is in; what was on the one before is lost.";
+    }
+    worker.postMessage({ app: { name: app.title, data, card } });
+  } catch (e) {
+    if (mine === asked) $("app").textContent = `${app.title} cannot be loaded (${e.message})`;
+  }
+}
+$("app-list").onchange = (e) => {
+  run(e.target.value);
+  e.target.blur();   // the arrow keys are the camera's again
+};
+(async () => {
+  const r = await fetch("apps/list.json");
+  if (!r.ok) return chosen("", "The SDK’s apps are not here: run emulator/build-apps.py");
+  for (const { name, say = "", apps: list } of (await r.json()).groups) {
+    const group = document.createElement("optgroup");
+    group.label = name;
+    for (const app of list) {
+      apps.set(app.id, { ...app, say: `${app.say} ${say}`.trim() });
+      group.append(new Option(app.title + (app.card ? " (puts in a new card)" : ""), app.id));
+    }
+    $("app-list").append(group);
+  }
+  $("app-licences").hidden = false;
+  const id = new URLSearchParams(location.search).get("app");
+  if (apps.has(id) && !asked) run(id);
+})();
 $("app-file").onclick = () => $("app-input").click();
 $("app-input").onchange = async (e) => {
   const f = e.target.files[0];
   e.target.value = "";
   if (!f) return;
+  asked++;
+  chosen("own", "");
   try {
     worker.postMessage({ app: { name: f.name, data: await f.arrayBuffer() } });
   } catch { $("app").textContent = `${f.name} cannot be read`; }
 };
 
+for (const id of ["card-empty", "card-none"]) $(id).addEventListener("click", () => onCard.clear());
 $("card-empty").onclick = () => { $("card").textContent = "Empty card"; worker.postMessage({ card: [] }); };
 $("card-none").onclick = () => { $("card").textContent = "No card"; worker.postMessage({ card: null }); };
 $("card-save").onclick = () => worker.postMessage({ save: true });
@@ -160,6 +232,7 @@ $("files").onchange = async (e) => {
   const card = await Promise.all([...e.target.files].map(async (f) => ({ name: f.name, data: await f.arrayBuffer() })));
   e.target.value = "";
   if (!card.length) return;
+  onCard.clear();
   const [one] = card;
   if (card.length === 1 && /\.img$/i.test(one.name)) {
     $("card").textContent = `Card image ${one.name}`;

@@ -34,6 +34,9 @@ cargo run --release --example hello -- --camera    # on the camera
 An app is an ELF file, as cargo makes it, linked at address 0:
 `target/armv4t-none-eabi/release/examples/hello`.
 
+The [emulator's web page](../emulator/README.md#the-pages-apps) offers all the apps of this folder
+in a list. A new example or game must be added to it, in [apps.json](../emulator/apps.json).
+
 To run it on the camera, the camera needs the
 [USB patch](../docs/notes/firmware.md#unlocking-the-usb-memory-commands), a card in it, and the
 [broker](../README.md#tools) running.
@@ -426,4 +429,4 @@ time). The games come from vision-print-cam, a similar project for another camer
 - Apps are tested in the emulator by [tests](tests), a crate for the computer:
   `cd sdk/tests && cargo test`. It needs the dumps. It runs the examples, in Rust and in C, the
   games, and apps made only for tests, in [test-apps](test-apps). [DOOM](../doom) is tested too if
-  `DOOM_WAD` holds the whole path of `doom1.wad`.
+  `DOOM_WAD` holds the whole path of [doom1.wad](../doom/shareware).

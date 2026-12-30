@@ -64,6 +64,9 @@ impl Web {
         self.pressed_until = if key { POWER_ON_PRESS } else { 0.0 };
         self.in_app = self.app.is_some();
         self.trouble = [None; 2];
+        if let Some(m) = &mut self.machine {
+            m.undefined_handled = self.in_app;
+        }
         if let (Some(elf), Some(m)) = (&self.app, &mut self.machine) {
             m.start_app(elf)?;
             // The press that switches the camera on is not for the app
@@ -141,6 +144,7 @@ impl Web {
                 Stop::Reset => {
                     m.restart();
                     if std::mem::take(&mut self.in_app) {
+                        m.undefined_handled = false;
                         log.push_str(
                             "[the app has restarted the chip: the stock firmware starts]\n",
                         );
