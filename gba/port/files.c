@@ -107,7 +107,7 @@ void plat_keep_save(bool now) {
     else quiet = -300; /* Tries again later */
 }
 
-/* ---- The cartridge. The heap keeps enough for the SDK's own needs and the engine's lists. */
+/* ---- The cartridge. The heap keeps enough for the H92 SDK's own needs and the engine's lists. */
 
 uint8_t *plat_rom_buffer(unsigned *size) {
     enum { PAGE = 32 * 1024, RESERVE = 160 * 1024 };

@@ -9,7 +9,7 @@
 `h92 COMMAND --help` tells more about each. None of them writes the camera's flash."""
 import os,sys
 from . import gpbroker,icon,install,remote,run,usb_link,usb_loader
-LEAVE="""Ends the app that runs on the camera, for the SDK's loader or the stock firmware's disk: h92 leave"""
+LEAVE="""Ends the app that runs on the camera, for the H92 SDK's loader or the stock firmware's disk: h92 leave"""
 BROKER="""Passes commands to the camera while the stock firmware shows its card as a disk, which macOS leaves to root only: asks for the
 password through sudo, and runs until Ctrl-C.
     h92 broker
@@ -19,7 +19,7 @@ def leave(a):
     if a: sys.exit(LEAVE)
     if usb_link.present(): usb_link.Link().put(usb_link.LEAVE,value=1)
     elif port:=usb_loader.port_of(usb_loader.APP): usb_loader.touch(port)
-    else: sys.exit('no app of the SDK on USB')
+    else: sys.exit('no app of the H92 SDK on USB')
 def broker(a):
     if a: sys.exit(BROKER)
     if sys.platform!='darwin': sys.exit('the broker is for macOS only')

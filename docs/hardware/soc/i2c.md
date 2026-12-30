@@ -1,7 +1,8 @@
 # I2C
 
-`0xC00B0000` (*read*, *run*). The names are the *SDK*'s, whose driver works byte by byte. The
-stock firmware has the same routines, and also a queue which the *SDK* does not know.
+`0xC00B0000` (*read*, *run*). The names are the *Generalplus SDK*'s, whose driver works byte by
+byte. The stock firmware has the same routines, and also a queue which the *Generalplus SDK* does
+not know.
 
 | Offset | Name | Meaning |
 |---|---|---|
@@ -11,7 +12,7 @@ stock firmware has the same routines, and also a queue which the *SDK* does not 
 | 0xC | `R_I2C_IDSR` | The byte sent or received; the first one is the device's address, bit 0 set to read |
 | 0x10 | `R_I2C_IDEBCLK` | Debounce time (*inferred* from the name) |
 | 0x14 | `R_I2C_TXCLKLSB` | Clock setting, low 8 bits; the stock firmware sets `0xCF` |
-| 0x18 | `R_I2C_MISC` | 0 pins to the I2C, 1 ignore the acknowledge (*SDK*); 7 queue on, read back as state |
+| 0x18 | `R_I2C_MISC` | 0 pins to the I2C, 1 ignore the acknowledge (*Generalplus SDK*); 7 queue on, read back as state |
 | 0x20 | | Queue: address of the device, 8 bits |
 | 0x24 | | Queue: bytes to send |
 

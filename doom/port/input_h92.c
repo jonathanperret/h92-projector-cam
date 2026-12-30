@@ -8,7 +8,7 @@
  *   Right         turn right, the same                          more or choose
  *   OK            fire; at a door or a switch, use              choose
  *   Power         tap: next weapon; 0.6 s: menu                 back; 0.6 s: close
- *   Power and Projector together: the projector, by the SDK (h92_projector_keys)
+ *   Power and Projector together: the projector, by the H92 SDK (h92_projector_keys)
  *
  * What a key means is decided when it goes down, and stays so until it is let go: a key that closes the menu does not
  * turn the player. */
@@ -23,7 +23,7 @@
 
 #include "plat.h"
 
-/* The menu 0.6 s after the key went down: the SDK gives a press of Power 0.1 s late */
+/* The menu 0.6 s after the key went down: the H92 SDK gives a press of Power 0.1 s late */
 enum { TAP_MS = 250, MENU_MS = 500 };
 
 /* Changes that the engine has not seen yet. */

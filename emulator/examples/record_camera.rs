@@ -1,6 +1,6 @@
 //! Prints the stock firmware's accesses to the registers of the camera input, in order, while it starts the image sensor
 //! or opens Video: instruction, program counter, R or W, address, value, in hexadecimal but for the first.
-//! For ../tools/camera_writes.py, which turns them into tables for the SDK.
+//! For ../tools/camera_writes.py, which turns them into tables for the H92 SDK.
 //!
 //!     record_camera start|adjust|video [READ]
 //!

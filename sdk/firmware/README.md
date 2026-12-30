@@ -1,8 +1,8 @@
 # Our firmware
 
-A replacement for the stock firmware, in Rust on this [SDK](../README.md). It is an ordinary app: an
-ELF file that runs from RAM, which leaves the flash as it is. Putting it in the flash is a separate
-step, [prepared only](#in-the-flash).
+A replacement for the stock firmware, in Rust on this [H92 SDK](../README.md). It is an ordinary
+app: an ELF file that runs from RAM, which leaves the flash as it is. Putting it in the flash is a
+separate step, [prepared only](#in-the-flash).
 
 It keeps most of what the stock firmware does. The built-in games are left out: games are apps on
 the memory card.
@@ -151,7 +151,7 @@ code ([notes](../../docs/notes/firmware.md)). *Waits for*: the driver that must 
 | Alarm | A time, and days of the week | | A trial on the camera: can an alarm switch it on? ([open questions](../../docs/hardware/open-questions.md)) |
 | Count down, stop watch, calculator | The count down keeps the camera on and rings | Done | |
 | Calendar | A month at a time, today marked | Done | |
-| Apps | The files `APPS/*.elf` of the card, in place of the built-in games. The list is ours, reading and starting them is the SDK's [launcher](../README.md#the-launcher). An app that ends brings the list back | Done | |
+| Apps | The files `APPS/*.elf` of the card, in place of the built-in games. The list is ours, reading and starting them is the H92 SDK's [launcher](../README.md#the-launcher). An app that ends brings the list back | Done | |
 | USB disk | From Computer in the home menu, once after each start; not by itself when a cable comes, since a charger and a computer look the same until USB is on | Done | |
 | Webcam | | | Image sensor; USB with isochronous endpoints |
 
@@ -177,7 +177,7 @@ code ([notes](../../docs/notes/firmware.md)). *Waits for*: the driver that must 
 | Themes | One look of our own |
 | Frequency, 50 or 60 Hz | It has no effect in the stock firmware; it comes back if our exposure control needs it |
 | Check of the flash chip | It is a protection against copies |
-| Vendor commands over USB | Replaced by the loader of the SDK |
+| Vendor commands over USB | Replaced by the loader of the H92 SDK |
 
 ## The card
 

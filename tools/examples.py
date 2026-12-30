@@ -249,7 +249,7 @@ def rtcbits(c,at):
     assert p[2]*3600+p[3]*60+p[4]-day(last[3]) in(0,1),"the stock firmware's copy is not right"
     now=regs(); assert now==before,'not put back: '+' '.join(map(hex,now))
     assert abs(lost)<1.05,'the clock is off by more than a second'
-SOURCE_B=('2048 Hz','1024 Hz','256 Hz','time base B','time base A','0','1','external input B')    # the SDK's names
+SOURCE_B=('2048 Hz','1024 Hz','256 Hz','time base B','time base A','0','1','external input B')    # the Generalplus SDK's names
 RAISED=(0x1c,0x18,0x17)    # the IRQs of timers F, G, H
 def timers_ask(c):
     # Not compared: the counts of the timers, which a start changes, and their overflow flags
@@ -264,14 +264,14 @@ def timers_ask(c):
     return go,ms,late
 def timers(c,at):
     go,ms,late=timers_ask(c)
-    for a,name in((1,'clock / 256'),(5,'5, constantly 1 in the SDK')):
+    for a,name in((1,'clock / 256'),(5,'5, constantly 1 in the Generalplus SDK')):
         print(f'timer F, source A {name}:')
         for b in range(16):
-            r=go(0x100|a<<4|b); print(f'  source B {b:2} ({SOURCE_B[b] if b<8 else "not in the SDK"}): {r[1]} counts in {ms(r[2]):.2f} ms, {r[1]/r[2] if r[2] else 0:.4f} of the clock / 256, {r[1]/(r[2]*UNIT) if r[2] else 0:.1f} a second; stood still {r[3]} times, {ms(r[4]):.3f} ms at most; control {r[5]:#x}',flush=True)
+            r=go(0x100|a<<4|b); print(f'  source B {b:2} ({SOURCE_B[b] if b<8 else "not in the Generalplus SDK"}): {r[1]} counts in {ms(r[2]):.2f} ms, {r[1]/r[2] if r[2] else 0:.4f} of the clock / 256, {r[1]/(r[2]*UNIT) if r[2] else 0:.1f} a second; stood still {r[3]} times, {ms(r[4]):.3f} ms at most; control {r[5]:#x}',flush=True)
     for i,p in enumerate((0xfff0,0x1fff0,0xfffffff0)):
         r=go(0x200+i); n=r[6]&0xffff; print(f'preload {p:#x}, 4096 Hz: first count {r[1]:#x}, highest {r[2]:#x}; '+(f'went down {n} times, first to {r[3]:#x} after {ms(r[4]):.3f} ms' if n else 'never went down')+'; flag '+(f'seen after {ms(r[5]):.3f} ms' if r[5] else 'not seen')+f'; control {r[6]>>16:#x}')
     for b,s in((1,0),(1,1),(1,2),(1,3)):    # B only: A runs already, started before any program of ours
-        r=go(0x300|b<<4|s); print(f'time base {"AB"[b]}, setting {s} ({(8<<s) if b else 4} Hz in the SDK), control {r[6]:#x}: {r[1]} flags in {ms(r[5]):.1f} ms'+(f', the first after {ms(r[2]):.2f} ms' if r[1] else '')+(f', {(r[1]-1)/(r[3]*UNIT):.3f} Hz' if r[1]>1 and r[3] else '')+f'; {r[4]} still at 1 after being cleared',flush=True)
+        r=go(0x300|b<<4|s); print(f'time base {"AB"[b]}, setting {s} ({(8<<s) if b else 4} Hz in the Generalplus SDK), control {r[6]:#x}: {r[1]} flags in {ms(r[5]):.1f} ms'+(f', the first after {ms(r[2]):.2f} ms' if r[1] else '')+(f', {(r[1]-1)/(r[3]*UNIT):.3f} Hz' if r[1]>1 and r[3] else '')+f'; {r[4]} still at 1 after being cleared',flush=True)
     assert not late,'time ran out: '+' '.join(map(hex,late))
 def panel(c,at):    # which panel's refresh source B 7 is
     go,ms,late=timers_ask(c); four=lambda w:struct.unpack('4B',struct.pack('<I',w)); fits=[0]*4; n=0; edges=[0]*4

@@ -60,7 +60,7 @@ error and stops the publication.
 - A guide does not mention the owner, a date of our work, past events or how a fact was found, and
   has no *seen*, *read* or *inferred* marks. If something is uncertain and matters to the reader,
   say so in plain words ("most likely").
-- The hardware reference does not depend on the software written against it, and never mentions our
-  SDK, firmware or apps ([rule](docs/hardware/README.md#the-hardware-not-the-software)).
+- The hardware reference does not depend on the software written against it, and never mentions the
+  H92 SDK, our firmware or our apps ([rule](docs/hardware/README.md#the-hardware-not-the-software)).
 - A finding goes into the notes first. If it changes what a user should do, update the guide too, in
   the same piece of work.

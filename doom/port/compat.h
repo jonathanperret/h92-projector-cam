@@ -1,4 +1,4 @@
-/* What the engine expects of newlib and the SDK's C library does not have. build.py puts it before each engine file. */
+/* What the engine expects of newlib and the H92 SDK's C library does not have. build.py puts it before each engine file. */
 #ifndef COMPAT_H
 #define COMPAT_H
 #include <ctype.h>

@@ -1,4 +1,4 @@
-//! The SDK's own loader: takes an app from the computer over the serial port, checks it, and starts it. For
+//! The H92 SDK's own loader: takes an app from the computer over the serial port, checks it, and starts it. For
 //! `tools/run_app.py`, which has the other half ([`usb_loader.py`](../../../../tools/usb_loader.py)). Nothing of it needs the flash.
 //!
 //! The computer asks, the camera answers, one thing at a time. Numbers have their low byte first, CRCs are those of zlib.

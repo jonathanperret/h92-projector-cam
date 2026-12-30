@@ -9,7 +9,7 @@
 //! ```
 //!
 //! A program with a menu of its own can use the parts instead: [`list`], [`draw_row`], [`start`].
-// Empty on the computer, where the SDK's unit tests are built: there is no `exec` there
+// Empty on the computer, where the H92 SDK's unit tests are built: there is no `exec` there
 #![cfg(target_os = "none")]
 #![no_std]
 extern crate alloc;

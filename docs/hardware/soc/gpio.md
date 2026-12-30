@@ -7,14 +7,14 @@ firmware is 16 * port + bit**: `IOC5` is `0x25`.
 
 | Offset | Name, for port 0 | Meaning | Known |
 |---|---|---|---|
-| port * 0x20 + 0x0 | `R_IOA_I_DATA` | Input level | *read*, *SDK* |
-| port * 0x20 + 0x4 | `R_IOA_O_DATA` | Output level | *read*, *SDK* |
-| port * 0x20 + 0x8 | `R_IOA_DIR` | Direction: 1 = output | *read*; role from the *SDK* |
-| port * 0x20 + 0xC | `R_IOA_ATT` | Attribute | *read*; role from the *SDK* |
-| port * 0x20 + 0x10 | `R_IOA_DRV` | Drive strength; the data sheet gives two currents | *read*; role from the *SDK* |
-| 0x108, 0x10C | `R_FUNPOS0`, `R_FUNPOS1` | Which peripheral uses which pins | *read*, in part; *SDK* |
-| 0x110 | `R_KEYCH` | Goes with the eight inputs of [interrupt `0x27`](interrupts.md#lines). The stock firmware has a routine that reads it, never called; nothing found writes it | *SDK* (name); *read* |
-| 0x114 | `R_GPIOCTRL` | Written by the stock firmware, role unknown | *SDK* (name) |
+| port * 0x20 + 0x0 | `R_IOA_I_DATA` | Input level | *read*, *Generalplus SDK* |
+| port * 0x20 + 0x4 | `R_IOA_O_DATA` | Output level | *read*, *Generalplus SDK* |
+| port * 0x20 + 0x8 | `R_IOA_DIR` | Direction: 1 = output | *read*; role from the *Generalplus SDK* |
+| port * 0x20 + 0xC | `R_IOA_ATT` | Attribute | *read*; role from the *Generalplus SDK* |
+| port * 0x20 + 0x10 | `R_IOA_DRV` | Drive strength; the data sheet gives two currents | *read*; role from the *Generalplus SDK* |
+| 0x108, 0x10C | `R_FUNPOS0`, `R_FUNPOS1` | Which peripheral uses which pins | *read*, in part; *Generalplus SDK* |
+| 0x110 | `R_KEYCH` | Goes with the eight inputs of [interrupt `0x27`](interrupts.md#lines). The stock firmware has a routine that reads it, never called; nothing found writes it | *Generalplus SDK* (name); *read* |
+| 0x114 | `R_GPIOCTRL` | Written by the stock firmware, role unknown | *Generalplus SDK* (name) |
 | 0x17C | | A bit for each of the same eight inputs, in a routine that is never called | *read* |
 | 0x140 | `R_SYSMONI_CTRL` | [Startup straps](boot.md#startup-straps) | *read*. The BootROM's message calls the value `IOTRAP` |
 

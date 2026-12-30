@@ -362,8 +362,8 @@ Before the last command, a failure puts back the pointer and the memory of `load
 already written in the free gap stay.
 
 All this is about the stock firmware's disk mode. If the camera shows the serial port of an app or
-the loader of the [SDK](../../sdk/README.md#a-serial-port-on-the-computer), `run_app.py` sends the
-app there instead, without the broker.
+the loader of the [H92 SDK](../../sdk/README.md#a-serial-port-on-the-computer), `run_app.py` sends
+the app there instead, without the broker.
 
 ## The screen
 
@@ -476,9 +476,9 @@ At start it goes on only if the power key is held 0.3 s after power-on, or if th
 in register `0x50` of the power unit (*read*, `0x20298`). **The alarm therefore does not switch the
 camera on**, as far as its code shows: the start of the clocks clears `0x50` and `0x40` first
 (`0x142D4` to `0x14304`), so the camera is off again after 0.4 s (*run*). The maker's driver notes
-the wake-up in a variable before it clears them (*SDK*), which this test does not use. On the
-camera nothing lit up at the time of an alarm left on (*seen*, 2026-12-30), as the code has it; whether
-the chip started at all is [open](../hardware/open-questions.md#chip).
+the wake-up in a variable before it clears them (*Generalplus SDK*), which this test does not use.
+On the camera nothing lit up at the time of an alarm left on (*seen*, 2026-12-30), as the code has
+it; whether the chip started at all is [open](../hardware/open-questions.md#chip).
 
 The watchdog is fed by the audio task (`0x6531C`, priority 1, the most urgent) at each turn of a
 loop, 50 ms apart at most (*read*, *run*). The task that answers USB commands has priority 11

@@ -7,8 +7,8 @@ the stock firmware, put back what they change, and end by themselves. None touch
 
 The code below is the part that matters; the whole is in
 [tools/ram/examples](../../tools/ram/examples), with what all of them share in
-[example.inc](../../tools/ram/examples/example.inc). Register names are the *SDK*'s
-([about them](README.md#the-sdk-of-related-chips)).
+[example.inc](../../tools/ram/examples/example.inc). Register names are the *Generalplus SDK*'s
+([about them](README.md#the-generalplus-sdk)).
 
 ## Results
 

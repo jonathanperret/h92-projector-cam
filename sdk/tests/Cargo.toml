@@ -2,7 +2,7 @@
 
 [package]
 name = "h92-app-tests"
-description = "Tests of the SDK on the computer: apps in the emulator"
+description = "Tests of the H92 SDK on the computer: apps in the emulator"
 version = "0.1.0"
 edition = "2024"
 publish = false

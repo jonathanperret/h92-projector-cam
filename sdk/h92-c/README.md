@@ -1,4 +1,4 @@
-# The SDK for programs in C
+# The H92 SDK for programs in C
 
 ```c
 #include <h92.h>

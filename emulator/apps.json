@@ -72,6 +72,6 @@
     "boot": "the first stage for the flash, no app",
     "rescue": "not finished, and made for a real flash",
     "flash-write-test": "a test for a real flash",
-    "test-apps": "only the SDK's tests run them"
+    "test-apps": "only the H92 SDK's tests run them"
   }
 }

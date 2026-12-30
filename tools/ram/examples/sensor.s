@@ -44,7 +44,7 @@
         .equ    INPUT_MASK, 0x1f        @ bits 8 and 15 belong to the USB
         .equ    INPUT_ON, 0x19          @ as the stock firmware (0x50634): on, from MIPI
         .equ    R_SYSTEM_CTRL, 0xd000000c
-        .equ    SEN_CLK, 0x2900         @ as the stock firmware (0x18F48); 11 is the SDK's SEN_48M_SEL
+        .equ    SEN_CLK, 0x2900         @ as the stock firmware (0x18F48); 11 is the Generalplus SDK's SEN_48M_SEL
         .equ    R_CSI_TG_CTRL1, 0xd0500244
         .equ    TG_CLK, 0x4800          @ as the stock firmware (0x18F74, 0x18FA8)
         .equ    MIPI, 0xd0f00000        @ bit 0 on

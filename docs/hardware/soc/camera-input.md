@@ -2,7 +2,8 @@
 
 From the image sensor to the pictures in memory: the sensor's settings go over [I2C](i2c.md), its
 pictures come over MIPI CSI, through an image processor, to a [scaler](scaler.md), which writes them
-to memory. The *SDK* has none of these blocks at these addresses, so the names are made up here.
+to memory. The *Generalplus SDK* has none of these blocks at these addresses, so the names are made
+up here.
 
 ## MIPI input
 

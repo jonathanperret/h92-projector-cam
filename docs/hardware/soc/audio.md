@@ -3,20 +3,20 @@
 ## Output
 
 `0xC00E0000`. The stock firmware sends 16-bit samples by [DMA](dma.md), request `0x0A`, to +0x4, and
-sets [timer 4](timers.md) to twice the sample rate (*read*, `0x19774`; the *SDK* does the same). So
-one sample is taken every second time timer 4 overflows (*seen*: 16000.1 samples a second with a
-preload of `0xF736`, clock / 2). The *SDK* has this block at `0xC00D0000`, with the same
-offsets and bits.
+sets [timer 4](timers.md) to twice the sample rate (*read*, `0x19774`; the *Generalplus SDK* does
+the same). So one sample is taken every second time timer 4 overflows (*seen*: 16000.1 samples a
+second with a preload of `0xF736`, clock / 2). The *Generalplus SDK* has this block at `0xC00D0000`,
+with the same offsets and bits.
 
 | Offset | Name | Meaning | Known |
 |---|---|---|---|
-| 0x0 | `R_DAC_CHA_CTRL` | Channel A: 15 queue empty, interrupt flag; 14 its enable; 13 channel on; 12 reference voltage on; 11 signed samples | *read*, meanings from the *SDK* |
-| 0x0 | | 6:0 also set by the stock firmware, 3:0 step by step up to `0xF` at start | *read*, role unknown; not in the *SDK*. For each sound it sets 3:0 to `0xF` and clears 6, and the reverse after it (*read*, *run*) |
-| 0x4 | `R_DAC_CHA_DATA` | Sample | *read*, *SDK* |
-| 0x8 | `R_DAC_CHA_FIFO` | 8 empties the queue; 15 full; 7:4 level at which its interrupt comes, 8 in the stock firmware | *read* (bit 8), *SDK* |
-| 0x20, 0x24, 0x28 | `R_DAC_CHB_CTRL`, `_DATA`, `_FIFO` | Channel B, the same. The stock firmware sets it up, but the data sheet has one output | *read*, *SDK* |
-| 0x2C | `R_DAC_PGA` | 5:0 volume, 0 to 63 (the stock firmware's Setting menu goes from 6 to 63, *run*); 8 mute, waited for until 0 after a change of bit 12 of +0x0 | *read*, *SDK* |
-| 0x3C | `R_DAC_FILTER` | Not used by the stock firmware | *SDK* |
+| 0x0 | `R_DAC_CHA_CTRL` | Channel A: 15 queue empty, interrupt flag; 14 its enable; 13 channel on; 12 reference voltage on; 11 signed samples | *read*, meanings from the *Generalplus SDK* |
+| 0x0 | | 6:0 also set by the stock firmware, 3:0 step by step up to `0xF` at start | *read*, role unknown; not in the *Generalplus SDK*. For each sound it sets 3:0 to `0xF` and clears 6, and the reverse after it (*read*, *run*) |
+| 0x4 | `R_DAC_CHA_DATA` | Sample | *read*, *Generalplus SDK* |
+| 0x8 | `R_DAC_CHA_FIFO` | 8 empties the queue; 15 full; 7:4 level at which its interrupt comes, 8 in the stock firmware | *read* (bit 8), *Generalplus SDK* |
+| 0x20, 0x24, 0x28 | `R_DAC_CHB_CTRL`, `_DATA`, `_FIFO` | Channel B, the same. The stock firmware sets it up, but the data sheet has one output | *read*, *Generalplus SDK* |
+| 0x2C | `R_DAC_PGA` | 5:0 volume, 0 to 63 (the stock firmware's Setting menu goes from 6 to 63, *run*); 8 mute, waited for until 0 after a change of bit 12 of +0x0 | *read*, *Generalplus SDK* |
+| 0x3C | `R_DAC_FILTER` | Not used by the stock firmware | *Generalplus SDK* |
 
 **Set-up, once after power-on** (*read*, `0x1927C` and `0x19494`; *run*): bit 8 of
 `R_SYSTEM_POWER_CTRL0`, probably the block's supply (*inferred*); `0x30` in `R_DAC_CHA_CTRL`, 0 in
@@ -33,7 +33,7 @@ The chip's DAC gives a differential output, `AUDP` and `AUDN` (data sheet), to t
 program **give a sound from the loudspeaker** (*seen*: heard at volume 6, and loud at volume 63):
 
 1. The volume in `R_DAC_PGA`. Bits 10 and 11 of `R_DAC_CHB_CTRL` at 1: one channel for both, set up
-   as A (*SDK*).
+   as A (*Generalplus SDK*).
 2. Timer 4: preload, then `0x2060` in its control register.
 3. `R_DAC_CHA_CTRL`: bits 3:0 to `0xF`, bit 6 to 0.
 4. The [DMA](dma.md), control `0x554D`, request `0x0A`, to +0x4; the next buffer within 1 ms of the
@@ -71,7 +71,7 @@ is in `0xD0000000+0x70`: bit 10 on, bits 9:0 = clock / (64 x rate) - 1. The stoc
 | Register | Meaning | Known |
 |---|---|---|
 | `0xD0000064`, `R_SYSTEM_POWER_CTRL0` | 8: supply, shared with the output (*inferred*) | *read* |
-| `0xC00D0040`, `R_MIC_SETUP` in the *SDK* | 4:0 = `0x17` for the microphone, `0x1B` for another input, which also sets `0x8400` | *read*; which bit does what is not known |
+| `0xC00D0040`, `R_MIC_SETUP` in the *Generalplus SDK* | 4:0 = `0x17` for the microphone, `0x1B` for another input, which also sets `0x8400` | *read*; which bit does what is not known |
 | `0xC00D0044` | 4:0 gain, probably: `0xF`, and up to `0x1F` in a branch that is never taken; 8 set with it. 11 and 14:8 have routines that nothing calls | *read*, *run*; role *inferred* |
 | `0xC0200010` | 0 on; 18 written 1, then 0: empties the queue (*inferred*). The rest is set to `0x284820` | *read*; other roles not known |
 

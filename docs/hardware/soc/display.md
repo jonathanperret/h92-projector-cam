@@ -2,31 +2,32 @@
 
 ## Display controller
 
-`0xD0500000`. It reads a picture in RAM and sends it to the panel on an 8-bit bus. The
-*SDK* has the block, `PPU`: a picture processor (sprites and text layers) and **two** screen
+`0xD0500000`. It reads a picture in RAM and sends it to the panel on an 8-bit bus. The *Generalplus
+SDK* has the block, `PPU`: a picture processor (sprites and text layers) and **two** screen
 controllers, `TFT` from +0x140 and `TFT2` from +0x2C0. The stock firmware uses the second.
 
-**This chip has no sprites and no text layers**: at the addresses of their registers in the *SDK*,
-+0x0 to +0xDC, +0x108 to +0x13C, +0x1C0 to +0x1C8 and +0x310 to +0x35C, there is nothing (*seen*, by
-[reading](#registers-that-exist); that a switch hides them is unlikely, *inferred*). Nor is there the
-first screen controller, +0x140 to +0x174. A program draws with the CPU and the [DMA](dma.md).
+**This chip has no sprites and no text layers**: at the addresses of their registers in the
+*Generalplus SDK*, +0x0 to +0xDC, +0x108 to +0x13C, +0x1C0 to +0x1C8 and +0x310 to +0x35C, there is
+nothing (*seen*, by [reading](#registers-that-exist); that a switch hides them is unlikely,
+*inferred*). Nor is there the first screen controller, +0x140 to +0x174. A program draws with the
+CPU and the [DMA](dma.md).
 
 | Offset | Name | Meaning | Known |
 |---|---|---|---|
 | 0x188 | `R_PPU_IRQ_EN` | Interrupt enable; bit 19 picture sent | *read* |
 | 0x18C | `R_PPU_IRQ_STATUS` | Interrupt status; write 1 to clear. **Bit 19: the picture has been sent** | *read*, bit 19 *seen* |
-| 0x1E0 | `R_TV_FBI_ADDR` | Address of the picture. The *SDK* gives this one to the TV output, and `R_TFT_FBI_ADDR`, +0x33C, to the screen; here it serves the screen | *seen*: a program drew there |
-| 0x1FC | `R_PPU_ENABLE` | Picture processor on and off. The stock firmware has `0x1000080` here; with 0 the controller sends zeros in place of the picture (*seen*). Which bit matters is not known | *SDK*; 0 and that value *seen* |
-| 0x2C0 | `R_TFT2_CTRL` | 0 start; **0 again at once, not when the picture is sent** (*seen*); 3:1 speed; 7:4 mode, below; 8 and 9 polarity of the sync signals (*SDK*) | bit 0 *seen*; the rest *read* |
-| 0x2C4, 0x2C8 | `R_TFT2_V_PERIOD`, `R_TFT2_VS_WIDTH` | Vertical period and sync width: `0xEF`, 2 | *read*, *SDK* |
-| 0x2CC, 0x2D0 | `R_TFT2_V_START`, `R_TFT2_V_END` | Vertical start, 1, and end | *read*, *SDK* |
-| 0x2D4, 0x2D8 | `R_TFT2_H_PERIOD`, `R_TFT2_HS_WIDTH` | Horizontal period and sync width: `0x13F`, 2 | *read*, *SDK* |
-| 0x2DC, 0x2E0 | `R_TFT2_H_START`, `R_TFT2_H_END` | Horizontal start, 1, and end | *read*, *SDK* |
-| 0x2E4 | `R_TFT2_LINE_RGB_ORDER` | Order of the colours; the stock firmware has a routine for bit 7 | *read*, *SDK* |
+| 0x1E0 | `R_TV_FBI_ADDR` | Address of the picture. The *Generalplus SDK* gives this one to the TV output, and `R_TFT_FBI_ADDR`, +0x33C, to the screen; here it serves the screen | *seen*: a program drew there |
+| 0x1FC | `R_PPU_ENABLE` | Picture processor on and off. The stock firmware has `0x1000080` here; with 0 the controller sends zeros in place of the picture (*seen*). Which bit matters is not known | *Generalplus SDK*; 0 and that value *seen* |
+| 0x2C0 | `R_TFT2_CTRL` | 0 start; **0 again at once, not when the picture is sent** (*seen*); 3:1 speed; 7:4 mode, below; 8 and 9 polarity of the sync signals (*Generalplus SDK*) | bit 0 *seen*; the rest *read* |
+| 0x2C4, 0x2C8 | `R_TFT2_V_PERIOD`, `R_TFT2_VS_WIDTH` | Vertical period and sync width: `0xEF`, 2 | *read*, *Generalplus SDK* |
+| 0x2CC, 0x2D0 | `R_TFT2_V_START`, `R_TFT2_V_END` | Vertical start, 1, and end | *read*, *Generalplus SDK* |
+| 0x2D4, 0x2D8 | `R_TFT2_H_PERIOD`, `R_TFT2_HS_WIDTH` | Horizontal period and sync width: `0x13F`, 2 | *read*, *Generalplus SDK* |
+| 0x2DC, 0x2E0 | `R_TFT2_H_START`, `R_TFT2_H_END` | Horizontal start, 1, and end | *read*, *Generalplus SDK* |
+| 0x2E4 | `R_TFT2_LINE_RGB_ORDER` | Order of the colours; the stock firmware has a routine for bit 7 | *read*, *Generalplus SDK* |
 | 0x2EC | | The command or its data. `R_TFT_MEM_BUFF_WR` in the first controller, at the same distance | *read* |
 | 0x2F0 | | The value read, 16 bits. There, `R_TFT_MEM_BUFF_RD` | *read* |
-| 0x2F4, 0x2F8, 0x2FC | | Scaling: ratios, start, source size. The *SDK* has `R_TFT2_VS_START`, `R_TFT2_VS_END`, `R_TFT2_HS_START` there: **not the same use** | *read*; roles *inferred* |
-| 0x180, 0x184 | `R_TFT_TE_CTRL`, `R_TFT_TE_HS_WIDTH` | Tearing effect (*SDK*). They read `0x2000000` and `0x14596` with the stock firmware running (*seen*) | *read*, *SDK* |
+| 0x2F4, 0x2F8, 0x2FC | | Scaling: ratios, start, source size. The *Generalplus SDK* has `R_TFT2_VS_START`, `R_TFT2_VS_END`, `R_TFT2_HS_START` there: **not the same use** | *read*; roles *inferred* |
+| 0x180, 0x184 | `R_TFT_TE_CTRL`, `R_TFT_TE_HS_WIDTH` | Tearing effect (*Generalplus SDK*). They read `0x2000000` and `0x14596` with the stock firmware running (*seen*) | *read*, *Generalplus SDK* |
 | 0x380, 0x384 | `R_RANDOM0`, `R_RANDOM1` | Random numbers of 15 bits, a new one at each read (*seen*: 26 readings of each, all different, none above `0x7FFF`). The stock firmware reads the first (`0x70F7C`) | *seen* |
 
 | Mode, 7:4 of +0x2C0 | Name | What is sent |
@@ -34,7 +35,7 @@ first screen controller, +0x140 to +0x174. A program draws with the CPU and the 
 | 0x8 | `TFT_MODE_MEM_CMD_WR` | A command |
 | 0xA | `TFT_MODE_MEM_DATA_WR` | Its data |
 | 0xB | `TFT_MODE_MEM_DATA_RD` | A read |
-| 0xC | `TFT_MODE_MEM_CONTI` | Pictures without end (*SDK*) |
+| 0xC | `TFT_MODE_MEM_CONTI` | Pictures without end (*Generalplus SDK*) |
 | 0xD | `TFT_MODE_MEM_ONCE` | One picture |
 
 The stock firmware has routines for the first two modes, `0x63FA8` (command) and `0x63FE8` (data):
@@ -118,8 +119,8 @@ as usual. To send another, wait for that bit.
 ## Image converter
 
 `0xC0240000`: the data sheet's rotation engine. It turns or mirrors a picture from one place in RAM
-to another. The *SDK* has nothing there, so the names are made up here. In the stock firmware it is
-the last stage before the display. *Seen*: all seven modes, each pixel compared
+to another. The *Generalplus SDK* has nothing there, so the names are made up here. In the stock
+firmware it is the last stage before the display. *Seen*: all seven modes, each pixel compared
 ([example](../examples.md#turn-a-picture-turned)).
 
 | Offset | Meaning | Known |

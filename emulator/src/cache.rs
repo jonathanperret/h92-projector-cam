@@ -316,7 +316,7 @@ impl Cache {
         back
     }
 
-    /// A register, or `None` if it has no model: bus accesses and hits are counted at +0x40 and +0x44 in the SDK.
+    /// A register, or `None` if it has no model: bus accesses and hits are counted at +0x40 and +0x44 in the Generalplus SDK.
     pub fn register(&self, o: u32) -> Option<u32> {
         match o {
             0 => Some(self.ctrl),
@@ -340,7 +340,7 @@ impl Cache {
             8 if go => self.act(set_of(v) * WAYS + way, v, pc, sdram),
             0xc if go => return Command::Lock(v & ADDRESS),
             0x10 => {} // the write buffer: not modelled
-            0x14 if go => self.act(set_of(v) * WAYS + way, DRAIN, pc, sdram), // SDK only
+            0x14 if go => self.act(set_of(v) * WAYS + way, DRAIN, pc, sdram), // Generalplus SDK only
             0x18 if go => {
                 for s in 0..SETS {
                     self.act(s * WAYS + way, v, pc, sdram);

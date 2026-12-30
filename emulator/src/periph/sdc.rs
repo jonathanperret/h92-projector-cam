@@ -23,7 +23,7 @@ use std::collections::VecDeque;
 
 const BUSY: u32 = 1;
 const COMMAND_OVER: u32 = 1 << 2;
-/// The timeout bit of the SDK of related chips. The stock firmware treats the three error bits alike.
+/// The timeout bit of the Generalplus SDK. The stock firmware treats the three error bits alike.
 const NO_ANSWER: u32 = 1 << 9;
 const RESPONSE: u32 = 1 << 6;
 const DATA: u32 = 1 << 7;

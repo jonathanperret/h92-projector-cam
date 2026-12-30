@@ -142,7 +142,7 @@ impl Folder {
 }
 
 /// Puts photos and videos where Album looks for them, and MP3 files where My music does; ELF and WAD files and
-/// DOOM's saved game go to `APPS`, where the SDK's launcher looks, GBA files and other saved games to `ROMS/GBA`. Album takes only names like `PHO00001.JPG` and
+/// DOOM's saved game go to `APPS`, where the H92 SDK's launcher looks, GBA files and other saved games to `ROMS/GBA`. Album takes only names like `PHO00001.JPG` and
 /// `MOV00001.AVI` (read, 0x43D34), so files with other names get the first free number. Other kinds stay in the root
 /// folder.
 pub fn placed(files: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {

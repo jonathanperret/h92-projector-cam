@@ -100,7 +100,7 @@ fn partition(card: &[u8]) -> usize {
 
 pub type Files<'a> = fatfs::FileSystem<Cursor<&'a mut [u8]>>;
 
-/// The files of a card's image, by the crate `fatfs`, a second opinion on what the SDK did.
+/// The files of a card's image, by the crate `fatfs`, a second opinion on what the H92 SDK did.
 pub fn files(card: &mut [u8]) -> Files<'_> {
     let at = partition(card);
     fatfs::FileSystem::new(Cursor::new(&mut card[at..]), fatfs::FsOptions::new()).expect("no file system")

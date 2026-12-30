@@ -395,10 +395,10 @@ fn from_the_tick(go: WayOut) -> ! {
 ///
 /// - **The stock firmware**, whole and with its USB commands unlocked: a copy of it starts from RAM, as if the power key
 ///   were held, and shows its disk, never its webcam, which takes no app. Without a card that takes 7 seconds more.
-/// - **Anything else**: the SDK's own loader. It is part of every app, and needs neither the flash nor a card. The screen
+/// - **Anything else**: the H92 SDK's own loader. It is part of every app, and needs neither the flash nor a card. The screen
 ///   says that it waits. The power key, or ten seconds without a cable, end it as an app ends.
 ///
-/// An app that the SDK's loader starts comes back to the same home as this one ([`crate::exec`]), with 0 as its state.
+/// An app that the H92 SDK's loader starts comes back to the same home as this one ([`crate::exec`]), with 0 as its state.
 pub fn restart_to_loader() -> ! {
     from_the_tick(to_loader)
 }
@@ -412,7 +412,7 @@ fn to_loader() -> ! {
     to_own_loader()
 }
 
-/// The SDK's own loader, whatever the flash holds: see [`restart_to_loader`].
+/// The H92 SDK's own loader, whatever the flash holds: see [`restart_to_loader`].
 pub fn start_own_loader() -> ! {
     from_the_tick(to_own_loader)
 }

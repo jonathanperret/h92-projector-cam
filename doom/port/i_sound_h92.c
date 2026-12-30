@@ -1,4 +1,4 @@
-/* The engine's sound hooks: eight channels of effects and the music, mixed in one stream of the SDK (h92_sound_stream).
+/* The engine's sound hooks: eight channels of effects and the music, mixed in one stream of the H92 SDK (h92_sound_stream).
  *
  * The samples are not copied: the effects and the scores are read where wad.c has put them. The effects have the rate of
  * doom1.wad, mostly 11025 a second, and wad_convert.c has made them signed. */

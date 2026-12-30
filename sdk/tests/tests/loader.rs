@@ -1,4 +1,4 @@
-//! The SDK's own loader over USB, with `tools/run_app.py` itself at the other end: a flash without the stock firmware, one app after
+//! The H92 SDK's own loader over USB, with `tools/run_app.py` itself at the other end: a flash without the stock firmware, one app after
 //! the other, and what can go wrong on the way.
 use h92_app_tests::{Camera, SECOND, built, dump, elf, stock_firmware};
 use h92emu::cardimage;
@@ -374,7 +374,7 @@ fn the_download_mode() {
 }
 
 /// The touch looks at what the flash really holds. The stock firmware as it is sold takes no app, and one that is not whole must
-/// not run: the SDK's loader comes. So it does with an empty flash.
+/// not run: the H92 SDK's loader comes. So it does with an empty flash.
 #[test]
 fn what_the_flash_holds() {
     let after = |change: fn(&mut Vec<u8>)| {
@@ -402,7 +402,7 @@ fn what_the_flash_holds() {
     assert_eq!(product(&after(|f| f.fill(0xFF))), LOADER);
 }
 
-/// The loader of the SDK beside a stock firmware that would do, for its trial on the camera
+/// The loader of the H92 SDK beside a stock firmware that would do, for its trial on the camera
 #[test]
 fn asked_for_by_name() {
     let mut m = stock_firmware();

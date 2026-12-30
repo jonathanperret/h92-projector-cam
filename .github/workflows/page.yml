@@ -1,4 +1,4 @@
-# Publishes the emulator's page with the dumps and the SDK's apps, https://code.jonathanperret.net/h92-projector-cam/,
+# Publishes the emulator's page with the dumps and the H92 SDK's apps, https://code.jonathanperret.net/h92-projector-cam/,
 # and the hardware reference beside it, in reference/
 name: Emulator page
 on:

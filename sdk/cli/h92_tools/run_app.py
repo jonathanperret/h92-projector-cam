@@ -1,13 +1,13 @@
-"""Runs an app of ours, an ELF file from the Rust SDK (sdk/), on the camera, in the place of what runs there until the next restart.
+"""Runs an app of ours, an ELF file from the H92 SDK (sdk/), on the camera, in the place of what runs there until the next restart.
 Three ways, by what the camera shows on USB:
-- the link, of the rescue program or of an app or firmware of the SDK (usb_link.py, which needs pyusb): nothing else is needed;
-- the SDK's own loader (usb_loader.py), or an app or firmware of the SDK whose serial port is on, which then makes way for the loader:
+- the link, of the rescue program or of an app or firmware of the H92 SDK (usb_link.py, which needs pyusb): nothing else is needed;
+- the H92 SDK's own loader (usb_loader.py), or an app or firmware of the H92 SDK whose serial port is on, which then makes way for the loader:
   nothing else is needed;
 - the stock firmware's disk mode, patched, with the broker running (gpbroker.py): what follows is about it.
     h92 run APP.elf --camera             load, check, start
     h92 run APP.elf --camera --look      only reads: the state of the camera and where the app would go
 In the repository also python3 tools/run_app.py APP.elf [--look], and
-    python3 tools/run_app.py --download-mode     no app: from the SDK's loader to the BootROM's USB mode, for write_flash.py
+    python3 tools/run_app.py --download-mode     no app: from the H92 SDK's loader to the BootROM's USB mode, for write_flash.py
 The app goes to the top of the largest free gap of the firmware's heap, 8 bytes a command, by tools/ram/load.s; its CRC is checked there; then load.s
 moves it to address 0 and jumps to it. Until then, any failure puts the pointer and the loader's memory back; what was written in the free
 gap stays there. Once the app runs, the camera is on USB as the app's own device, with the link: `h92 leave` ends it. Does not touch the flash: the stock firmware
@@ -107,7 +107,7 @@ def main(args):
     look='--look' in args; files=[a for a in args if a!='--look']
     if args==['--download-mode']:
         port=usb_loader.reach()
-        if not port: sys.exit("only the SDK's loader leads there, and it is not on USB. Nothing done")
+        if not port: sys.exit("only the H92 SDK's loader leads there, and it is not on USB. Nothing done")
         return usb_loader.download_mode(port)
     if len(files)!=1 or files[0].startswith('-'): sys.exit(__doc__)
     try: b=open(files[0],'rb').read(); segments,entry=parse(b)

@@ -30,14 +30,14 @@ the stock firmware running (*seen*).
 
 | Register | Name | Meaning | Known |
 |---|---|---|---|
-| `0xD0000000+0x28` | `R_SYSTEM_WATCHDOG_CTRL` | Bits 2:0 period, bit 15 on. The flash header sets `0x8005` | *read*, *SDK*; it reads `0x8005` with the stock firmware running: **the watchdog is on** (*seen*) |
-| `0xD0000000+0x2C` | `R_SYSTEM_WATCHDOG_CLEAR` | Write `0xA005` to feed it | *read*, *SDK* |
+| `0xD0000000+0x28` | `R_SYSTEM_WATCHDOG_CTRL` | Bits 2:0 period, bit 15 on. The flash header sets `0x8005` | *read*, *Generalplus SDK*; it reads `0x8005` with the stock firmware running: **the watchdog is on** (*seen*) |
+| `0xD0000000+0x2C` | `R_SYSTEM_WATCHDOG_CLEAR` | Write `0xA005` to feed it | *read*, *Generalplus SDK* |
 
 The stock firmware writes `0xA005` again and again (289 times in 400 million instructions, *run*).
 It has a routine that sets the shortest period and the on bit, then loops for ever, as one does to
 restart a chip (*read*). **A program that replaces the stock firmware must therefore feed the
-watchdog or clear bit 15**. A comment in the *SDK* gives 0.5 s for a period of 2; the stock firmware
-uses 5, whose time is not known.
+watchdog or clear bit 15**. A comment in the *Generalplus SDK* gives 0.5 s for a period of 2; the
+stock firmware uses 5, whose time is not known.
 
 Beside the stock firmware, a program called over USB need not feed it while interrupts are on: a
 more urgent task of that firmware does (`0x6531C`; *read*, *run*). 1 s without giving way does not
@@ -50,7 +50,7 @@ unlocks them: from the BootROM's USB mode the watchdog did not start without it,
 ## SDRAM
 
 `0xD0200000`. The BootROM sets the controller up (*read*, *run*). The registers
-of the *SDK*'s memory controller are not used, but the BootROM's own messages name some:
+of the *Generalplus SDK*'s memory controller are not used, but the BootROM's own messages name some:
 
 | Offset | Name | Meaning |
 |---|---|---|
@@ -65,19 +65,19 @@ The memory's supply is set in `R_SYSTEM_DDR_LDO`, `0xD0000000+0xAC`, also a name
 program loaded over USB or from the flash finds the memory running.
 
 The stock firmware writes a table of 28 words from +0x80 to +0xEC, leaving out the zeros (*read*).
-In the *SDK* these set the priority of each user of the memory, `R_MEM_M2_BUS_PRIORITY` at +0x80 to
-`R_MEM_M17_BUS_PRIORITY` at +0xBC.
+In the *Generalplus SDK* these set the priority of each user of the memory, `R_MEM_M2_BUS_PRIORITY`
+at +0x80 to `R_MEM_M17_BUS_PRIORITY` at +0xBC.
 
 ## Real-time clock
 
-`0xC0040000` (*read*, *SDK*):
+`0xC0040000` (*read*, *Generalplus SDK*):
 
 | Offset | Name | Meaning |
 |---|---|---|
 | 0x0, 0x4, 0x8 | `R_RTC_SEC`, `R_RTC_MIN`, `R_RTC_HOUR` | Seconds, minutes, hours (*seen*: 01:11:41, then 01:11:46 after 5.0 s) |
-| 0x10, 0x14, 0x18 | `R_RTC_ALARM_SEC`, `_MIN`, `_HOUR` | Alarm (*SDK*); no code of the stock firmware fills them (*read*) |
-| 0x50 | `R_RTC_CTRL` | Bit 15 clock on (*seen*: at 0 the seconds stand still), 9 hours, minutes and seconds on, 10 alarm, 8 periodic interrupt (*SDK*). With bit 9 at 0 the seconds go on all the same (*seen*). The stock firmware writes 0, then sets 15, then 9 |
-| 0x54 | `R_RTC_INT_STATUS` | Interrupt flags, write 1 to clear: bits 1, 2, 3 = a new second, minute, hour. In the *SDK* also 0 half a second, 4 day, 8 periodic, 10 alarm; the stock firmware has handlers for them, and never turns them on |
+| 0x10, 0x14, 0x18 | `R_RTC_ALARM_SEC`, `_MIN`, `_HOUR` | Alarm (*Generalplus SDK*); no code of the stock firmware fills them (*read*) |
+| 0x50 | `R_RTC_CTRL` | Bit 15 clock on (*seen*: at 0 the seconds stand still), 9 hours, minutes and seconds on, 10 alarm, 8 periodic interrupt (*Generalplus SDK*). With bit 9 at 0 the seconds go on all the same (*seen*). The stock firmware writes 0, then sets 15, then 9 |
+| 0x54 | `R_RTC_INT_STATUS` | Interrupt flags, write 1 to clear: bits 1, 2, 3 = a new second, minute, hour. In the *Generalplus SDK* also 0 half a second, 4 day, 8 periodic, 10 alarm; the stock firmware has handlers for them, and never turns them on |
 | 0x58 | `R_RTC_INT_CTRL` | Interrupt enable, same bits; the stock firmware sets `0xE` |
 | 0x5C | `R_RTC_BUSY` | Bits 14, 13 and 15 are waited on, until 0, after minutes, hours and seconds are written. After the seconds, 15 is at 1 for less than 0.1 ms (*seen*) |
 
@@ -95,23 +95,23 @@ come without the write.
 `0xC0050000`, `EXT_RTC`, is a window on 8-bit registers, among them a clock that goes on while the
 camera is off. *Seen*: after the battery had been unplugged and put back, the stock firmware's time
 counted from 0, within a minute of when the battery was put back, and a power-off in between did not
-stop it. The BootROM keeps a signature there (*read*). The block is the *SDK*'s external real-time
-clock, with the same registers in the same order, but at `0xC0090000` there; its names are in the
-driver, `drv_l1_rtc.h`. All *read*, but for what is marked:
+stop it. The BootROM keeps a signature there (*read*). The block is the *Generalplus SDK*'s external
+real-time clock, with the same registers in the same order, but at `0xC0090000` there; its names are
+in the driver, `drv_l1_rtc.h`. All *read*, but for what is marked:
 
 | Offset | Name | Meaning |
 |---|---|---|
-| 0x0 | `R_EXT_RTC_CTRL` | The BootROM and the stock firmware set bit 0: clock of the block on (*SDK*) |
+| 0x0 | `R_EXT_RTC_CTRL` | The BootROM and the stock firmware set bit 0: clock of the block on (*Generalplus SDK*) |
 | 0x4 | `R_EXT_RTC_ADDR` | Number of the register |
 | 0x8 | `R_EXT_RTC_WR_DATA` | Value to write |
 | 0xC | `R_EXT_RTC_REQ` | Command: set bit 0 to write, `0x2` to read |
 | 0x10 | `R_EXT_RTC_READY` | Bit 0: done |
 | 0x14 | `R_EXT_RTC_RD_DATA` | Value read |
-| 0x2C | | The stock firmware writes `0x20`; depends on the CPU clock in the *SDK* |
+| 0x2C | | The stock firmware writes `0x20`; depends on the CPU clock in the *Generalplus SDK* |
 
 | Register | Name | Content |
 |---|---|---|
-| `0x00` | `R_EXTRTC_CTRL` | Bit 4: busy; the stock firmware waits for 0 after writing here and to `0x10`–`0x15`, `0x40`, `0x50`, `0x60`, `0x62`–`0x66` and `0x68`. It writes `0x15` at start: count up, clock on (*SDK*) |
+| `0x00` | `R_EXTRTC_CTRL` | Bit 4: busy; the stock firmware waits for 0 after writing here and to `0x10`–`0x15`, `0x40`, `0x50`, `0x60`, `0x62`–`0x66` and `0x68`. It writes `0x15` at start: count up, clock on (*Generalplus SDK*) |
 | `0x02` | `R_EXTRTC_RELIABLE` | The stock firmware writes `0x15` if it finds another value |
 | `0x02`, `0x04`, `0x05`, `0x06` | | If all four are 0, the BootROM takes this for a first start and writes the signature `0xA5`, `0x12`, `0x34`, `0x56` |
 | `0x03` | `R_EXTRTC_LVR` | Written by the stock firmware; the name suggests a low-voltage reset (*inferred*) |
@@ -119,9 +119,9 @@ driver, `drv_l1_rtc.h`. All *read*, but for what is marked:
 | `0x10`–`0x15` | `R_EXTRTC_LOAD_TIME0` to `5` | New value of the counter, lowest byte first. Read, they give the counter itself (*seen*) |
 | `0x21`–`0x25` | `R_EXTRTC_ALARM0` to `4` | Alarm: bits 47:8 of the counter's value, lowest byte first. **It does not come at that very moment** (*seen*): set 0.25 s ahead, it came after 0.03, 0.09 and 0.11 s, and once not within 0.4 s. So fewer bits are probably compared (*inferred*). One set 2 s in the past did not come |
 | `0x30`–`0x35` | `R_EXTRTC_TIME0` to `5` | The counter, 48 bits, 32768 a second, lowest byte first |
-| `0x40` | `R_EXTRTC_INT_STATUS` | Bit 1 alarm; 0 second and 2 wake-up (*SDK*). **Write 0 to clear bit 1; a 1 leaves it** (*seen*) |
+| `0x40` | `R_EXTRTC_INT_STATUS` | Bit 1 alarm; 0 second and 2 wake-up (*Generalplus SDK*). **Write 0 to clear bit 1; a 1 leaves it** (*seen*) |
 | `0x50` | `R_EXTRTC_INT_ENABLE` | Same bits. With an alarm set, the stock firmware sets bit 2 too before it switches off; its start writes 0 |
-| `0x60` | `R_EXTRTC_PWM_CTRL` | Written by the stock firmware; two PWM outputs in the *SDK*, with periods and preloads at `0x62` to `0x69` |
+| `0x60` | `R_EXTRTC_PWM_CTRL` | Written by the stock firmware; two PWM outputs in the *Generalplus SDK*, with periods and preloads at `0x62` to `0x69` |
 
 Interrupt line `0x23`.
 
@@ -159,9 +159,10 @@ The stock firmware packs the days since then in 12 bits (*read*, `0x70EF8`), so 
 ## Switching off, and on again
 
 `R_SYSTEM_POWER_CTRL0`, `0xD0000000+0x64`: bit 0 is the 3.3 V regulator that supplies the camera
-(*SDK*: `sys_ldo33_off`; the stock firmware's way off fits, *read*, `0x98634`). To switch off, clear
-it. With a charger in, or the power key held, the chip goes on running (*inferred*: the stock
-firmware provides for it): the program must then wait, or restart it with the [watchdog](#watchdog).
+(*Generalplus SDK*: `sys_ldo33_off`; the stock firmware's way off fits, *read*, `0x98634`). To
+switch off, clear it. With a charger in, or the power key held, the chip goes on running
+(*inferred*: the stock firmware provides for it): the program must then wait, or restart it with the
+[watchdog](#watchdog).
 
 An alarm of the power unit, enabled in its register `0x50`, may start the chip (a *guess*).
 Tried with [wake](../examples.md#wake-an-alarm-left-on), nothing lit up at the alarm's time (*seen*),
@@ -175,14 +176,14 @@ on](../../notes/firmware.md#switching-off-and-on)).
 sets up the panel and the display controller but not these bits has a lit, blank screen; with `0xC0`
 there, the same program shows its pictures. The stock firmware sets both before its first picture
 (*read*, `0x63F6C` and `0xDF68`), and leaves them on, so a program started after it never sees the
-difference. What each does alone is not known. The register is not in the *SDK*.
+difference. What each does alone is not known. The register is not in the *Generalplus SDK*.
 
 **In the emulator**: without both bits the pictures are blank (a *guess* for one bit alone).
 
 ## Power inputs
 
-`R_SYSTEM_POWER_CTRL1`, `0xD0000000+0x68`, read only (*read*; roles of bits 0 and 1 from the *SDK*,
-two power keys; bit 2 *inferred*):
+`R_SYSTEM_POWER_CTRL1`, `0xD0000000+0x68`, read only (*read*; roles of bits 0 and 1 from the
+*Generalplus SDK*, two power keys; bit 2 *inferred*):
 
 | Bit | Meaning |
 |---|---|
@@ -212,25 +213,25 @@ line is known by bits 29:4 of its address (*read*), so an address from 0 and the
 | Internal RAM | No: the 64th read of a word is as slow as the first (*seen*) |
 | Registers | No: the counters below do not count them (*seen* for a timer's) |
 
-Registers at `0xFF000000` (*read*, with the *SDK*'s names and bits, which the stock firmware's
-values fit):
+Registers at `0xFF000000` (*read*, with the *Generalplus SDK*'s names and bits, which the stock
+firmware's values fit):
 
 | Offset | Name | Meaning |
 |---|---|---|
 | 0x0 | `R_CACHE_CTRL` | 0 cache on, 1 write buffer on, 2 [write back](#write-back-and-lockdown). It reads 3 with the stock firmware running (*seen*) |
-| 0x4 | `R_CACHE_CFG` | 2 opens the tags at `0xF7000000`; 0 bursts, not with write back; 1 single accesses (*SDK*) |
-| 0x8 | `R_CACHE_INVALID_LINE` | Command on a line: 31 go, 11:4 line, 3:2 way, 1 write it back to memory (*drain* in the *SDK*), 0 invalidate it |
+| 0x4 | `R_CACHE_CFG` | 2 opens the tags at `0xF7000000`; 0 bursts, not with write back; 1 single accesses (*Generalplus SDK*) |
+| 0x8 | `R_CACHE_INVALID_LINE` | Command on a line: 31 go, 11:4 line, 3:2 way, 1 write it back to memory (*drain* in the *Generalplus SDK*), 0 invalidate it |
 | 0xC | `R_CACHE_LOCKDOWN` | 31 [keep the line](#write-back-and-lockdown) of the address in 29:4, 3:2 way. No code of the stock firmware calls the routine that does it, `0x17DB8` (*read*) |
 | 0x10 | `R_CACHE_DRAIN_WRITE_BUFFER` | Write 1 to drain the write buffer |
-| 0x14 | `R_CACHE_DRAIN_LINE` | *SDK* only: as +0x8 with bit 1 |
+| 0x14 | `R_CACHE_DRAIN_LINE` | *Generalplus SDK* only: as +0x8 with bit 1 |
 | 0x18 | `R_CACHE_INVALID_BANK` | As +0x8, for a whole way |
-| 0x1C, 0x20 | `R_CACHE_INVALID_RANGE_SEZE`, `_ADDR` | The same for a range of addresses (*SDK*; spelt so): size, then bit 31, 29:4 address, 1 and 0 as in +0x8 |
-| 0x40, 0x44 | `R_CACHE_ACCESS_COUNT`, `R_CACHE_HIT_COUNT` | Fetches, reads and writes through the cache, and those that hit (*seen*, below); names from the *SDK* |
+| 0x1C, 0x20 | `R_CACHE_INVALID_RANGE_SEZE`, `_ADDR` | The same for a range of addresses (*Generalplus SDK*; spelt so): size, then bit 31, 29:4 address, 1 and 0 as in +0x8 |
+| 0x40, 0x44 | `R_CACHE_ACCESS_COUNT`, `R_CACHE_HIT_COUNT` | Fetches, reads and writes through the cache, and those that hit (*seen*, below); names from the *Generalplus SDK* |
 
 **Tags**, while bit 2 of +0x4 is 1: a word for each line at `0xF7000000` + way x `0x100000` + bits
 11:4 of the address. Bits 17:0 are bits 29:12 of the address, 18 locked, 19 valid (*read*; the
-*SDK*'s chips, with half the cache, have one more bit of address and these two one place higher).
-With one line in the set, way 0 read `0x807F8`, as expected (*seen*).
+*Generalplus SDK*'s chips, with half the cache, have one more bit of address and these two one place
+higher). With one line in the set, way 0 read `0x807F8`, as expected (*seen*).
 
 **The tag of an invalid way is neither 0 nor that of the line it held**: after an invalidation of
 all four ways, the 1007 or 1008 lines still invalid all read `0x7FE`, the page of the program, with

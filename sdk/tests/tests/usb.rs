@@ -19,7 +19,7 @@ const fn lines(dtr: u8) -> [u8; 6] {
 
 /// The stock firmware up to its home menu, with an empty card
 fn stock(mut m: Machine) -> Camera {
-    // As on the camera since its USB commands were unlocked: otherwise the SDK's own loader comes in its place
+    // As on the camera since its USB commands were unlocked: otherwise the H92 SDK's own loader comes in its place
     patch_usb_unlock(&mut m.bus.per.flash.data).unwrap();
     m.bus.per.sdc.card = Some(Card::new(cardimage::with_files(&[]).unwrap()));
     m.power_key(true);

@@ -1,8 +1,8 @@
 # Our own software: what is to be tested, and with what
 
-The [hardware reference](../hardware/README.md#the-hardware-not-the-software) does not mention our
-SDK, firmware and apps. What concerns them and was there is here. Words like *seen* and *run* mean
-[what they mean there](../hardware/README.md#how-far-to-trust-it).
+The [hardware reference](../hardware/README.md#the-hardware-not-the-software) does not mention the
+H92 SDK, our firmware and our apps. What concerns them and was there is here. Words like *seen* and
+*run* mean [what they mean there](../hardware/README.md#how-far-to-trust-it).
 
 ## Open questions
 
@@ -17,11 +17,11 @@ SDK, firmware and apps. What concerns them and was there is here. Words like *se
 | Why were five folders of a card's root folder gone after programs of ours had written to it? | Those writes damaged another folder ([sd](../hardware/soc/sd.md#sequences)); none was meant for the root folder. The stock firmware makes the folders again when they are missing. The cause is not known | On a computer: list the root folder and run `fsck_msdos -n` after each program that writes |
 | Does our flash driver read the ID and the unique number, and does the window at `0xB0000000` still work after it? | [spi-flash](../hardware/soc/spi-flash.md): it follows the stock firmware, *run* only | RAM: the app [flash](../../sdk/test-apps/src/bin/flash.rs), which only reads; compare with the numbers on [its page](../hardware/camera/flash.md) |
 | Does one app start another, and does it come back? | *Run* only: [exec.rs](../../sdk/h92/src/exec.rs) switches the cache off, copies the program to address 0, forgets the cache's lines and jumps | RAM: the [launcher](../../sdk/README.md#the-launcher) with two apps on a card; each ended by returning, by a panic, by the power key |
-| Does the SDK's `Writer` erase and program the flash from an app? Is the window right just after, with and without forgetting the cache? | [spi-flash](../hardware/soc/spi-flash.md): the steps were *seen* to work from the BootROM and in disk mode; the driver is *run* only | RAM, **with the owner's go-ahead for this write**: [flash-write-test](../../sdk/flash-write-test/src/main.rs) uses the blank sector `0x7FC000` alone, asks for OK first, and leaves it blank |
-| Does the SDK's own loader work, and does a computer find its port? | *run* only; the search for the port on a Mac is tried on made-up data | RAM: the `usb_serial` example, sent through the stock firmware's disk; its check mark key brings this loader whatever the flash holds. Then [run_app.py](../../tools/run_app.py) with the example again, twice, and once with the cable pulled out half-way |
+| Does the H92 SDK's `Writer` erase and program the flash from an app? Is the window right just after, with and without forgetting the cache? | [spi-flash](../hardware/soc/spi-flash.md): the steps were *seen* to work from the BootROM and in disk mode; the driver is *run* only | RAM, **with the owner's go-ahead for this write**: [flash-write-test](../../sdk/flash-write-test/src/main.rs) uses the blank sector `0x7FC000` alone, asks for OK first, and leaves it blank |
+| Does the H92 SDK's own loader work, and does a computer find its port? | *run* only; the search for the port on a Mac is tried on made-up data | RAM: the `usb_serial` example, sent through the stock firmware's disk; its check mark key brings this loader whatever the flash holds. Then [run_app.py](../../tools/run_app.py) with the example again, twice, and once with the cable pulled out half-way |
 | Do our programs erase, program and read the flash rightly with the divider that the BootROM leaves, 6? | They leave it as it is (*read*). All that ran from RAM had the stock firmware's 11. The BootROM itself copies the stock firmware with 6, and works in USB mode with 7 (*read*, `0x33F4`) | After the trial or the installation: `rescue.py save` from a cold start, equal to the file; a version written by `rescue.py write` |
 | How fast are long control requests, and does a refused one leave the next one alone? | *Seen* at full speed, with `sdk/rescue`: answers of 4096 bytes, 8 MiB in 17.4 s, all as the flash holds it; requests of 4096 bytes, an app of 112800 bytes in 0.3 s. After a refused one: *run* only ([the link](usb-composite.md)) | RAM: the `remote` example, then [remote.py](../../tools/remote.py) `rate`, and `shot a.png shot b.png` |
-| Why did the camera go off when a program itself started the stock firmware's disk, with interrupts on? | *Seen* twice: the app `to_disk`, started by the rescue program, and the Game Boy Advance app at the end in its menu; the device left USB, and nothing came within 30 s. After the first, the screen and the light were out a minute later. *Seen* to work each time, twice with that same Game Boy Advance app: the same routine when the computer asks for it. The one difference found: the computer's request is served in the interrupt of the tick; after a call from the main program the interrupts went on, and used the USB controller hundreds of times with its transceiver off (*run*). That this stops the chip, until the watchdog resets it and the stock firmware switches off, is a *guess*; the emulator lets such an access pass. The SDK now goes through the tick in both cases, and the disk came three times of three, after 7 s (*seen*, with [leaves](../../sdk/test-apps/src/bin/leaves.rs), the third time started by the rescue program). So the calling context matters; the cause itself stays a guess | RAM, with somebody at the camera: read `0xD1100080` with bits 8 and 15 of `0xD0000008` at 1 |
+| Why did the camera go off when a program itself started the stock firmware's disk, with interrupts on? | *Seen* twice: the app `to_disk`, started by the rescue program, and the Game Boy Advance app at the end in its menu; the device left USB, and nothing came within 30 s. After the first, the screen and the light were out a minute later. *Seen* to work each time, twice with that same Game Boy Advance app: the same routine when the computer asks for it. The one difference found: the computer's request is served in the interrupt of the tick; after a call from the main program the interrupts went on, and used the USB controller hundreds of times with its transceiver off (*run*). That this stops the chip, until the watchdog resets it and the stock firmware switches off, is a *guess*; the emulator lets such an access pass. The H92 SDK now goes through the tick in both cases, and the disk came three times of three, after 7 s (*seen*, with [leaves](../../sdk/test-apps/src/bin/leaves.rs), the third time started by the rescue program). So the calling context matters; the cause itself stays a guess | RAM, with somebody at the camera: read `0xD1100080` with bits 8 and 15 of `0xD0000008` at 1 |
 
 ## Which of our programs answers a question of the reference
 
@@ -29,7 +29,7 @@ For the [open questions](../hardware/open-questions.md) about the hardware:
 
 | Question about | Program |
 |---|---|
-| Microphone, free timers, I2C, the power unit's clock | The app `check` of the [SDK](../../sdk/README.md); the example `clock` can set the clock |
+| Microphone, free timers, I2C, the power unit's clock | The app `check` of the [H92 SDK](../../sdk/README.md); the example `clock` can set the clock |
 | Codec, scalers, pictures a second, 1280 x 720, white balance | [check_pictures](../../sdk/h92/examples/check_pictures.rs); for 1280 x 720 also the key Right in [viewfinder](../../sdk/h92/examples/viewfinder.rs) |
 | Sensor, codec, microphone and card at once | [Our firmware](../../sdk/firmware/README.md): a minute on the card. It prints the length and the sound samples lost; `ffprobe` tells the rate. Then its album plays the file |
 | Floating-point co-processor | [float_unit](../../sdk/h92/examples/float_unit.rs), which shows the values or "undefined" |
@@ -46,18 +46,18 @@ For the [open questions](../hardware/open-questions.md) about the hardware:
   looks for one before it empties the queue. It leaves endpoint 0 on after a packet, unlike the
   stock firmware. The disk counts on getting all the data asked for, and on the computer's reset if
   not.
-- **Image converter**: the SDK insists on pictures that start at a multiple of 64.
-- **Display**: the SDK gives it a new address between two pictures.
+- **Image converter**: the H92 SDK insists on pictures that start at a multiple of 64.
+- **Display**: the H92 SDK gives it a new address between two pictures.
 - **Memory card**: [sdc.rs](../../sdk/gpcv2247f/src/sdc.rs) follows
   [the sequences](../hardware/soc/sd.md#sequences). The file system also reads back each block of
   its own that it writes, and writes it again if it is wrong.
 - **Restart to the stock firmware's disk**: `CHANGES` in [rt.rs](../../sdk/h92/src/rt.rs) has
-  [the words](../hardware/soc/usb.md#words-of-the-restart). The SDK does not silence the sound.
+  [the words](../hardware/soc/usb.md#words-of-the-restart). The H92 SDK does not silence the sound.
   Without the stock firmware in the flash it brings a loader of its own.
 - **Image sensor**: [camera_writes.py](../../tools/camera_writes.py) makes
-  [the SDK's table](../../sdk/h92/src/sensor/stock.rs) of the stock firmware's writes.
+  [the H92 SDK's table](../../sdk/h92/src/sensor/stock.rs) of the stock firmware's writes.
 
-## How the SDK reads them
+## How the H92 SDK reads them
 
 [keys.rs](../../sdk/h92/src/keys.rs) looks at the input every 4 ms. A look is the median of 5
 readings, and of 15 above 3550. Three looks must agree, within 8 near the shutter, else 20. Four

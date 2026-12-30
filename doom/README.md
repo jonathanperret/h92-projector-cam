@@ -2,7 +2,7 @@
 
 The first episode of DOOM on the camera and its projector: 320 x 240 pixels, up to 35 pictures a
 second (the game's own pace), with sound effects and music. It is
-[GBADoom](https://github.com/doomhack/GBADoom) on the camera's [SDK for C](../sdk/h92-c).
+[GBADoom](https://github.com/doomhack/GBADoom) on the [H92 SDK for C](../sdk/h92-c).
 
 ⚠️ **A build older than commit `05d5df1` damages the card when it saves a game**, and files can be
 lost. Build again, and replace the app on your card.
@@ -17,7 +17,8 @@ The game's data is the shareware's, in **version 1.9**: [shareware/doom1.wad](sh
 full version.
 
 Build the game and copy both files to the card, in this computer's card reader, from the
-repository's main folder. It takes what the SDK for C takes; `/Volumes/CARD` is the card's folder:
+repository's main folder. It takes what the H92 SDK for C takes; `/Volumes/CARD` is the card's
+folder:
 
 ```sh
 python3 doom/build.py
@@ -65,10 +66,10 @@ place on the map: it starts at the map's beginning.
 **All of this folder but [shareware](shareware) is under the GNU General Public License, version 2
 or later**: [LICENSE](LICENSE). The MIT licence of the rest of the repository does not apply here.
 
-**A built DOOM**, `doom.elf`, holds this folder's code and the SDK's. The SDK's code is under the
-MIT licence, which allows this, but the file as a whole is under the GPL. Who gives it to others
-must also give, or offer, the complete source code it was built from, this folder and the SDK,
-under the GPL's terms, and keep the licence notices of both.
+**A built DOOM**, `doom.elf`, holds this folder's code and the H92 SDK's. The H92 SDK's code is
+under the MIT licence, which allows this, but the file as a whole is under the GPL. Who gives it to
+others must also give, or offer, the complete source code it was built from, this folder and the H92
+SDK, under the GPL's terms, and keep the licence notices of both.
 
 **The data** in [shareware](shareware) is id Software's and is under neither licence:
 [its terms](shareware/README.md). Do not change it, and do not add anything made from it.
@@ -82,8 +83,8 @@ under the GPL's terms, and keep the licence notices of both.
 
 - [port/wad.c](port/wad.c) reads from the card what a map needs, and converts it; between two maps
   the old one's data goes.
-- [port/i_sound_h92.c](port/i_sound_h92.c) mixes eight effects and the music, played by an
-  imitation of the FM sound chip with the instruments of `doom1.wad`, in the SDK's sound interrupt.
+- [port/i_sound_h92.c](port/i_sound_h92.c) mixes eight effects and the music, played by an imitation
+  of the FM sound chip with the instruments of `doom1.wad`, in the H92 SDK's sound interrupt.
 - Drawing calls `plat_poll` on its way: the keys must be looked at every few milliseconds.
 - `python3 doom/test.py doom/shareware/doom1.wad` tries every key in the emulator, and opens a door;
   with `--tour` the game plays all nine maps by itself; `--wide` tests that version.

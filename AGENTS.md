@@ -19,16 +19,16 @@ Start with [README.md](README.md), then [docs/notes/next-steps.md](docs/notes/ne
 - The [hardware reference](docs/hardware/README.md) holds what is known of the chip and the board.
   What the stock firmware does with them is mentioned there only in passing, and always clearly as
   the stock firmware's; the rest goes into [docs/notes/firmware.md](docs/notes/firmware.md). **It
-  never mentions the software written against it**, our SDK, firmware and apps
+  never mentions the software written against it**, the H92 SDK, our firmware and apps
   ([rule](docs/hardware/README.md#the-hardware-not-the-software)): that goes with the software, or
   into [docs/notes/our-software.md](docs/notes/our-software.md). **Keep it in sync with the
   emulator, always**: a hardware fact learned or corrected goes into both in the same piece of work.
   **Check every unknown on the camera itself**: a run in the emulator proves nothing about the
   hardware. List it in [open-questions.md](docs/hardware/open-questions.md) with its test until that
   is done.
-- Name registers as existing documentation does (data sheet, the vendor's SDK) whenever it has a name;
-  [how](docs/hardware/README.md#how-things-are-written). Ours only otherwise. Write hexadecimal
-  numbers with `0x`, always.
+- Name registers as existing documentation does (data sheet, the Generalplus SDK) whenever it has a
+  name; [how](docs/hardware/README.md#how-things-are-written). Ours only otherwise. Write
+  hexadecimal numbers with `0x`, always.
 - **One session at a time has the camera.** Before any USB contact with it, its card's disk
   included, take your turn with `tools/camqueue/camqueue.py`, and give it back after; no other tool
   checks. How: [tools/camqueue/README.md](tools/camqueue/README.md).
@@ -46,5 +46,8 @@ Start with [README.md](README.md), then [docs/notes/next-steps.md](docs/notes/ne
 - Before a push run `tools/check.py`, not the whole suites:
   [they run on GitHub afterwards](CONTRIBUTING.md#tests), and hold nothing up.
 - Write "the stock firmware", never only "the firmware", for the one the camera is sold with.
+- Never write only "the SDK", in documents, comments, messages or answers: say whose. **The H92 SDK**
+  is ours, in [sdk/](sdk/README.md); **the Generalplus SDK** is the chip maker's
+  ([about it](docs/hardware/README.md#the-generalplus-sdk)).
 - Write in neutral, standard technical terms. Lines are at most 100 columns, but for tables and
   links.

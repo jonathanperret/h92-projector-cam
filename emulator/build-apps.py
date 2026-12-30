@@ -4,7 +4,7 @@
     python3 emulator/build-apps.py --check    only compares apps.json with the programs of ../sdk
 
 apps.json, beside this script, holds the list: groups, titles, a line for each app. An app without a title there has
-its own, from h92::about!. Every program of the SDK must be in the list or, with the reason, in its "left_out": else
+its own, from h92::about!. Every program of the H92 SDK must be in the list or, with the reason, in its "left_out": else
 nothing is built.
 web/apps/ then holds NAME.elf without what only a debugger needs, DOOM's data, list.json for the page, and LICENSES.txt.
 Needs rustup and clang, no Python package."""
@@ -48,9 +48,9 @@ def compare(listed,found):
         wrong+=['%s: twice in the list'%n for n in sorted(set(names)) if names.count(n)>1]
     inside={a['from'] for a in apps}
     wrong+=['%s: not in the list'%n for n,p in sorted(found.items()) if n not in inside and p not in left]
-    wrong+=['%s: in the list, but not in the SDK'%n for n in sorted(inside-set(found))]
+    wrong+=['%s: in the list, but not in the H92 SDK'%n for n in sorted(inside-set(found))]
     wrong+=['%s: both in the list and left out'%n for n in sorted(inside&set(found)) if found[n] in left]
-    wrong+=['%s: left out, but not in the SDK'%n for n in sorted(set(left)-set(found.values()))]
+    wrong+=['%s: left out, but not in the H92 SDK'%n for n in sorted(set(left)-set(found.values()))]
     return wrong
 
 def no_paths(meta):
@@ -63,7 +63,7 @@ def build(apps,found,meta):
     """Builds the programs; the path of each, by its "from"."""
     c.ENV['CARGO_TARGET_%s_RUSTFLAGS'%TRIPLE.upper().replace('-','_')]=no_paths(meta)
     release=SDK+'/target/'+TRIPLE+'/release/'
-    # Each package by itself: a feature that one asks of the SDK, such as writing to the flash, is not for the others
+    # Each package by itself: a feature that one asks of the H92 SDK, such as writing to the flash, is not for the others
     for package in dict.fromkeys(found[a['from']] for a in apps if a['from'].startswith(('sdk:','example:'))):
         subprocess.run(['cargo','build','--release','--locked','-p',package,'--bins','--examples',
                         '--target-dir',SDK+'/target'],cwd=SDK,env=c.ENV,check=True)

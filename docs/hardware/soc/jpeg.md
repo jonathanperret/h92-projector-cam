@@ -2,10 +2,10 @@
 
 Two copies of one block, numbered as in the stock firmware's driver: `CODEC0`, `0xD0700000`,
 interrupt line `0x37`, and `CODEC1`, `0xD0400000`, line `0x34` (*read*). It does the compressed data
-only: the program reads or writes the file's headers and gives it the tables. The *SDK* has one such
-block, `JPG`, at `0xD0700000`; the names below are its, and fit what the stock firmware does. All
-*read* in the stock firmware's driver; decompression is also *run*, with pictures that come out
-right.
+only: the program reads or writes the file's headers and gives it the tables. The *Generalplus SDK*
+has one such block, `JPG`, at `0xD0700000`; the names below are its, and fit what the stock firmware
+does. All *read* in the stock firmware's driver; decompression is also *run*, with pictures that
+come out right.
 
 | Offset | Name | Meaning |
 |---|---|---|
@@ -16,7 +16,7 @@ right.
 | 0x12C4, 0x12CC | `R_JPG_HSIZE`, `R_JPG_VSIZE` | Width, height, 13 bits |
 | 0x12D8, 0x12E0 | `R_JPG_EXTENDED_HSIZE`, `_VSIZE` | The same rounded up to whole MCUs; read only |
 | 0x2380, 0x2384, 0x2388 | `R_JPG_Y_FRAME_ADDR`, `_U_`, `_V_` | Pictures: Y or packed pixels, Cb, Cr |
-| 0x238C | `R_JPG_READ_CTRL` | 23:0 length of an input part; 31 the input comes in parts. The stock firmware always sets 30 with it (`0x56B60`, `0x57480`); in the *SDK* it marks a later part. It gives photos of 3000 pixels or more across in parts of 32 KiB (*run*) |
+| 0x238C | `R_JPG_READ_CTRL` | 23:0 length of an input part; 31 the input comes in parts. The stock firmware always sets 30 with it (`0x56B60`, `0x57480`); in the *Generalplus SDK* it marks a later part. It gives photos of 3000 pixels or more across in parts of 32 KiB (*run*) |
 | 0x2390 to 0x239C | `R_JPG_CLIP_START_X`, `_START_Y`, `_WIDTH`, `_HEIGHT` | Part of the picture to put out |
 | 0x23C0 | `R_JPG_CTRL` | Control, below |
 | 0x23C4 | `R_JPG_VLC_TOTAL_LEN` | Greatest length of the compressed data, 26 bits |
@@ -24,7 +24,7 @@ right.
 | 0x23D0 | | Bit 18: the pixels to compress, packed 4:2:0, are enlarged 1.5 times each way, to the size at +0x12C4; 15:0 their width before (*read*, `0x55D18`; *run*: 1080P videos, 960x32 to 1440x48 at a time) |
 | 0x23D4 | `R_JPG_RING_FIFO` | 0, or 9, 1, 3, 5, 7: decoded pixels go to a ring of two halves of 16, 32, 64, 128 or 256 lines |
 | 0x23D8 | `R_JPG_IMAGE_SIZE` | Written with the size of the pixels in bytes |
-| 0x23DC | `R_JPG_RESET` | Bit 4 stop: the driver sets it and waits until it is 0; then it writes 3, reset (*SDK*), and 0 |
+| 0x23DC | `R_JPG_RESET` | Bit 4 stop: the driver sets it and waits until it is 0; then it writes 3, reset (*Generalplus SDK*), and 0 |
 | 0x23E0 | `R_JPG_INT_CTRL` | Interrupt enable, bits as below |
 | 0x23E4 | `R_JPG_INT_FLAG` | Flags, write 1 to clear: 0 compressed, 1 decompressed, 2 a half of the ring is full (none for the last), 3 an input part is used up, 6 the buffer for compressed data is full |
 | 0x23F4 | `R_JPG_ENCODE_VLC_CNT` | Length of the compressed data |
@@ -34,7 +34,7 @@ right.
 | 0, 1 | Compress, decompress. They stay set at the end; the driver takes the flags only while one is set |
 | 3 | Only the part of the picture given at +0x2390 |
 | 9:4, but 7 | Sampling, below |
-| 7 | Pixels in the *SDK*'s `GP420`, format 6 of the [scalers](scaler.md#pixel-formats) |
+| 7 | Pixels in the *Generalplus SDK*'s `GP420`, format 6 of the [scalers](scaler.md#pixel-formats) |
 | 12 | Set with each start (*run*); role unknown |
 | 13 and 26 | Decoded pixels as YUYV |
 | 14 | Pixels to compress as YUYV |

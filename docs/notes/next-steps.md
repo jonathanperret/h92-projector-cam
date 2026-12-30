@@ -94,7 +94,7 @@ the order that costs least:
 State on 2026-12-30: [prepared](../../sdk/firmware/README.md#in-the-flash), tried in the emulator
 only. Nothing of it has been written to a camera. In this order:
 
-1. The BootROM's USB mode from a program must work on the camera: the SDK's example
+1. The BootROM's USB mode from a program must work on the camera: the H92 SDK's example
    [download_mode](../../sdk/h92/examples/download_mode.rs). The earlier way failed twice (*seen*).
 2. The [rescue program](../../sdk/README.md#the-rescue-program), from RAM beside the stock firmware:
    its screen, `status`, `save`, `disk` and `run` work (*seen*).

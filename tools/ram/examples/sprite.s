@@ -96,7 +96,7 @@ example:
         str     r0, [r4, #TAR_ADDR]
         mov     r0, #W * H
         str     r0, [r4, #TX_COUNT]
-        ldr     r1, =0x1109                     @ halfwords one by one, interrupt, start: as the SDK's dma_buffer_copy
+        ldr     r1, =0x1109                     @ halfwords one by one, interrupt, start: as the Generalplus SDK's dma_buffer_copy
         cmp     r6, #3
         orreq   r1, r1, #0x80                   @ the source stays
         ldr     r2, =TIMERD_UPCOUNT

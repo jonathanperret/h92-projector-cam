@@ -1,8 +1,8 @@
 # Memory card
 
-`0xC0260000` (*read*, *run*). The *SDK* has this block at `0xC00A0000`, with the same offsets and
-bits. The meanings of bits 3, 4, 5, 8, 9 and 13 of the status, and 9, 10 and 12 of the control, are
-the *SDK*'s. `CMMAND` is spelt so there.
+`0xC0260000` (*read*, *run*). The *Generalplus SDK* has this block at `0xC00A0000`, with the same
+offsets and bits. The meanings of bits 3, 4, 5, 8, 9 and 13 of the status, and 9, 10 and 12 of the
+control, are the *Generalplus SDK*'s. `CMMAND` is spelt so there.
 
 | Offset | Name | Meaning |
 |---|---|---|
@@ -14,17 +14,17 @@ the *SDK*'s. `CMMAND` is spelt so there.
 | 0x14 | `R_SDC_STATUS` | Write 1 to clear. 0 controller busy; 1 card busy, up to date only after clocks were sent (command bit 11); 2 command over; 3 data over; 4 wrong number in the response; 5 wrong check code in it; 6 response waiting; 7 data waiting; 8 room for data; 9 no answer in time; 10 wrong check code of the data; 13 interrupt from an SDIO card |
 | 0x18 | `R_SDC_CTRL` | 7:0 clock divisor, 8 four data wires, 9 DMA, 10 SDIO interrupt, 11 on, 12 clocks when idle, 27:16 block length |
 | 0x1C | `R_SDC_INTEN` | Interrupt enable; the stock firmware does not use it |
-| 0x24, 0x28 | | Set to 3, and to 100000 / (65536 / clock in MHz), 219 at 144 MHz, at start; role unknown, not in the *SDK* |
+| 0x24, 0x28 | | Set to 3, and to 100000 / (65536 / clock in MHz), 219 at 144 MHz, at start; role unknown, not in the *Generalplus SDK* |
 
 The stock firmware treats errors 4, 5 and 9 alike. It waits for bit 8 at the end of a transfer, and
 does not look at bit 3. DMA request `0x18` serves both directions.
 
 **Pins** (*read*, `0x11D14`, `0x120C4`). `R_FUNPOS0` bits 24:21 choose them. The stock firmware sets
-the field to 8, bit 24, which the *SDK* calls `SDC1_IOD10_IOD11_IOC13_IOD13_IOC14_IOC15`, and sets
-up three pins: `IOD10` and `IOD13` as inputs with their output bit 1 (command and data, *inferred*;
-which is which is not known), `IOD11` with direction 0 and attribute 1 (clock, *inferred*: the
-*SDK* leaves this one alone without a pull-up). It only notes the numbers of `IOC13` to `IOC15`, the
-other data wires.
+the field to 8, bit 24, which the *Generalplus SDK* calls
+`SDC1_IOD10_IOD11_IOC13_IOD13_IOC14_IOC15`, and sets up three pins: `IOD10` and `IOD13` as inputs
+with their output bit 1 (command and data, *inferred*; which is which is not known), `IOD11` with
+direction 0 and attribute 1 (clock, *inferred*: the *Generalplus SDK* leaves this one alone without
+a pull-up). It only notes the numbers of `IOC13` to `IOC15`, the other data wires.
 
 **One data wire.** The stock firmware never uses four with an SD card, only with an MMC card
 (`0xBF9C`): `0xC690` sets one, and the way for SD cards (`0xC0A8`) keeps it (*read*). Whether the

@@ -1,6 +1,6 @@
-"""The computer's half of the SDK's own loader (sdk/h92/src/usb/loader.rs, which describes the questions and answers): for run_app.py.
+"""The computer's half of the H92 SDK's own loader (sdk/h92/src/usb/loader.rs, which describes the questions and answers): for run_app.py.
 The camera is a serial port then. No broker, no sudo, no other package, and nothing here writes the flash.
-An app or firmware of the SDK whose serial port is on is found too: its port opened at 1200 bauds and closed brings the loader.
+An app or firmware of the H92 SDK whose serial port is on is found too: its port opened at 1200 bauds and closed brings the loader.
 H92_PORT, a Unix socket, stands for the loader's port in tests."""
 import glob,os,plistlib,select,socket,struct,subprocess,sys,time,zlib
 VID,PID=0x1209,0x0001                               # many projects share this pair: the names below count too
@@ -124,7 +124,7 @@ def reach(look=False):
     p=port_of(APP)
     linked=not p and any(d[:3]==(VID,PID,APP) for d in devices())
     if not p and not linked: return None
-    if look: raise SystemExit(f'{p or APP}: a program of the SDK runs, which would give way to the loader: nothing done')
+    if look: raise SystemExit(f'{p or APP}: a program of the H92 SDK runs, which would give way to the loader: nothing done')
     print(f'{p or APP}: asks the program that runs for the loader')
     if linked: leave()
     else: touch(p)

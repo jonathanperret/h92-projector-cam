@@ -1,4 +1,4 @@
-"""Drives an app of the SDK (sdk/), or our firmware, from the computer, over the camera's USB link: reads the screen, presses keys, shows
+"""Drives an app of the H92 SDK (sdk/), or our firmware, from the computer, over the camera's USB link: reads the screen, presses keys, shows
 pictures, sets the clock. For tests with nobody at the camera too: `import remote`, or `from h92_tools import remote`. Needs pyusb, and
 Pillow for `show` and `rate`; no root.
     h92 remote COMMAND [COMMAND ...]           one after the other, for example:
@@ -81,7 +81,7 @@ class Status:
             f"shows {'the picture of the computer' if s.covered else 'the screen of the app'}; {s.pictures} pictures of the app, {s.changes} changes, the last {s.since_change/1000:.1f} s ago\n"
             f"keys: {'+'.join(s.keys) or 'none'}, {s.events} events; running for {s.uptime/1000:.0f} s")
 class Camera:
-    """An app of the SDK, over the link that it starts with"""
+    """An app of the H92 SDK, over the link that it starts with"""
     def __init__(s,link=None): s.link=link or usb_link.Link(); s.lock=threading.RLock(); s.most=s.link.largest; s.asked=False
     def transfer(s,request,value,f,again):
         for left in 2,1,0:

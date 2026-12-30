@@ -31,7 +31,7 @@ PLACE=0x300000                  # boot/link.x: the first stage runs there, and p
 STOCK_CODE=0x200                # of its program, in the flash
 SLOTS=(0x100000,0x400000)       # one version of our firmware in each
 OURS=0x700000,0x702000          # the settings of our firmware (firmware/src/store.rs)
-SETTINGS=0x1000                 # what the clock of the SDK reads (h92/src/clock.rs), found by the word at 0x1EC as in the stock firmware
+SETTINGS=0x1000                 # what the clock of the H92 SDK reads (h92/src/clock.rs), found by the word at 0x1EC as in the stock firmware
 RAM,WINDOW,MOST=0x20000000,0xB0000000,0x500000      # MOST: tools/run_app.py takes no more
 # The stock firmware's header: wait 5 ms, watchdog on, and an unknown register
 PAIRS=((0xD0667802,5),(0xD0000088,0xA12B),(0xD000008C,0x2495),(0xD0000028,0x8005),(0xD00000AC,0x104))

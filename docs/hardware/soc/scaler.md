@@ -1,10 +1,10 @@
 # Picture scalers
 
 Two copies of one block, numbered as in the stock firmware's driver: `SCALER0`, `0xD1300000`,
-interrupt line `0x20`, and `SCALER1`, `0xD1400000`, line `0x1F` (*read*). The *SDK*'s chips have
-them at `0xD0600000` and `0xD1000000`, with the same registers from +0x4 to +0x24 and other bits in
-+0x0; from +0x28 on they differ, so those have no name here. All *read* in the stock firmware's
-driver; both are also *run*, `SCALER1` with the camera's pictures and `SCALER0` from
+interrupt line `0x20`, and `SCALER1`, `0xD1400000`, line `0x1F` (*read*). The *Generalplus SDK*'s
+chips have them at `0xD0600000` and `0xD1000000`, with the same registers from +0x4 to +0x24 and
+other bits in +0x0; from +0x28 on they differ, so those have no name here. All *read* in the stock
+firmware's driver; both are also *run*, `SCALER1` with the camera's pictures and `SCALER0` from
 memory, and the pictures come out right.
 
 | Offset | Name | Meaning |
@@ -53,7 +53,7 @@ The numbers differ between input and output:
 |---|---|---|---|
 | 0 | 4 | RGB565 | output *run*; input *inferred* |
 | 4 | 0 | YUYV: Y0, Cb, Y1, Cr | input *run*; output *inferred* |
-| 4, with 6 in bits 19:16 | 6 | Packed 4:2:0, the *SDK*'s `GP420`. Three lines of bytes for two of pixels: the luminance of the first, the chrominance of both, the luminance of the second | *read* in the date stamp `0x6BC8` and the crop `0x26878`; *run*. That Cb comes before Cr is a *guess* |
+| 4, with 6 in bits 19:16 | 6 | Packed 4:2:0, the *Generalplus SDK*'s `GP420`. Three lines of bytes for two of pixels: the luminance of the first, the chrominance of both, the luminance of the second | *read* in the date stamp `0x6BC8` and the crop `0x26878`; *run*. That Cb comes before Cr is a *guess* |
 
 **In the emulator**: modelled. *Guesses*: linear interpolation; one output pixel per CPU clock
 cycle; colours use the full range, as in JPEG files; a buffer filled in part at the end of a picture

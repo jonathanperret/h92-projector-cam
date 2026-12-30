@@ -3,8 +3,9 @@
 `0xC0010000` (*read*, *run*). It gives the read-only window at `0xB0000000`, and at `0x30000000`
 through the [cache](clocks-power.md#cache), where [what a read costs](clocks-power.md#cache) is: 227
 CPU cycles for each word in order, some 470 for one elsewhere (*seen*). It also sends commands. The
-names are the members of the *SDK*'s `SPIFC_SFR`; its bits agree with the stock firmware's code. The
-bits of `CTRL` from 2 to 8 and those of `PARA` are *read* with the *SDK*'s meaning.
+names are the members of the *Generalplus SDK*'s `SPIFC_SFR`; its bits agree with the stock
+firmware's code. The bits of `CTRL` from 2 to 8 and those of `PARA` are *read* with the *Generalplus
+SDK*'s meaning.
 
 The enhance byte is the one that some flash commands take after the address, to skip the command
 next time. `CMD` bit 13 (`SPIFC_CMD_ONCE`): the stock firmware sets it with an enhance byte other
@@ -21,7 +22,7 @@ than `0xAA`.
 | 0x1C, 0x20 | `TX_BC`, `RX_BC` | Number of bytes to write, to read |
 | 0x24 | `TIMING` | Set to `0x700` at start |
 | 0x2C | `EXT_CTRL` | Bit 0: on; bits 15:8 set for an address above 16 MiB |
-| 0x30 | | Address in memory of the bytes to write. **Not in the on-chip RAM**: zeros were written (*seen*). Not in the *SDK*, whose driver writes `TX_WD` byte by byte |
+| 0x30 | | Address in memory of the bytes to write. **Not in the on-chip RAM**: zeros were written (*seen*). Not in the *Generalplus SDK*, whose driver writes `TX_WD` byte by byte |
 
 **One command**: wait until it is ready; clear the done flag; write +0xC, +0x10, +0x30, +0x2C,
 +0x1C, +0x20, +0x8, then +0x0, then +0x4. While bytes are due, wait until bit 14 of +0x0 is 0 and
@@ -78,8 +79,8 @@ Faster is not tried. The chip takes this command at up to 55 MHz, and has reads 
 
 `0xC0090000`: an ordinary SPI, on the same pins. Only the BootROM uses it, by [DMA](dma.md). The
 chip select is then `IOD0`, and `R_FUNPOS0` bits 15:14 choose the pins. The BootROM numbers this one
-0 and the one at `0xC00A0000` 1 (*read*). The *SDK* has the same block at `0xC0080000` and
-`0xC0090000`.
+0 and the one at `0xC00A0000` 1 (*read*). The *Generalplus SDK* has the same block at `0xC0080000`
+and `0xC0090000`.
 
 | Offset | Name | Meaning |
 |---|---|---|

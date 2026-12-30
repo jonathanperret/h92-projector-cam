@@ -1,6 +1,7 @@
 # Interrupts
 
-`0xD0100000`: 64 IRQ lines, 1 to 64, and 4 FIQ lines. All *read*, and *run*; names from the *SDK*.
+`0xD0100000`: 64 IRQ lines, 1 to 64, and 4 FIQ lines. All *read*, and *run*; names from the
+*Generalplus SDK*.
 
 | Offset | Name | Meaning |
 |---|---|---|
@@ -12,7 +13,7 @@
 | 0x30 | `R_INT_IRQMASK` | Mask of IRQs 33 to 64: IRQ n is bit 64 − n; 1 = masked |
 | 0x34 | `R_INT_FIQMASK` | Mask of the FIQs |
 | 0x38 | `R_INT_GMASK` | Bit 0: everything masked |
-| 0x54 | | Mask of IRQs 1 to 32: IRQ n is bit 32 − n. Not in the *SDK* |
+| 0x54 | | Mask of IRQs 1 to 32: IRQ n is bit 32 − n. Not in the *Generalplus SDK* |
 
 **To serve them**: read +0x28; call the handler of that line, which clears the peripheral's own
 flag; read +0x28 again, until it is 0. Nothing is written to the controller.
@@ -34,7 +35,7 @@ twice gives the same number. Only these three were compared; that it holds for a
 | `0x22`, `0x14`, `0x13` | [Time bases](timers.md#time-bases) A, B, C |
 | `0x1F`, `0x20` | Scalers 1, 0 ([scaler](scaler.md)) |
 | `0x23` | External real-time clock ([clocks-power](clocks-power.md#power-unit)) |
-| `0x27` | Very probably a change on one of eight inputs, enabled in +0x24 (*inferred*): their routines are together, and the *SDK*'s number for `VIC_KEY_CHANGE`, 7, plus `0x20`, as holds for ten other lines, gives this one. Which pins they are is not known |
+| `0x27` | Very probably a change on one of eight inputs, enabled in +0x24 (*inferred*): their routines are together, and the *Generalplus SDK*'s number for `VIC_KEY_CHANGE`, 7, plus `0x20`, as holds for ten other lines, gives this one. Which pins they are is not known |
 | `0x28` | I2C ([i2c](i2c.md)) |
 | `0x2C` | Image processor ([camera-input](camera-input.md)) |
 | `0x2F` | ADC, automatic conversions |

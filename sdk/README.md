@@ -1,4 +1,4 @@
-# Rust SDK
+# H92 SDK, for apps in Rust
 
 Write apps for the camera in Rust alone. An app has the whole camera: the stock firmware does not run
 beside it. The flash is not changed, and a restart brings the stock firmware back.
@@ -53,7 +53,7 @@ uv tool install "git+https://github.com/jonathanperret/h92-projector-cam#subdire
 ```
 
 `pipx install` takes the same address as `uv tool install`. For the camera, `h92` also needs libusb:
-`brew install libusb` on a Mac. Cargo fetches the SDK itself from GitHub.
+`brew install libusb` on a Mac. Cargo fetches the H92 SDK itself from GitHub.
 
 `Cargo.toml`:
 
@@ -76,7 +76,7 @@ codegen-units = 1
 debug = true
 ```
 
-`rust-toolchain.toml`, the same version as [the SDK's](rust-toolchain.toml):
+`rust-toolchain.toml`, the same version as [the H92 SDK's](rust-toolchain.toml):
 
 ```toml
 [toolchain]
@@ -122,7 +122,7 @@ again with `--force`. The "App…" button of the
 [emulator's page](https://code.jonathanperret.net/h92-projector-cam/) runs the ELF file too, in the
 browser, and sends it nowhere.
 
-**On the camera.** While an app of the SDK runs there, it takes the next one by itself:
+**On the camera.** While an app of the H92 SDK runs there, it takes the next one by itself:
 
 ```sh
 cargo run --release -- --camera                # starts the app on the camera
@@ -149,8 +149,8 @@ h92 icon my-app.png my-app.565       # an icon for h92::about!
 `h92 --help` lists the commands, and `h92 COMMAND --help` tells more about one.
 `uv tool upgrade h92` takes the latest version.
 
-`Cargo.lock` keeps the version of the SDK that the app was first built with; `cargo update h92`
-takes the latest. The SDK is not on crates.io, and its functions may still change. The other
+`Cargo.lock` keeps the version of the H92 SDK that the app was first built with; `cargo update h92`
+takes the latest. The H92 SDK is not on crates.io, and its functions may still change. The other
 [crates](#crates) are used in the same way, with the same `git` address. For an app in C, see
 [h92-c](h92-c/README.md).
 
@@ -222,7 +222,7 @@ The drivers fit the usual crates: the screen is a `DrawTarget` of
 
 ## The memory card
 
-⚠️ **Programs built with an SDK older than commit `05d5df1` damage the card when they write to
+⚠️ **Programs built with an H92 SDK older than commit `05d5df1` damage the card when they write to
 it**, and files can be lost. Build them again, and replace the apps on your card.
 
 ```rust
@@ -431,11 +431,11 @@ can give it (`stty -f /dev/cu.usbmodem... 1200`). What comes then depends on wha
 - **The stock firmware, whole and with its USB commands unlocked**: its disk, for which
   `run_app.py` needs the [broker](../tools/gpbroker.py). It is never the
   webcam, which takes no app; without a card, the disk comes some 7 seconds later.
-- **Anything else**, our own firmware alone or nothing at all: the SDK's loader. It is in every
+- **Anything else**, our own firmware alone or nothing at all: the H92 SDK's loader. It is in every
   app, and needs neither broker, nor card, nor flash. The power key ends it, and so do ten seconds
   without a cable.
 
-An app started by the SDK's loader comes back, when it ends, to the same home as the one before
+An app started by the H92 SDK's loader comes back, when it ends, to the same home as the one before
 it. A transfer that was cut short or damaged starts nothing: run the command again. An app that
 has panicked still gives way; one that keeps the interrupts off does not. Tested in the emulator
 only.
@@ -448,7 +448,7 @@ if h92::usb::is_connected() { .. }       // a computer has answered: not a charg
 h.usb.disk(&mut h.card, end);            // in the link's place, which comes back after it
 h.usb.stop();                            // when the cable has gone
 h92::usb::restart_to_loader();           // the same as when the computer asks for it
-h92::usb::start_own_loader();            // the SDK's loader, whatever the flash holds
+h92::usb::start_own_loader();            // the H92 SDK's loader, whatever the flash holds
 h92::usb::restart_to_download_mode();    // the BootROM's USB mode
 ```
 
@@ -543,7 +543,7 @@ A game is a crate `core` with its rules and pictures, which knows no hardware, a
 time). The games come from vision-print-cam, a similar project for another camera, under the MIT licence
 ([its notice](games/LICENSE)). The controls are new, but for those of Windup Post.
 
-## For those who change the SDK
+## For those who change the H92 SDK
 
 - [cli](cli) is the command `h92`, a Python package. The scripts `run.py`, `install.py` and
   `icon.py` here, and `run_app.py`, `remote.py`, `gpbroker.py` and others in [tools](../tools),

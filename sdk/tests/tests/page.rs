@@ -1,4 +1,4 @@
-//! The emulator's page (../../../emulator/apps.json) offers every program of the SDK, or says why not.
+//! The emulator's page (../../../emulator/apps.json) offers every program of the H92 SDK, or says why not.
 use std::process::Command;
 
 #[test]

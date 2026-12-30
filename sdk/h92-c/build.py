@@ -12,7 +12,7 @@ CLANG=os.environ.get('CLANG','clang')
 FLAGS=['--target=armv4t-none-eabi','-mcpu=arm7tdmi','-std=gnu23','-O2','-g','-ffunction-sections','-fdata-sections',
        '-nostdlibinc','-I'+HERE+'/include']
 WARNINGS=['-Wall','-Wextra']
-# What a cargo around this one has set is not for the SDK, which has its own toolchain
+# What a cargo around this one has set is not for the H92 SDK, which has its own toolchain
 ENV={k:v for k,v in os.environ.items() if not k.startswith(('CARGO','RUSTUP_TOOLCHAIN')) and k!='RUSTC'}
 
 def library():

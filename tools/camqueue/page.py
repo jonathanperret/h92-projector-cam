@@ -36,7 +36,7 @@ def describe(d):
     """The K27 print camera has the same IDs, but in its normal modes it is a full-speed device (Device Speed 1); this one is high-speed (2)."""
     if d.get('idVendor') == 0x1b3f and (d.get('idProduct') == 0x8006 or d.get('Device Speed') == 2):
         return USB.get(d['idProduct'], '')
-    # Every program made with the SDK, the rescue program too: 1209:0001 is for anybody's tests, so the name decides
+    # Every program made with the H92 SDK, the rescue program too: 1209:0001 is for anybody's tests, so the name decides
     name = str(d.get('USB Product Name', ''))
     if (d.get('idVendor'), d.get('idProduct')) == (0x1209, 0x0001) and name.startswith('H92 '):
         return 'Connected: a program of ours, "%s" (1209:0001)' % name

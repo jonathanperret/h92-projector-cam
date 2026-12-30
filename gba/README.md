@@ -1,7 +1,7 @@
 # Game Boy Advance
 
 Plays Game Boy Advance games from the card on the camera and its projector, with sound and saved
-games. It is [gpSP](https://github.com/libretro/gpsp) on the camera's [SDK for C](../sdk/h92-c).
+games. It is [gpSP](https://github.com/libretro/gpsp) on the [H92 SDK for C](../sdk/h92-c).
 
 **It has run in the [emulator](../emulator) only, not on a camera yet.**
 
@@ -17,7 +17,8 @@ free ones, such as [Blind Jump](https://github.com/evanbowman/blind-jump-portabl
 [HEXES](https://github.com/EigenlightArts/HEXES): the file is among their releases.
 
 Build the program and copy it with the games to the card, in this computer's card reader, from the
-repository's main folder. It takes what the SDK for C takes; `/Volumes/CARD` is the card's folder:
+repository's main folder. It takes what the H92 SDK for C takes; `/Volumes/CARD` is the card's
+folder:
 
 ```sh
 python3 gba/build.py
@@ -128,10 +129,10 @@ translation itself takes a quarter; the cause is not known.
 **All of this folder is under the GNU General Public License, version 2 or later**, but for what
 [LICENSE](LICENSE) names. The MIT licence of the rest of the repository does not apply here.
 
-**A built program**, `gba.elf`, holds this folder's code and the SDK's. The SDK's code is under the
-MIT licence, which allows this, but the file as a whole is under the GPL. Who gives it to others
-must also give, or offer, the complete source code it was built from, this folder and the SDK,
-under the GPL's terms, and keep the licence notices of both.
+**A built program**, `gba.elf`, holds this folder's code and the H92 SDK's. The H92 SDK's code is
+under the MIT licence, which allows this, but the file as a whole is under the GPL. Who gives it to
+others must also give, or offer, the complete source code it was built from, this folder and the H92
+SDK, under the GPL's terms, and keep the licence notices of both.
 
 **Nintendo's BIOS is not here and is not needed.** The program holds the free replacement that
 comes with gpSP, by Normmatt and the VBA-M team, with its [source](engine/bios).

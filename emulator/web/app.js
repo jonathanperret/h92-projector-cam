@@ -141,7 +141,7 @@ setSound();
 
 $("cable").onchange = (e) => worker.postMessage({ cable: Number(e.target.value) });
 
-// The apps of the SDK: apps/list.json and the files that it names, made by emulator/build-apps.py
+// The apps of the H92 SDK: apps/list.json and the files that it names, made by emulator/build-apps.py
 const apps = new Map(), fetched = new Map();
 let asked = 0;             // counts the choices, so that a late file of an old one is dropped
 let onCard = new Set();    // the files on the card that the page itself has put in
@@ -197,7 +197,7 @@ $("app-list").onchange = (e) => {
 };
 (async () => {
   const r = await fetch("apps/list.json");
-  if (!r.ok) return chosen("", "The SDK’s apps are not here: run emulator/build-apps.py");
+  if (!r.ok) return chosen("", "The H92 SDK’s apps are not here: run emulator/build-apps.py");
   for (const { name, say = "", apps: list } of (await r.json()).groups) {
     const group = document.createElement("optgroup");
     group.label = name;

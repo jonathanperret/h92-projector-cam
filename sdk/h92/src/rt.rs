@@ -382,10 +382,10 @@ pub(crate) fn start_stock_firmware() {
     }
 }
 
-/// The SDK's loader runs, and nothing of the app is left.
+/// The H92 SDK's loader runs, and nothing of the app is left.
 static LOADER: Mutex<Cell<bool>> = Mutex::new(Cell::new(false));
 
-/// Starts the SDK's loader in the place of the app, from wherever the app is, an interrupt included.
+/// Starts the H92 SDK's loader in the place of the app, from wherever the app is, an interrupt included.
 pub(crate) fn start_loader() -> ! {
     exec::quiet();
     lamp_off();

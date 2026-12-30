@@ -17,7 +17,7 @@ those of the stock firmware in memory (flash offset = address + `0x200`).
 ```
 cd emulator
 ./build-web.sh           # once, and after a change in Rust; needs: rustup target add wasm32-unknown-unknown
-./build-apps.py          # the same for the apps of the SDK; needs rustup and clang
+./build-apps.py          # the same for the apps of the H92 SDK; needs rustup and clang
 ./serve.py               # http://127.0.0.1:8692/
 ```
 
@@ -31,7 +31,7 @@ as on the camera, and press it to switch on again. The page reloads itself when 
 changes. The server listens on this computer only.
 
 The same page is at <https://code.jonathanperret.net/h92-projector-cam/>. A push to `main` that
-changes the emulator, the SDK, DOOM, the dumps or the hardware reference publishes it again
+changes the emulator, the H92 SDK, DOOM, the dumps or the hardware reference publishes it again
 ([page.yml](../.github/workflows/page.yml)), with the apps built from their source, and
 with the dumps ([whose they are](../README.md#third-party-material)) and the
 [hardware reference](https://code.jonathanperret.net/h92-projector-cam/reference/);
@@ -40,7 +40,7 @@ with the dumps ([whose they are](../README.md#third-party-material)) and the
 
 ### The page's apps
 
-The list under "Program" starts the stock firmware or an app of the [SDK](../sdk/README.md): the
+The list under "Program" starts the stock firmware or an app of the [H92 SDK](../sdk/README.md): the
 launcher, our own firmware, the games with [DOOM](../doom/README.md), and the examples. A line below
 it says what the app does and which keys it takes. An app is fetched when it is chosen. The page's
 address then names it, `?app=rocks`, and starts it when it is opened again.
@@ -57,14 +57,14 @@ repository: about 10 MB, of which 4 MB are DOOM's data. With them come `list.jso
 | Field | |
 |---|---|
 | `id` | The name of the file, and in the page's address |
-| `from` | `sdk:` and a program of the SDK's workspace, `example:` and one of the crate `h92`, `c:` and one of `h92-c`, or `doom` |
+| `from` | `sdk:` and a program of the H92 SDK's workspace, `example:` and one of the crate `h92`, `c:` and one of `h92-c`, or `doom` |
 | `title` | Only if the app has none of its own, from `h92::about!`, or needs another one here |
 | `say` | What the page says about it |
 | `card` | The files that it needs in the card's folder `APPS`; `all` stands for all the apps |
 
-**A new program of the SDK must go into this list**, or its package, with the reason, into
-`left_out`: the script stops otherwise. `build-apps.py --check` only compares, and the SDK's tests
-do so too.
+**A new program of the H92 SDK must go into this list**, or its package, with the reason, into
+`left_out`: the script stops otherwise. `build-apps.py --check` only compares, and the H92 SDK's
+tests do so too.
 
 ### The camera's back
 
@@ -157,10 +157,9 @@ The code is in [src/window.rs](src/window.rs), [src/window/sound.rs](src/window/
 [src/kept.rs](src/kept.rs), behind the cargo feature `window`, which is on by default. It takes two
 crates and what they need, 21 on macOS, 16 on Linux and 24 on Windows:
 [minifb](https://crates.io/crates/minifb) for the window and [cpal](https://crates.io/crates/cpal)
-for the sound; and the SDK's own [fat](../sdk/fat), which needs no other, for the files on the card.
-The page and the SDK's tests do without, and so
-does the program built with `--no-default-features`: it needs no other crate and always runs without
-a window.
+for the sound; and the H92 SDK's own [fat](../sdk/fat), which needs no other, for the files on the
+card. The page and the H92 SDK's tests do without, and so does the program built with
+`--no-default-features`: it needs no other crate and always runs without a window.
 
 | System | What it needs | Tried |
 |---|---|---|
@@ -216,9 +215,10 @@ endian, ARM, linked at address 0, whose vectors come first. Its segments are cop
 
 The page runs apps the first way: those of [its list](#the-pages-apps), and with "App…" an ELF file
 of one's own. The key that switches the camera on is not passed to the app. When the app restarts
-the chip, as one of the SDK does at its end, the stock firmware starts; with the power key not held, it switches the camera off. The page goes on with the
-app at the next start, until "Stock firmware" is chosen. An app that never waits for an interrupt
-may run slower than on the camera: only the time spent waiting is skipped.
+the chip, as one of the H92 SDK does at its end, the stock firmware starts; with the power key not
+held, it switches the camera off. The page goes on with the app at the next start, until "Stock
+firmware" is chosen. An app that never waits for an interrupt may run slower than on the camera:
+only the time spent waiting is skipped.
 
 The power key counts as held until `--release-power`. When a picture that was sent is not shown, or
 is not the one in the memory, a line at the end says why. Two mistakes that show nothing, or wrong
@@ -510,7 +510,7 @@ described so.
 | DMA, SPI, card and analogue conversions take no time, but for a card command that nothing answers: 112 clocks of the card | Races are hidden |
 | A DMA channel left enabled goes on with the next buffer when its count is written, the last of the three registers that the stock firmware writes | Sound |
 | One sound sample is taken every second time timer 4 overflows | Speed of the sound |
-| Card controller: status bit 9 is "no answer", as in the SDK of related chips | Little: the stock firmware treats the three error bits alike |
+| Card controller: status bit 9 is "no answer", as in the Generalplus SDK | Little: the stock firmware treats the three error bits alike |
 | `IOC6` switches the projector, lamp included. That its panel is on the screen's bus and shows the same picture, with both lit, is *seen* | When the projector is on |
 | The stock firmware leaves `IOC7` at 1 when it switches off on a charger (*run*), but only red is lit then on the camera (*seen*): the blue LED is out once `0xD0000064` bit 0 is cleared | Power light |
 | The red LED is lit as long as a charger or a computer is in: the emulated battery never gets full. No pin follows the charger (*run*), so its chip, marked `4056E`, should drive the LED (*inferred*). The [data sheet of the TP4056](https://dlnmh9ip6v2uc.cloudfront.net/datasheets/Prototyping/TP4056.pdf) has a red LED on its output CHRG, lit while it charges and out when it has finished | Power light |

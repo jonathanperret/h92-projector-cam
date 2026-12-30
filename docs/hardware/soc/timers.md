@@ -1,26 +1,26 @@
 # Timers
 
 Eight timers, `0x20` apart from `0xC0020000` (*read*, *run*). Timers 0 to 7 are `A` to `H` in the
-*SDK*'s names.
+*Generalplus SDK*'s names.
 
 | Offset | Name, for timer 0 | Meaning |
 |---|---|---|
-| 0x0 | `R_TIMERA_CTRL` | 3:0 source A, 7:4 source B, a gate, 9:8 and 12:10 edges of the external inputs (*SDK*), 13 run, 14 interrupt, 15 overflow flag (write 1 to clear) |
-| 0x4 | `R_TIMERA_CCP_CTRL` | Capture, compare and PWM (*SDK*) |
+| 0x0 | `R_TIMERA_CTRL` | 3:0 source A, 7:4 source B, a gate, 9:8 and 12:10 edges of the external inputs (*Generalplus SDK*), 13 run, 14 interrupt, 15 overflow flag (write 1 to clear) |
+| 0x4 | `R_TIMERA_CCP_CTRL` | Capture, compare and PWM (*Generalplus SDK*) |
 | 0x8 | `R_TIMERA_PRELOAD` | Preload; keeps 32 bits (*seen*) |
-| 0xC | `R_TIMERA_CCP_REG` | Value for these (*SDK*) |
+| 0xC | `R_TIMERA_CCP_REG` | Value for these (*Generalplus SDK*) |
 | 0x10 | `R_TIMERA_UPCOUNT` | Count, up, 16 bits (*seen*); goes back to the preload when it overflows. Writing it has no effect on a stopped timer (*seen*) |
 
 | Source A | Rate | Known |
 |---|---|---|
 | 0 | CPU clock / 2 | *read* |
 | 1 | CPU clock / 256 | *read*; *seen* to agree with the three below at 144 MHz |
-| 2 | 32768 Hz | *SDK*, *seen*: 32757 Hz |
-| 3 | 8192 Hz | *SDK*, *seen*: 8191 Hz |
-| 4 | 4096 Hz | *read*, *SDK*, *seen*: 4096 Hz |
-| 5 | Constantly 1: the rises of source B are then what is counted | *SDK*, *read*, *seen* |
-| 6 | Overflow of another timer | *SDK* |
-| 7, 8 | External input A; constantly 0 | *SDK* |
+| 2 | 32768 Hz | *Generalplus SDK*, *seen*: 32757 Hz |
+| 3 | 8192 Hz | *Generalplus SDK*, *seen*: 8191 Hz |
+| 4 | 4096 Hz | *read*, *Generalplus SDK*, *seen*: 4096 Hz |
+| 5 | Constantly 1: the rises of source B are then what is counted | *Generalplus SDK*, *read*, *seen* |
+| 6 | Overflow of another timer | *Generalplus SDK* |
+| 7, 8 | External input A; constantly 0 | *Generalplus SDK* |
 
 The *seen* rates were measured against a CPU clock taken as 144 MHz. **Starting a timer loads its
 preload into the count** (*seen*).
@@ -31,7 +31,7 @@ sheet says 32. The preload for a frequency f is 65536 − rate / f.
 
 **Source B gates source A** (*seen*): the timer counts while B is at 1. More exactly, it counts the
 rises of A and B together (*inferred*): with source A constantly 1, one count for each rise of B.
-Measured in 62.50 ms, names from the *SDK*:
+Measured in 62.50 ms, names from the *Generalplus SDK*:
 
 | Source B | What it is | Counts with source A 1 | With source A 5 |
 |---|---|---|---|
@@ -43,8 +43,8 @@ Measured in 62.50 ms, names from the *SDK*:
 | 5 | Constantly 0 | None | None |
 | 6 | Constantly 1; what the stock firmware uses | All | 1, at the start |
 | 7 | External input B: a pulse at each fall of `IOC13`, the projector's refresh | 3, some 20.33 ms apart | 3, 20.32 ms apart |
-| 8 to 11, 14 | Constantly 0; not in the *SDK* | None | None |
-| 12, 13, 15 | Constantly 1; not in the *SDK* | All | 1, at the start |
+| 8 to 11, 14 | Constantly 0; not in the *Generalplus SDK* | None | None |
+| 12, 13, 15 | Constantly 1; not in the *Generalplus SDK* | All | 1, at the start |
 
 A time base as source B is probably a square wave of its rate (*inferred*): the two results for A
 fit one of 2 Hz, looked at in a half at 1, then in a half at 0.
@@ -75,8 +75,8 @@ time for short waits, and timer 4 sets the pace of the [sound](audio.md), at twi
 
 `0xC0030000`: three periodic interrupts, control words at +0x0, +0x4 and +0x8 with the same bits 13,
 14 and 15 as a timer (`R_TIMEBASEA_CTRL`, `R_TIMEBASEB_CTRL`, `R_TIMEBASEC_CTRL`); +0x20 takes
-`0x5555` to reset them (`R_TIMEBASE_RESET`) (*read*, *SDK*). The stock firmware does not start them
-in what was run; its code starts C only (*read*, `0xD93C`, `0xD9D0`, `0xDAB4`).
+`0x5555` to reset them (`R_TIMEBASE_RESET`) (*read*, *Generalplus SDK*). The stock firmware does not
+start them in what was run; its code starts C only (*read*, `0xD93C`, `0xD9D0`, `0xDAB4`).
 
 **A runs all the same** (*seen*): `R_TIMEBASEA_CTRL` reads `0xA002`, on with setting 2, without its
 interrupt, also right after a press on `Reset` and a restart. No code found starts it, so it
@@ -84,7 +84,7 @@ probably runs from reset (*inferred*). B and C read 0.
 
 The lowest bits choose the rate:
 
-| Setting | A (*SDK*) | B (*SDK*, *seen*) | C (*SDK*) |
+| Setting | A (*Generalplus SDK*) | B (*Generalplus SDK*, *seen*) | C (*Generalplus SDK*) |
 |---|---|---|---|
 | 0 | | 8 Hz; 7.999 measured | 128 Hz |
 | 1 | 1 Hz | 16 Hz; 15.998 | 256 Hz |

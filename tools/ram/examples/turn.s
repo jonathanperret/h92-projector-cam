@@ -6,7 +6,7 @@
 @ nothing done; 2 when it does not end within some 20 ms; address of the source; of the result, 4096 pixels, all 0xffff before; time in
 @ CPU cycles / 256; +0x10 as found; as used; +0x18 at the end.
         .include "example.inc"
-        .equ    CONVERTER, 0xc0240000   @ no name in the SDK
+        .equ    CONVERTER, 0xc0240000   @ no name in the Generalplus SDK
         .equ    TARGET, 0x04
         .equ    WIDTH, 0x08
         .equ    HEIGHT, 0x0c

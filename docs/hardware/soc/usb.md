@@ -12,8 +12,9 @@ at high speed with the stock firmware, at full speed in the BootROM's download m
 What the camera does over USB: [usb-and-card.md](../../notes/usb-and-card.md). The commands:
 [firmware.md](../../notes/firmware.md#unlocking-the-usb-memory-commands).
 
-Names are those of the *SDK*'s `udc_s220.h`, whose addresses and bits all fit what the BootROM and
-the stock firmware do with them. Unless marked otherwise, uses and orders below are *read* in both.
+Names are those of the *Generalplus SDK*'s `udc_s220.h`, whose addresses and bits all fit what the
+BootROM and the stock firmware do with them. Unless marked otherwise, uses and orders below are
+*read* in both.
 
 ## Endpoints
 
@@ -25,17 +26,17 @@ the stock firmware do with them. Unless marked otherwise, uses and orders below 
 | 1 in, 2 out | Bulk, one pair | 512; 64 at full speed | *seen*, the disk of both; at full speed with another driver too, 629 kB/s on 2 |
 | 3 in | Interrupt | 64 | the webcam's descriptor names it; no use of it was found |
 | 4 in | Interrupt | 32 | *read* in driver code that nothing calls |
-| 5 in | Isochronous, video | 1024 in the webcam's descriptor; queue of 4096 (*SDK*) | *seen*, the webcam |
+| 5 in | Isochronous, video | 1024 in the webcam's descriptor; queue of 4096 (*Generalplus SDK*) | *seen*, the webcam |
 | 6 in | Interrupt | 8 | *seen* to carry packets |
-| 7 in | Isochronous, sound | queue of 256 (*SDK*) | as 4 |
+| 7 in | Isochronous, sound | queue of 256 (*Generalplus SDK*) | as 4 |
 
-**The pairs 8, 9 and 10, 11 of the *SDK* are not on this chip**: their registers read 0 and nothing
-passes (*seen*). The stock firmware has code for both, and nothing calls it, but that each bus reset
-empties the DMA of 8 and 9 and waits for bit 30 of `rEP89_DMA`: since the disk works, that comes
-(*inferred*). So the camera receives data on endpoint 2 and in control requests only.
+**The pairs 8, 9 and 10, 11 of the *Generalplus SDK* are not on this chip**: their registers read 0
+and nothing passes (*seen*). The stock firmware has code for both, and nothing calls it, but that
+each bus reset empties the DMA of 8 and 9 and waits for bit 30 of `rEP89_DMA`: since the disk works,
+that comes (*inferred*). So the camera receives data on endpoint 2 and in control requests only.
 
 There is no interrupt endpoint out. The driver has code for a pipe that receives sound, at +0x580,
-which nothing calls and the *SDK* does not name; its endpoint number is not known.
+which nothing calls and the *Generalplus SDK* does not name; its endpoint number is not known.
 
 **One queue for the two directions of a bulk pair.** Both programs use them in turn: they stop both
 and empty the queue before each transfer. So a packet that waits for the computer on endpoint 1
@@ -71,8 +72,8 @@ controller switches the pipe off then is not known.
 | 0x8, 0xC | `rUDC_EP7DMA`, `rUDC_EP7DA` | The same for endpoint 7 |
 | 0x10 | `rEP89_DMA` | Of a pair that is [not there](#endpoints): 29 and 30 only |
 | 0x20, 0x24 | `rUDPHYI2CCR`, `rUDPHYI2CDR` | [Transceiver's registers](#transceiver) |
-| 0x80 | `rUDCCS_UDC` | 15:0 how often the cable is looked at (*SDK*), all set at start; 18 reset, 0 when done; 31 disconnect. *SDK*: 16 and 17 cable present; 26, 27 force a connection, a disconnection; 28, 29 transceiver not suspended; 30 its clock |
-| 0x84, 0x88 | `rUDC_IRQ_ENABLE`, `rUDC_IRQ_FLAG` | DMA to memory done: 25 endpoint 2. *SDK*: 24 cable changed; 26, 27 forced connection, disconnection done; 28 sound. Enabled at start: `0x0F000000` (`0x5E5F0`), BootROM `0x0D000000` (`0x3206`) |
+| 0x80 | `rUDCCS_UDC` | 15:0 how often the cable is looked at (*Generalplus SDK*), all set at start; 18 reset, 0 when done; 31 disconnect. *Generalplus SDK*: 16 and 17 cable present; 26, 27 force a connection, a disconnection; 28, 29 transceiver not suspended; 30 its clock |
+| 0x84, 0x88 | `rUDC_IRQ_ENABLE`, `rUDC_IRQ_FLAG` | DMA to memory done: 25 endpoint 2. *Generalplus SDK*: 24 cable changed; 26, 27 forced connection, disconnection done; 28 sound. Enabled at start: `0x0F000000` (`0x5E5F0`), BootROM `0x0D000000` (`0x3206`) |
 | 0x174 | `rEPIFALTIF` | Alternate setting of interface n in bits 4n+3:4n |
 | 0x330 | `rEP12_CTRL` | [Bulk pipes](#bulk-pipes) 1 and 2 |
 | 0x334 | `rUDC_AS_CTRL` | 0 the two halves of the queue change over by themselves; 2 which half is current |
@@ -83,9 +84,9 @@ controller switches the pipe off then is not known.
 | 0x368, 0x36C | `rEP12_CNTRL`, `rEP12_CNTRH` | Length received, low and high bytes, if bit 2 of +0x334 is 1 |
 | 0x370, 0x398 | `rEP12_PIPO`, `rEP12_VB` | Data, 4 bytes at a time; which of them count |
 | 0x39C, 0x3A0 | `rEP12_POCNTL`, `rEP12_POCNTH` | Length received if bit 2 of +0x334 is 0 |
-| 0x3B0 | `rUDLC_SET0` | 0 soft disconnect; 2, 4 and 5 are set at start. *SDK*: 1 resume; 2, 3 not suspended; 4 the processor can wake the bus; 5 disconnect when suspended |
-| 0x3B4 | `rUDLC_SET1` | 0 self powered; 2 set with the soft disconnect; 4 full speed only. *SDK*: 1 remote wake-up; 3 disconnect without a cable; 6 no chirp |
-| 0x3B8 | `rUDC_STATUS` | 1 full speed; 6 configured (*seen*); 5 the bus is not suspended: it fell when the plug lost contact, 0.1 to 0.2 s before the bus reset (*seen*), though the *SDK* calls it suspended; *SDK*: 0 cable, but it read 0 with the cable in (*seen*); 7 connected |
+| 0x3B0 | `rUDLC_SET0` | 0 soft disconnect; 2, 4 and 5 are set at start. *Generalplus SDK*: 1 resume; 2, 3 not suspended; 4 the processor can wake the bus; 5 disconnect when suspended |
+| 0x3B4 | `rUDLC_SET1` | 0 self powered; 2 set with the soft disconnect; 4 full speed only. *Generalplus SDK*: 1 remote wake-up; 3 disconnect without a cable; 6 no chirp |
+| 0x3B8 | `rUDC_STATUS` | 1 full speed; 6 configured (*seen*); 5 the bus is not suspended: it fell when the plug lost contact, 0.1 to 0.2 s before the bus reset (*seen*), though the *Generalplus SDK* calls it suspended; *Generalplus SDK*: 0 cable, but it read 0 with the cable in (*seen*); 7 connected |
 | 0x3BC | `rUDC_STALL_CTRL` | Stall: 0 endpoint 0, 1, 2, 3 those endpoints; 8 more ends it |
 | 0x3C0 | `rUDLC_SET2` | 0 endpoint 3 is supported; set at start |
 | 0x3F4 | `rUDC_ADDR` | 6:0 the device's address |
@@ -105,7 +106,7 @@ To send on one: write the data, then set bits 0 and 3 of its control register.
 
 | Bit | `rDLCIF_UDLC` |
 |---|---|
-| 0, 19 | Bus reset begins; ends (*SDK*, *seen*: 50 ms later) |
+| 0, 19 | Bus reset begins; ends (*Generalplus SDK*, *seen*: 50 ms later) |
 | 2 | Set-up packet |
 | 3, 4 | Endpoint 0: packet received; packet sent |
 | 6, 7 | Endpoint 1: packet sent. Endpoint 2: packet received |
@@ -168,12 +169,12 @@ An answer shorter than asked for, whose length is a multiple of 64, ends with an
 ## Bulk pipes
 
 `rEP12_CTRL`: 0 see below; 2 empty the queue; 3 the received packet is taken; 4 the packet to send
-is complete; 5 and 6 a packet waits to be sent, was received (*SDK*); 8 endpoint 1 on; 9 endpoint 2
-on; 11:10 directions (*SDK*).
+is complete; 5 and 6 a packet waits to be sent, was received (*Generalplus SDK*); 8 endpoint 1 on; 9
+endpoint 2 on; 11:10 directions (*Generalplus SDK*).
 
-**To stop both**: set bit 0, clear the two *on* bits and the two above them, clear bit 0. While
-bit 0 is 0 a pipe switches itself off after each packet (*SDK*, "auto clear enable"; it fits: no
-program guards against a second packet).
+**To stop both**: set bit 0, clear the two *on* bits and the two above them, clear bit 0. While bit
+0 is 0 a pipe switches itself off after each packet (*Generalplus SDK*, "auto clear enable"; it
+fits: no program guards against a second packet).
 
 - **To send a packet** without DMA: stop both; set 2; set bit 0 of the halves' register; switch
   the pipe on; write which bytes count and the data, word by word; clear the flag and enable it; set
@@ -187,8 +188,8 @@ Packets longer than 64 bytes only if bit 1 of `rUDC_STATUS` is 0.
 ## DMA
 
 Bits 23:0 length, 28 to memory, 29 empties the queue, 30 that is done, 31 start; 27 allows a write
-to the length (*SDK*). Addresses are multiples of 4. Both programs use it for multiples of 512 bytes
-only. The length counts down to 0 (*inferred*: the next one is set with an OR).
+to the length (*Generalplus SDK*). Addresses are multiples of 4. Both programs use it for multiples
+of 512 bytes only. The length counts down to 0 (*inferred*: the next one is set with an OR).
 
 Endpoint 1 sends with DMA if bit 0 of +0x160 is 0; endpoint 5 has the same channel if it is 1.
 

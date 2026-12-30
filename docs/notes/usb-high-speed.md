@@ -1,13 +1,13 @@
 # USB at high speed, and the disk of our firmware
 
 **State**: the driver and its DMA have worked at high speed on the camera, with a probe
-([results](#on-the-camera-2026-12-30)). The SDK's disk uses them, and works on the camera too
+([results](#on-the-camera-2026-12-30)). The H92 SDK's disk uses them, and works on the camera too
 ([results](#the-disk-on-the-camera)). The link, the serial port, the loader and the rescue program
 stay at full speed. Registers: [usb.md](../hardware/soc/usb.md).
 
 ## Why the disk needs it
 
-With the SDK's disk at full speed on the camera, macOS did not show a card of 31 GB (*seen*):
+With the H92 SDK's disk at full speed on the camera, macOS did not show a card of 31 GB (*seen*):
 
 - The disk gave 388 kB/s. macOS read some 7.7 MB, presumably the card's file allocation table.
 - After exactly 20 s macOS gave up, "unable to mount", status `0x16`, and the volume went.

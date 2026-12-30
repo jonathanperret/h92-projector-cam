@@ -93,7 +93,7 @@ fn to_another_app() {
 }
 
 /// The port opened at 1200 bauds and closed, with a stock firmware that takes apps: otherwise the
-/// SDK's own loader comes. The stock firmware is not changed but for a few words (`rt.rs`).
+/// H92 SDK's own loader comes. The stock firmware is not changed but for a few words (`rt.rs`).
 #[test]
 fn to_the_stock_firmware_over_usb() {
     let mut m = stock_firmware();

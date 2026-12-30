@@ -1,4 +1,4 @@
-/* The H92 projector camera for programs in C. The library behind this header is the Rust SDK (../README.md).
+/* The H92 projector camera for programs in C. The library behind this header is the H92 SDK (../README.md).
  *
  * The program is `int main(void)`. It has the whole camera: the stock firmware does not run beside it. When it returns,
  * whoever started it comes back: the launcher, or else the camera restarts with the program in its flash. So it does at
@@ -321,7 +321,7 @@ size_t h92_heap_free(void);
 /* Ends the program, as the return from main does. */
 _Noreturn void h92_leave(void);
 /* The same if the launcher started the program, or without a cable on USB. Otherwise the computer finds what takes the
- * next app: the stock firmware's disk, or the SDK's loader if the flash holds something else. */
+ * next app: the stock firmware's disk, or the H92 SDK's loader if the flash holds something else. */
 _Noreturn void h92_leave_to_disk(void);
 /* The camera starts again with the program in its flash. */
 _Noreturn void h92_restart(void);

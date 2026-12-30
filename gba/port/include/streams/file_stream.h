@@ -1,4 +1,4 @@
-/* The engine's files, on the SDK's: only reading. */
+/* The engine's files, on the H92 SDK's: only reading. */
 #ifndef GBA_FILE_STREAM_H
 #define GBA_FILE_STREAM_H
 #include <h92.h>

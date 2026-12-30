@@ -1,6 +1,6 @@
-/* From the engine's sound to the SDK's: one channel, 16384 samples a second.
+/* From the engine's sound to the H92 SDK's: one channel, 16384 samples a second.
  *
- * The program puts samples in a ring once for each picture of the game, the SDK takes them in an interrupt every 10 ms.
+ * The program puts samples in a ring once for each picture of the game, the H92 SDK takes them in an interrupt every 10 ms.
  * The two clocks differ a little, so a block takes one sample more or less when the ring gets too full or too empty. */
 #include <stdio.h>
 

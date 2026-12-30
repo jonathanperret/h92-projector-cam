@@ -18,7 +18,7 @@ does not work, and the short cable that comes with the camera only charges it: i
 - [Connecting the camera over USB](docs/usb.md): which cable, and what the computer sees
 - [Taking the camera apart](docs/disassembly.md), step by step, with photos
 - [Putting it back together](docs/reassembly.md), step by step, with photos
-- [Rust SDK](sdk/README.md): writing apps for the camera, trying them in the emulator, starting them
+- [H92 SDK](sdk/README.md): writing apps for the camera, trying them in the emulator, starting them
 - [Doom](doom/README.md) on the camera
 - [Game Boy Advance](gba/README.md): games of that console on the camera, tried in the emulator only
 
@@ -46,8 +46,8 @@ macOS lets only root take a USB disk from its driver. [tools/gpbroker.py](tools/
 one program that runs as root; the others talk to it. It passes only a short list of commands
 that read, and word writes to a few RAM addresses.
 
-[tools/remote.py](tools/remote.py) drives an app of the [SDK](sdk/README.md), without the broker: it
-reads the screen, presses keys, shows pictures and sets the clock.
+[tools/remote.py](tools/remote.py) drives an app of the [H92 SDK](sdk/README.md), without the
+broker: it reads the screen, presses keys, shows pictures and sets the clock.
 
 For an app in a folder of its own, the command `h92` does all this without a clone of this
 repository: [sdk/README.md](sdk/README.md#from-a-project-of-your-own).

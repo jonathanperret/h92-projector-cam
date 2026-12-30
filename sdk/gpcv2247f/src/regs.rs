@@ -112,7 +112,7 @@ pub mod system {
     //! `soc/clocks-power.md`
     regs!(0xD000_0000;
         R_SYSTEM_MIPI_CTRL = 0x8, R_SYSTEM_CTRL = 0xC,
-        /// Clocks of the peripherals, a bit each (inferred from the *SDK*'s `R_SYSTEM_CLK_CTRL0` and `1`)
+        /// Clocks of the peripherals, a bit each (inferred from the *Generalplus SDK*'s `R_SYSTEM_CLK_CTRL0` and `1`)
         R_SYSTEM_CLK_CTRL0 = 0x10, R_SYSTEM_CLK_CTRL1 = 0x14,
         SYSTEM_1C = 0x1C, R_SYSTEM_WATCHDOG_CTRL = 0x28, R_SYSTEM_WATCHDOG_CLEAR = 0x2C, R_SYSTEM_POWER_STATE = 0x3C,
         R_SYSTEM_PLLEN = 0x5C, R_SYSTEM_POWER_CTRL0 = 0x64, R_SYSTEM_POWER_CTRL1 = 0x68,
@@ -220,7 +220,7 @@ pub mod cache {
     regs!(0xFF00_0000;
         R_CACHE_CTRL = 0x0, R_CACHE_CFG = 0x4, R_CACHE_INVALID_LINE = 0x8, R_CACHE_LOCKDOWN = 0xC,
         R_CACHE_DRAIN_WRITE_BUFFER = 0x10, R_CACHE_INVALID_BANK = 0x18,
-        /// Spelt so in the *SDK*
+        /// Spelt so in the *Generalplus SDK*
         R_CACHE_INVALID_RANGE_SEZE = 0x1C, R_CACHE_INVALID_RANGE_ADDR = 0x20,
     );
 }

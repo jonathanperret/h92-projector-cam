@@ -1,4 +1,4 @@
-"""Talks to an app of our SDK over the link that every app starts with. The requests: sdk/usb-link/src/wire.rs.
+"""Talks to an app of the H92 SDK over the link that every app starts with. The requests: sdk/usb-link/src/wire.rs.
 An app that calls h.usb.serial() or h.usb.bus() ends the link, and is not found here.
     .venv/bin/python tools/usb_link.py                what the app prints, until control-C
     .venv/bin/python tools/usb_link.py send TEXT      text for the app

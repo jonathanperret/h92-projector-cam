@@ -4,7 +4,7 @@
 @ The time is taken from timer D, only read; the ticks, then a number of turns, are the other limits.
 @ Units are 256 cycles, 562500 a second at 144 MHz.
 @ Argument, and the words of the result after the first:
-@ - 0x1ab: timer F with source A a, 1 (clock / 256, the pace of timer D) or 5 (constantly 1 in the SDK), and source B b,
+@ - 0x1ab: timer F with source A a, 1 (clock / 256, the pace of timer D) or 5 (constantly 1 in the Generalplus SDK), and source B b,
 @   for 62.5 ms, 16 periods of 256 Hz. Counts of timer F; time; times it went on after standing still for 8 units or
 @   more; the longest of these; its control register as read back while it ran;
 @ - 0x200, 0x201, 0x202: timer F at 4096 Hz with preload 0xFFF0, 0x1FFF0, 0xFFFFFFF0, for 17.8 ms. First count; highest

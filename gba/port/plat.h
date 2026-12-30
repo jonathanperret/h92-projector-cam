@@ -34,7 +34,7 @@ bool plat_give_keys(void);
 bool plat_draw(const uint16_t *from);
 /* Sends a picture that waits, once the panel is free. plat_poll does it too. */
 void plat_present(void);
-/* Black, on both of the SDK's pictures. */
+/* Black, on both of the H92 SDK's pictures. */
 void plat_clear(void);
 
 /* sound_h92.c */
