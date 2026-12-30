@@ -1,6 +1,6 @@
 """Runs the examples of docs/hardware/examples.md (ram/examples/) from the camera's RAM and prints what they find. Disk mode, patched firmware, broker running.
     python3 tools/examples.py [NAME ...]     clock timer loop adc dma rtc square turn refresh lines sprite invalidate; all of them if none is named
-                                             sensor, projector, backlight, alternate, tone and handler run only if named
+                                             sensor, projector, backlight, alternate, tone, handler and pace run only if named
                                              cache, cost and replace likewise
     python3 tools/examples.py --look         only reads: the state of the camera and where the code would go
 The code and the pointer are put back (see run_ram.py). Does not touch the flash."""
@@ -162,6 +162,23 @@ def handler(c,at):
     assert r[0] in(1,2),'nothing done: '+(COMMON|{0x11:'the lines, their interrupts or the stock firmware\'s tables are not as expected'}).get(r[0],hex(r[0]))
     print(f'{r[1]} interrupts of line 1 in {r[5]*UNIT*1e3:.1f} ms, {r[2]} with IOC13 at 1, {r[4]} not in interrupt mode; {r[3]} rises of IOC13 seen; R_INT_KECON {r[6]:#x}')
     assert r[0]==1 and abs(r[1]-r[3])<=1 and r[2]==r[1]>5,'not one interrupt for each rise'
+SETTINGS=((0x0f,2),(0x17,2),(0x1f,2),(0x3f,2),(0x0f,0x0a),(0x0f,0x1f),(0x3f,0x1f))    # of command 0xB1; the first is the stock firmware's. Not below them: the screen went dim during such a test (docs/hardware/camera/screen.md)
+def pace(c,at):
+    def go(arg):
+        r=ask(c,arg); assert r[0]==1,'nothing done: '+(COMMON|{2:'time ran out',0x11:'the pins or the display are not as expected'}).get(r[0],hex(r[0]))
+        return r
+    def put(h,v):
+        r=go(0x10000|h<<8|v); assert r[1:4]==(11,0,0x2c),f'{r[2]} of {r[1]} bytes not seen on the pins, the last as {r[3]:#x}'
+    def rates():
+        r=go(0); f=[(n-1)/(t*UNIT) if n>1 else 0 for n,t in((r[1],r[2]),(r[3],r[4]))]
+        assert min(f)>20,f'a panel is silent: {r}'
+        return f
+    print('before: screen {:.3f} Hz, projector {:.3f} Hz'.format(*rates()))
+    try:
+        for h,v in SETTINGS:
+            put(h,v); time.sleep(.5); a,b=rates(); print(f'0xB1 {h:#04x} {v:#04x} 0x04: screen {a:.3f} Hz, {1e3/a:.3f} ms; projector {b:.3f} Hz, {1e3/b:.3f} ms',flush=True); time.sleep(1)
+    finally:
+        put(*SETTINGS[0]); time.sleep(.5); print('stock values again: screen {:.3f} Hz, projector {:.3f} Hz'.format(*rates()))
 # Compared after tone, without the flags: the sound output, the volume, timer 4, the mask of the DMA's interrupt, the table of DMA channels taken
 SOUND={0xc00e0000:0x7fff,0xc00e0020:0x7fff,0xc00e002c:~0,0xc0020080:0x7fff,0xc0020088:~0,0xd0100030:1<<8,0xbc9b4:~0}
 def tone(c,at):
@@ -217,7 +234,7 @@ def cost(c,at):
         r=ask(c,arg); assert r[0]==1,'result '+hex(r[0]); base=base or r
         print(f'{name}: {r[1]} cycles, then {r[2]}; {(r[1]-base[1])/64:.2f} and {(r[2]-base[2])/64:.2f} each')
 ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square,turn=turn,refresh=refresh,lines=lines,sprite=sprite,invalidate=invalidate)
-NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate,tone=tone,handler=handler,cache=cache,replace=replace,cost=cost)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment, or make a sound
+NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate,tone=tone,handler=handler,pace=pace,cache=cache,replace=replace,cost=cost)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment, or make a sound
 def run(c,names,wait=1,look=False):
     failed=[]
     for n in names:

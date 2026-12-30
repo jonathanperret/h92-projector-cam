@@ -28,6 +28,31 @@ with `R_TFT2_CTRL` at 0: chip select `IOB2` low, `IOB1` low, `IOB0` high, the co
 [invert.s](../../../tools/ram/invert.s) does this beside the running stock firmware (*seen*). `IOB0`
 then reads 0 though it is set to 1; the other pins read as they are set (*seen*).
 
+**The refresh rate can be changed** with command `0xB1` (*seen*), and both panels obey. The data
+sheet above gives rate = oscillator / (divider x (240 + a + h) x (320 + b + v)), with h and v the
+first two parameters and a and b not given. The third, the divider, was left at the stock 4.
+
+| h, v | Screen | Projector |
+|---|---|---|
+| `0x0F`, `0x02`: the stock firmware's | 48.84 Hz | 49.10 Hz |
+| `0x1F`, `0x02` | 46.02 Hz | 46.29 Hz |
+| `0x3F`, `0x02` | 41.29 Hz | 41.54 Hz |
+| `0x0F`, `0x1F` | 44.90 Hz | 45.10 Hz |
+| `0x3F`, `0x1F`: the most | 37.92 Hz | 38.14 Hz |
+
+- It is a private command: send `0xFD` `0x06` `0x08` before it, `0xFD` `0xFA` `0xFC` after it, then
+  `0x2C`.
+- **The panels cannot be set apart**, as both take every command, and nothing found lets the chip
+  start a refresh: with the same setting they still differed by 0.2 to 0.3 Hz.
+- **Do not go below the stock values.** During such a test (h down to 0, about 50 Hz) the screen's
+  picture went dim, and stayed so for some 3 minutes after the stock values were sent again; then it
+  was bright again (*seen*). The cause is not known, nor whether the setting is to blame.
+- **The rates also move by themselves**: after that test, with the stock values, they fell to 45.3
+  and 45.2 Hz. Once the screen was bright its rate rose to 47.9 in half a minute, the projector's
+  stayed at 45.1 (*seen*). So always follow the signal, never a fixed rate.
+
+**Example:** [pace](../examples.md#pace-the-panels-refresh-rate).
+
 ## Frame buffer
 
 | | | Known |

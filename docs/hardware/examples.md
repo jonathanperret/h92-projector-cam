@@ -27,6 +27,7 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [refresh](#refresh-the-panels-pace) | 60 Hz, a guess; a second start is ignored | **49.76 Hz** one time, 48.84 Hz another; a second start 4.98 ms after the first is ignored, the picture takes 16.03 ms |
 | [lines](#lines-the-external-interrupt-lines) | Line 0 only; the test makes the edges of the others itself | **Line 1 follows `IOC13`**, 13 flags for 13 rises, or 12 for 12 falls; line 0 follows `IOC12`; line 2 stays silent |
 | [handler](#handler-an-interrupt-at-each-projector-refresh) | 25 interrupts for the 25 rises that the test makes | **13 interrupts for 13 rises of `IOC13`**, then 12 for 12, each with the pin at 1 |
+| [pace](#pace-the-panels-refresh-rate) | The bytes sent, and the times of two signals that the test makes | **Both panels obey**: 48.8 Hz down to 37.9; see the [warning](camera/screen.md#the-panel) |
 | [tear](#tear-a-moving-bar) | The sequence only: tearing is not modelled | **The bar is whole on the panel whose refresh the pictures follow**, screen or projector, and broken otherwise |
 | [tone](#tone-a-sound) | 8000 samples, each as computed, at 16000 a second | 16000.1 samples a second; everything put back. **The tone is heard**, softly |
 | [sprite](#sprite-a-small-picture-into-a-larger-one) | Its sequence only: rectangles are not modelled yet | **Rectangle, transparent colour and fill all right**, each of 864 pixels compared; 10752 to 13568 cycles for 512 pixels |
@@ -57,6 +58,7 @@ python3 tools/examples.py backlight    # the same; the screen goes dark for 2 s,
 python3 tools/examples.py alternate    # the same; lights the lamp: keep eyes away from the lens
 python3 tools/examples.py tone         # the same; a soft sound for half a second
 python3 tools/examples.py handler      # the same; an interrupt routine for a quarter of a second
+python3 tools/examples.py pace         # the same; slows both panels for some seconds
 python3 tools/examples.py cache cost   # the same; the first opens the cache's tags
 python3 tools/examples.py replace      # the same
 python3 tools/tear.py                  # tear: 3 rounds of 8 s to watch; --projector for its panel
@@ -377,6 +379,22 @@ firmware. [handler.s](../../tools/ram/examples/handler.s),
 The line and its interrupt are switched on after that, and off before the two places get their 0
 back. The routine may change `r0` to `r3` only. It switches the line off after 100 calls, so that a
 signal far too fast cannot take all the time.
+
+## pace: the panels' refresh rate
+
+Times the refreshes of both panels, and changes their rate with command `0xB1`.
+[pace.s](../../tools/ram/examples/pace.s), [screen](camera/screen.md#the-panel)
+
+```asm
+bytes:  .byte   0xfd, 0, 0x06, DATA, 0x08, DATA
+        .byte   0xb1, 0
+h:      .byte   0x0f, DATA, 0x02, DATA, 0x04, DATA
+        .byte   0xfd, 0, 0xfa, DATA, 0xfc, DATA
+        .byte   0x2c, 0
+```
+
+All of it goes with interrupts off and between two pictures. The program reads the pins back during
+each write strobe, and counts the bytes that they did not show.
 
 ## tear: a moving bar
 
