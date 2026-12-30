@@ -128,7 +128,8 @@ which are 5 seconds of an app that runs at 144 MHz.
 Serial output goes to standard output, the rest to standard error. At the end comes a table of the
 accesses to registers that are guessed or not modelled. Lines that begin with `stale:` name the
 instructions that read stale data from the [cache](#cache): a mistake of the program. A changed
-flash or card is kept only with `--save-flash` or `--save-card`.
+flash or card is kept only with `--save-flash` or `--save-card`, but for
+[the window's card](#the-windows-card).
 
 ### The window
 
@@ -152,10 +153,12 @@ stock firmware starts when an app ends, and switches the camera off unless the p
 The window closes when the camera goes off; closing it ends the program. The table of registers and
 `--log` are off here unless asked for.
 
-The code is in [src/window.rs](src/window.rs) and [src/window/sound.rs](src/window/sound.rs), behind
-the cargo feature `window`, which is on by default. It takes two crates and what they need, 21 on
-macOS, 16 on Linux and 24 on Windows: [minifb](https://crates.io/crates/minifb) for the window and
-[cpal](https://crates.io/crates/cpal) for the sound. The page and the SDK's tests do without, and so
+The code is in [src/window.rs](src/window.rs), [src/window/sound.rs](src/window/sound.rs) and
+[src/kept.rs](src/kept.rs), behind the cargo feature `window`, which is on by default. It takes two
+crates and what they need, 21 on macOS, 16 on Linux and 24 on Windows:
+[minifb](https://crates.io/crates/minifb) for the window and [cpal](https://crates.io/crates/cpal)
+for the sound; and the SDK's own [fat](../sdk/fat), which needs no other, for the files on the card.
+The page and the SDK's tests do without, and so
 does the program built with `--no-default-features`: it needs no other crate and always runs without
 a window.
 
@@ -164,6 +167,36 @@ a window.
 | macOS | Xcode's command line tools | Yes |
 | Linux | A C compiler, `pkg-config` and ALSA's development package (`libasound2-dev` on Debian, `alsa-lib-devel` on Fedora). An X server, also that of a Wayland desktop | Checked by the compiler for x86-64; not linked or run |
 | Windows | Nothing more | The same |
+
+#### The window's card
+
+The window has a memory card of 2 GiB that is kept from run to run, with saved games, photos and all
+else. It is one file, for the stock firmware and all apps, made at the first start:
+
+| System | File |
+|---|---|
+| macOS | `~/Library/Application Support/h92emu/card.img` |
+| Linux | `$XDG_DATA_HOME/h92emu/card.img`, or `~/.local/share/h92emu/card.img` |
+| Windows | `%APPDATA%\h92emu\card.img` |
+
+The program prints the path when it starts. The unused part of the file takes no room on the disk.
+
+- `--card-file FILE` puts a file on this card, and it stays there. If the card has a file of that
+  name with other contents, the new one takes its place, **a saved game too, if you give a `.sav`
+  file**. All other files stay. A photo or video whose name is not one of the camera's gets the
+  first free number, unless it is on the card already.
+- What the camera writes is in the file at once, block by block. When the window is closed the
+  camera goes on until it has written nothing for 0.2 s of its time, for 2 s at most. A crash or a
+  forced quit is like taking out a real card: a file that is just being written may be incomplete.
+- Delete the file for a new, empty card. To take files off the card or remove some, close the window
+  and open the file as a disk image; on macOS, a double-click does it. Eject it before the next
+  start.
+- A second window at the same time says that the card is in use, and runs with a new card that is
+  not kept. The same happens if the file is damaged, which is then left as it is.
+- With `--card IMAGE` the camera gets a copy of that card. The image is never changed, and what is
+  written to the copy is lost at the end.
+
+Runs without a window never use this card: they have none, or a new one with the files given.
 
 ### Apps of our own
 
@@ -216,6 +249,7 @@ For tests in Rust, `Machine` ([src/machine.rs](src/machine.rs)) has `app`, `star
 | [src/elf.rs](src/elf.rs) | Reads an app of ours |
 | [src/machine.rs](src/machine.rs) | The ways to start, the run loop, why it stopped, helpers for tests |
 | [src/computer.rs](src/computer.rs) | What a program on the computer does with the camera over USB, for tests |
+| [src/kept.rs](src/kept.rs) | [The window's card](#the-windows-card): its file, and putting files on it |
 | [src/debug.rs](src/debug.rs) | Task list; the debug messages, which the camera itself discards |
 | [src/main.rs](src/main.rs) | Command line |
 | [src/window.rs](src/window.rs), [src/window](src/window/sound.rs) | The window, its keys and the pace; the sound |
