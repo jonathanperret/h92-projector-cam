@@ -1,0 +1,26 @@
+[package]
+name = "launcher"
+description = "Shows the apps on the memory card and starts them; also a library for other programs that do"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+name = "h92_launcher"
+bench = false
+test = false
+
+[[bin]]
+name = "launcher"
+test = false
+bench = false
+
+[features]
+# No sound for certain, and only apps built the same way: see ../README.md
+mute = ["h92/mute"]
+
+[dependencies]
+h92 = { path = "../h92" }
+
+[lints]
+workspace = true

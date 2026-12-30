@@ -1,5 +1,5 @@
 //! The example `sound`: what comes out of the converter.
-use h92_app_tests::{App, amplitude, elf, frequency, heard, section};
+use h92_app_tests::{App, Silence, amplitude, elf, frequency, heard, section};
 use h92emu::cpu::Memory;
 
 const RATE: f64 = 16_000.0;
@@ -115,6 +115,16 @@ fn a_muted_app_is_silent() {
             assert_eq!(v & ANALOGUE, before, "{v:#x}");
         }
     }
+}
+
+/// The check that the test of DOOM uses does notice a sound.
+#[test]
+#[should_panic]
+fn silence_is_told_from_a_sound() {
+    let mut app = App::cold("sound");
+    let mut silence = Silence::from_now_on(&mut app.m);
+    app.m.run_for(1.0);
+    silence.check(&mut app.m);
 }
 
 /// An app that plays nothing writes nothing to the output, but to end a sound of the stock firmware.

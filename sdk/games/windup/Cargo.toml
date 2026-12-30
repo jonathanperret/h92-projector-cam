@@ -1,0 +1,24 @@
+[package]
+name = "windup"
+description = "Windup Post: parcels through a toy town, for the H92 projector camera"
+version.workspace = true
+edition = "2024"
+publish.workspace = true
+
+[[bin]]
+name = "windup"
+test = false
+bench = false
+
+[features]
+# Plays without a sound
+mute = ["games-shell/mute"]
+
+[dependencies]
+games-kit = { path = "../kit" }
+games-shell = { path = "../shell" }
+h92 = { path = "../../h92" }
+windup-core = { path = "core" }
+
+[lints]
+workspace = true

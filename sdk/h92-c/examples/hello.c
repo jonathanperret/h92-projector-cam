@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+H92_ABOUT("Hello from C");
+
 static const char *const names[] = {"none", "Projector", "Left", "Power", "Shutter", "Right", "Ok"};
 
 int main(void) {

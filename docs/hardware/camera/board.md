@@ -66,7 +66,7 @@ The package's pin numbers are the data sheet's. How to drive a pin: [gpio](../so
 | `IOC5` | 52 | Device `lcd`: 1 = the [screen](screen.md)'s backlight on | *read*, *run*, *seen* |
 | `IOC6` | 53 | Device `power`: 1 = [projector](screen.md#the-projector) on, lamp and fan | *seen* |
 | `IOC7` | 54 | Device `led`: 1 from start, 0 while a photo is taken, blinks during an update and, a second each way, while a video is recorded; still 1 after switching off on a charger (*run*): the blue LED below the power button, lit while the camera is on and off for a moment when a photo is taken | *read*; the LED *seen* |
-| `IOC12`, `IOC13` | 18, 19 | Perhaps the tearing effect outputs of the screen and of the projector's panel; inputs in the stock firmware ([screen](screen.md#the-projector)) | *run*; role *inferred* |
+| `IOC12`, `IOC13` | 18, 19 | Tearing effect outputs of the screen, 49.76 Hz ([display](../soc/display.md#timing)), and of the projector's panel, at about the same pace; inputs | *seen*; which panel, *inferred* |
 | `IOD10`, `IOD11`, `IOD13` | 29, 28, 26 | Memory card: command and data on the first and the last, clock on `IOD11` ([sd](../soc/sd.md)) | *read*; roles *inferred* |
 | `IOD0` | 55 | Chip select of the flash, when SPI0 drives it | *read* |
 | `ADIN0` | 46 | [Buttons and battery](keys.md) | *read* |
@@ -93,8 +93,8 @@ After power-on it does not acknowledge its address until two things have been on
 - the image processor's input: `0x19` in bits 4:0 of `R_SYSTEM_MIPI_CTRL`, `0xD0000008`.
 
 Neither alone is enough, and MIPI is not needed. From then on it answers with both off again. All
-this is *seen*, in disk mode, Camera not opened since power-on. The stock firmware sets them when
-Camera opens (*read*, `0x18F48`, `0x18F74`, `0x50634`).
+this is *seen*, in disk mode, Camera not opened since power-on. The stock firmware sets them on its
+way to the home menu (*run*, `0x18F48`, `0x18F74`, `0x50634`).
 
 We found no data sheet for it. The stock firmware knows only this one: an event
 "csi flip" (`0xA00000`) only prints a message, and the routine that would mirror the picture,

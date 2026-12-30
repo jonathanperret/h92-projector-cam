@@ -25,12 +25,18 @@ python3 doom/build.py --run --card-file doom1.wad --screen a.ppm --limit 700M   
 | OK | Fire; in front of a door or a switch, use it | Choose |
 | Power, a tap | Next weapon | Back |
 | Power, 0.6 s | Menu | Close the menu |
-| Power, 3 s | Ends the game: the camera restarts | The same |
+| Power, 3 s | Ends the game: back to the launcher, or the camera restarts | The same |
 
 The camera sees one key at a time, hence the tap that keeps the player going. He always runs, unless
 the options say otherwise. The map is in the menu. A saved game, in `doom.sav` beside `doom1.wad`,
 holds the map, the weapons and the ammunition, not the place on the map: it starts at the map's
 beginning.
+
+To have it in the camera's [launcher](../sdk/README.md#the-launcher), copy it to the card:
+
+```sh
+python3 doom/build.py --mute && python3 sdk/install.py /Volumes/CARD doom/build/mute/doom.elf
+```
 
 ## Licence and origin
 
@@ -51,6 +57,8 @@ nor anything made from it.
   the FM sound chip with the instruments of `doom1.wad`, in the SDK's sound interrupt.
 - Drawing calls `plat_poll` on its way: the keys must be looked at every few milliseconds.
 - `python3 doom/test.py doom1.wad` tries every key in the emulator; with `--tour` the game plays all
-  nine maps by itself. `build.py --stats` prints pictures a second and the time to draw one. The
+  nine maps by itself. `DOOM_WAD=/path/to/doom1.wad cargo test --release --test doom`, in
+  [sdk/tests](../sdk/tests), starts it from the launcher and makes sure that `--mute` leaves the sound
+  output's analogue part alone. `build.py --stats` prints pictures a second and the time to draw one. The
   emulator counts two clock cycles for each instruction and has no cache, so times on the camera
   differ.

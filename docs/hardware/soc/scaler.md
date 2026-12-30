@@ -4,7 +4,8 @@ Two copies of one block, numbered as in the stock firmware's driver: `SCALER0`, 
 interrupt line `0x20`, and `SCALER1`, `0xD1400000`, line `0x1F` (*read*). The *SDK*'s chips have
 them at `0xD0600000` and `0xD1000000`, with the same registers from +0x4 to +0x24 and other bits in
 +0x0; from +0x28 on they differ, so those have no name here. All *read* in the stock firmware's
-driver; `SCALER0` is also *run*, with pictures that come out right.
+driver; both are also *run*, `SCALER1` with the camera's pictures and `SCALER0` from
+memory, and the pictures come out right.
 
 | Offset | Name | Meaning |
 |---|---|---|
@@ -17,6 +18,7 @@ driver; `SCALER0` is also *run*, with pictures that come out right.
 | 0x20, 0x24 | `R_SCALER_IN_WIDTH`, `_IN_HEIGHT` | Input width − 1, height − 1 |
 | 0x28, 0x2C | | Output addresses, used in turn if bit 15 of +0x30 is set |
 | 0x30 | | 12:0 lines for each output address; 18:16 lines in an input part: 0 all, then 8, 16, 32 and so on to 256 |
+| 0x38 | | The stock firmware always writes `0x8020`; role unknown |
 | 0x3C | | 16, 17: the factors at +0x10 and +0x14 are output pixels for each input pixel, to make a picture smaller (`0x79124`, *run*) |
 | 0x48 | | Input address |
 | 0x4C, 0x78, 0x7C | | A second output, the input before scaling, always packed 4:2:0 (*run*): +0x4C bit 14 on, 12:0 lines for each address; its two addresses |

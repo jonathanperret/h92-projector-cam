@@ -17,8 +17,8 @@ fn main(mut h: H92) {
 }
 ```
 
-When `main` returns, the camera restarts. Holding the power key for 3 seconds does the same in any
-app.
+When `main` returns, the program that started the app comes back: the [launcher](#the-launcher), or
+the camera restarts. Holding the power key for 3 seconds does the same in any app.
 
 ## Building and running
 
@@ -53,6 +53,22 @@ The section `.h92.sound` of the ELF file says how an app was built: it holds `mu
 
 An app that plays nothing leaves the sound output alone, muted or not.
 
+### Checking the drivers on the camera
+
+The example `check` tries the timers, the clocks, the I2C and the microphone, one after the other,
+in about 10 seconds. It plays nothing, sets no clock and writes nothing to the flash. Each line on the
+screen starts with `ok` or `NO` and ends with what is expected.
+
+```sh
+cargo run --release --example check --features h92/mute -- --camera
+```
+
+Hum while it asks for it. Below each result of the microphone, a line gives the lowest and the
+highest sample, the mean, the number of jumps from one end of the range to the other (`j`) and of
+blocks of 10 ms equal to one of the two next (`t`). On the camera the mean is far from both ends, a
+higher gain gives a wider range, and `j` and `t` are 0. In the emulator `t` is 98, since its tone
+comes back every millisecond.
+
 ## Crates
 
 | Crate | What it holds | Described in |
@@ -60,14 +76,28 @@ An app that plays nothing leaves the sound output alone, muted or not.
 | [h92](h92) | The camera: start-up, screen, keys, projector, and what else is on its board | [hardware/camera](../docs/hardware/camera) |
 | [fat](fat) | The files of a card, for any kind of disk; used through `h92::card` | |
 | [h92-c](h92-c) | The camera for programs in C | [h92.h](h92-c/include/h92.h) |
+| [launcher](launcher) | The launcher, and its parts for other programs | |
 | [gpcv2247f](gpcv2247f) | The chip: one module for each peripheral | [hardware/soc](../docs/hardware/soc) |
+
+A picture held in rows (`screen::Rows`) goes to the screen with `h.screen.show_rows`, turned by the
+chip in 2.7 ms ([example](h92/examples/rows.rs)). `h.images` reads and makes JPEG files with the
+chip's codec, and changes the size of pictures ([example](h92/examples/jpeg.rs)).
+
+`h.sensor` gives live pictures of 320 x 240 for the screen ([example](h92/examples/viewfinder.rs))
+and photos of 960 x 720 or 1280 x 720 as JPEG files ([example](h92/examples/photo.rs)). Exposure and
+white balance follow the pictures, or are set by hand. The sensor is on the bus of `h.i2c`, which its
+functions borrow for the time of a call.
+
+[check_pictures](h92/examples/check_pictures.rs) tells whether all this works on the camera: aim it
+at something lit that does not move.
+
+```sh
+cargo run --release --example check_pictures --features h92/mute -- --camera
+```
 
 The drivers fit the usual crates: the screen is a `DrawTarget` of
 [embedded-graphics](https://docs.rs/embedded-graphics), pins and delays are those of
 [embedded-hal](https://docs.rs/embedded-hal). There is a heap: `alloc` works.
-
-A picture held in rows (`screen::Rows`) goes to the screen with `h.screen.show_rows`, turned by the
-chip in 2.7 ms ([example](h92/examples/rows.rs)).
 
 ## The memory card
 
@@ -93,6 +123,67 @@ let n = film.read(&mut buffer)?;
   update.
 - `h.card.read_blocks` and `write_blocks` move blocks of 512 bytes without the file system.
 
+## The launcher
+
+It shows the apps on the memory card, and starts them. Build it and send it to the camera:
+
+```sh
+cargo run --release --package launcher                                  # in the emulator
+cargo run --release --package launcher --features mute -- --camera      # on the camera
+```
+
+Put apps on a card, in this computer's card reader; `/Volumes/CARD` is the card's folder:
+
+```sh
+cargo build --release --example hello
+python3 install.py /Volumes/CARD target/armv4t-none-eabi/release/examples/hello
+```
+
+The apps go to the folder `APPS`, as `NAME.ELF`. Any other ELF file of an app can be copied there by
+hand too. Never put anything in the card's root folder: the stock firmware looks there for an
+update.
+
+| Key | |
+|---|---|
+| Projector or Left, Shutter or Right | Up, down |
+| OK | Starts the app |
+| Power | Leaves the launcher |
+
+The launcher makes no sound. Built with the feature `mute`, it also refuses to start apps that were
+built without it: `cargo run --release --package launcher --features mute`.
+
+### Title and icon
+
+Without them the launcher shows the file's name.
+
+```rust
+h92::about!("Snake", icon: include_bytes!("snake.565"));     // or only h92::about!("Snake");
+```
+
+`python3 icon.py snake.png snake.565` makes the icon from a picture of 32 x 32 pixels, transparent
+where the icon is not.
+
+### Starting apps from another program
+
+```rust
+h92::entry!(main, home);                                     // apps come back to this program
+
+if h92_launcher::returned("GAMES").is_some() { .. }          // an app has just ended
+Launcher::new("GAMES").run(&mut h);                          // the list, until the power key
+```
+
+`h92_launcher::list`, `draw_row` and `start` are the parts, for a menu of another look. Below them
+is `h92::exec`: `exec::start(Program::read(file)?, state)` starts any app.
+
+- **A home**, `entry!(main, home)`, puts a copy of itself at the end of the memory when it starts.
+  An app that ends brings that copy back, without the card; the home then starts as at the first
+  time, and `exec::returned()` gives it the `state` of before.
+- The copy takes its size (the launcher: about 150 KiB) from the heap of every app that is started
+  so.
+- An app that writes over the copy by mistake loses the way back: the camera restarts.
+- A driver whose peripheral writes to the memory by itself, as the image sensor's does, must stop it
+  in a function given to `exec::before_leaving`.
+
 ## The flash
 
 `h.flash` only reads: `contents()` is the whole flash as a slice, `id()` tells the kind of chip, and
@@ -113,8 +204,73 @@ python3 h92-c/build.py h92-c/examples/hello.c --run --camera  # or on the camera
 It needs clang beside rustup; on a Mac, the one of Xcode's command line tools will do. Its
 [README](h92-c/README.md) says more. A large program in C is [DOOM](../doom).
 
+## A serial port on the computer
+
+```rust
+let mut serial = h.usb.serial();
+h92::usb::print_too(true);              // println! goes to the computer too
+let n = serial.read(&mut buffer);       // 0 if nothing has come
+serial.write(&buffer[..n]);             // how much found room
+```
+
+The camera is then a USB serial port, which needs no driver: `/dev/cu.usbmodem...` on macOS,
+`/dev/ttyACM0` on Linux. Nothing waits for the computer; while nobody reads, the last 4 KiB of
+printed text are kept.
+
+**The next app, without touching the camera**: open the port at 1200 bauds and close it
+(`stty -f /dev/cu.usbmodem... 1200`), and the stock firmware's disk comes back, ready to be sent
+another app. A card must be in: without one the stock firmware is a webcam, which takes no app. If
+the app was built with `mute`, the stock firmware starts without its sounds.
+Tested in the emulator only.
+
+The camera identifies itself as `1209:0001`, which [pid.codes](https://pid.codes/1209/0001/) keeps for
+tests of one's own. A device that is given to others needs an identity of its own.
+
+## A disk of the computer
+
+`h.usb.disk(&mut h.card, || h.keys.poll().is_some())` shows the card to the computer until it is
+ejected or a key is pressed: [card_reader.rs](h92/examples/card_reader.rs). Anything made of blocks
+of 512 bytes can take the card's place: implement `h92::usb::Blocks`. USB does one thing at a time,
+the serial port or the disk.
+
+## Other USB devices
+
+`h.usb.bus(speed)` is the bus for any other class made for the crate
+[usb-device](https://docs.rs/usb-device). The hardware has three bulk endpoints each way and three
+interrupt endpoints to the computer; isochronous ones are not supported.
+
+**At the start of every app the camera leaves the USB bus**, so that the computer sees the stock
+firmware's disk go.
+
+## Games
+
+One folder each in [games](games). Start one in the emulator, or on the camera, by its name:
+
+```sh
+cargo run --release -p windup
+cargo run --release -p windup -- --camera
+cargo run --release -p windup --features mute -- --camera    # without sound
+```
+
+| Game | What it is |
+|---|---|
+| [windup](games/windup) | Windup Post: carry parcels through a town of toys, on foot or in any car. In French and English |
+| [pagaille](games/pagaille) | La Grande Pagaille: races in odd vehicles over land, water, snow and other planets, with two commentators. In French |
+| [drive](games/drive) | Sunday Drive: a quiet drive through a small town, by day or night, with parcels to deliver or without. In French |
+| [rocks](games/rocks) | Rocks: a small ship among drifting rocks. In English |
+
+The keys are shown on each game's first screen. A short press on the power key is a pause; pressed again, it leaves
+the race or the game.
+
+A game is a crate `core` with its rules and pictures, which knows no hardware, and a small app around it. They share
+[games/kit](games/kit) (fixed point, polygons, letters, the keys' icons) and [games/shell](games/shell) (screen, keys and
+time). The games come from vision-print-cam, a similar project for another camera, under the MIT licence
+([its notice](games/LICENSE)); the controls are new.
+
 ## For those who change the SDK
 
+- [stock.rs](h92/src/sensor/stock.rs), what the stock firmware writes to start the image sensor, is
+  made by [camera_writes.py](../tools/camera_writes.py): change the script, not the file.
 - A driver takes its peripheral's token from `Peripherals`, so that nothing is used twice. Register
   addresses go in [regs.rs](gpcv2247f/src/regs.rs), with the names of the hardware reference.
 - **Every wait has a limit** (`Reg::wait_set`, `time::wait_until`) and returns `TimedOut` or the
@@ -127,6 +283,8 @@ It needs clang beside rustup; on a Mac, the one of Xcode's command line tools wi
 - What does not touch registers has unit tests. They run on the computer, from the repository's main
   folder, where this folder's cargo settings do not apply:
   `cargo test --manifest-path sdk/Cargo.toml --target-dir sdk/target/host --lib`
+  (with `-p windup-core --test play` for a game's rules)
 - Apps are tested in the emulator by [tests](tests), a crate for the computer:
-  `cd sdk/tests && cargo test`. It needs the dumps. It runs the examples, in Rust and in C, and
-  apps made only for tests, in [test-apps](test-apps).
+  `cd sdk/tests && cargo test`. It needs the dumps. It runs the examples, in Rust and in C, the
+  games, and apps made only for tests, in [test-apps](test-apps). [DOOM](../doom) is tested too if
+  `DOOM_WAD` holds the whole path of `doom1.wad`.

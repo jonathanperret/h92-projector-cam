@@ -11,7 +11,8 @@ int main(void) {
 }
 ```
 
-When `main` returns, the camera restarts. Holding the power key for 3 seconds does the same.
+When `main` returns, whoever started the program comes back: the [launcher](../README.md#the-launcher),
+or the camera restarts. Holding the power key for 3 seconds does the same.
 
 [include/h92.h](include/h92.h) has it all, with what each function does. To build and run:
 [build.py](build.py), whose first lines list its options. The first program to try is
@@ -19,6 +20,9 @@ When `main` returns, the camera restarts. Holding the power key for 3 seconds do
 
 **Without sound**: with `--mute` the app runs as usual, but the loudspeaker stays silent, whatever the
 app asks for ([more](../README.md#without-sound)).
+
+**For the launcher**, `H92_ABOUT("Snake");` in one source file gives the app a title, and
+`H92_ABOUT_ICON` an icon too.
 
 ## The C library
 

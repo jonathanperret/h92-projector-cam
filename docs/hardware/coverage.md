@@ -12,14 +12,14 @@ registers are known from the stock firmware, but our own code has not used them 
 | Need | State | Where | What is missing |
 |---|---|---|---|
 | Draw on the screen | Ready | [display](soc/display.md), [screen](camera/screen.md) | |
-| Steady frames, without tearing | Gap | [display](soc/display.md#timing) | Whether external line 0 is the panel's tearing-effect output, and its rate; what a start does while a picture is being sent. A picture takes 16.04 ms (*seen*) |
+| Steady frames, without tearing | Ready: 49.76 a second | [display](soc/display.md#timing) | A look at moving pictures, on the screen and in the projection |
 | Read the buttons | Ready, one at a time | [keys](camera/keys.md) | **Two buttons at once**: five of the six share one ADC input, so a pair may read as another button. A game needs to know which pairs can be told apart |
-| Play a sound | Described | [audio](soc/audio.md) | Our own code has not played any; bits 6:0 of `R_DAC_CHA_CTRL` |
+| Play a sound | Nearly: our own code sends one at the right pace | [audio](soc/audio.md) | Somebody to hear it; bits 6:0 of `R_DAC_CHA_CTRL` |
 | Measure time, pace a game | Ready | [timers](soc/timers.md) | An interrupt handler of our own |
 | Random numbers | Ready: one read | [display](soc/display.md#display-controller) | |
 | Run fast | Ready | [cache](soc/clocks-power.md#cache) | Use of the 4 KiB of on-chip RAM for code or data |
-| Copy pictures without the CPU | Ready for plain copies | [dma](soc/dma.md) | Copies of a sprite with a transparent colour, fills (*SDK* only) |
-| Sprites and text layers in hardware | **Not in this chip** | [display](soc/display.md#display-controller) | |
+| Copy pictures without the CPU, sprites with a transparent colour and fills included | Ready | [dma](soc/dma.md#copy-a-sprite) | |
+| Sprites and text layers put on the picture as it is sent | **Not in this chip**: copy them into the picture | [display](soc/display.md#display-controller) | |
 | Turn a picture by a quarter turn | Ready: 2.66 ms for a whole screen | [display](soc/display.md#image-converter) | |
 | Enlarge a picture | Described | [scaler](soc/scaler.md) | Use by our own code |
 | Load and save files | Described | [sd](soc/sd.md) | Use of the card by our own code; a file system |
@@ -30,7 +30,7 @@ registers are known from the stock firmware, but our own code has not used them 
 | Keep running, switch off | Described | [clocks-power](soc/clocks-power.md#watchdog) | The watchdog's exact period; switching off by our own code |
 | Run without the stock firmware | Described | [boot](soc/boot.md) | Set-up of the panel, the sound and the clocks by our own code, from the start |
 | Take pictures | Gap | [camera-input](soc/camera-input.md) | Most of the image processor. The sensor answers our code ([board](camera/board.md#image-sensor)) |
-| Talk to a computer | Gap | [usb](soc/usb.md) | Enumeration, the pipes at high speed |
+| Talk to a computer | Described | [usb](soc/usb.md) | Use by our own code on the camera: a serial port and a disk work in the emulator |
 
 ## By peripheral
 
@@ -49,7 +49,7 @@ runs may be missing, and a register described may still have unknown bits.
 | Scalers | About 20 of 30 | Middle |
 | Image converter | 9 of 10. Missing: +0x24 | High |
 | MIPI input | 4 of 9 | Low |
-| USB | About 20 of 80 | Low |
+| USB | About 70 of 80 | Low |
 | Image processor | About 15 of 190, and none of its tables from +0x800 on | Low |
 
 Not used by the stock firmware, so not in these numbers: the second serial port, the second I2C, the

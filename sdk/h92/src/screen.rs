@@ -102,7 +102,7 @@ impl DrawTarget for Frame {
         Ok(())
     }
 }
-fn raw(c: Rgb565) -> u16 {
+pub(crate) fn raw(c: Rgb565) -> u16 {
     RawU16::from(c).into_inner()
 }
 

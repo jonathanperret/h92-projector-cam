@@ -1,6 +1,6 @@
 //! Apps in C.
 use fatfs::FatType;
-use h92_app_tests::{App, empty_card, files, fill, frequency, heard, noise, read};
+use h92_app_tests::{App, empty_card, files, fill, frequency, heard, noise, read, section};
 use h92emu::periph::sdc::Card;
 
 #[test]
@@ -81,4 +81,18 @@ fn files_of_the_card() {
     assert_eq!(read(&on_it, "empty"), b"");
     let left = on_it.root_dir().open_dir("Folder").unwrap();
     assert!(left.open_file("old.txt").is_err());
+}
+
+#[test]
+fn a_title_for_the_launcher() {
+    let app = std::env::temp_dir().join(format!("sdk-tests-{}-title.elf", std::process::id()));
+    let done = std::process::Command::new("python3")
+        .args(["../h92-c/build.py", "../h92-c/examples/hello.c", "-o"])
+        .arg(&app)
+        .status()
+        .unwrap();
+    assert!(done.success());
+    let elf = std::fs::read(&app).unwrap();
+    std::fs::remove_file(&app).unwrap();
+    assert_eq!(section(&elf, ".h92.about"), Some(&b"\x0C\0Hello from C"[..]));
 }

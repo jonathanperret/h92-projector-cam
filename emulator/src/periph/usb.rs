@@ -1,173 +1,543 @@
-//! 0xD1100000: the USB device controller, as far as the BootROM's bulk transfers use it. Read in the BootROM: reset
-//! 0x2B58, send 0x2E04, receive 0x2F46, length received 0x301C, arm 0x3040, stall 0x30B0, events 0x30BC, set-up 0x314A.
+//! 0xD1100000: the USB device controller. Read in the BootROM and the stock firmware, with the names of the maker's
+//! kit: ../../../docs/hardware/soc/usb.md. The computer at the other end is `usb_host`.
 //!
-//! +0x000 DMA. Bits 23-0 length, 28 from the host to memory, 31 start; 29 empties the buffer, 30 says that it is done
-//! +0x004 DMA address; +0x080 bit 18 reset, reads 0 once done; +0x084, +0x088 enable and status: bit 25 data received
-//! +0x010 DMA of a second pair of pipes; bits 29 and 30 as above (read in the stock firmware, 0x5C658). Not modelled
-//! further
-//! +0x020 registers of the transceiver (read in the stock firmware, 0x5E2F0, 0x5E318): bit 0 start, 0 when done, 1
-//! write; 2 is
-//! always set. +0x024 bits 15-8 number, 7-0 value. Here a plain memory
-//! +0x330 bulk pipes. Bit 3 received packet taken, 4 packet to send complete, 8 send enabled, 9 receive enabled
-//! +0x348 the 8 bytes of a set-up packet, 4 at a time; +0x34C control pipe, bits 1 and 2 set with a set-up packet;
-//! +0x350 length, +0x354 data and +0x340 lanes of its answers (read in the stock firmware, 0x5CF7C, 0x5C704, 0x5CDC0)
-//! +0x370 bulk data, 4 bytes at a time; +0x398 which of them count, one bit each
-//! +0x39C, +0x3A0 length received, low and high bytes; +0x3B8 bit 1 full speed; +0x3BC bit 1 stalls the IN pipe
-//! +0x400, +0x404 status (write 1 to clear) and enable. Bits 0 bus reset, 2 set-up packet, 6 packet sent, 7 packet received,
-//! 15 DMA to the host done, 18 configured. IRQ 0x35, for these and for +0x88 (read in the stock firmware, 0x5E38C,
-//! 0x5E404)
+//! Not modelled: the isochronous endpoints 5 and 7, the pipe at +0x580 that receives sound, DMA of endpoint 7, suspend
+//! by an idle bus, the bits of the video header, and the meaning of the transceiver's registers.
 //!
-//! Not modelled: the answers on the control pipe. `connect` gives the two events that end the enumeration, and no more:
-//! the host's requests and the descriptors are left out. With `computer`, the stock firmware gets the bus reset and the
-//! first request, for the device descriptor, and what it answers goes nowhere. Nor is time:
-//! a packet crosses at once when both sides are ready.
+//! GUESSES: what stops at the reset of bit 18 of +0x80 is everything but the transceiver, and the device is then
+//! disconnected; `rUDC_STALL_CTRL` reads 0; a set-up packet ends endpoint 0's stall and what it was sending; the
+//! program does not see the requests that the controller answers.
+use super::usb_host::Host;
 use crate::log::Model;
 use std::collections::VecDeque;
 
+// rDLCIF_UDLC, +0x400
 const RESET: u32 = 1;
 const SETUP: u32 = 1 << 2;
-const SENT: u32 = 1 << 6;
-const RECEIVED: u32 = 1 << 7;
+const EP0_OUT: u32 = 1 << 3;
+const EP0_IN: u32 = 1 << 4;
 const DMA_SENT: u32 = 1 << 15;
+const SUSPEND: u32 = 1 << 16;
+const RESUME: u32 = 1 << 17;
 const CONFIGURED: u32 = 1 << 18;
-const DMA_RECEIVED: u32 = 1 << 25;
+const RESET_END: u32 = 1 << 19;
+const HOST_CLEARS_STALL: u32 = 1 << 12;
+// rSTANDARD_REQ_IF, +0x410
+const CLEARED_EP0: u32 = 1;
+const CLEARED_EPX: u32 = 1 << 1;
+const SET_ADDRESS: u32 = 1 << 8;
+const SET_INTERFACE: u32 = 1 << 9;
+// rEP0_CTRL, +0x34C
+const DIRECTION_IN: u32 = 1;
+const SETUP_THERE: u32 = 6;
+const IN_VALID: u32 = 1 << 4;
+const OUT_VALID: u32 = 1 << 6;
+const EP0_ON: u32 = 1 << 8;
+// The DMA registers
 const START: u32 = 1 << 31;
+const EMPTY_DONE: u32 = 1 << 30;
 const TO_MEMORY: u32 = 1 << 28;
+const LENGTH: u32 = 0xff_ffff;
 
-/// GUESS: how long a computer takes to reset the bus once the controller listens, in thousandths of a second. The
-/// firmware takes the lack of a reset in 2 s for a charger (read, 0x231CC).
-const RESET_AFTER_MS: u64 = 100;
+const SOFT_RESET: u32 = 1 << 18;
+const DISCONNECT: u32 = 1 << 31;
 
-/// The first request of a computer: 64 bytes of the device descriptor (USB 2.0 specification, section 9.4.3)
-const GET_DEVICE_DESCRIPTOR: [u32; 2] = [0x0100_0680, 0x0040_0000];
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Speed {
+    Full,
+    High,
+}
 
-/// What the host finds on the IN pipe
-#[derive(Debug, PartialEq, Eq)]
-pub enum In {
-    Packet(Vec<u8>),
+/// What the device answers to one packet of the computer
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Answer {
+    Data(Vec<u8>),
+    Ack,
+    /// Not now: the computer tries again
+    Nak,
     Stall,
 }
 
-/// A transfer that the bus must do
+/// Memory that the bus must move for the DMA
 pub enum Copy {
-    ToHost(u32, usize),
+    /// Length bytes from this address are wanted by the pair
+    FromMemory(usize, u32, usize),
     ToMemory(u32, Vec<u8>),
 }
 
+/// A pair of bulk endpoints, with the queue that they share
 #[derive(Default)]
-pub struct Usb {
+struct Pair {
+    ctrl: u32,
+    halves: u32,
+    lanes: u32,
     dma: u32,
     dma_addr: u32,
-    dma_enable: u32,
-    dma_status: u32,
-    bulk: u32,
-    lanes: u32,
-    enable: u32,
-    status: u32,
-    /// The packet being read by the code, and its length
+    /// What the DMA has fetched and the computer has not taken yet
+    fetched: Option<VecDeque<u8>>,
+    /// Being written by the code, then complete
+    tx: Vec<u8>,
+    ready: bool,
     rx: VecDeque<u8>,
     rx_len: u32,
     rx_full: bool,
-    /// The packet being written by the code
+}
+
+/// Where the parts of a pair are: first endpoint, bits that switch in and out on, flags of a packet sent, received
+/// (+0x400 for the first pair, +0x420 for the others) and of the DMA to the host, flag of the DMA to memory (+0x88)
+struct Place {
+    first: u8,
+    on: [u32; 2],
+    flags: [u32; 3],
+    to_memory: u32,
+}
+const PLACES: [Place; 3] = [
+    Place {
+        first: 1,
+        on: [1 << 8, 1 << 9],
+        flags: [1 << 6, 1 << 7, DMA_SENT],
+        to_memory: 1 << 25,
+    },
+    Place {
+        first: 8,
+        on: [1 << 7, 1 << 8],
+        flags: [1 << 4, 1 << 5, 1],
+        to_memory: 1 << 29,
+    },
+    Place {
+        first: 10,
+        on: [1 << 7, 1 << 8],
+        flags: [1 << 10, 1 << 11, 1 << 6],
+        to_memory: 1 << 30,
+    },
+];
+
+impl Pair {
+    fn write_ctrl(&mut self, v: u32) {
+        // Bits 3 and 4 are commands, bits 5 and 6 only read
+        self.ctrl = v & !0x7c;
+        if v & 1 << 2 != 0 {
+            self.empty();
+        }
+        if v & 1 << 3 != 0 {
+            self.rx.clear();
+            self.rx_full = false;
+        }
+        if v & 1 << 4 != 0 {
+            self.ready = true;
+        }
+    }
+    fn empty(&mut self) {
+        self.tx.clear();
+        self.rx.clear();
+        (self.ready, self.rx_full) = (false, false);
+    }
+    fn read_ctrl(&self) -> u32 {
+        self.ctrl | (self.ready as u32) << 5 | (self.rx_full as u32) << 6
+    }
+    fn write_dma(&mut self, v: u32) {
+        if v & 1 << 29 != 0 {
+            self.fetched = None;
+            self.empty();
+        }
+        self.dma = v & !(3 << 29);
+    }
+    fn fifo(&mut self) -> u32 {
+        (0..4).fold(0, |v, i| {
+            v | (self.rx.pop_front().unwrap_or(0) as u32) << (8 * i)
+        })
+    }
+}
+
+/// An interrupt endpoint
+#[derive(Default)]
+struct Small {
+    lanes: u32,
     tx: Vec<u8>,
-    from_host: VecDeque<Vec<u8>>,
-    pub to_host: VecDeque<In>,
-    /// A computer is at the other end of the cable: it resets the bus once the controller listens
-    pub computer: bool,
-    /// Clock cycles since the controller began to listen, until the reset
-    listening: Option<u64>,
+    ready: bool,
+}
+/// Number, control register, length of its queue, its flag. Data are at +8, the bytes that count at +0xC
+const SMALL: [(u8, u32, usize, u32); 3] = [
+    (3, 0x374, 64, 1 << 14),
+    (4, 0x100, 32, 1 << 20),
+    (6, 0x180, 8, 1 << 22),
+];
+/// Endpoints whose stall is bits 0 to 7 of `rUDC_STALL_CTRL`
+const STALLS: [u8; 8] = [0, 1, 2, 3, 8, 9, 10, 11];
+
+#[derive(Default)]
+pub struct Usb {
+    pairs: [Pair; 3],
+    small: [Small; 3],
+    /// A bit for each endpoint
+    stalled: u32,
+    // Control pipe
+    ep0: u32,
+    ep0_lanes: u32,
+    ep0_count: u32,
+    ep0_tx: Vec<u8>,
+    ep0_rx: VecDeque<u8>,
     setup: VecDeque<u32>,
+    /// What the controller answers by itself: the data, then the status
+    own: Option<Vec<u8>>,
+    // Flags and enables of +0x400, +0x410, +0x420, +0x88
+    flags: [u32; 4],
+    enables: [u32; 4],
+    // Link
+    control: u32,
+    set0: Option<u32>,
+    set1: u32,
+    transceiver_off: bool,
+    started: bool,
+    high_speed: bool,
+    address: u8,
+    configuration: u8,
+    interfaces: u32,
     phy: std::collections::HashMap<u8, u8>,
     phy_word: u32,
+    /// A computer is at the other end of the cable, not a charger
+    pub computer: bool,
+    pub host: Host,
+}
+
+const LINK: usize = 0;
+const REQUESTS: usize = 1;
+const NEW: usize = 2;
+const DMA: usize = 3;
+/// Offsets of a flag register, and of its enable
+const FLAGS: [(u32, u32); 4] = [(0x400, 0x404), (0x410, 0x414), (0x420, 0x424), (0x88, 0x84)];
+
+/// The bytes of `v` that count
+fn chosen(v: u32, lanes: u32) -> Vec<u8> {
+    let d = v.to_le_bytes().into_iter().enumerate();
+    d.filter(|(i, _)| lanes >> i & 1 != 0)
+        .map(|b| b.1)
+        .collect()
+}
+
+/// What the computer does to the device
+impl Usb {
+    /// The computer sees a device, and of which speed
+    pub fn connected(&self) -> bool {
+        self.started
+            && !self.transceiver_off
+            && self.control & DISCONNECT == 0
+            && self.set0.is_some_and(|v| v & 1 == 0)
+    }
+    pub fn full_speed_only(&self) -> bool {
+        self.set1 & 1 << 4 != 0
+    }
+    pub fn bus_reset(&mut self, speed: Speed) {
+        self.high_speed = speed == Speed::High;
+        (self.address, self.configuration, self.interfaces) = (0, 0, 0);
+        (self.stalled, self.own) = (0, None);
+        self.setup.clear();
+        self.ep0 &= !(SETUP_THERE | IN_VALID | OUT_VALID | EP0_ON);
+        self.flags[LINK] |= RESET | RESET_END;
+    }
+    pub fn suspend(&mut self) {
+        self.flags[LINK] |= SUSPEND;
+    }
+    pub fn resume(&mut self) {
+        self.flags[LINK] |= RESUME;
+    }
+    pub fn address(&self) -> u8 {
+        self.address
+    }
+    fn largest_bulk(&self) -> usize {
+        if self.high_speed {
+            512
+        } else {
+            64
+        }
+    }
+    /// A set-up packet is always taken.
+    pub fn take_setup(&mut self, d: [u8; 8]) {
+        self.stalled &= !1;
+        self.ep0 &= !(IN_VALID | OUT_VALID);
+        self.own = self.answers(d);
+        if self.own.is_none() {
+            let word = |i: usize| u32::from_le_bytes([d[i], d[i + 1], d[i + 2], d[i + 3]]);
+            self.setup = [word(0), word(4)].into();
+            self.ep0 |= SETUP_THERE;
+            self.flags[LINK] |= SETUP;
+        }
+    }
+    /// The standard requests that the controller serves without the program
+    fn answers(&mut self, d: [u8; 8]) -> Option<Vec<u8>> {
+        let (value, index) = (d[2], d[4]);
+        let endpoint = 1u32 << (index & 15);
+        Some(match (d[0], d[1]) {
+            (0, 5) => {
+                // In force after the status stage on a real bus. There is one device here, so it makes no difference
+                self.address = value & 0x7f;
+                self.flags[REQUESTS] |= SET_ADDRESS;
+                vec![]
+            }
+            (0, 9) => {
+                (self.configuration, self.interfaces, self.stalled) = (value, 0, 0);
+                self.flags[LINK] |= CONFIGURED;
+                vec![]
+            }
+            (0x80, 8) => vec![self.configuration],
+            (0x80, 0) => vec![(self.set1 & 1) as u8, 0],
+            (0x81, 0) => vec![0, 0],
+            (0x82, 0) => vec![(self.stalled & endpoint != 0) as u8, 0],
+            (0x81, 10) => vec![(self.interfaces >> (4 * (index & 7)) & 15) as u8],
+            (1, 11) => {
+                let shift = 4 * (index & 7);
+                self.interfaces = self.interfaces & !(15 << shift) | (value as u32 & 15) << shift;
+                self.flags[REQUESTS] |= SET_INTERFACE;
+                vec![]
+            }
+            (2, 1) => {
+                self.stalled &= !endpoint;
+                self.flags[REQUESTS] |= if endpoint == 1 {
+                    CLEARED_EP0
+                } else {
+                    CLEARED_EPX
+                };
+                self.flags[LINK] |= HOST_CLEARS_STALL;
+                vec![]
+            }
+            (2, 3) => {
+                self.stalled |= endpoint;
+                vec![]
+            }
+            (0, 1 | 3) => vec![],
+            _ => return None,
+        })
+    }
+    /// The computer asks for a packet.
+    pub fn give(&mut self, endpoint: u8) -> Answer {
+        if self.stalled >> endpoint & 1 != 0 {
+            return Answer::Stall;
+        }
+        if endpoint == 0 {
+            if let Some(d) = self.own.take() {
+                return Answer::Data(d);
+            }
+            let ready = DIRECTION_IN | IN_VALID | EP0_ON;
+            if self.ep0 & ready != ready {
+                return Answer::Nak;
+            }
+            self.ep0 &= !IN_VALID;
+            self.flags[LINK] |= EP0_IN;
+            let mut d = std::mem::take(&mut self.ep0_tx);
+            d.truncate(self.ep0_count as usize);
+            return Answer::Data(d);
+        }
+        let largest = self.largest_bulk();
+        if let Some(i) = SMALL.iter().position(|s| s.0 == endpoint) {
+            if !std::mem::take(&mut self.small[i].ready) {
+                return Answer::Nak;
+            }
+            self.flags[LINK] |= SMALL[i].3;
+            return Answer::Data(std::mem::take(&mut self.small[i].tx));
+        }
+        let Some(i) = PLACES.iter().position(|p| p.first == endpoint) else {
+            return Answer::Nak;
+        };
+        let (pair, place) = (&mut self.pairs[i], &PLACES[i]);
+        if pair.ctrl & place.on[0] == 0 {
+            return Answer::Nak;
+        }
+        if let Some(q) = &mut pair.fetched {
+            let n = q.len().min(largest);
+            let d = q.drain(..n).collect();
+            if q.is_empty() {
+                (pair.fetched, pair.dma) = (None, 0);
+                pair.ctrl &= !place.on[0];
+                self.flags[i.min(1) * NEW] |= place.flags[2];
+            }
+            return Answer::Data(d);
+        }
+        if !std::mem::take(&mut pair.ready) {
+            return Answer::Nak;
+        }
+        pair.ctrl &= !place.on[0];
+        self.flags[i.min(1) * NEW] |= place.flags[0];
+        Answer::Data(std::mem::take(&mut pair.tx))
+    }
+    /// The computer sends a packet.
+    pub fn take(&mut self, endpoint: u8, d: &[u8]) -> Answer {
+        if self.stalled >> endpoint & 1 != 0 {
+            return Answer::Stall;
+        }
+        if endpoint == 0 {
+            if self.own.take().is_some() {
+                return Answer::Ack;
+            }
+            if self.ep0 & (DIRECTION_IN | OUT_VALID | EP0_ON) != EP0_ON {
+                return Answer::Nak;
+            }
+            self.ep0_rx = d.iter().copied().collect();
+            self.ep0_count = d.len() as u32;
+            self.ep0 |= OUT_VALID;
+            self.flags[LINK] |= EP0_OUT;
+            return Answer::Ack;
+        }
+        let Some(i) = PLACES.iter().position(|p| p.first + 1 == endpoint) else {
+            return Answer::Nak;
+        };
+        let (pair, place) = (&mut self.pairs[i], &PLACES[i]);
+        if pair.ctrl & place.on[1] == 0 || pair.rx_full {
+            return Answer::Nak;
+        }
+        pair.rx = d.iter().copied().collect();
+        pair.rx_len = d.len() as u32;
+        pair.rx_full = true;
+        if pair.dma & (START | TO_MEMORY) != START | TO_MEMORY {
+            pair.ctrl &= !place.on[1];
+            self.flags[i.min(1) * NEW] |= place.flags[1];
+        }
+        Answer::Ack
+    }
 }
 
 impl Usb {
-    /// The host resets the bus, then selects the configuration.
-    pub fn connect(&mut self) {
-        self.status |= RESET | CONFIGURED;
-    }
     pub fn advance(&mut self, cycles: u64, hz: u64) {
-        if let Some(t) = &mut self.listening {
-            *t += cycles;
-            // The request comes after the reset has been taken, and as long after it again
-            let after = hz * RESET_AFTER_MS / 1000;
-            if !self.computer {
-                self.listening = None;
-            } else if *t >= 2 * after {
-                self.listening = None;
-                self.setup = GET_DEVICE_DESCRIPTOR.into();
-                self.status |= SETUP;
-            } else if *t >= after && *t - cycles < after {
-                self.status |= RESET;
-            }
+        if self.computer {
+            let mut host = std::mem::take(&mut self.host);
+            host.advance(self, cycles, hz);
+            self.host = host;
         }
     }
     pub fn pending(&self) -> bool {
-        self.status & self.enable != 0 || self.dma_status & self.dma_enable != 0
+        (0..4).any(|i| self.flags[i] & self.enables[i] != 0)
     }
-    /// A packet from the host waits here until the code takes it.
-    pub fn send(&mut self, d: &[u8]) {
-        self.from_host.push_back(d.to_vec());
+    /// 0xD0000000+0x8 was written: bits 8 and 15 switch the transceiver off.
+    pub fn transceiver(&mut self, v: u32) {
+        self.transceiver_off = v & 0x8100 != 0;
     }
-    pub fn all_taken(&self) -> bool {
-        self.from_host.is_empty() && !self.rx_full
-    }
-    /// The two sides meet: called after each access and each packet from the host.
+    /// What the DMA has to do now
     pub fn transfer(&mut self) -> Option<Copy> {
-        if self.dma & START != 0 {
-            let n = self.dma as usize & 0xff_ffff;
-            if self.dma & TO_MEMORY == 0 {
-                self.dma = 0;
-                self.status |= DMA_SENT;
-                return Some(Copy::ToHost(self.dma_addr, n));
+        for (i, p) in self.pairs.iter_mut().enumerate() {
+            if p.dma & START == 0 {
+                continue;
             }
-            let d = self.from_host.pop_front()?;
-            self.dma = 0;
-            self.dma_status |= DMA_RECEIVED;
-            return Some(Copy::ToMemory(self.dma_addr, d));
-        }
-        if self.bulk & 1 << 9 != 0 && !self.rx_full {
-            if let Some(d) = self.from_host.pop_front() {
-                self.rx_len = d.len() as u32;
-                self.rx = d.into();
-                self.rx_full = true;
-                self.status |= RECEIVED;
+            let left = p.dma & LENGTH;
+            if p.dma & TO_MEMORY == 0 {
+                if p.fetched.is_none() {
+                    return Some(Copy::FromMemory(i, p.dma_addr, left as usize));
+                }
+            } else if p.rx_full {
+                let d: Vec<u8> = p.rx.drain(..).take(left as usize).collect();
+                p.rx_full = false;
+                let to = p.dma_addr;
+                p.dma_addr += d.len() as u32;
+                p.dma -= d.len() as u32;
+                if p.dma & LENGTH == 0 {
+                    p.dma = 0;
+                    p.ctrl &= !PLACES[i].on[1];
+                    self.flags[DMA] |= PLACES[i].to_memory;
+                }
+                return Some(Copy::ToMemory(to, d));
             }
         }
         None
     }
+    /// The answer to `Copy::FromMemory`
+    pub fn fetched(&mut self, pair: usize, d: Vec<u8>) {
+        self.pairs[pair].fetched = Some(d.into());
+    }
+
+    fn reset(&mut self) {
+        let (computer, off) = (self.computer, self.transceiver_off);
+        let host = std::mem::take(&mut self.host);
+        *self = Usb {
+            computer,
+            host,
+            transceiver_off: off,
+            started: true,
+            phy: std::mem::take(&mut self.phy),
+            ..Default::default()
+        };
+    }
 
     pub fn read(&mut self, o: u32, old: u32) -> Option<(u32, Model)> {
+        if let Some(i) = FLAGS.iter().position(|r| r.0 == o || r.1 == o) {
+            let set = if FLAGS[i].0 == o {
+                &self.flags
+            } else {
+                &self.enables
+            };
+            return Some((set[i], Model::Modelled));
+        }
+        let p = &mut self.pairs;
         let v = match o {
-            0 => self.dma | 1 << 30,
-            4 => self.dma_addr,
-            0x10 => old & !(1 << 29) | 1 << 30,
+            0 | 0x10 | 0x18 => p[pair_of_dma(o)].dma | EMPTY_DONE,
+            4 | 0x14 | 0x1c => p[pair_of_dma(o - 4)].dma_addr,
             0x20 => old & !1,
             0x24 => self.phy_word,
-            0x80 => old & !(1 << 18),
-            0x84 => self.dma_enable,
-            0x88 => self.dma_status,
-            0x330 => self.bulk,
-            0x348 => self.setup.pop_front().unwrap_or(0),
-            0x34c if !self.setup.is_empty() => old | 6,
-            0x34c => old & !6,
-            0x370 => (0..4).fold(0, |v, i| {
-                v | (self.rx.pop_front().unwrap_or(0) as u32) << (8 * i)
+            0x80 => self.control,
+            // Endpoint 5: never busy
+            0x148 => old & !2,
+            0x174 => self.interfaces,
+            0x330 => p[0].read_ctrl(),
+            0x500 => p[1].read_ctrl(),
+            0x550 => p[2].read_ctrl(),
+            // Bit 2, which half is current: always 0
+            0x334 => p[0].halves & !4,
+            0x504 => p[1].halves & !4,
+            0x554 => p[2].halves & !4,
+            0x370 => p[0].fifo(),
+            0x51c => p[1].fifo(),
+            0x56c => p[2].fifo(),
+            0x39c => p[0].rx_len & 0xff,
+            0x514 => p[1].rx_len & 0xff,
+            0x564 => p[2].rx_len & 0xff,
+            0x3a0 => p[0].rx_len >> 8,
+            0x518 => p[1].rx_len >> 8,
+            0x568 => p[2].rx_len >> 8,
+            0x348 => {
+                self.ep0 &= !(SETUP_THERE * (self.setup.len() < 2) as u32);
+                self.setup.pop_front().unwrap_or(0)
+            }
+            0x34c => self.ep0,
+            0x350 => self.ep0_count,
+            0x354 => (0..4).fold(0, |v, i| {
+                v | (self.ep0_rx.pop_front().unwrap_or(0) as u32) << (8 * i)
             }),
-            0x39c => self.rx_len & 0xff,
-            0x3a0 => self.rx_len >> 8,
-            0x3b8 | 0x410 => 0,
-            0x3bc => old & !6,
-            0x400 => self.status,
-            0x404 => self.enable,
+            0x3b0 => self.set0.unwrap_or(1),
+            0x3b4 => self.set1,
+            0x3b8 => {
+                self.computer as u32
+                    | (!self.high_speed as u32) << 1
+                    | ((self.configuration != 0) as u32) << 6
+            }
+            0x3bc => 0,
+            0x3f4 => self.address as u32,
             _ => return None,
         };
         Some((v, Model::Modelled))
     }
     pub fn write(&mut self, o: u32, v: u32) -> Model {
+        if let Some(i) = FLAGS.iter().position(|r| r.0 == o || r.1 == o) {
+            if FLAGS[i].0 == o {
+                self.flags[i] &= !v;
+            } else {
+                self.enables[i] = v;
+            }
+            return Model::Modelled;
+        }
+        if let Some(i) = SMALL.iter().position(|s| (s.1..s.1 + 16).contains(&o)) {
+            let s = &mut self.small[i];
+            match o - SMALL[i].1 {
+                0 => s.ready |= v & 9 == 9,
+                8 => {
+                    s.tx.extend(chosen(v, s.lanes));
+                    s.tx.truncate(SMALL[i].2);
+                }
+                0xc => s.lanes = v,
+                _ => return Model::Unmodelled,
+            }
+            return Model::Modelled;
+        }
+        let p = &mut self.pairs;
         match o {
-            0 => self.dma = v & !(3 << 29),
-            4 => self.dma_addr = v,
+            0 | 0x10 | 0x18 => p[pair_of_dma(o)].write_dma(v),
+            4 | 0x14 | 0x1c => p[pair_of_dma(o - 4)].dma_addr = v,
             0x20 if v & 1 != 0 => {
                 let n = (self.phy_word >> 8) as u8;
                 if v & 2 != 0 {
@@ -176,43 +546,73 @@ impl Usb {
                 let value = self.phy.get(&n).copied().unwrap_or(0);
                 self.phy_word = self.phy_word & !0xff | value as u32;
             }
-            0x10 | 0x20 => {}
+            0x20 => {}
             0x24 => self.phy_word = v,
-            0x80 => {}
-            0x84 => self.dma_enable = v,
-            0x88 => self.dma_status &= !v,
-            0x330 => {
-                self.bulk = v & !0x18;
+            0x80 => {
+                if v & SOFT_RESET != 0 {
+                    self.reset();
+                }
+                self.control = v & !SOFT_RESET;
+            }
+            0x330 => p[0].write_ctrl(v),
+            0x500 => p[1].write_ctrl(v),
+            0x550 => p[2].write_ctrl(v),
+            0x334 => p[0].halves = v,
+            0x504 => p[1].halves = v,
+            0x554 => p[2].halves = v,
+            0x398 => p[0].lanes = v,
+            0x520 => p[1].lanes = v,
+            0x570 => p[2].lanes = v,
+            0x370 | 0x51c | 0x56c => {
+                let p = &mut p[match o {
+                    0x370 => 0,
+                    0x51c => 1,
+                    _ => 2,
+                }];
+                p.tx.extend(chosen(v, p.lanes));
+            }
+            0x340 => self.ep0_lanes = v,
+            0x34c => {
+                let status = SETUP_THERE | IN_VALID | OUT_VALID;
+                self.ep0 = self.ep0 & status | v & (DIRECTION_IN | EP0_ON);
                 if v & 1 << 3 != 0 {
-                    self.rx.clear();
-                    self.rx_full = false;
+                    self.ep0 |= IN_VALID;
                 }
-                if v & 1 << 4 != 0 {
-                    let d = std::mem::take(&mut self.tx);
-                    self.to_host.push_back(In::Packet(d));
-                    self.status |= SENT;
+                if v & 1 << 5 != 0 {
+                    self.ep0 &= !OUT_VALID;
+                    self.ep0_rx.clear();
                 }
             }
-            0x370 => {
-                let n = (self.lanes & 15).count_ones() as usize;
-                self.tx.extend(&v.to_le_bytes()[..n]);
+            0x350 => {
+                self.ep0_count = v;
+                if v == 0 {
+                    self.ep0_tx.clear();
+                }
             }
-            0x398 => self.lanes = v,
+            0x354 => self.ep0_tx.extend(chosen(v, self.ep0_lanes)),
+            0x3b0 => self.set0 = Some(v),
+            0x3b4 => self.set1 = v,
             0x3bc => {
-                if v & 2 != 0 {
-                    self.to_host.push_back(In::Stall);
+                for (i, e) in STALLS.iter().enumerate() {
+                    if v >> (8 + i) & 1 != 0 {
+                        self.stalled &= !(1 << e);
+                    }
+                    if v >> i & 1 != 0 {
+                        self.stalled |= 1 << e;
+                    }
                 }
             }
-            0x400 => self.status &= !v,
-            0x404 => {
-                if v & !self.enable & RESET != 0 {
-                    self.listening = Some(0);
-                }
-                self.enable = v;
-            }
-            0x340 | 0x34c | 0x350 | 0x354 | 0x410 => {}
+            0x140 | 0x150 | 0x160 | 0x358 | 0x3c0 => {}
             _ => return Model::Unmodelled,
         }
         Model::Modelled
+    }
+}
+
+fn pair_of_dma(o: u32) -> usize {
+    match o {
+        0 => 0,
+        0x10 => 1,
+        _ => 2,
     }
 }

@@ -25,6 +25,7 @@ pub mod sysctl;
 pub mod timer;
 pub mod uart;
 pub mod usb;
+pub mod usb_host;
 
 use crate::log::Model;
 pub use dma::{Dma, End};
@@ -136,6 +137,7 @@ impl Peripherals {
             self.intc.edge(0);
         }
         self.memory_work |= (self.display.begun as u32) << 6;
+        self.memory_work |= (self.conv.advance(cycles) as u32) << 7;
         for (i, c) in self.codec.iter_mut().enumerate() {
             self.memory_work |= (c.advance(cycles) as u32) << i;
         }
@@ -175,7 +177,7 @@ impl Peripherals {
             0xc00d => self.adc.read(o),
             0xc024 => self.conv.read(o),
             0xc026 => self.sdc.read(o),
-            0xd050 => self.display.read(o),
+            0xd050 => self.display.read(o, old),
             0xd070 => self.codec[0].read(o),
             0xd040 => self.codec[1].read(o),
             0xd080 => self.cdsp.read(o),
@@ -198,7 +200,12 @@ impl Peripherals {
         }
         let o = a & 0xffff;
         match a >> 16 {
-            0xd000 => self.sys.write(o, v),
+            0xd000 => {
+                if o == 8 {
+                    self.usb.transceiver(v);
+                }
+                self.sys.write(o, v)
+            }
             0xd010 => self.intc.write(o, v),
             0xd020 => {
                 if o == 0x304 && v & 1 != 0 {

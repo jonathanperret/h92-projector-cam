@@ -1,0 +1,20 @@
+[package]
+name = "drive-core"
+description = "Sunday Drive: a small town, its cars and pictures, without hardware"
+version.workspace = true
+edition = "2024"
+publish.workspace = true
+
+[lib]
+bench = false
+test = false
+
+[[test]]
+name = "drive"
+test = false
+
+[dependencies]
+games-kit = { path = "../../kit" }
+
+[lints]
+workspace = true

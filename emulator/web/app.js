@@ -45,6 +45,14 @@ const show = {
     $("log").textContent = ($("log").textContent + m.log.replaceAll("\r", "")).slice(-60000);
     toLast();
   },
+  app(m) {
+    if (m.failed) {
+      $("app").textContent = `${m.app} cannot run: see the end of the messages`;
+      return;
+    }
+    $("app").textContent = m.app ?? "Stock firmware";
+    $("stage").classList.toggle("app", m.app !== null);
+  },
   seconds: (m) => say(`On for ${m.seconds.toFixed(1)} s · ${Math.round(m.speed * 100)}% of the camera's speed`, "off"),
   sound(m) {
     if (!sounding()) return;   // dropped, so that the sound does not lag later
@@ -132,6 +140,17 @@ try { $("sound").checked = localStorage.getItem("sound") !== "off"; } catch { /*
 setSound();
 
 $("cable").onchange = (e) => worker.postMessage({ cable: Number(e.target.value) });
+
+$("app-none").onclick = () => worker.postMessage({ app: null });
+$("app-file").onclick = () => $("app-input").click();
+$("app-input").onchange = async (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  try {
+    worker.postMessage({ app: { name: f.name, data: await f.arrayBuffer() } });
+  } catch { $("app").textContent = `${f.name} cannot be read`; }
+};
 
 $("card-empty").onclick = () => { $("card").textContent = "Empty card"; worker.postMessage({ card: [] }); };
 $("card-none").onclick = () => { $("card").textContent = "No card"; worker.postMessage({ card: null }); };

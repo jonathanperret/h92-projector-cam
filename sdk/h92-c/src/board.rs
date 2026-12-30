@@ -161,6 +161,10 @@ pub unsafe extern "C" fn h92_print(s: *const c_char) {
 }
 
 #[no_mangle]
+pub extern "C" fn h92_leave() -> ! {
+    h92::exec::leave()
+}
+#[no_mangle]
 pub extern "C" fn h92_restart() -> ! {
     h92::restart()
 }

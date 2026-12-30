@@ -36,7 +36,7 @@ pub enum Irq {
     ImageConverter = 0x40,
 }
 
-type Handler = Cell<Option<fn()>>;
+pub(crate) type Handler = Cell<Option<fn()>>;
 static HANDLERS: Mutex<[Handler; 65]> = Mutex::new([const { Cell::new(None) }; 65]);
 
 /// The mask register of a line, and its bit there.
@@ -66,6 +66,15 @@ pub fn ignore(irq: Irq) {
         reg.set(bit);
         HANDLERS.borrow(cs)[irq as usize].set(None);
     })
+}
+
+/// Masks every line, and the controller itself: before another program starts.
+pub fn mask_all() {
+    R_INT_GMASK.write(1);
+    R_INT_IRQMASK.write(!0);
+    IRQMASK_LOW.write(!0);
+    // The external lines off, their flags cleared
+    R_INT_KECON.write(0x1C0);
 }
 
 /// Masks every line and lets the controller work. Once, at start.

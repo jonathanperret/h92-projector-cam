@@ -1,11 +1,12 @@
 /* The H92 projector camera for programs in C. The library behind this header is the Rust SDK (../README.md).
  *
  * The program is `int main(void)`. It has the whole camera: the stock firmware does not run beside it. When it returns,
- * the camera restarts with the program in its flash; so it does at any time when the power key is held for 3 seconds.
+ * whoever started it comes back: the launcher, or else the camera restarts with the program in its flash. So it does at
+ * any time when the power key is held for 3 seconds.
  *
  * There are no threads. Call these functions from the program only, never from an interrupt (the `fill` of a sound).
  * What is wrong and can be noticed (a bad address, a block freed twice, a failed assert) stops the program with a
- * message on the screen; a key then restarts the camera. */
+ * message on the screen; a key then ends it. */
 #ifndef H92_H
 #define H92_H
 #include <stdbool.h>
@@ -220,6 +221,20 @@ uint32_t h92_random(void);
 /* Bytes of the heap that are free: malloc (stdlib.h) has all the memory that the program leaves, of 8 MiB. */
 size_t h92_heap_free(void);
 
+/* What the launcher shows for the app; without it, the file's name. At the top of one source file:
+ *     H92_ABOUT("Snake");
+ *     H92_ABOUT_ICON("Snake", 32, "snake.565");
+ * The title has 40 bytes at most. The icon has 32 x 32 pixels; sdk/icon.py makes its file from a picture. The file is
+ * looked for in the folders of clang's option -I. */
+#define H92_ABOUT(title) H92_ABOUT_(title, "0", "")
+#define H92_ABOUT_ICON(title, side, file) H92_ABOUT_(title, #side, ".incbin " #file)
+#define H92_ABOUT_(title, side, icon)                                                      \
+    static_assert(sizeof(title) <= 41, "a title has 40 bytes at most");                    \
+    __asm__(".pushsection .h92.about,\"a\"\n.byte 2f - 1f, " side "\n1: .ascii " #title    \
+            "\n2: " icon "\n.popsection")
+
+/* Ends the program, as the return from main does. */
+_Noreturn void h92_leave(void);
 /* The camera starts again with the program in its flash. */
 _Noreturn void h92_restart(void);
 /* With a charger or a computer on USB the camera restarts instead. */

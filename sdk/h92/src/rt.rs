@@ -1,12 +1,12 @@
 //! From the first instruction to the app's `main`; exceptions; panics; the heap.
-use crate::H92;
+use crate::{exec, H92};
 use core::arch::global_asm;
 use core::cell::Cell;
 use core::fmt::Write;
 use core::panic::PanicInfo;
 use critical_section::Mutex;
 use embedded_alloc::LlffHeap;
-use gpcv2247f::{cache, clock, dac, dma, interrupt, mem, regs, system, time, Peripherals};
+use gpcv2247f::{cache, clock, dac, dma, interrupt, regs, system, time, usb, Peripherals};
 
 // The image starts here: from the BootROM, or from the loader with the stock firmware's settings still in the chip.
 global_asm!(
@@ -117,7 +117,9 @@ static HEAP: LlffHeap = LlffHeap::empty();
 
 extern "C" {
     static mut __heap_start: u8;
-    static mut __heap_end: u8;
+    static __image_end: u8;
+    #[allow(improper_ctypes)] // Rust on both sides
+    static H92_IS_HOME: bool;
     /// Defined by [`entry!`](crate::entry)
     #[allow(improper_ctypes)] // Rust on both sides
     fn h92_main(h: H92);
@@ -147,22 +149,23 @@ extern "C" fn start() -> ! {
     regs::gpio::R_FUNPOS1.write(0x40_0000);
     regs::gpio::R_GPIOCTRL.write(0);
     cache::enable();
-    // SAFETY: the linker script keeps this memory for the heap; once
+    // SAFETY: from there on the memory is free, but for what `exec` keeps at its end; once
     unsafe {
         let from = core::ptr::addr_of_mut!(__heap_start) as usize;
-        let to = core::ptr::addr_of_mut!(__heap_end) as usize;
-        debug_assert!(to <= mem::SDRAM_SIZE as usize);
+        let image_end = core::ptr::addr_of!(__image_end) as u32;
+        let to = exec::begin(H92_IS_HOME, image_end, from as u32) as usize;
         HEAP.init(from, to - from);
     }
     time::start();
+    // The computer must see that the stock firmware has gone
+    usb::disconnect();
     time::on_tick(watch_power_key);
     // SAFETY: vectors, stacks and controller are ready
     unsafe { interrupt::enable() };
     let h = H92::new(Peripherals::take().expect("the peripherals are taken already"));
     // SAFETY: `entry!` checks the function's type
     unsafe { h92_main(h) };
-    crate::sound::silence();
-    system::restart()
+    exec::leave()
 }
 
 /// Bytes of the heap that are free.
@@ -178,6 +181,7 @@ const RESTART_AFTER: u16 = 300;
 
 /// The way out of any app.
 fn watch_power_key() {
+    crate::usb::tick();
     let restart = critical_section::with(|cs| {
         let (held, armed) = (HELD.borrow(cs), ARMED.borrow(cs));
         if !system::power_key() {
@@ -191,8 +195,7 @@ fn watch_power_key() {
     if restart {
         // With nothing but the battery the key's hold keeps the supply: the stock firmware starts
         lamp_off();
-        crate::sound::silence();
-        system::restart()
+        exec::leave()
     }
 }
 
@@ -200,7 +203,7 @@ fn lamp_off() {
     regs::gpio::R_IOA_O_DATA.step(2, regs::gpio::PORT_STRIDE).clear(1 << 6);
 }
 
-/// The message goes to the serial port and to the screen; a key then restarts the camera.
+/// The message goes to the serial port and to the screen; a key then ends the app.
 #[panic_handler]
 fn panic(info: &PanicInfo) -> ! {
     use embedded_graphics::mono_font::{ascii::FONT_6X13, MonoTextStyle};
@@ -218,7 +221,7 @@ fn panic(info: &PanicInfo) -> ! {
     // SAFETY: the app does not run any more
     let mut h = H92::new(unsafe { Peripherals::steal() });
     let mut text = Wrapped::default();
-    let _ = write!(text, "{info}\n\nPress a key to restart.");
+    let _ = write!(text, "{info}\n\nPress a key to leave.");
     let _ = h.screen.clear(Rgb565::CSS_DARK_RED);
     let style = MonoTextStyle::new(&FONT_6X13, Rgb565::WHITE);
     let text = core::str::from_utf8(&text.bytes[..text.len]).unwrap_or("?");
@@ -229,7 +232,7 @@ fn panic(info: &PanicInfo) -> ! {
     loop {
         system::feed_watchdog();
         if let Some(crate::keys::Event::Pressed(_)) = h.keys.poll() {
-            system::restart()
+            exec::leave()
         }
     }
 }
@@ -266,5 +269,99 @@ impl Wrapped {
         self.len += 1;
         self.column = if b == b'\n' { 0 } else { self.column + 1 };
         Ok(())
+    }
+}
+
+/// The stock firmware's image: where the BootROM finds it, and how long it is (`soc/boot.md`)
+const FLASH: *const u32 = 0xB000_0000 as *const u32;
+const IMAGE_AT: usize = 0x200;
+const IMAGE_SIZE: usize = 0xB_5400;
+/// A word changed in the copy of the image: its place, what the flash holds there, what the copy gets
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Change(usize, u32, u32);
+/// `soc/usb.md`, "Restart with a computer on the cable"
+const CHANGES: &[Change] = &[
+    // Stay on as if the power key were held: the branch is always taken
+    Change(0x2_02B0, 0x1A00_0005, 0xEA00_0005),
+    // The USB screen takes the webcam unless the card is ready (2). While the card is being prepared (1), wait:
+    // cmp r0, #1; sub r4, r0, #2; and to the `beq` that waits for the next message
+    Change(0x2_A7E8, 0xE250_4002, 0xE350_0001),
+    Change(0x2_A7EC, 0x13A0_4001, 0xE240_4002),
+    Change(0x2_A7F0, 0xEA00_0018, 0xEA00_0017),
+];
+/// For a muted app: the player of the menus' sounds, the start-up sound included, returns 0 without playing, as it
+/// can do by itself
+const SILENT: &[Change] = &[
+    Change(0x6_5B0C, 0xE59F_0328, 0xE3A0_0000),
+    Change(0x6_5B10, 0xEB00_0745, 0xEA00_0021),
+];
+/// The chip's own memory, which the image does not touch
+const IRAM: *mut u32 = 0xF800_0000 as *mut u32;
+
+// Position-independent. r0 source, r1 end of the source, r2 the changes (`Change`), r3 their end
+global_asm!(
+    r#"
+    .section .text.copy_and_start, "ax"
+    .arm
+    .global _copy_and_start
+    .global _copy_and_start_end
+_copy_and_start:
+    mov r4, #0xff000000     @ cache off: the image must not meet old lines
+    mov r5, #0
+    str r5, [r4]
+1:  ldmia r0!, {{r6-r9}}
+    stmia r5!, {{r6-r9}}
+    cmp r0, r1
+    blo 1b
+2:  ldmia r2!, {{r6-r8}}
+    str r8, [r6]
+    cmp r2, r3
+    blo 2b
+    mov r5, #1
+    str r5, [r4, #0x10]     @ the write buffer is empty
+    mov r5, #0
+    bx  r5
+_copy_and_start_end:
+    "#
+);
+
+/// Starts the stock firmware as if the power key were held. Returns if it is not in the flash as known.
+pub(crate) fn start_stock_firmware() {
+    extern "C" {
+        static _copy_and_start: [u32; 0];
+        static _copy_and_start_end: [u32; 0];
+    }
+    // SAFETY: the flash is only read. Then nothing of the app runs any more: no interrupt, no DMA, no timer; the routine
+    // is in memory that the image does not cover.
+    unsafe {
+        let image = FLASH.byte_add(IMAGE_AT);
+        let changes = || CHANGES.iter().chain(if dac::MUTE { SILENT } else { &[] });
+        if changes().any(|c| image.byte_add(c.0).read_volatile() != c.1) {
+            return;
+        }
+        interrupt::disable();
+        exec::stop_drivers();
+        interrupt::reset_controller();
+        dma::reset_all();
+        time::stop_all();
+        lamp_off();
+        system::feed_watchdog();
+        let code = core::ptr::addr_of!(_copy_and_start).cast::<u32>();
+        let end = core::ptr::addr_of!(_copy_and_start_end).cast::<u32>();
+        let size = end.offset_from(code) as usize;
+        for i in 0..size {
+            IRAM.add(i).write_volatile(code.add(i).read_volatile());
+        }
+        let first = IRAM.add(size).cast::<Change>();
+        let mut last = first;
+        for c in changes() {
+            last.write_volatile(*c);
+            last = last.add(1);
+        }
+        cache::drain();
+        let start: extern "C" fn(*const u32, *const u32, *const Change, *const Change) -> ! =
+            core::mem::transmute(IRAM);
+        start(image, image.byte_add(IMAGE_SIZE), first, last)
     }
 }

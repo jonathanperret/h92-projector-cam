@@ -4,6 +4,8 @@
 
 #include "plat.h"
 
+H92_ABOUT_ICON("DOOM", 32, "icon.565");
+
 int doom_main(int argc, const char *const *argv);
 
 int main(void) {

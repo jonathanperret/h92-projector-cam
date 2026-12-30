@@ -3,7 +3,7 @@ use crate::cpu::Memory;
 use crate::log::{AccessLog, Model};
 use crate::periph::cdsp::Cdsp;
 use crate::periph::converter::upright;
-use crate::periph::usb::{Copy, In};
+use crate::periph::usb::Copy;
 use crate::periph::{pins, Dma, End, Peripherals};
 use crate::scene::Scene;
 
@@ -223,6 +223,8 @@ impl Bus {
     fn reg_read(&mut self, a: u32, n: usize) -> u32 {
         let sh = (a & 3) * 8;
         let (w, model) = self.per.read(a & !3, self.step);
+        // Before the program can see that it is done
+        self.convert();
         let v = if n == 4 {
             w
         } else {
@@ -253,10 +255,6 @@ impl Bus {
         }
         while let Some(d) = self.per.dma_request.pop() {
             self.dma(d);
-        }
-        if let Some(c) = self.per.conv.started.take() {
-            let source = self.peek(c.from, 2 * c.width * c.height);
-            self.poke(c.to, &c.turned(&source));
         }
         if std::mem::take(&mut self.per.panel.changed) {
             self.show();
@@ -315,13 +313,13 @@ impl Bus {
         self.per.drives(pins::PROJECTOR).then_some(&self.screen)
     }
 
-    /// Lets the packets cross between the USB controller and the host, as far as both are ready.
+    /// Moves what the DMA of the USB controller has to move now.
     pub fn usb_transfer(&mut self) {
         while let Some(c) = self.per.usb.transfer() {
             match c {
-                Copy::ToHost(from, n) => {
+                Copy::FromMemory(pair, from, n) => {
                     let d = self.peek(from, n);
-                    self.per.usb.to_host.push_back(In::Packet(d));
+                    self.per.usb.fetched(pair, d);
                 }
                 Copy::ToMemory(to, d) => self.poke(to, &d),
             }
@@ -332,14 +330,26 @@ impl Bus {
     #[inline(always)]
     pub fn tick(&mut self, step: u64) {
         self.per.tick(step);
+        if self.per.usb.computer {
+            self.usb_transfer();
+        }
         if self.per.memory_work != 0 {
             self.memory_work();
+        }
+    }
+
+    /// Writes the result of the image converter, if it has just ended.
+    fn convert(&mut self) {
+        if let Some(c) = self.per.conv.ended.take() {
+            let source = self.peek(c.from, 2 * c.width * c.height);
+            self.poke(c.to, &c.convert(&source));
         }
     }
 
     #[cold]
     fn memory_work(&mut self) {
         let due = std::mem::take(&mut self.per.memory_work);
+        self.convert();
         if due & 1 << 6 != 0 && self.per.display.begun {
             self.send_picture();
         }

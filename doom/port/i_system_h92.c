@@ -189,7 +189,7 @@ void I_Error(const char *error, ...) {
     h92_panic(text);
 }
 
-void I_Quit_e32(void) { h92_restart(); }
+void I_Quit_e32(void) { h92_leave(); }
 
 /* ---- The engine's own heap (z_zone.c) */
 

@@ -25,9 +25,16 @@ way.
 **To write, byte by byte** (*read*): address in +0xC, then `0xF0` in +0x4 to start; when bit 4 of
 +0x0 is set, the next byte in +0xC, and clear that bit; at the end, `0xD0` in +0x4 to stop.
 
+**To read, byte by byte** (*read*, `0x1BC28` to `0x1BD98`, `0x1C73C`): bit 7 of +0x0 on, `0x90` in
++0x4, the address with bit 0 set in +0xC, then bit 5 of +0x4 to start. When bit 4 of +0x0 is set,
+write it 1, with bit 7 on, or off for the last byte; when it is set again the byte is in +0xC. At
+the end, `0x90` in +0x4 to stop. In both directions the stock firmware waits until bit 5 of +0x4 is 0
+before a start and after a stop, and gives bit 0 of +0x4 some time to fall after a byte. Between the
+number of a register and its value it makes a stop and a new start, never a repeated start.
+
 The stock firmware sends pairs, a register and its value (`0x12 0x40`, `0x48 0x85`…), to the device
 `0x80`, the [image sensor](../camera/board.md#image-sensor).
-The pairs are at `0xB1E24`. It reads each register back, but does nothing with the answer: no
+The pairs are at `0xB1E22`, up to `0xFF 0xFF`. It reads each register back, but does nothing with the answer: no
 identification number is checked (*read*).
 
 **In the emulator**: a sensor at `0x80` keeps what is written and gives it back; it has the camera's
