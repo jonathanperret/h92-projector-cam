@@ -25,8 +25,8 @@ guard CGPreflightScreenCaptureAccess() else {
         """)
     exit(1)
 }
-guard let made = VirtualDisplay(name: "H92 projector", width: UInt32(display.width), height: UInt32(display.height))
-else {
+// The smallest 4:3 display that System Settings lists, to place it. The capture reduces its picture.
+guard let made = VirtualDisplay(name: "H92 projector", width: 800, height: 600) else {
     say("This version of macOS does not let the program make a display.")
     exit(1)
 }

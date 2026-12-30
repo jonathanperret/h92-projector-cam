@@ -11,7 +11,25 @@ high speed. A prototype. *Seen*, *read*, *run* and *inferred* are those of the
   of Darwin 25.6.
 - macOS takes any size, but says of those below 800 x 600 that they are not usable for the desktop
   (*seen*). A display whose only mode is 640 x 480 comes up all the same, in 0.1 s, and can be
-  captured (*seen*). That size is chosen: each pixel of the panel is the mean of four.
+  captured (*seen*).
+- **System Settings does not list a display that is too small**, so it cannot be placed there: 640 x
+  480, 720 x 540 and 768 x 576 are left out, 800 x 600 and 960 x 720 are listed (*seen*, on Darwin
+  25.6, by asking the private framework MonitorPanel; name and IDs make no difference). So the
+  display has 800 x 600. ScreenCaptureKit reduces its picture to 640 x 480 (*seen*), and each pixel
+  of the panel is the mean of four of those.
+
+## Second run on the camera, 2026-12-31: it works
+
+From our firmware in the flash, at `b80b543`. All *seen*:
+
+- The probe: 209 of 209 pictures came whole, about 243 a second, in DMAs of 51200 bytes. The app
+  showed 46 of them in 1170 ms.
+- The Mac's desktop in the projection, upright and in the right colours by a picture read back from
+  the camera. The app then ran for more than 11 minutes.
+- The lamp goes off when the pictures end, and `remote.py leave` leads to the firmware's page Apps.
+- **Open**: the Mac program lost the camera 15 times in its first 9 minutes, `0xe00002d8` most
+  often, and found it again each time; the app went on. No loss in the 2 minutes after a restart of
+  the program. The cause is not known. The plug at the Mac's end had been loose that evening.
 
 ## First run on the camera, 2026-12-30: no picture
 

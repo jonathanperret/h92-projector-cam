@@ -3,7 +3,7 @@ import Foundation
 
 /// The projector's panel, as it is held
 let panel = (width: 320, height: 240)
-/// The display has twice as many pixels each way: one pixel of the panel is the mean of four
+/// The capture has twice as many pixels each way: one pixel of the panel is the mean of four
 let display = (width: 2 * panel.width, height: 2 * panel.height)
 
 /// Halves a picture of the display, turns it a quarter as the panel is mounted, and makes it RGB565, low byte first: the
