@@ -111,8 +111,8 @@ let n = film.read(&mut buffer)?;
 It shows the apps on the memory card, and starts them. Build it and send it to the camera:
 
 ```sh
-cargo run --release --package launcher                  # in the emulator
-cargo run --release --package launcher -- --camera      # on the camera
+cargo run --release --package launcher                                  # in the emulator
+cargo run --release --package launcher --features mute -- --camera      # on the camera
 ```
 
 Put apps on a card, in this computer's card reader; `/Volumes/CARD` is the card's folder:
@@ -172,6 +172,42 @@ is `h92::exec`: `exec::start(Program::read(file)?, state)` starts any app.
 `h.flash` only reads: `contents()` is the whole flash as a slice, `id()` tells the kind of chip, and
 `unique_number()` gives 16 bytes that no other camera has. **The SDK has no way to write the flash,
 and must not get one**: the camera starts from it.
+
+## A serial port on the computer
+
+```rust
+let mut serial = h.usb.serial();
+h92::usb::print_too(true);              // println! goes to the computer too
+let n = serial.read(&mut buffer);       // 0 if nothing has come
+serial.write(&buffer[..n]);             // how much found room
+```
+
+The camera is then a USB serial port, which needs no driver: `/dev/cu.usbmodem...` on macOS,
+`/dev/ttyACM0` on Linux. Nothing waits for the computer; while nobody reads, the last 4 KiB of
+printed text are kept.
+
+**The next app, without touching the camera**: open the port at 1200 bauds and close it
+(`stty -f /dev/cu.usbmodem... 1200`), and the stock firmware's disk comes back, ready to be sent
+another app. Tested in the emulator only.
+
+The camera identifies itself as `1209:0001`, which [pid.codes](https://pid.codes/1209/0001/) keeps for
+tests of one's own. A device that is given to others needs an identity of its own.
+
+## A disk of the computer
+
+`h.usb.disk(&mut h.card, || h.keys.poll().is_some())` shows the card to the computer until it is
+ejected or a key is pressed: [card_reader.rs](h92/examples/card_reader.rs). Anything made of blocks
+of 512 bytes can take the card's place: implement `h92::usb::Blocks`. USB does one thing at a time,
+the serial port or the disk.
+
+## Other USB devices
+
+`h.usb.bus(speed)` is the bus for any other class made for the crate
+[usb-device](https://docs.rs/usb-device). The hardware has three bulk endpoints each way and three
+interrupt endpoints to the computer; isochronous ones are not supported.
+
+**At the start of every app the camera leaves the USB bus**, so that the computer sees the stock
+firmware's disk go.
 
 ## For those who change the SDK
 

@@ -185,14 +185,25 @@ A loop of two instructions, 1000 turns, took 4014 cycles with the cache and 6894
 
 **Around DMA**, with +0x0 = 3 as the stock firmware leaves it:
 
-- What the CPU writes reaches the memory without a command (*seen*, with other memory accesses
-  between the writes and the DMA). This fits bit 2 = 0, no write back. Whether the write buffer must
-  be emptied when DMA starts at once is not known; doing it is the safe way (*inferred*).
+- What the CPU writes reaches the memory without a command: 64 words were copied right by a DMA
+  started just after the last write (*seen*). This fits bit 2 = 0, no write back.
 - **What DMA writes is not seen through the cache** if the old contents were in it (*seen*). Read it
-  through `0xA0000000`, which was *seen* to work, or forget the lines first (*inferred*).
+  through `0xA0000000`, or forget the old lines first, after emptying the write buffer (+0x10 = 1).
+  All three ways work (*seen*, for 256, 4096 and 16384 bytes):
+
+| To forget | Write | CPU cycles, at most |
+|---|---|---|
+| **A range of addresses**: the simplest | Its size in +0x1C, then `0x80000001` + address in +0x20 | 1024, whatever the size |
+| Lines | For each line and each way: `0x80000001` + bits 11:4 of the address + way x 4 in +0x8 | 1280 for 256 bytes, 54016 for 16384 |
+| Everything | `0x80000001` + way x 4 in +0x18, four times | 2560 |
+
+So one range is the best at every size tried; larger ones were not.
+
+The address is the normal one, from 0. While bit 2 of +0x0 is 0, forgetting loses nothing.
 
 **Example:** [loop](../examples.md#loop-with-the-cache-and-without),
-[dma](../examples.md#dma-a-copy-and-the-cache).
+[dma](../examples.md#dma-a-copy-and-the-cache),
+[forget](../examples.md#forget-see-what-dma-wrote).
 
 **In the emulator**: the clock is modelled, with 2 cycles for each instruction (a *guess*); +0x3C
 reads 2 and bit 15 of +0x5C stays as written. The real-time clock and the power unit keep the time

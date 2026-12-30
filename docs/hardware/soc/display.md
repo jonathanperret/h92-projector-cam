@@ -6,6 +6,11 @@
 *SDK* has the block, `PPU`: a picture processor (sprites and text layers) and **two** screen
 controllers, `TFT` from +0x140 and `TFT2` from +0x2C0. The stock firmware uses the second.
 
+**This chip has no sprites and no text layers**: at the addresses of their registers in the *SDK*,
++0x0 to +0xDC, +0x108 to +0x13C, +0x1C0 to +0x1C8 and +0x310 to +0x35C, there is nothing (*seen*, by
+[reading](#registers-that-exist); that a switch hides them is unlikely, *inferred*). Nor is there the
+first screen controller, +0x140 to +0x174. A program draws with the CPU and the [DMA](dma.md).
+
 | Offset | Name | Meaning | Known |
 |---|---|---|---|
 | 0x188 | `R_PPU_IRQ_EN` | Interrupt enable; bit 19 picture sent | *read* |
@@ -21,8 +26,8 @@ controllers, `TFT` from +0x140 and `TFT2` from +0x2C0. The stock firmware uses t
 | 0x2EC | | The command or its data. `R_TFT_MEM_BUFF_WR` in the first controller, at the same distance | *read* |
 | 0x2F0 | | The value read, 16 bits. There, `R_TFT_MEM_BUFF_RD` | *read* |
 | 0x2F4, 0x2F8, 0x2FC | | Scaling: ratios, start, source size. The *SDK* has `R_TFT2_VS_START`, `R_TFT2_VS_END`, `R_TFT2_HS_START` there: **not the same use** | *read*; roles *inferred* |
-| 0x380 | `R_RANDOM0` | Read for a random number (`0x70F7C`): the games' pieces and places, which of three tunes the alarm plays. Also written to pass the time | *read*; that it changes by itself *inferred* from this use and the name |
-| 0x384 | `R_RANDOM1` | A second one | *SDK* |
+| 0x180, 0x184 | `R_TFT_TE_CTRL`, `R_TFT_TE_HS_WIDTH` | Tearing effect (*SDK*). They read `0x2000000` and `0x14596` with the stock firmware running (*seen*) | *read*, *SDK* |
+| 0x380, 0x384 | `R_RANDOM0`, `R_RANDOM1` | Random numbers of 15 bits, a new one at each read (*seen*: 26 readings of each, all different, none above `0x7FFF`). The stock firmware reads the first (`0x70F7C`): the games' pieces and places, which of three tunes the alarm plays. It also writes it to pass the time (*read*) | *seen* |
 
 | Mode, 7:4 of +0x2C0 | Name | What is sent |
 |---|---|---|
@@ -49,38 +54,78 @@ firmware. With that firmware running, turn interrupts off meanwhile, or its hand
 first (*read*).
 
 Sending takes **16.04 ms** (*seen*, twice), so 62 pictures a second at most. A program of ours
-started 91 a second by waiting for bit 0 of +0x2C0: it did not wait for the end of any. What a start
-does while a picture is on its way is not known.
+started 91 a second by waiting for bit 0 of +0x2C0: it did not wait for the end of any.
 
 **Example:** [square](../examples.md#square-draw-on-the-screen).
 
 The stock firmware clears bit 31 of the address first (*read*), which turns an address at
 `0xA0000000` into the same one at `0x20000000` ([memory map](memory-map.md)).
 
+## Registers that exist
+
+**An address of this block that has no register gives the value read just before in the block**
+(*seen*). So a register exists if it reads the same after two others with different values. Below
++0x400, all read this way but +0x2EC and +0x2F0, these have none: 0x0 to 0xDC, 0xE4, 0xEC, 0x100,
+0x108 to 0x174, 0x190 to 0x1C8, 0x1D0, 0x1D8, 0x1DC, 0x1E8, 0x1EC, 0x200 to 0x234, 0x2B8, 0x2BC,
+0x310 to 0x35C, 0x374, 0x378, 0x39C and 0x3F0 to 0x3FC. A register that can only be written would
+look the same.
+
 ## Timing
 
-The stock firmware starts a picture on each edge of external interrupt line 0, probably the panel's
-tearing-effect output (*inferred*). It has three frame buffers.
+**The panel refreshes 49.76 times a second**, every 20.10 ms, and tells it on `IOC12`, its
+tearing-effect output: the pin rises once per refresh and stays at 1 for 1.9 ms. External interrupt
+line 0 gets an edge each time, with the pin at 1 (*seen*, 24 periods, 20.08 to 20.10 ms; that the
+line is fed by this pin is *inferred* from it). The flag is bit 6 of `R_INT_KECON`
+([interrupts](interrupts.md)), and is set with the line's interrupt masked too (*seen*).
+
+The stock firmware starts a picture on each of these edges (*read*). It has three frame buffers.
+
+A picture takes 16.03 ms to send, less than a refresh. So one started at each edge gives 49.76
+pictures a second, probably without tearing (*inferred*, not looked at). More can be sent without
+waiting for the edge, up to 62 a second, but the panel does not show them all.
+
+**A start while a picture is on its way is ignored** (*seen*): a second one 4.98 ms after the first
+changed nothing, bit 19 of `R_PPU_IRQ_STATUS` came once, at 16.03 ms, and the next picture was sent
+as usual. To send another, wait for that bit.
+
+**Example:** [refresh](../examples.md#refresh-the-panels-pace).
 
 ## Image converter
 
-`0xC0240000` (*read*, *run*); the *SDK* has nothing there, so the names are ours. In the stock
-firmware, the last stage before the display.
+`0xC0240000`: the data sheet's rotation engine. It turns or mirrors a picture from one place in RAM
+to another. The *SDK* has nothing there, so the names are ours. In the stock firmware it is the last
+stage before the display. *Seen*: all seven modes, each pixel compared
+([example](../examples.md#turn-a-picture-turned)).
 
-| Offset | Meaning |
-|---|---|
-| 0x0, 0x4 | Source, destination |
-| 0x8, 0xC | Width, height of the source, 12 bits |
-| 0x10 | Mode: 2:0 a number from 0 to 6; 5:4 and 13:12 pixel format; 9 interrupt enable; 11 and 16, set for each picture, unknown |
-| 0x14 | Bit 0 start, 1 while busy |
-| 0x18 | Bit 0 done; write 1 to clear |
-| 0x20 | Written with the source; role unknown |
+| Offset | Meaning | Known |
+|---|---|---|
+| 0x0, 0x20 | Source; the stock firmware writes it in both. Whether both are needed is not known | *read* |
+| 0x4 | Destination | *seen* |
+| 0x8, 0xC | Width, height of the source, 12 bits | *seen* |
+| 0x10 | 2:0 mode, below; 13:12 = 2 with 5:4 = 0 for RGB565; 9 interrupt enable; **11 must be 1**: without it bit 0 of +0x18 did not come. Bit 16, which the stock firmware sets too, made no difference | *seen*; other formats *read* |
+| 0x14 | Bit 0 start, 1 while busy | *seen*, *read* |
+| 0x18 | Bit 0 done; write 1 to clear. The register reads `0x600E` besides | *seen* |
+| 0x1C | The stock firmware writes 1; role unknown | *read* |
 
-The source, RGB565 (*run*), is the screen upright, 320 x 240, and the frame buffer holds it turned.
-The one routine that uses the converter prints `display:picture rotate` first (*read*, `0x78168`),
-takes the number from a variable (`0x78184`), 0 in every run, with `0x12A00` in +0x10 (*run*). So
-this is probably the data sheet's rotation engine, the number the angle, and 0 the quarter turn of
-the frame buffer (*inferred*). Interrupt `0x40`.
+| Mode | Result | Whole screen, 320 x 240 |
+|---|---|---|
+| 0 | **A quarter turn to the right: the order of the frame buffer** | 2.66 ms |
+| 1 | Half a turn | 1.94 ms |
+| 2 | A quarter turn to the left | |
+| 3 | Mirrored, left and right exchanged | 1.96 ms |
+| 4 | Flipped, top and bottom exchanged | |
+| 5 | Lines and columns exchanged | |
+| 6 | The same, then half a turn | |
+
+So a program can draw upright, 320 x 240, then turn the picture with mode 0 into the frame buffer:
+the pixel (x, y) goes to x * 240 + 239 - y, as [the screen](../camera/screen.md) wants. No mode
+copies without a turn. The times are for a CPU at 144 MHz that waits meanwhile.
+
+**To turn a picture**: write source, destination, width and height; `0x12800` + mode in +0x10; 1 in
++0x14; wait for bit 0 of +0x18; write 1 there. Addresses are those of the SDRAM, from `0x20000000`.
+Mind the [cache](clocks-power.md#cache) when the CPU reads the result.
+
+Interrupt `0x40`.
 
 **In the emulator**: the converter writes the turned picture to its destination, at once, for the
 setting `0x12A00` and any size; with another setting it writes nothing. The picture shown is read
@@ -93,8 +138,10 @@ and `R_PPU_ENABLE`, which the stock firmware also writes, are not looked at, nor
 program that leaves them out works there and may fail on the camera. Modes `0x8` and `0xA` do
 nothing.
 
-*Guesses*: the panel refreshes 60 times a second; the picture is read whole at the start; a start
-during a picture is ignored; mode `0xC` sets bit 19 after each picture. So is the random number: 15
+The panel refreshes 60 times a second there, **not 49.76 as on the camera**: to be corrected. A
+start during a picture is ignored, as on the camera.
+
+*Guesses*: the picture is read whole at the start; mode `0xC` sets bit 19 after each picture. So is the random number: 15
 bits, since the stock firmware divides it as a signed number and uses the remainder as a place in a
 table. With a register that kept its value, the falling-block game gave square pieces only (*run*).
 

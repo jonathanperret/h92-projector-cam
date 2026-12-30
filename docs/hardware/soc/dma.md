@@ -8,12 +8,12 @@
 | 0x4 | `R_DMA0_SRC_ADDR` | Source |
 | 0x8 | `R_DMA0_TAR_ADDR` | Destination |
 | 0xC | `R_DMA0_TX_COUNT` | Count, in units |
-| 0x10, 0x14 | `R_DMA0_SPRITE_SIZE`, `R_DMA0_TRANSPARENT` | Size and transparent colour, for copies of a sprite (*SDK*) |
-| 0x18 | `R_DMA0_MISC` | 11:4 time allowed, 12 transparent colour on, 14 write error (*SDK*) |
+| 0x10, 0x14 | `R_DMA0_SPRITE_SIZE`, `R_DMA0_TRANSPARENT` | Pixels in a line of the source, 0 for a plain copy; transparent colour: [below](#copy-a-sprite) (*seen*) |
+| 0x18 | `R_DMA0_MISC` | 11:4 time allowed, 0 for no limit; 12 transparent colour on (*seen*); 14 write error (*SDK*) |
 
 | Offset | Name | Meaning |
 |---|---|---|
-| 0x1F0 | `R_DMA_LINE_LEN` | Line length (*SDK*) |
+| 0x1F0 | `R_DMA_LINE_LEN` | Pixels in a line of the destination, for copies of a sprite; one register for all channels (*seen* on channel 3) |
 | 0x1F4 | `R_DMA_DEVICE` | Request number of each channel, 4 bits a channel |
 | 0x1F8 | `R_DMA_CEMODE` | Bits 11:8: the fifth bit of the request of channels 0 to 3 (*read*; the *SDK* has no such bits) |
 | 0x1FC | `R_DMA_INT` | Bit n: channel n done; bit n + 4: out of time, which our code takes as a failure; bit n + 8: busy (*SDK*). Write 1 to clear |
@@ -47,12 +47,38 @@ those of the SDRAM at `0x20000000`. **Mind the [cache](clocks-power.md#cache)**.
 
 **Example:** [dma](../examples.md#dma-a-copy-and-the-cache).
 
+## Copy a sprite
+
+A channel can copy a small picture into a larger one, and leave out the pixels of one colour
+(*seen*, each pixel compared, 32 x 16 into 48 x 18). As a plain copy, but:
+
+1. The width of the small picture in +0x10, that of the large one in `R_DMA_LINE_LEN`, both in
+   pixels. The *SDK* allows up to 1023 and 2047.
+2. For a transparent colour: the colour in +0x14, bit 12 of +0x18 at 1.
+3. The count in pixels, and `0x1109` in +0x0: halfwords one by one, as the *SDK* says that bursts do
+   not work here (not tried).
+
+The source is the small picture, line after line; the destination is the address of the first pixel
+in the large one. **With bit 7 of +0x0 too, the source stays, and the rectangle is filled** with one
+colour (*seen*).
+
+It takes 21 to 27 CPU cycles a pixel, about 80 µs for 32 x 16; the CPU is free meanwhile. The [frame
+buffer](../camera/screen.md) is turned by a quarter, 240 pixels to a line, so sprites for it must be
+turned too, or copied into an upright picture that is [turned at the
+end](display.md#image-converter). The stock firmware's code refers to these registers too (*read*);
+whether it copies this way is not known. Put them back after a copy.
+
+**Example:** [sprite](../examples.md#sprite-a-small-picture-into-a-larger-one).
+
+## More
+
 The stock firmware has code for four more channels from +0x200, and resets them at start (*read*);
 the *SDK*'s chips have these eight, the data sheet knows four in all. On the camera channel 4 does
 not run: no end, and nothing copied (*seen*); 5 to 7 were not tried.
 
-**In the emulator**: channels 0 to 3; a transfer is done at once, but for sound. For the next buffer
-of a channel that is on, the stock firmware writes source, target and count, in this order (*read*,
-`0x1AECC`); that the count starts it is a *guess*.
+**In the emulator**: channels 0 to 3; a transfer is done at once, but for sound; copies of a sprite
+are not modelled yet, and come out as plain ones. For the next buffer of a channel that is on, the
+stock firmware writes source, target and count, in this order (*read*, `0x1AECC`); that the count
+starts it is a *guess*.
 
 **Sources.** Stock firmware: `0x19A40` to `0x1AA80`. BootROM: `0x2610`, `0x29AA`.
