@@ -17,7 +17,7 @@ registers are known from the stock firmware, but our own code has not used them 
 | Play a sound | Ready | [audio](soc/audio.md) | Meaning of bits 6:0 of `R_DAC_CHA_CTRL` |
 | Measure time, pace a game | Ready | [timers](soc/timers.md), [an interrupt routine](examples.md#handler-an-interrupt-at-each-projector-refresh) | |
 | Random numbers | Ready: one read | [display](soc/display.md#display-controller) | |
-| Run fast | Ready | [cache](soc/clocks-power.md#cache) | Nothing for speed: the on-chip RAM is slower than the cache |
+| Run fast | Ready | [cache](soc/clocks-power.md#cache) | Nothing for speed: the on-chip RAM is slower than the cache, and more than 11 writes in a row fill the write buffer |
 | Copy pictures without the CPU, sprites with a transparent colour and fills included | Ready | [dma](soc/dma.md#copy-a-sprite) | |
 | Sprites and text layers put on the picture as it is sent | **Not in this chip**: copy them into the picture | [display](soc/display.md#display-controller) | |
 | Turn a picture by a quarter turn | Ready: 2.66 ms for a whole screen | [display](soc/display.md#image-converter) | |

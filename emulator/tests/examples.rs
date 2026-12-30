@@ -196,8 +196,8 @@ fn invalidate() {
     );
 }
 
-/// The camera gave the same, but for argument 3: its tags of the three invalid ways read 0x7fe, and its two counters, which
-/// are not modelled, both went up by 0x61.
+/// The camera gave the same, but for its two counters, which are not modelled: both went up by 0x61 with argument 3, and
+/// argument 6 gave 88 to 104 accesses.
 #[test]
 fn cache() {
     let mut e = Example::new("cache");
@@ -207,7 +207,7 @@ fn cache() {
         [16, 0, 16, 16, 0, 0],
         [0, 16, 16, 16, 0, 0],
         [1, 3, 3, 4, 0, 0],
-        [0x8_07f8, 0, 0, 0, 0, 0],
+        [0x8_07f8, 0x7fe, 0x7fe, 0x7fe, 0, 0],
     ];
     for (arg, want) in expected.iter().enumerate() {
         let r = e.ask(arg as u32);
@@ -215,13 +215,15 @@ fn cache() {
         assert_eq!((r[0], &r[1..]), (1, &want[..]));
         assert!(e.m.bus.peek(CODE - 0x6000, heap.len()) == heap);
     }
-    // The tags of all lines, read by the program's page and by another. GUESS of the model: 0 for an invalid line
-    for arg in [4, 5] {
+    // The tags of all lines, read by the program's page and by another: both times the invalid ones hold the page of the
+    // program, which invalidated them
+    for (arg, want) in [
+        (4, [1, 17, 1007, 0, 0, 0, 0]),
+        (5, [1, 16, 0, 1008, 0, 0, 0]),
+    ] {
         let r = e.ask(arg);
-        println!("cache {arg}: {r:x?}");
-        assert_eq!((r[0], r[2], r[3], r[5], r[6]), (1, 0, 0, 0, 0));
-        assert_eq!(r[1] + r[4], 1024);
-        assert!((1..64).contains(&r[1]));
+        println!("cache {arg}: {r:?}");
+        assert_eq!(r, want);
         assert!(e.m.bus.peek(CODE - 0x6000, heap.len()) == heap);
     }
     // The two counters have no model
@@ -250,11 +252,11 @@ fn replace() {
         assert_eq!((r[0], &r[1..5]), (1, &want[..]));
         assert!(e.m.bus.peek(CODE - 0x6000, heap.len()) == heap);
     }
-    // Not yet run on the camera. The model takes the line fill of a fetch as a use of the way (inferred)
-    for arg in [4, 5] {
+    // One word of a line fetched, then two
+    for (arg, c) in [(4, 8), (5, 0)] {
         let r = e.ask(arg);
         println!("replace {arg}: {r:x?}");
-        assert_eq!(r, [1, 8, 0, 0, 8, 8, 0]);
+        assert_eq!(r, [1, 8, 0, c, 8, 8, 0]);
         assert!(e.m.bus.peek(CODE - 0x6000, heap.len()) == heap);
     }
     assert_eq!(e.ask(6)[0], 0x10);
@@ -265,7 +267,7 @@ fn replace() {
 #[test]
 fn cost() {
     // Cycles of the whole loop on the camera, the first and the second time; what the emulator leaves out of one access
-    const CAMERA: [([u32; 2], f64); 11] = [
+    const CAMERA: [([u32; 2], f64); 15] = [
         ([332, 334], 0.),
         ([526, 524], 1.),
         ([1650, 526], 1.),
@@ -277,6 +279,10 @@ fn cost() {
         ([526, 524], 1.),
         ([846, 844], 1.),
         ([652, 654], 3.),
+        ([784, 784], 0.),
+        ([720, 720], 0.),
+        ([464, 464], 0.),
+        ([784, 784], 1.),
     ];
     let mut e = Example::new("cost");
     let base = e.ask(0);
@@ -300,10 +306,9 @@ fn free_flash(e: &mut Example) {
     e.m.bus.poke(0x31_0000, &[3, 0, 0, 0, 0, 0, 0, 0, 1, 0]);
 }
 
-/// The accesses of cost.s whose cost on the camera is not known yet: that they run, and change nothing. The model
-/// lets writes cost nothing more, and has no write buffer.
+/// What cost.s puts back; reads of the flash; code in the internal RAM; and writes in a row, of which the camera takes 8 cycles for each past the cache, and 2 for each of the first 11 through it.
 #[test]
-fn cost_open() {
+fn cost_others() {
     const SRAM: u32 = 0xf800_0400;
     const TIMER_G: u32 = 0xc002_00c0;
     let mut e = Example::new("cost");
@@ -318,14 +323,21 @@ fn cost_open() {
         let each = (r[1] as f64 - base[1] as f64) / 64.;
         println!("cost {arg}: {r:?}, {each:.2} each");
         assert_eq!(r[0], 1);
+        // The camera: 414, 78 from the cache. For 15, the flash, it has 39214 and 39972, which is not modelled
+        if arg == 16 {
+            assert!((r[2] - r[3]).abs_diff(414 - 78) <= 4);
+        }
         assert!(e.m.bus.peek(SRAM, 512) == old);
         assert_eq!(e.reg(TIMER_G + 8), 0x1234);
         assert_eq!(e.m.bus.read32(R_CACHE_CTRL + 4), 0);
     }
     for kind in [0x100, 0x200] {
-        let t: Vec<u32> = [0, 1, 8, 64].map(|n| e.ask(kind + n)[1]).to_vec();
-        println!("cost 0x{kind:x} + 0, 1, 8, 64: {t:?}");
-        assert!(t.is_sorted() && t[3] - t[0] >= 128);
+        let t = [0, 1, 11, 64].map(|n| e.ask(kind + n)[1]);
+        println!("cost 0x{kind:x} + 0, 1, 11, 64: {t:?}");
+        let each = if kind == 0x100 { 2 } else { 8 };
+        assert!((t[2] - t[0]).abs_diff(11 * each) <= 2, "{t:?}");
+        // The camera: 284 to 294 through the cache, as its write buffer is full. The model has none
+        assert!((t[3] - t[0]).abs_diff(64 * each) <= 10, "{t:?}");
         assert_eq!(e.ask(kind + 65)[0], 0x10);
     }
     // What the other arguments give is as before
@@ -337,8 +349,8 @@ fn cost_open() {
     assert_eq!(e.ask(12)[0], 0x12);
 }
 
-/// modes.s, not yet run on the camera: write back, the flash through the cache, lockdown. What it finds here are the
-/// GUESSES of the model.
+/// Write back, the flash through the cache, lockdown, as on the camera, but for the times of the flash, which are not
+/// modelled: 466, 560, 12 and 13870 cycles there.
 #[test]
 fn modes() {
     let mut e = Example::new("modes");
@@ -350,9 +362,9 @@ fn modes() {
         let r = e.ask(arg);
         println!("modes {arg}: {r:x?}");
         match arg {
-            0 => assert_eq!(r, [1, 7, 1, 2, 1, 2, 0x203]),
+            0 => assert_eq!(r, [1, 7, 1, 2, 2, 2, 0x203]),
             1 => assert_eq!((r[0], r[5], r[6]), (1, 1, 4)),
-            _ => assert_eq!(r, [1, 0xc_07f1, 1, 1, 0, 4, 2]),
+            _ => assert_eq!(r, [1, 0xc_07f1, 1, 1, 0x7fe, 4, 2]),
         }
         assert!(e.m.bus.peek(CODE - 0xe000, heap.len()) == heap);
         assert_eq!(e.m.bus.read32(R_CACHE_CTRL), 3);
@@ -1932,7 +1944,8 @@ fn timers_limits() {
             let ms = milliseconds(&e.m, start);
             println!("timers, {arg:#x}, timer D stopped, ticks {ticks}: {ms} ms");
             assert_eq!(r[0], 2);
-            assert!(ms < 600);
+            // 605 for the time bases, whose loop writes a register in each turn
+            assert!(ms < 650);
             assert_eq!(timers_state(&mut e.m), before);
             assert_eq!(e.m.cpu.cpsr() & 0xc0, 0);
         }
