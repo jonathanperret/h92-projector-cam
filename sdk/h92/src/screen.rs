@@ -146,8 +146,8 @@ impl Screen {
         screen.light.set(true);
         screen
     }
-    /// Sends the picture, and keeps it to go on drawing on it. Waits for the end of the one before: 62 pictures a second
-    /// at most.
+    /// Sends the picture, and keeps it to go on drawing on it. Waits for the end of the one before: with
+    /// the panel's refresh, 49.76 pictures a second at most.
     pub fn show(&mut self) -> Result<(), TimedOut> {
         self.swap()?;
         self.back.0.copy_from_slice(&self.front.0);
@@ -172,6 +172,10 @@ impl Screen {
     pub fn show_rows(&mut self, rows: &Rows) -> Result<(), TimedOut> {
         self.draw_rows(rows)?;
         self.swap()
+    }
+    /// Whether pictures wait for the panel's refresh, so that none is shown half old, half new; they do at first.
+    pub fn set_in_step(&mut self, on: bool) {
+        self.display.set_in_step(on)
     }
     /// The picture in memory, for direct access to its pixels.
     pub fn frame(&mut self) -> &mut Frame {
