@@ -23,7 +23,7 @@ const RIGHT: u32 = 8;
 const OK: u32 = 1;
 /// Endpoints of the serial port
 const IN: u8 = 0x81;
-const OUT: u8 = 9;
+const OUT: u8 = 2;
 
 fn top() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
