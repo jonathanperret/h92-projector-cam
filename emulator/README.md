@@ -160,7 +160,9 @@ program that makes photos for the camera must therefore give them a width that i
 
 An AVI file from ffmpeg (Motion JPEG 640x480, 25 pictures a second, 16-bit sound) plays, but its
 thumbnail is black: the reader for thumbnails (`0x66928`, `0x8C4E8`) knows fewer kinds of block than
-the player, and prints `parse fail.-2` (*run*).
+the player, and prints `parse fail.-2` (*run*). On the camera such a file plays from Album too, at 30
+pictures a second with 16000 mono samples a second (*seen*,
+[how it was made](../docs/notes/usb-and-card.md#a-video-from-elsewhere)).
 
 ### Card images
 
