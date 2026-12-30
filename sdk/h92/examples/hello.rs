@@ -20,7 +20,8 @@ fn main(mut h: H92) {
             last = format!("{event:?}");
             println!("{last}");
             match event {
-                Event::Released(Key::Projector, _) => h.projector.toggle(),
+                // On the press: Power with it switches the projector too, and the two agree
+                Event::Pressed(Key::Projector) => h.projector.toggle(),
                 Event::Released(Key::Power, _) => return,
                 _ => {}
             }

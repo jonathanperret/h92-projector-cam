@@ -43,7 +43,7 @@ pub mod usb;
 pub use embedded_graphics;
 pub use gpcv2247f as chip;
 pub use gpcv2247f::display::random;
-pub use gpcv2247f::system::{external_power, power_off, restart};
+pub use gpcv2247f::system::external_power;
 pub use gpcv2247f::time::{sleep, Delay, Instant, Micros};
 pub use gpcv2247f::TimedOut;
 
@@ -52,6 +52,18 @@ use gpcv2247f::timer::Timer;
 use gpcv2247f::{dma, gpio, Peripherals};
 #[cfg(target_os = "none")]
 pub use rt::heap_free;
+
+/// Restarts the camera, with the projector off.
+pub fn restart() -> ! {
+    lamp::set(false);
+    gpcv2247f::system::restart()
+}
+/// Switches the camera off. With a charger or a computer on USB the chip keeps its supply: it then restarts, and the
+/// stock firmware decides.
+pub fn power_off() -> ! {
+    lamp::set(false);
+    gpcv2247f::system::power_off()
+}
 
 /// Names the app's main function, `fn(H92)`. When it returns, whoever started the app comes back: the launcher, or the
 /// camera restarts. `entry!(main, home)` is for programs like the launcher, see [`exec`].
@@ -135,11 +147,15 @@ pub struct H92 {
 impl H92 {
     /// Sets the board up. The runtime calls it once, with the clock, the interrupts and the time running.
     pub fn new(p: Peripherals) -> H92 {
+        #[cfg(target_os = "none")]
+        let lamp_on = exec::lamp_at_start();
+        #[cfg(not(target_os = "none"))]
+        let lamp_on = false;
         // SAFETY: these pins are the board's, each taken once: docs/hardware/camera/board.md
         let (light, lamp, led, sensor) = unsafe {
             (
                 p.pins.output(gpio::number('C', 5), false),
-                p.pins.output(gpio::number('C', 6), false),
+                p.pins.output(gpio::number('C', 6), lamp_on),
                 p.pins.output(gpio::number('C', 7), true),
                 p.pins.output(gpio::number('C', 4), true),
             )

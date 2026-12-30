@@ -64,19 +64,24 @@ void h92_screen_invert(bool on);
 /* The lamp and its fan. Do not look into the lens. */
 void h92_projector(bool on);
 bool h92_projector_is_on(void);
+/* Power and the projector's key, pressed together (at most 0.1 s apart), switch the projector in every app. The app does
+ * not get that press: if it has got the projector's key already, that key is let go, and nothing more comes of the two
+ * until both are up. A press of Power alone comes 0.1 s late for this, or when it is let go. False: not so, for an app
+ * that needs the two keys together. */
+void h92_projector_keys(bool on);
 /* The blue LED below the power button. */
 void h92_led(bool on);
 
-/* ---- Keys. Any two are seen at once, and the power key with them. But the shutter counts ALONE: the others count as
- * let go while it is held. The third of three keys is not seen until another goes up. */
+/* ---- Keys. Any two are seen at once, and the power key with them. But for one pair: the shutter with RIGHT counts as the
+ * shutter alone. The third of three keys is not seen until another goes up. */
 
 enum {
     H92_KEY_NONE = 0,
     H92_KEY_PROJECTOR = 1, /* left, top: a projection screen. Up, in games */
-    H92_KEY_LEFT = 2,      /* left, middle: a triangle */
+    H92_KEY_LEFT = 2,      /* left, middle: a triangle. Down, in games */
     H92_KEY_POWER = 3,     /* left, bottom. Held for 3 seconds, it always restarts the camera */
-    H92_KEY_SHUTTER = 4,   /* right, top: a camera. Down, in games */
-    H92_KEY_RIGHT = 5,     /* right, middle: a triangle */
+    H92_KEY_SHUTTER = 4,   /* right, top: a camera. Left, in games */
+    H92_KEY_RIGHT = 5,     /* right, middle: a triangle. Right, in games */
     H92_KEY_OK = 6,        /* right, bottom: a check mark */
 };
 typedef struct {

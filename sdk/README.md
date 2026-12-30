@@ -159,10 +159,18 @@ comes back every millisecond.
 | [versions](versions) | How our firmware lies in the flash, and the format of its updates | |
 | [firmware](firmware) | A replacement for the stock firmware, in progress | [its README](firmware/README.md) |
 
-`h.keys` sees any two keys at once, and the power key with them, but **the shutter counts alone**:
-its pairs are hardly told apart. `h.keys.poll()` gives an event for each key that goes down or up,
-`h.keys.all_held().has(Key::Left)` tells whether one is held. An event comes 10 to 20 ms after the
-key moved, and a third key is not seen until one of the two goes up.
+`h.keys` sees any two keys at once, and the power key with them. Only the shutter with Right counts
+as the shutter alone, since those values are too close to others. `h.keys.poll()` gives an event for
+each key that goes down or up, `h.keys.all_held().has(Key::Left)` tells whether one is held. An event
+comes 10 to 20 ms after the key moved, and a third key is not seen until one of the two goes up.
+
+**Power and the projector's key, pressed together, switch the projector on or off**, in every app,
+which needs no code for it. The two may go down 0.1 s apart, whichever is first; a key held for
+longer before the other is a press like any other. The app does not get the press: if it already has
+the projector's key, that key is let go. For this, a press of the power key alone reaches the app
+0.1 s late, or when the key is let go. An app that needs these two keys together calls
+`h.keys.set_projector_keys(false)`. The projector stays as it is from the launcher to an app and
+back, and goes off when the camera restarts.
 
 A picture held in rows (`screen::Rows`) goes to the screen with `h.screen.show_rows`, turned by the
 chip in 2.7 ms ([example](h92/examples/rows.rs)). `h.images` reads and makes JPEG files with the
@@ -239,6 +247,7 @@ update.
 | Projector or Left, Shutter or Right | Up, down |
 | OK | Starts the app |
 | Power | Leaves the launcher |
+| Power and Projector together | Projector on or off |
 
 The launcher makes no sound.
 
@@ -344,7 +353,8 @@ with camera.holding('power+left'): ...
 
 - **Keys** take the way of the real ones, `h.keys`, which go on working beside them. The time of a
   press counts from when the app has seen it. The pairs are those that a hand can press: any two but
-  for the shutter, which goes alone, and the power key with all of them. The power key held for 3 seconds ends the app.
+  for the shutter with Right, and the power key with all of them. Power with the projector's key
+  switches the projector. The power key held for 3 seconds ends the app.
 - **The screen** is always one whole picture, the last that the app has sent. If the app has left no
   memory for a copy, it waits while the picture is read, a second at most.
 - **Pictures** cover the app's screen, in the projection too; the app goes on behind them.
@@ -486,8 +496,10 @@ cargo run --release -p windup -- --camera
 | [drive](games/drive) | Sunday Drive: a quiet drive through a small town, by day or night, with parcels to deliver or without. In French |
 | [rocks](games/rocks) | Rocks: a small ship among drifting rocks. In English |
 
-The keys are shown on each game's first screen. A short press on the power key is a pause; pressed again, it leaves
-the race or the game.
+In all games Projector is up and the triangle below it, Left, is down; Shutter is left and the
+triangle below it, Right, is right. So each thumb has one direction, and any two of them that are not
+opposite go together, as does each with OK. The keys are shown on each game's first screen. A short
+press on the power key is a pause; pressed again, it leaves the race or the game.
 
 A game is a crate `core` with its rules and pictures, which knows no hardware, and a small app around it. They share
 [games/kit](games/kit) (fixed point, polygons, letters, the keys' icons) and [games/shell](games/shell) (screen, keys and
