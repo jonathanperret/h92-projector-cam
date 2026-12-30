@@ -2,7 +2,8 @@
 //! the
 //! one routine that drives it (0x152F8, and the wait at 0x15DAC):
 //!
-//! +0x00 control. Bit 0 ready, 10 the data goes out, 13 write done, 14 nothing to read yet, 15 done (write 1 to clear)
+//! +0x00 control. Bit 0 ready, 10 the bytes to write come from memory (+0x30), not from +0x14, 13 write done,
+//! 14 nothing to read yet, 15 done (write 1 to clear)
 //! +0x04 bits 7-0 command byte, bit 9 command alone. Writing it starts the transaction
 //! +0x08 bit 12 no address, 13 no data, 14 no byte after the address (on 4 wires); 11-8 dummy clocks
 //! +0x0C, +0x10 address, low and high halves; +0x14 data to write (one byte); +0x18 data read (32 bits)

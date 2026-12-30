@@ -31,7 +31,7 @@ with correct output.
 
 | Bits of `R_JPG_CTRL` | Meaning |
 |---|---|
-| 0, 1 | Bit 0: encode. Bit 1: decode. They stay set at the end; the stock firmware's driver handles the flags only while one is set |
+| 0, 1 | Bit 0: encode. Bit 1: decode. Both bits stay set at the end of the operation; the stock firmware's driver handles the flags only while one of the two bits is set |
 | 3 | Clip to the window at +0x2390 |
 | 9:4, except 7 | Chroma subsampling, below |
 | 7 | Pixels in the *Generalplus SDK*'s `GP420`, format 6 of the [scalers](scaler.md#pixel-formats) |

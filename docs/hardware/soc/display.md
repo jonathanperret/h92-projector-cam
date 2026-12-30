@@ -33,7 +33,7 @@ switch hides them is unlikely (*inferred*).
 | 0x2EC | | Command or parameter byte to write. The first controller of the *Generalplus SDK* has `R_TFT_MEM_BUFF_WR` at the same relative offset | *read* |
 | 0x2F0 | | Value read from the panel, 16 bits; in the first controller, `R_TFT_MEM_BUFF_RD` | *read* |
 | 0x2F4, 0x2F8, 0x2FC | | Scaling: ratios, start, source size. The *Generalplus SDK* has `R_TFT2_VS_START`, `R_TFT2_VS_END`, `R_TFT2_HS_START` there: **not the same use** | *read*; roles *inferred* |
-| 0x180, 0x184 | `R_TFT_TE_CTRL`, `R_TFT_TE_HS_WIDTH` | Tearing effect (*Generalplus SDK*). They read `0x2000000` and `0x14596` with the stock firmware running (*seen*) | *read*, *Generalplus SDK* |
+| 0x180, 0x184 | `R_TFT_TE_CTRL`, `R_TFT_TE_HS_WIDTH` | Tearing effect (*Generalplus SDK*); roles of the fields not known. +0x180 reads `0x2000000` and +0x184 `0x14596` with the stock firmware running (*seen*) | *read*, *Generalplus SDK* |
 | 0x380, 0x384 | `R_RANDOM0`, `R_RANDOM1` | 15-bit random number generators, a new value at each read (*seen*: 26 reads of each, all different, none above `0x7FFF`). The stock firmware reads the first | *seen* |
 
 | Mode, bits 7:4 of `R_TFT2_CTRL` | Name | Bus transfer |
@@ -44,16 +44,19 @@ switch hides them is unlikely (*inferred*).
 | 0xC | `TFT_MODE_MEM_CONTI` | Continuous frames (*Generalplus SDK*) |
 | 0xD | `TFT_MODE_MEM_ONCE` | One frame |
 
-**Command and parameter writes are untried on this camera.** The stock firmware has a routine for
-each: it writes the byte to +0x2EC, then the mode and bit 0 to `R_TFT2_CTRL` (+0x2C0). They do not
-wait, do not restore mode `0xD`, and do not touch the pins (*read*). It uses them only for a panel
-whose settings have 0 at +0x14; here there is 1, and the panel is initialised [by driving the pins
-as GPIOs](../camera/screen.md#the-panel) (*read*, *run*).
+**Modes `0x8` and `0xA` have not been tried on this camera.** From the stock firmware's code
+(*read*), one byte is sent to the panel in two steps: write the byte to +0x2EC, then write
+`R_TFT2_CTRL` (+0x2C0) with bits 7:4 = `0x8` for a command, or `0xA` for a parameter, and bit 0 = 1.
+The mode then stays at `0x8` or `0xA`, so bits 7:4 must be set to `0xD` again before the next frame
+(*inferred*). How to detect the end of such a write is not known. The panel of this camera is
+initialised without these modes, [by driving its pins as GPIOs](../camera/screen.md#the-panel)
+(*read*, *run*).
 
-**Control of the pins**: during that initialisation `R_TFT2_CTRL` is 0 and the pins are GPIO
-outputs. Then `R_TFT2_CTRL` = `0x20D4` and frames are sent, though the pins' registers do not change
-(*read*, *run*). So the controller drives the pins while it has a mode (*inferred*), and releases
-them at 0: written to then, they send the panel a command that it obeys (*seen*).
+**Control of the pins.** The TFT controller drives the panel's pins while bits 7:4 of `R_TFT2_CTRL`
+select a mode (*inferred*). While the whole register is 0, the pins are ordinary GPIOs: a command
+sent by writing the GPIO registers reaches the panel (*seen*). The GPIO registers need no change
+when the controller takes the pins over: the stock firmware only writes `0x20D4` to `R_TFT2_CTRL`
+(*read*, *run*).
 
 ### Send a frame
 

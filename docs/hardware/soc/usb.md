@@ -1,114 +1,115 @@
 # USB
 
-`0xD1100000`, a device controller for high speed (480 Mbit/s) and full speed (12 Mbit/s). It works
-at high speed with the stock firmware, at full speed in the BootROM's download mode (*seen*).
+`0xD1100000`, a USB device controller for high speed (480 Mbit/s) and full speed (12 Mbit/s). It
+works at high speed with the stock firmware, at full speed in the BootROM's download mode (*seen*).
 
 | ID | When | What |
 |---|---|---|
 | `1b3f:2002` | Stock firmware, no card | Webcam, MJPEG 1280 x 720 |
-| `1b3f:8301` | Stock firmware, a card in | The card as a disk, and vendor commands |
+| `1b3f:8301` | Stock firmware, card inserted | The card as mass storage, and vendor commands |
 | `1b3f:8006` | BootROM | Download mode |
 
 What the camera does over USB: [usb-and-card.md](../../notes/usb-and-card.md). The commands:
 [firmware.md](../../notes/firmware.md#unlocking-the-usb-memory-commands).
 
 Names are those of the *Generalplus SDK*'s `udc_s220.h`, whose addresses and bits all fit what the
-BootROM and the stock firmware do with them. Unless marked otherwise, uses and orders below are
+BootROM and the stock firmware do with them. Unless marked otherwise, uses and sequences below are
 *read* in both.
 
 ## Endpoints
 
 **Number, direction and type are fixed by the hardware**; the descriptors must follow it.
 
-| Endpoint | Type | Largest packet | Known |
+| Endpoint | Type | Maximum packet size | Known |
 |---|---|---|---|
 | 0 | Control | 64 | *seen*, both programs |
-| 1 in, 2 out | Bulk, one pair | 512; 64 at full speed | *seen*, the disk of both; 629 kB/s on 2 at full speed |
+| 1 in, 2 out | Bulk, one pair | 512; 64 at full speed | *seen*, the mass storage of both; 629 kB/s on 2 at full speed |
 | 3 in | Interrupt | 64 | the webcam's descriptor names it; no use of it was found |
 | 4 in | Interrupt | 32 | *read* in driver code that nothing calls |
-| 5 in | Isochronous, video | 1024 in the webcam's descriptor; queue of 4096 (*Generalplus SDK*) | *seen*, the webcam |
+| 5 in | Isochronous, video | 1024 in the webcam's descriptor; FIFO of 4096 (*Generalplus SDK*) | *seen*, the webcam |
 | 6 in | Interrupt | 8 | *seen* to carry packets |
-| 7 in | Isochronous, sound | queue of 256 (*Generalplus SDK*) | as 4 |
+| 7 in | Isochronous, sound | FIFO of 256 (*Generalplus SDK*) | as 4 |
 
 **The pairs 8, 9 and 10, 11 of the *Generalplus SDK* are not on this chip**: their registers read 0
-and nothing passes (*seen*). The stock firmware has code for both, and nothing calls it, but that
-each bus reset empties the DMA of 8 and 9 and waits for bit 30 of `rEP89_DMA`: since the disk works,
-that comes (*inferred*). So the camera receives data on endpoint 2 and in control requests only.
+and no data is transferred (*seen*). The stock firmware has code for both, which nothing calls,
+except that at each bus reset it flushes the DMA FIFO of 8 and 9 and polls bit 30 of `rEP89_DMA`
+(+0x10): since mass storage works, that bit gets set (*inferred*). So the camera receives data on
+endpoint 2 and in control requests only.
 
-There is no interrupt endpoint out. The stock firmware's driver has code for a pipe that receives
-sound, at +0x580, which nothing calls and the *Generalplus SDK* does not name; its endpoint number
-is not known.
+There is no interrupt OUT endpoint. The stock firmware's driver has code for an endpoint that
+receives sound, at +0x580, which nothing calls and the *Generalplus SDK* does not name; its endpoint
+number is not known.
 
-**One queue for the two directions of a bulk pair.** Both programs use them in turn: they stop both
-and empty the queue before each transfer. So a packet that waits for the computer on endpoint 1
-keeps endpoint 2 closed, and one that was received must be read before anything is sent.
+**The two directions of a bulk pair share one FIFO.** Both programs use them alternately: they
+disable both and flush the FIFO before each transfer. So a packet pending for the host on endpoint 1
+blocks endpoint 2, and a received one must be read before anything is sent.
 
 ## What the controller answers by itself
 
-The program gets a set-up packet for the requests below and no others. Neither program has code for
-the rest of the standard requests, and both work (*read*, so *inferred*): the controller answers
-them, and tells of some.
+The program receives a SETUP packet only for the requests marked so below. Neither program has code
+for the rest of the standard requests, and both work (*read*, so *inferred*): the controller handles
+them, and reports some with a flag.
 
-| Request | Who answers | What the program sees |
+| Request | Handled by | What the program sees |
 |---|---|---|
-| `GET_DESCRIPTOR`, class and vendor requests | the program | `EP0S` in `rDLCIF_UDLC`, 8 bytes in `rEP0_SETUP_FIFO` |
-| `SET_ADDRESS` | the controller | `rSTANDARD_REQ_IF` bit 8; the address in `rUDC_ADDR`, bits 6:0 |
-| `SET_CONFIGURATION` | the controller | `rDLCIF_UDLC` bit 18: the time to start the bulk pipes |
-| `SET_INTERFACE`, `GET_INTERFACE` | the controller | `rSTANDARD_REQ_IF` bit 9; the setting in `rEPIFALTIF`, 4 bits for each interface |
+| `GET_DESCRIPTOR`, class and vendor requests | the program | `EP0S` in `rDLCIF_UDLC` (+0x400), 8 bytes in `rEP0_SETUP_FIFO` (+0x348) |
+| `SET_ADDRESS` | the controller | `rSTANDARD_REQ_IF` (+0x410) bit 8; the address in `rUDC_ADDR` (+0x3F4), bits 6:0 |
+| `SET_CONFIGURATION` | the controller | `rDLCIF_UDLC` bit 18: the bulk endpoints may then be enabled |
+| `SET_INTERFACE`, `GET_INTERFACE` | the controller | `rSTANDARD_REQ_IF` bit 9; the alternate setting in `rEPIFALTIF` (+0x174), 4 bits for each interface |
 | `CLEAR_FEATURE` | the controller | `rSTANDARD_REQ_IF` bit 0 endpoint 0, bit 1 another |
-| `SET_FEATURE`, `GET_STATUS`, `GET_CONFIGURATION` | the controller | nothing is enabled for them |
+| `SET_FEATURE`, `GET_STATUS`, `GET_CONFIGURATION` | the controller | no flag is enabled for them |
 
-Both programs do nothing at all if another standard request reaches them. They also ignore flag 2
-while bits 2:1 of `rEP0_CTRL` are 0 (`0x5C704`, BootROM `0x2BFC`), so it may come without a packet
-for the program (*inferred*).
+Both programs ignore any other standard request that reaches them. They also ignore flag 2 of
+`rDLCIF_UDLC` while bits 2:1 of `rEP0_CTRL` (+0x34C) are 0, so it may be set without a packet for
+the program (*inferred*).
 
-After `CLEAR_FEATURE` for a bulk endpoint, the BootROM does not start its pipe again. Whether the
-controller switches the pipe off then is not known.
+After `CLEAR_FEATURE` for a bulk endpoint, the BootROM does not re-enable it. Whether the controller
+disables the endpoint then is not known.
 
 ## Registers
 
 | Offset | Name | Meaning |
 |---|---|---|
-| 0x0, 0x4 | `rUDC_EP12DMA`, `rUDC_EP12DA` | [DMA](#dma) of endpoints 1, 2 and 5, address |
-| 0x8, 0xC | `rUDC_EP7DMA`, `rUDC_EP7DA` | The same for endpoint 7 |
-| 0x10 | `rEP89_DMA` | Of a pair that is [not there](#endpoints): 29 and 30 only |
-| 0x20, 0x24 | `rUDPHYI2CCR`, `rUDPHYI2CDR` | [Transceiver's registers](#transceiver) |
-| 0x80 | `rUDCCS_UDC` | 15:0 how often the cable is looked at (*Generalplus SDK*), all set at start; 18 reset, 0 when done; 31 disconnect. *Generalplus SDK*: 16 and 17 cable present; 26, 27 force a connection, a disconnection; 28, 29 transceiver not suspended; 30 its clock |
-| 0x84, 0x88 | `rUDC_IRQ_ENABLE`, `rUDC_IRQ_FLAG` | DMA to memory done: 25 endpoint 2. *Generalplus SDK*: 24 cable changed; 26, 27 forced connection, disconnection done; 28 sound. Enabled at start: `0x0F000000` (`0x5E5F0`), BootROM `0x0D000000` (`0x3206`) |
-| 0x174 | `rEPIFALTIF` | Alternate setting of interface n in bits 4n+3:4n |
-| 0x330 | `rEP12_CTRL` | [Bulk pipes](#bulk-pipes) 1 and 2 |
-| 0x334 | `rUDC_AS_CTRL` | 0 the two halves of the queue change over by themselves; 2 which half is current |
-| 0x340 | `rEP0_VB` | Which bytes of a word of `rEP0_FIFO` count, a bit each |
-| 0x348 | `rEP0_SETUP_FIFO` | The set-up packet: read twice, 4 bytes each |
-| 0x34C | `rEP0_CTRL` | [Control pipe](#control-pipe) |
-| 0x350, 0x354 | `rEP0_CNTR`, `rEP0_FIFO` | Length and data of a packet, both directions |
-| 0x368, 0x36C | `rEP12_CNTRL`, `rEP12_CNTRH` | Length received, low and high bytes, if bit 2 of +0x334 is 1 |
-| 0x370, 0x398 | `rEP12_PIPO`, `rEP12_VB` | Data, 4 bytes at a time; which of them count |
-| 0x39C, 0x3A0 | `rEP12_POCNTL`, `rEP12_POCNTH` | Length received if bit 2 of +0x334 is 0 |
-| 0x3B0 | `rUDLC_SET0` | 0 soft disconnect; 2, 4 and 5 are set at start. *Generalplus SDK*: 1 resume; 2, 3 not suspended; 4 the processor can wake the bus; 5 disconnect when suspended |
-| 0x3B4 | `rUDLC_SET1` | 0 self powered; 2 set with the soft disconnect; 4 full speed only. *Generalplus SDK*: 1 remote wake-up; 3 disconnect without a cable; 6 no chirp |
-| 0x3B8 | `rUDC_STATUS` | 1 full speed; 6 configured (*seen*); 5 the bus is not suspended: it fell when the plug lost contact, 0.1 to 0.2 s before the bus reset (*seen*), though the *Generalplus SDK* calls it suspended; *Generalplus SDK*: 0 cable, but it read 0 with the cable in (*seen*); 7 connected |
-| 0x3BC | `rUDC_STALL_CTRL` | Stall: 0 endpoint 0, 1, 2, 3 those endpoints; 8 more ends it |
-| 0x3C0 | `rUDLC_SET2` | 0 endpoint 3 is supported; set at start |
-| 0x3F4 | `rUDC_ADDR` | 6:0 the device's address |
-| 0x400, 0x404 | `rDLCIF_UDLC`, `rDLCIE_UDLC` | [Flags](#flags) (write 1 to clear) and enable |
-| 0x410, 0x414 | `rSTANDARD_REQ_IF`, `rSTANDARD_REQ_IE` | [Requests answered](#what-the-controller-answers-by-itself), likewise. The programs enable 0, 1, 8, 9 |
-| 0x420, 0x424 | `rNEWEP_IF`, `rNEWEP_IE` | Endpoints that are not on this chip, and the pipe at +0x580, likewise |
+| 0x0, 0x4 | `rUDC_EP12DMA`, `rUDC_EP12DA` | [DMA](#dma) of endpoints 1, 2 and 5: control (+0x0) and address (+0x4) |
+| 0x8, 0xC | `rUDC_EP7DMA`, `rUDC_EP7DA` | DMA of endpoint 7: control (+0x8) and address (+0xC) |
+| 0x10 | `rEP89_DMA` | DMA control of a pair of endpoints that is [not on this chip](#endpoints); only bits 29 and 30 are used |
+| 0x20, 0x24 | `rUDPHYI2CCR`, `rUDPHYI2CDR` | Command (+0x20) and data (+0x24) for access to the [transceiver's registers](#transceiver) |
+| 0x80 | `rUDCCS_UDC` | Control of the controller and of the cable detection. Bits 15:0: polling interval of the cable detection (*Generalplus SDK*), all set at initialisation. Bit 18: write 1 to reset the controller; it reads 0 when the reset is done. Bit 31: 1 disconnects from the bus, 0 connects. From the *Generalplus SDK* only, bits 16 and 17: 1 = cable present; bit 26: 1 forces a connection; bit 27: 1 forces a disconnection; bits 28 and 29: 0 suspends the transceiver, 1 does not; bit 30: 1 enables its clock |
+| 0x84, 0x88 | `rUDC_IRQ_ENABLE`, `rUDC_IRQ_FLAG` | Interrupt enable (+0x84): 1 in a bit enables its interrupt, 0 disables it. Interrupt flags at the same bits (+0x88); 1 = pending; write 1 to clear. Bit 25: a DMA transfer from endpoint 2 to memory is complete. From the *Generalplus SDK* only, bit 24: the cable state has changed; bit 26: a forced connection is done; bit 27: a forced disconnection is done; bit 28: a DMA transfer of sound is complete. Enabled at initialisation: `0x0F000000`, in the BootROM `0x0D000000` |
+| 0x174 | `rEPIFALTIF` | Alternate setting of each interface. Bits 4n+3:4n: interface n |
+| 0x330 | `rEP12_CTRL` | Control of the [bulk endpoints](#bulk-pipes) 1 and 2 |
+| 0x334 | `rUDC_AS_CTRL` | Double buffering of the bulk FIFO. Bit 0: 1 switches between its two halves automatically. Bit 2: which half is current |
+| 0x340 | `rEP0_VB` | Byte enables of the next word of `rEP0_FIFO`, one bit for each byte: 1 = the byte is valid |
+| 0x348 | `rEP0_SETUP_FIFO` | SETUP packet, 8 bytes: read the register twice, 4 bytes each |
+| 0x34C | `rEP0_CTRL` | Control of the [control endpoint](#control-pipe) |
+| 0x350, 0x354 | `rEP0_CNTR`, `rEP0_FIFO` | Length (+0x350) and data (+0x354) of a packet of endpoint 0, in both directions |
+| 0x368, 0x36C | `rEP12_CNTRL`, `rEP12_CNTRH` | Length of the packet received on endpoint 2, low and high bytes, if bit 2 of `rUDC_AS_CTRL` is 1 |
+| 0x370, 0x398 | `rEP12_PIPO`, `rEP12_VB` | Data of the bulk endpoints, 4 bytes at a time (+0x370), and the byte enables of each word (+0x398), 1 = the byte is valid |
+| 0x39C, 0x3A0 | `rEP12_POCNTL`, `rEP12_POCNTH` | Length of the packet received on endpoint 2, low and high bytes, if bit 2 of `rUDC_AS_CTRL` is 0 |
+| 0x3B0 | `rUDLC_SET0` | Bus settings. Bit 0: 1 = soft disconnect, 0 = connected. Bits 2, 4 and 5 are set to 1 at initialisation. From the *Generalplus SDK* only, bit 1: 1 signals a resume; bits 2 and 3: 0 suspends, 1 does not; bit 4: 1 lets the CPU wake the bus; bit 5: 1 disconnects when suspended |
+| 0x3B4 | `rUDLC_SET1` | Bus settings. Bit 0: 1 = the device is self-powered. Bit 2: set together with the soft disconnect. Bit 4: 1 allows full speed only, 0 high speed too. From the *Generalplus SDK* only, bit 1: 1 = remote wake-up is supported; bit 3: 1 disconnects without a cable; bit 6: 1 = no chirp |
+| 0x3B8 | `rUDC_STATUS` | Status of the bus. Bit 1: 1 = full speed, 0 = high speed. Bit 5: 1 = the bus is not suspended; it fell to 0 when the plug lost contact, 0.1 to 0.2 s before the bus reset (*seen*), though the *Generalplus SDK* calls it suspended. Bit 6: 1 = configured (*seen*). From the *Generalplus SDK* only, bit 0: cable present, but it read 0 with the cable in (*seen*); bit 7: connected; which value means connected is not known |
+| 0x3BC | `rUDC_STALL_CTRL` | Stalls endpoints. Bits 0, 1, 2 and 3: write 1 to stall that endpoint. Writing 1 to the bit 8 places higher clears the stall |
+| 0x3C0 | `rUDLC_SET2` | Bus settings. Bit 0: 1 = endpoint 3 is supported; set at initialisation |
+| 0x3F4 | `rUDC_ADDR` | Bits 6:0: address of the device on the bus |
+| 0x400, 0x404 | `rDLCIF_UDLC`, `rDLCIE_UDLC` | [Interrupt flags](#flags) (+0x400); 1 = pending; write 1 to clear. Interrupt enable at the same bits (+0x404): 1 enables, 0 disables |
+| 0x410, 0x414 | `rSTANDARD_REQ_IF`, `rSTANDARD_REQ_IE` | Flags of the [requests handled by the controller](#what-the-controller-answers-by-itself) (+0x410); 1 = pending; write 1 to clear. Interrupt enable at the same bits (+0x414): 1 enables, 0 disables. The programs enable bits 0, 1, 8 and 9 |
+| 0x420, 0x424 | `rNEWEP_IF`, `rNEWEP_IE` | Flags (+0x420; 1 = pending; write 1 to clear) and interrupt enable (+0x424; 1 enables, 0 disables) of endpoints that are not on this chip, and of the one at +0x580 |
 
-| Interrupt endpoint | Control | Data | Bytes that count | Sent |
+| Interrupt endpoint | Control | Data | Byte enables | Packet sent |
 |---|---|---|---|---|
 | 3 | 0x374 `rEP3CS` | 0x37C `rEP3DP` | 0x380 `rEP3VB` | `rDLCIF_UDLC` 14 |
 | 4 | 0x100 `rEP4CS` | 0x108 `rEP4DP` | 0x10C `rEP4VB` | `rDLCIF_UDLC` 20 |
 | 6 | 0x180 `rEP6CS` | 0x188 `rEP6DP` | 0x18C `rEP6VB` | `rDLCIF_UDLC` 22 |
 
-To send on one: write the data, then set bits 0 and 3 of its control register.
+**To send a packet**: write the data, then set bits 0 and 3 of the endpoint's control register.
 
 ### Flags
 
 | Bit | `rDLCIF_UDLC` |
 |---|---|
 | 0, 19 | Bus reset begins; ends (*Generalplus SDK*, *seen*: 50 ms later) |
-| 2 | Set-up packet |
+| 2 | SETUP packet received |
 | 3, 4 | Endpoint 0: packet received; packet sent |
 | 6, 7 | Endpoint 1: packet sent. Endpoint 2: packet received |
 | 14, 20, 22 | Endpoints 3, 4, 6: packet sent |
@@ -122,138 +123,155 @@ Interrupt line `0x35`, for the four pairs of flag and enable registers.
 
 ## Start, connect, disconnect
 
-1. Clear bits 8 and 15 of `rSYS_CTRL_NEW`, `0xD0000000+0x8`: the transceiver is on. The BootROM
-   clears bit 8 only. The stock firmware waits 10 ms.
-2. `rUDCCS_UDC`: set 18, wait until it is 0, then set 31.
-3. Empty the queue of endpoint 5: set then clear bit 1 of +0x140. Empty that of the DMA.
-4. `rUDC_EP12DMA` = `0x08000000`. `rUDC_IRQ_ENABLE` = 0. `rUDLC_SET2` = 1. `rUDLC_SET0` |= `0x34`.
-   `rUDLC_SET1` |= 1, with bit 4 for full speed only.
-5. `rEP0_CTRL` = `0x20`, `rUDC_STALL_CTRL` = `0x3700`, `rEP0_CNTR` = 0; set bit 2 of `rEP12_CTRL`
-   and of +0x358.
-6. Clear all flags, enable 0, 2, 16, 17 and 18 of `rDLCIE_UDLC` (`0x70005`), and `0x303` in
-   `rSTANDARD_REQ_IE`. Set bits 15:0 of `rUDCCS_UDC` (`0x5E604`, BootROM `0x3216`). Clear bit 0 of
-   +0x140, +0x150 and +0x160. `rEP12_CTRL` = 0, `rUDC_AS_CTRL` = 0.
-7. Clear bit 0 of `rUDLC_SET0`, then bit 31 of `rUDCCS_UDC`: **the computer sees the device**.
-8. The stock firmware then writes the [transceiver](#transceiver); the BootROM does not.
+1. Clear bits 8 and 15 of `rSYS_CTRL_NEW` (`0xD0000008`): the transceiver is on. The BootROM clears
+   bit 8 only. The stock firmware waits 10 ms.
+2. `rUDCCS_UDC` (+0x80): set bit 18, poll it until it is 0, then set bit 31.
+3. Flush the FIFO of endpoint 5: set, then clear, bit 1 of `rEP5CTL` (+0x140). Flush the DMA FIFO.
+4. `rUDC_EP12DMA` (+0x0) = `0x08000000`. `rUDC_IRQ_ENABLE` (+0x84) = 0. `rUDLC_SET2` (+0x3C0) = 1.
+   Set bits 2, 4 and 5 (`0x34`) of `rUDLC_SET0` (+0x3B0). Set bit 0 of `rUDLC_SET1` (+0x3B4), and
+   bit 4 for full speed only.
+5. `rEP0_CTRL` = `0x20`, `rUDC_STALL_CTRL` (+0x3BC) = `0x3700`, `rEP0_CNTR` (+0x350) = 0; set bit 2
+   of `rEP12_CTRL` (+0x330) and of +0x358.
+6. Clear all flags. `rDLCIE_UDLC` (+0x404) = `0x70005`: bits 0, 2, 16, 17 and 18. `rSTANDARD_REQ_IE`
+   (+0x414) = `0x303`. Set bits 15:0 of `rUDCCS_UDC`. Clear bit 0 of `rEP5CTL`, `rEP5EN` (+0x150)
+   and +0x160. `rEP12_CTRL` = 0, `rUDC_AS_CTRL` (+0x334) = 0.
+7. Clear bit 0 of `rUDLC_SET0`, then bit 31 of `rUDCCS_UDC`: **the host detects the device**.
+8. The stock firmware then writes the [transceiver's registers](#transceiver); the BootROM does not.
 
-**To disconnect**: set bit 2 of `rUDLC_SET1` and bit 0 of `rUDLC_SET0` (*read*, `0x5E4B8`, a
-function that nothing calls; the webcam's start does the same, then connects again); set bit 31 of
-`rUDCCS_UDC` (*read*, `0x5E700`, done once a computer has been told from a charger). To leave USB
-for good, the stock firmware sets bits 8 and 15 of `rSYS_CTRL_NEW`.
+**To disconnect**: set bit 2 of `rUDLC_SET1` and bit 0 of `rUDLC_SET0` (*read*, in a function that
+nothing calls; the webcam's initialisation does the same, then connects again); set bit 31 of
+`rUDCCS_UDC` (*read*, done once a host has been told from a charger). To shut USB down, the stock
+firmware sets bits 8 and 15 of `rSYS_CTRL_NEW`.
 
-**On a bus reset**: stop the bulk pipes; write `0x08000000` to their DMA registers, set bit 29 and
-wait for bit 30; write `0x70005` to `rDLCIE_UDLC` anew; forget any control transfer. The stock
-firmware does so for the pairs 1, 2 and 8, 9 (`0x5C5E8`), the BootROM for the first (`0x2B58`).
+**On a bus reset**: disable the bulk endpoints; write `0x08000000` to their DMA register, set its
+bit 29 and poll bit 30 until it is 1; `rDLCIE_UDLC` = `0x70005` again; abandon any control transfer.
+The stock firmware does so for the pairs 1, 2 and 8, 9, the BootROM for the first.
 
 ## Control pipe
 
-`rEP0_CTRL`: 0 direction, 1 = in; 2:1 a set-up packet is there; 3 send the packet; 4 it is not sent
-yet; 5 the received packet is taken; 6 a packet was received; 8 on.
+Bits of `rEP0_CTRL` (+0x34C): bit 0: direction, 1 = IN, 0 = OUT; bits 2:1: not 0 when a SETUP packet
+has been received; bit 3: write 1 to send the packet; bit 4: 1 while its transmission is pending;
+bit 5: write 1 to release the received packet; bit 6: 1 when a packet has been received; bit 8: 1
+enables the endpoint, 0 disables it. Flags are those of `rDLCIF_UDLC` (+0x400), enabled in
+`rDLCIE_UDLC` (+0x404).
 
-- **Set-up**: flag 2, and bits 2:1 not 0. Read `rEP0_SETUP_FIFO` twice.
-- **To send a packet**, up to 64 bytes: set bit 0; `rEP0_CNTR` = 0; for each word, write which bytes
-  count, then the word; `rEP0_CNTR` = length; clear flag 4 and enable it; set bits 3 and 8. When
-  flag 4 comes, bit 4 is 0 and the packet has gone. An empty packet is the same without data.
-- **To receive one**: set bit 5; clear bit 0; clear flag 3 and enable it; set bit 8. When flag 3
-  comes with bit 6 set, read `rEP0_CNTR` and the data, then set bit 5.
-- **One packet for each opening**: when flag 3 or 4 comes, the stock firmware clears it and clears
-  bit 8, before anything else (*read*, `0x10B2C`, `0x10BB4`). It takes the set-up packet's flag
-  first, one flag for each interrupt, so data that come right after a set-up packet wait for the
-  next one (*read*, `0x5C67C`).
-- **The status stage is the program's**: after the last data in, receive an empty packet; after the
-  data out, or with no data, send one.
-- **To refuse**: set bit 0 of `rUDC_STALL_CTRL`. Nothing in the programs ends it: the next set-up
-  packet does (*inferred*).
+- **SETUP stage**: flag 2, and bits 2:1 not 0. Read `rEP0_SETUP_FIFO` (+0x348) twice.
+- **To send a packet**, up to 64 bytes: set bit 0; `rEP0_CNTR` (+0x350) = 0; for each word, write
+  the byte enables to `rEP0_VB` (+0x340), then the word to `rEP0_FIFO` (+0x354); `rEP0_CNTR` =
+  length; clear flag 4 and enable it; set bits 3 and 8. When flag 4 is set, bit 4 is 0 and the
+  packet has been sent. A zero-length packet is the same without data.
+- **To receive one**: set bit 5; clear bit 0; clear flag 3 and enable it; set bit 8. When flag 3 is
+  set and bit 6 too, read `rEP0_CNTR` and the data, then set bit 5.
+- **One packet each time bit 8 is set**: when flag 3 or 4 is set, the stock firmware clears it and
+  clears bit 8, before anything else (*read*). It serves the SETUP flag first, one flag per
+  interrupt, so data that arrive right after a SETUP packet are served by the next interrupt
+  (*read*).
+- **The status stage is the program's**: after the last IN data, receive a zero-length packet; after
+  the OUT data, or with no data stage, send one.
+- **To stall a request**: set bit 0 of `rUDC_STALL_CTRL` (+0x3BC). Nothing in the programs clears
+  the stall: the next SETUP packet does (*inferred*).
 
-An answer shorter than asked for, whose length is a multiple of 64, ends with an empty packet.
+A response shorter than requested, whose length is a multiple of 64, ends with a zero-length packet.
 
 ## Bulk pipes
 
-`rEP12_CTRL`: 0 see below; 2 empty the queue; 3 the received packet is taken; 4 the packet to send
-is complete; 5 and 6 a packet waits to be sent, was received (*Generalplus SDK*); 8 endpoint 1 on; 9
-endpoint 2 on; 11:10 directions (*Generalplus SDK*).
+Bits of `rEP12_CTRL` (+0x330): bit 0: described below; bit 2: write 1 to flush the FIFO; bit 3:
+write 1 to release the received packet; bit 4: write 1 when the packet to send is complete; bit 5: 1
+while a transmission is pending; bit 6: 1 when a packet has been received (both *Generalplus SDK*);
+bits 8 and 9: 1 enables endpoint 1 (bit 8) or 2 (bit 9), 0 disables it; bits 11:10: directions
+(*Generalplus SDK*).
 
-**To stop both**: set bit 0, clear the two *on* bits and the two above them, clear bit 0. While bit
-0 is 0 a pipe switches itself off after each packet (*Generalplus SDK*, "auto clear enable"; it
-fits: no program guards against a second packet).
+**To disable both**: set bit 0, clear bits 11:8, clear bit 0. While bit 0 is 0 an endpoint disables
+itself after each packet (*Generalplus SDK*, "auto clear enable"; it agrees: no program guards
+against a second packet).
 
-- **To send a packet** without DMA: stop both; set 2; set bit 0 of the halves' register; switch
-  the pipe on; write which bytes count and the data, word by word; clear the flag and enable it; set
-  4. The flag comes when the computer has taken the packet.
-- **To receive one**: stop both; `rUDC_EP12DMA` = `0x08000000`; set bit 0 of the halves'
-  register; set 2; clear the flag and enable it; switch the pipe on. When the flag comes, read the
-  length, then the data, writing before each word which bytes count, then set 3.
+- **To send a packet** without DMA: disable both; set bit 2; set bit 0 of `rUDC_AS_CTRL` (+0x334);
+  set bit 8; for each word, write the byte enables to `rEP12_VB` (+0x398) and the data to
+  `rEP12_PIPO` (+0x370); clear flag 6 of `rDLCIF_UDLC` (+0x400) and enable it; set bit 4. The flag
+  is set when the host has received the packet.
+- **To receive one**: disable both; `rUDC_EP12DMA` (+0x0) = `0x08000000`; set bit 0 of
+  `rUDC_AS_CTRL`; set bit 2; clear flag 7 and enable it; set bit 9. When the flag is set, read the
+  length, then the data, writing the byte enables before each word, then set bit 3.
 
 Packets longer than 64 bytes only if bit 1 of `rUDC_STATUS` is 0.
 
 ## DMA
 
-Bits 23:0 length, 28 to memory, 29 empties the queue, 30 that is done, 31 start; 27 allows a write
-to the length (*Generalplus SDK*). Addresses are multiples of 4. Both programs use it for multiples
-of 512 bytes only. The length counts down to 0 (*inferred*: the next one is set with an OR).
+Bits of `rUDC_EP12DMA` (+0x0): bits 23:0: length; bit 27: 1 allows a write to the length
+(*Generalplus SDK*); bit 28: direction, 1 = to memory, 0 = from memory; bit 29: write 1 to flush the
+DMA FIFO; bit 30: 1 when the flush is done; bit 31: write 1 to start. Addresses are aligned to 4
+bytes. Both programs use it for multiples of 512 bytes only. The length counts down to 0
+(*inferred*: the next one is written with an OR).
 
 Endpoint 1 sends with DMA if bit 0 of +0x160 is 0; endpoint 5 has the same channel if it is 1.
 
-- **To send**: stop both pipes; clear bit 0 of +0x160; set 2, then 8, of `rEP12_CTRL`; set bit 0 of
-  `rUDC_AS_CTRL`; address; length; clear 28; clear flag 15 of `rDLCIF_UDLC` and enable it; set 31.
-- **To receive**: stop both; `rUDC_EP12DMA` = `0x08000000`; set 29, wait for 30; set 2 of
-  `rEP12_CTRL`; set bit 0 of `rUDC_AS_CTRL`; address; length; set 28; clear flag 25 of
-  `rUDC_IRQ_FLAG` and enable it; set 31; then set 9 of `rEP12_CTRL`.
+- **To send**: disable both bulk endpoints; clear bit 0 of +0x160; set bit 2, then bit 8, of
+  `rEP12_CTRL` (+0x330); set bit 0 of `rUDC_AS_CTRL` (+0x334); write the address to `rUDC_EP12DA`
+  (+0x4), then the length; clear bit 28; clear flag 15 of `rDLCIF_UDLC` (+0x400) and enable it; set
+  bit 31.
+- **To receive**: disable both; `rUDC_EP12DMA` = `0x08000000`; set bit 29, poll bit 30 until it is
+  1; set bit 2 of `rEP12_CTRL`; set bit 0 of `rUDC_AS_CTRL`; write the address, then the length; set
+  bit 28; clear flag 25 of `rUDC_IRQ_FLAG` (+0x88) and enable it; set bit 31; then set bit 9 of
+  `rEP12_CTRL`.
 
 ## Speed
 
 The controller negotiates the speed by itself in the bus reset: neither program has code for it
-(*read*). A program allows high speed with bit 4 of `rUDLC_SET1`, and reads what came of it in bit 1
-of `rUDC_STATUS`. It needs the speed for its descriptors, which the computer asks for at both speeds
-(types 6 and 7), and for the largest bulk packet. DMA is the same at both.
+(*read*). High speed is allowed while bit 4 of `rUDLC_SET1` (+0x3B4) is 0, and the result is in bit
+1 of `rUDC_STATUS` (+0x3B8). DMA is the same at both speeds.
 
 High speed is reached with the six [transceiver](#transceiver) settings or without them (*seen*).
-DMA moves some 42 MB/s to the computer and 43 from it at high speed, 1.15 and 0.96 at full speed,
-with pieces of 65536 bytes, and all data are right (*seen*). The bus has the new speed 2.3 ms after
-the start of its reset (*seen*). How that was measured:
+The DMA throughput is some 42 MB/s to the host and 43 from it at high speed, 1.15 and 0.96 at full
+speed, with transfers of 65536 bytes, and all data are right (*seen*). The bus has the new speed 2.3
+ms after the start of its reset (*seen*). How that was measured:
 [usb-high-speed.md](../../notes/usb-high-speed.md).
 
 ## Isochronous video
 
-What the webcam does (*read*, `0x1EB68`, `0x5DEFC`): +0x28 = `0x80030100`, `rEP5EN` (+0x150) = 1,
-`rEP5HDLEN` (+0x144) = 12, `rEP5HDCTRL` (+0x14C) = 3, +0x200 = 4. For each picture: wait until bit 1
-of `rEP5FRAMCTL` (+0x148) is 0; set then clear bit 1 of `rEP5CTL` (+0x140); `rEP5FRAMCTL` = 1; bit 0
-of +0x160 = 1; DMA of the whole JPEG file; then flag 24. The controller cuts it into packets and
-puts the 12-byte header of the video class before each (*inferred* from the names).
+What the webcam does (*read*): +0x28 = `0x80030100`, `rEP5EN` (+0x150) = 1, `rEP5HDLEN` (+0x144) =
+12, `rEP5HDCTRL` (+0x14C) = 3, +0x200 = 4. For each frame: poll bit 1 of `rEP5FRAMCTL` (+0x148)
+until it is 0; set then clear bit 1 of `rEP5CTL` (+0x140); `rEP5FRAMCTL` = 1; bit 0 of +0x160 = 1;
+DMA of the whole JPEG file; then flag 24. The controller splits it into packets and prepends the
+12-byte header of the video class to each (*inferred* from the names).
 
 ## Transceiver
 
-To write a register: `rUDPHYI2CDR` = number << 8 | value, `rUDPHYI2CCR` = 7, wait until bit 0 is 0.
-To read: number << 8, then 5; the value is in bits 7:0. The stock firmware writes, after each start:
-1 = `0x3B`, `0xC` = `0x83`, `0xE` = `0x79`, `0x15` = `0xC`, `0x16` = 0, `0x18` = 5. Their meaning is
-not known. After it was off they are `0x1B`, `0x83`, `0x7A`, `0xE`, 1 and 8, and high speed works
-with those too; while it is off, all registers read `0xFF` (*seen*).
+To write a register: `rUDPHYI2CDR` (+0x24) = index << 8 | value, `rUDPHYI2CCR` (+0x20) = 7, poll its
+bit 0 until it is 0. To read: `rUDPHYI2CDR` = index << 8, `rUDPHYI2CCR` = 5; the value is in bits
+7:0. The stock firmware writes, after each initialisation: 1 = `0x3B`, `0xC` = `0x83`, `0xE` =
+`0x79`, `0x15` = `0xC`, `0x16` = 0, `0x18` = 5. Their meaning is not known. After it was off they
+are `0x1B`, `0x83`, `0x7A`, `0xE`, 1 and 8, and high speed works with those too; while it is off,
+all registers read `0xFF` (*seen*).
 
 ## Charger or computer
 
-When the [power input](clocks-power.md#power-inputs) shows a cable, the
-hardware does not say which it is. The stock firmware starts the controller and waits 2 s: a set-up
-packet means a computer, none a charger (*run*; `0x231CC`, `0x10AFC`, `0x64C18`, *read*):
-[notes](../../notes/firmware.md#the-charger).
+The [power input](clocks-power.md#power-inputs) shows a cable, but the hardware does not tell a host
+from a charger. The stock firmware starts the controller and waits 2 s: a SETUP packet means a host,
+none a charger (*run*, *read*): [notes](../../notes/firmware.md#the-charger).
 
 ## While the transceiver is off
 
-Do not access the controller while its transceiver is off, not in an interrupt either: a processor
-that did so stopped, or the camera left USB (*seen*; that the access is the cause is *inferred*,
+Do not access the controller while its transceiver is off, not in an interrupt handler either: a CPU
+that did so hung, or the camera left USB (*seen*; that the access is the cause is *inferred*,
 [open](../open-questions.md#chip)).
 
 ## Download mode from a program
 
 A program can go to the [BootROM's download mode](boot.md#download-mode-from-a-program),
-`1b3f:8006`, but has more to do first than what follows. The BootROM's set-up of the controller
-takes two switches for granted, as they are at power-on: bit 15 of `rSYS_CTRL_NEW` (it clears bit 8
-only) and bit 2 of `rUDLC_SET1` must be 0, or the computer sees nothing (*read*, `0x314A`; *run*). A
-program that has disconnected must clear both first.
+`1b3f:8006`, but has more to do first than what follows. The BootROM's initialisation of the
+controller assumes two bits to be in their power-on state: bit 15 of `rSYS_CTRL_NEW` (it clears bit
+8 only) and bit 2 of `rUDLC_SET1` must be 0, or the host detects nothing (*read*, *run*). A program
+that has disconnected must clear both first.
 
-**Sources.** Stock firmware: `0x5C5E8` (bus reset), `0x5C67C`, `0x5C990`, `0x5CB1C`, `0x5E9A0`
-(flags), `0x5CD5C` to `0x5CF7C` (control pipe), `0x5CFD0` to `0x5D4C0` (endpoints 1 and 2),
-`0x5D4F4` to `0x5DB6C` (8 to 11), `0x5DBC8` to `0x5DD38` (3, 4, 6), `0x5DDF0` to `0x5E060` (5, 7),
-`0x5E108` to `0x5E25C` (sound received), `0x5E2F0`, `0x5E318`, `0x5E784` (transceiver), `0x5E404`
-(interrupt), `0x5E4B8`, `0x5E4E8`, `0x5E508`, `0x5E700`, `0x5E714` (start and stop), `0x10824` to
-`0x10CB4` (requests), `0x1EA50` (webcam's control data), `0xAD908` and `0xAD93C` (descriptors).
-BootROM: `0x2B58` to `0x31F0`, `0x634` to `0x8CC`, `0x49C0` (descriptors).
+**Sources.** Stock firmware: `0x5C5E8` (bus reset), `0x5C67C` (SETUP flag first), `0x5C704` (flag 2
+ignored), `0x5C990`, `0x5CB1C`, `0x5E9A0` (flags), `0x5CD5C` to `0x5CF7C` (control pipe), `0x5CFD0`
+to `0x5D4C0` (endpoints 1 and 2), `0x5D4F4` to `0x5DB6C` (8 to 11), `0x5DBC8` to `0x5DD38` (3, 4,
+6), `0x5DDF0` to `0x5E060` (5, 7), `0x5E108` to `0x5E25C` (sound received), `0x5E2F0`, `0x5E318`,
+`0x5E784` (transceiver), `0x5E404` (interrupt), `0x5E4B8`, `0x5E4E8`, `0x5E508`, `0x5E700`,
+`0x5E714` (start and stop), of which `0x5E4B8` and `0x5E700` (disconnect), `0x5E5F0` and `0x5E604`
+(interrupts enabled, cable detection), `0x10824` to `0x10CB4` (requests), of which `0x10B2C` and
+`0x10BB4` (bit 8 cleared), `0x231CC`, `0x10AFC` and `0x64C18` (charger or host), `0x1EB68` and
+`0x5DEFC` (isochronous video), `0x1EA50` (webcam's control data), `0xAD908` and `0xAD93C`
+(descriptors). BootROM: `0x2B58` (bus reset) to `0x31F0`, of which `0x2BFC` (flag 2 ignored) and
+`0x314A` (initialisation), `0x3206` (interrupts enabled), `0x3216` (cable detection), `0x634` to
+`0x8CC`, `0x49C0` (descriptors).

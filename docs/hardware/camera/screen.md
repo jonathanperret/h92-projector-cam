@@ -24,7 +24,7 @@ The initialisation is a table of 31 commands, from `0xFD` to `0x2C` (*read*):
   reset:
   - The table, then `0x20` and `0x2C`; later the stock firmware started again, and sent its table:
     normal colours. Twice, after two programs.
-  - The same without `0x20` after it: inverted. They stayed so after the stock firmware had started
+  - The same without `0x20` after it: inverted. The colours stayed inverted after the stock firmware had started
     again, until `0x20` and `0x2C`. Before that, the stock firmware had started again at least once
     with the [serial port](../soc/uart.md) on, so the panel had got a table with bit 7 of every byte
     at 1; whether that matters is not known.
@@ -117,9 +117,9 @@ connector, near contacts 16 to 18; that the other reaches the main one is *infer
 and the number of traces. Both panels took a command sent with `IOB2` low (*seen*). So the two
 cannot be sent different frames (*inferred*). Package pin 19 (`IOC13`) goes to the projector's
 connector only (*seen*), and pin 18 (`IOC12`), it seems, to the main one only. The stock firmware
-leaves both as inputs (*run*). They are the panels' TE signals, not chip selects: each rises once
-per refresh, for 1.9 ms, and not at the same moment, so the two panels refresh independently
-(*seen*, with the projector off). Tearing on one or the other follows from it
+leaves both as inputs (*run*). `IOC12` and `IOC13` are the panels' TE signals, not chip selects:
+each rises once per refresh, for 1.9 ms, and not at the same moment, so the two panels refresh
+independently (*seen*, with the projector off). Tearing on one or the other follows from it
 ([timing](../soc/display.md#timing)). Do not drive them.
 
 **The lamp and the fan.** `IOC6` switches both (*seen*): with nothing else changed, the lamp lights,

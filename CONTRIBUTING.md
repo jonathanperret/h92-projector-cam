@@ -82,6 +82,9 @@ error and stops the publication.
   bit 19 frame sent", but "Interrupt enable: 1 in a bit enables its interrupt, 0 disables it. Bit
   19: end of frame, raised when the whole frame has been sent". For an enable, a flag or a status
   bit, always say which value means what, after checking it; if it is not known, say so.
+- **Name the subject of each sentence**: no "they", "it" or "this" that refers to something in another
+  sentence. State what the hardware does, or what to write to it, not what a routine of the stock
+  firmware does or fails to do.
 - **A page starts with what the hardware is and does**, then the registers, then the sequences, as
   numbered steps with every value. Addresses in the stock firmware's code go in the "Sources" line
   at the foot of the page, each with what it shows, not in the text.

@@ -7,8 +7,8 @@ made up here.
 
 ## MIPI input
 
-`MIPI`, `0xD0F00000` (*read*). Interrupt line `0x30`. The same routines know a second input, on line
-`0x1B`.
+`MIPI`, `0xD0F00000` (*read*). Interrupt line `0x30`. The stock firmware's code also handles a second
+MIPI input, on line `0x1B`.
 
 | Offset | Meaning |
 |---|---|
