@@ -57,7 +57,8 @@ cargo run --release --example sound --features h92/mute -- --camera
 | [gpcv2247f](gpcv2247f) | The chip: one module for each peripheral | [hardware/soc](../docs/hardware/soc) |
 
 A picture held in rows (`screen::Rows`) goes to the screen with `h.screen.show_rows`, turned by the
-chip in 2.7 ms ([example](h92/examples/rows.rs)).
+chip in 2.7 ms ([example](h92/examples/rows.rs)). `h.images` reads and makes JPEG files with the
+chip's codec, and changes the size of pictures ([example](h92/examples/jpeg.rs)).
 
 The drivers fit the usual crates: the screen is a `DrawTarget` of
 [embedded-graphics](https://docs.rs/embedded-graphics), pins and delays are those of

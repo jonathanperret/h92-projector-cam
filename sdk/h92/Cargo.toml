@@ -25,6 +25,10 @@ name = "hello"
 test = false
 
 [[example]]
+name = "jpeg"
+test = false
+
+[[example]]
 name = "rows"
 test = false
 

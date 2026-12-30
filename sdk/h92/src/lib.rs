@@ -20,6 +20,7 @@
 #![cfg_attr(target_os = "none", no_std)]
 extern crate alloc;
 
+pub mod image;
 pub mod keys;
 pub mod lamp;
 mod panel;
@@ -70,6 +71,8 @@ pub struct H92 {
     pub screen: screen::Screen,
     pub keys: keys::Keys,
     pub projector: lamp::Projector,
+    /// JPEG files, and pictures in other sizes
+    pub images: image::Images,
     /// The blue LED below the power button
     pub led: lamp::Led,
     pub sound: sound::Sound,
@@ -91,6 +94,7 @@ impl H92 {
             screen: screen::Screen::new(p.display, p.image_conv, &p.pins, light),
             keys: keys::Keys::new(p.adc),
             projector: lamp::Projector::new(lamp),
+            images: image::Images::new(p.codec1, p.scaler0),
             led: lamp::Led::new(led),
             sound: sound::Sound::new(p.dac, p.timer4, p.dma1),
         }
