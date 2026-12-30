@@ -16,7 +16,7 @@ first screen controller, +0x140 to +0x174. A program draws with the CPU and the 
 | 0x188 | `R_PPU_IRQ_EN` | Interrupt enable; bit 19 picture sent | *read* |
 | 0x18C | `R_PPU_IRQ_STATUS` | Interrupt status; write 1 to clear. **Bit 19: the picture has been sent** | *read*, bit 19 *seen* |
 | 0x1E0 | `R_TV_FBI_ADDR` | Address of the picture. The *SDK* gives this one to the TV output, and `R_TFT_FBI_ADDR`, +0x33C, to the screen; here it serves the screen | *seen*: our program drew there |
-| 0x1FC | `R_PPU_ENABLE` | Picture processor on and off. The stock firmware has `0x1000080` here; with 0 the controller sends zeros in place of the picture (*seen*), which the emulator does not imitate | *SDK* |
+| 0x1FC | `R_PPU_ENABLE` | Picture processor on and off. The stock firmware has `0x1000080` here; with 0 the controller sends zeros in place of the picture (*seen*). Which bit matters is not known | *SDK*; 0 and that value *seen* |
 | 0x2C0 | `R_TFT2_CTRL` | 0 start; **0 again at once, not when the picture is sent** (*seen*); 3:1 speed; 7:4 mode, below; 8 and 9 polarity of the sync signals (*SDK*) | bit 0 *seen*; the rest *read* |
 | 0x2C4, 0x2C8 | `R_TFT2_V_PERIOD`, `R_TFT2_VS_WIDTH` | Vertical period and sync width: `0xEF`, 2 | *read*, *SDK* |
 | 0x2CC, 0x2D0 | `R_TFT2_V_START`, `R_TFT2_V_END` | Vertical start, 1, and end | *read*, *SDK* |
@@ -27,7 +27,7 @@ first screen controller, +0x140 to +0x174. A program draws with the CPU and the 
 | 0x2F0 | | The value read, 16 bits. There, `R_TFT_MEM_BUFF_RD` | *read* |
 | 0x2F4, 0x2F8, 0x2FC | | Scaling: ratios, start, source size. The *SDK* has `R_TFT2_VS_START`, `R_TFT2_VS_END`, `R_TFT2_HS_START` there: **not the same use** | *read*; roles *inferred* |
 | 0x180, 0x184 | `R_TFT_TE_CTRL`, `R_TFT_TE_HS_WIDTH` | Tearing effect (*SDK*). They read `0x2000000` and `0x14596` with the stock firmware running (*seen*) | *read*, *SDK* |
-| 0x380, 0x384 | `R_RANDOM0`, `R_RANDOM1` | Random numbers of 15 bits, a new one at each read (*seen*: 26 readings of each, all different, none above `0x7FFF`). The stock firmware reads the first (`0x70F7C`): the games' pieces and places, which of three tunes the alarm plays. It also writes it to pass the time (*read*) | *seen* |
+| 0x380, 0x384 | `R_RANDOM0`, `R_RANDOM1` | Random numbers of 15 bits, a new one at each read (*seen*: 26 readings of each, all different, none above `0x7FFF`). The stock firmware reads the first (`0x70F7C`) | *seen* |
 
 | Mode, 7:4 of +0x2C0 | Name | What is sent |
 |---|---|---|
@@ -54,7 +54,8 @@ firmware. With that firmware running, turn interrupts off meanwhile, or its hand
 first (*read*).
 
 Sending takes **16.04 ms** (*seen*, twice), so 62 pictures a second at most. A program of ours
-started 91 a second by waiting for bit 0 of +0x2C0: it did not wait for the end of any.
+started 91 a second by waiting for bit 0 of +0x2C0: it did not wait for the end of any. A start
+during a picture is [ignored](#timing).
 
 **Example:** [square](../examples.md#square-draw-on-the-screen).
 
@@ -72,23 +73,47 @@ look the same.
 
 ## Timing
 
-**The panel refreshes 49.76 times a second**, every 20.10 ms, and tells it on `IOC12`, its
+**The panel refreshes about 49 times a second**, every 20 ms or so, and tells it on `IOC12`, its
 tearing-effect output: the pin rises once per refresh and stays at 1 for 1.9 ms. External interrupt
-line 0 gets an edge each time, with the pin at 1 (*seen*, 24 periods, 20.08 to 20.10 ms; that the
-line is fed by this pin is *inferred* from it). The flag is bit 6 of `R_INT_KECON`
-([interrupts](interrupts.md)), and is set with the line's interrupt masked too (*seen*).
+line 0 gets an edge at each rise of the pin (*seen*). The flag is bit 6 of `R_INT_KECON` ([interrupts](interrupts.md)), and is set
+with the line's interrupt masked too (*seen*).
 
-The stock firmware starts a picture on each of these edges (*read*). It has three frame buffers.
+**The rate is not fixed**: 48.84, 49.57 and 49.76 Hz were measured at different times (*seen*),
+steady within 0.1 % over half a second. The lowest was soon after a cold start, so it may rise with
+the temperature (*inferred*). Follow the signal, and pace a program with a [timer](timers.md).
 
-A picture takes 16.03 ms to send, less than a refresh. So one started at each edge gives 49.76
-pictures a second, probably without tearing (*inferred*, not looked at). More can be sent without
-waiting for the edge, up to 62 a second, but the panel does not show them all.
+A picture takes 16.03 ms to send, less than a refresh.
+
+**To send without tearing**: draw in one buffer while the other is sent, wait for the end of the
+sending, then for the edge, and start at once. What a white bar moving up and down looks like, at
+300 pixels a second (*seen*):
+
+| Pictures started | On the screen | [Projected](../camera/screen.md#the-projector) |
+|---|---|---|
+| **At each edge of external line 0** (`IOC12`) | **Whole** | Broken, in places that change |
+| **At each rise of `IOC13`**, the projector's | Broken, in places that change | **Whole** |
+| As soon as the one before is sent, 62 a second | Broken, in places that change | The same |
+| 3 ms after the edge of line 0 | Broken in one place, 2/3 from the left | Broken, in places that change |
+| 3 ms after the rise of `IOC13` | | Broken in one place, 2/3 from the left |
+
+**So follow the projector's signal while it is on, and the screen's otherwise.** The two panels have
+clocks of their own, and one picture cannot be in step with both. `IOC13` feeds external interrupt
+line 1, as `IOC12` feeds line 0 (*seen*, [how to use it](interrupts.md#external-lines)). The program
+that drew this read the pin in a loop instead (`0xC0000040`, bit 13); it is at 1 for 1.9 ms.
+
+The fixed break fits a panel that is read out from left to right, as held, during nearly the whole
+refresh: the writing, which is faster, then catches up with it at 0.7 of the width (*inferred*).
+
+**What moves fast up or down looks slightly slanted**, one way going up and the other going down,
+even without tearing (*seen*). The right side of the screen is shown up to 20 ms after the left, so
+for the eye that follows the object it is late: 6 pixels at 300 a second (*inferred*).
 
 **A start while a picture is on its way is ignored** (*seen*): a second one 4.98 ms after the first
 changed nothing, bit 19 of `R_PPU_IRQ_STATUS` came once, at 16.03 ms, and the next picture was sent
 as usual. To send another, wait for that bit.
 
-**Example:** [refresh](../examples.md#refresh-the-panels-pace).
+**Examples:** [refresh](../examples.md#refresh-the-panels-pace),
+[tear](../examples.md#tear-a-moving-bar).
 
 ## Image converter
 
@@ -139,13 +164,20 @@ from the frame buffer at +0x1E0, whole, when it is started in mode `0xD`, or in 
 one after the other until the register is written again. A picture takes 16.04 ms, as on the camera.
 It gets to the panel only if [the panel is set up](../camera/screen.md#the-panel) and these are as
 the stock firmware leaves them: `R_TFT2_V_PERIOD` `0xEF`, `R_TFT2_H_PERIOD` `0x13F`,
-`R_TFT2_LINE_RGB_ORDER` 0 and bit 13 of `R_TFT2_CTRL` 1. The registers of the sync widths and starts
-and `R_PPU_ENABLE`, which the stock firmware also writes, are not looked at, nor the speed: a
-program that leaves them out works there and may fail on the camera. Modes `0x8` and `0xA` do
-nothing.
+`R_TFT2_LINE_RGB_ORDER` 0 and bit 13 of `R_TFT2_CTRL` 1. The registers of the sync widths and
+starts, which the stock firmware also writes, are not looked at, nor the speed: a program that
+leaves them out works there and may fail on the camera. Modes `0x8` and `0xA` do nothing.
 
-The panel refreshes 49.76 times a second, a start during a picture is ignored, the random numbers have
-15 bits, and an address without a register gives the value read just before, all as on the camera.
+With `R_PPU_ENABLE` at 0, as at power-on (a *guess*), zeros are sent, and bit 19 of
+`R_PPU_IRQ_STATUS` comes as usual. Any other value sends the picture: one that is not the stock
+firmware's `0x1000080` may not do so on the camera.
+
+The screen refreshes 47.9 times a second and the projector's panel 45.1 times, two of the rates seen
+on the camera, where they move; [command `0xB1`](../camera/screen.md#the-panel) does not change them.
+`IOC12` and `IOC13` are at 1 for 1.9 ms after each refresh, also with panels that are not set up, a
+*guess*. Tearing is not modelled. A start
+during a picture is ignored, the random numbers have 15 bits, and an address without a register
+gives the value read just before, all as on the camera.
 
 *Guesses*: the picture is read whole at the start; mode `0xC` sets bit 19 after each picture; a write
 does not change the value that an address without a register gives.

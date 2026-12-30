@@ -80,8 +80,9 @@ cargo test --release -- --ignored                # the whole card update, about 
 ```
 
 Serial output goes to standard output, the rest to standard error. At the end comes a table of the
-accesses to registers that are guessed or not modelled. A changed flash or card is kept only with
-`--save-flash` or `--save-card`.
+accesses to registers that are guessed or not modelled. Lines that begin with `stale:` name the
+instructions that read stale data from the [cache](#cache): a mistake of the program. A changed
+flash or card is kept only with `--save-flash` or `--save-card`.
 
 ### Apps of our own
 
@@ -105,9 +106,15 @@ firmware starts; with the power key not held, it switches the camera off. The pa
 app at the next start, until "Stock firmware" is chosen. An app that never waits for an interrupt
 may run slower than on the camera: only the time spent waiting is skipped.
 
-The power key counts as held until `--release-power`. When a picture that was sent is not shown, a
-line at the end says why. The cache is not modelled: a program that forgets it works here and may
-fail on the camera.
+The power key counts as held until `--release-power`. When a picture that was sent is not shown, or
+is not the one in the memory, a line at the end says why. Two mistakes that show nothing, or wrong
+colours, on the camera do the same here:
+
+- the [serial port](../docs/hardware/soc/uart.md) switched on: it holds a data line of the screen;
+- [`R_PPU_ENABLE`](../docs/hardware/soc/display.md#display-controller) left at 0: zeros are sent.
+
+A third does not: a set-up of the panel without `0x20` after it, which has left the
+[colours inverted](../docs/hardware/camera/screen.md#the-panel) on the camera, for a reason not known.
 
 For tests in Rust, `Machine` ([src/machine.rs](src/machine.rs)) has `app`, `start_app` and
 `take_over` for the two ways, `run_for`, and what an app's test looks at: `serial`, `hold` and
@@ -120,6 +127,7 @@ For tests in Rust, `Machine` ([src/machine.rs](src/machine.rs)) has `app`, `star
 |---|---|
 | [src/cpu](src/cpu/mod.rs) | ARM and Thumb interpreter (ARMv4T), modes, exceptions; knows nothing of the camera |
 | [src/bus.rs](src/bus.rs) | Address map, memories, DMA copies, the last picture sent to the display |
+| [src/cache.rs](src/cache.rs) | The CPU's cache: which lines it holds, and the contents of those that differ from the memory |
 | [src/periph](src/periph/mod.rs) | One file per peripheral: what is modelled, and how it is known |
 | [src/jpeg.rs](src/jpeg.rs), [src/pixels.rs](src/pixels.rs) | JPEG compression and decompression, and pixel formats, for the [codec](src/periph/codec.rs) and the [scaler](src/periph/scaler.rs) |
 | [src/scene.rs](src/scene.rs) | What the image sensor sees |
@@ -141,7 +149,7 @@ For tests in Rust, `Machine` ([src/machine.rs](src/machine.rs)) has `app`, `star
 | Memory card | *run*: FAT16 recognised, folders created |
 | Card update | *run* with the stock firmware's own updater: see [the tests](#tests) |
 | Sound | *run*: button, game, alarm and music sounds, at their pace and with the volume of Setting; the page plays them |
-| Microphone | *run*: a steady tone of 1000 Hz at the right pace, so that sound can be followed into the files and back. A video's sound [ends with a whole second](../docs/hardware/soc/audio.md#microphone) |
+| Microphone | *run*: a steady tone of 1000 Hz at the right pace, so that sound can be followed into the files and back. A video's sound [ends with a whole second](../docs/notes/firmware.md#the-sound-of-a-video) |
 | Date and time | *run*: right in the home menu, in Setting and past midnight; can be set in Setting. [More below](#date-and-time) |
 | Tool menu | *run*: Alarm clock rings and shows its window; Count down, Calculator, Calendar, Stop watch and the three themes work. Count down and Stop watch do not use the clocks |
 | Entertainment | *run*: My music plays the MP3 files of the card's folder `MP3`; My card, the alphabet with its voice; My game, five games, played to the end but for the box-pushing one. The second game makes no sound |
@@ -162,11 +170,39 @@ For tests in Rust, `Machine` ([src/machine.rs](src/machine.rs)) has `app`, `star
 **The flash chip's numbers.** At start, `0x71250` derives a value from the chip's unique number
 (command `0x4B`) and compares it with its security registers (command `0x48`) (*read*). When they do
 not match, `0x6EE00` limits the screen to 8 drawn objects instead of 128, and only two of the home
-menu's six icons fit (*run*). It looks like a protection against copied flash chips (*inferred*). On
+menu's six icons fit (*run*); one sound in four, at random, is dropped, the start-up sound
+included, and after some 60 starts the stock firmware no longer starts
+([details](../docs/notes/firmware.md#what-a-failed-check-does)). It looks like a protection against copied flash chips (*inferred*). On
 the camera the check passes: `0xB39C4` is 1 and `0xB36C0` is 128 (*seen*). The numbers are not in
 the flash dump; [read_identity.py](../tools/read_identity.py) read them from the camera into
 `dumps/flash-identity.bin`, which the page and the command line load by themselves.
 How the check works: [docs/notes/firmware.md](../docs/notes/firmware.md#the-check-of-the-flash-chip).
+
+### Time
+
+A run depends on nothing but the state it starts from: dividing it into several calls of
+`Machine::run` changes nothing. While the code only waits (the idle task's `b .`, or the poll of a
+card command that nothing answers) the time passes in steps, to the next multiple of 1024
+instructions, so an interrupt can come up to 1024 instructions late there, and `run` can go as far
+beyond its limit.
+
+### Cache
+
+The CPU reads code and data through a model of its
+[cache](../docs/hardware/soc/clocks-power.md#cache), always on; the other parts of the chip read and
+write the memory. A program that does not invalidate the lines after a DMA therefore fails here as
+on the camera. The stock firmware always does: it never reads stale data (*run*), and the
+[tests](#tests) check that it stays so. The fetches of the two instructions ahead go through the
+model too, as they change which lines are there.
+
+The cache writes through, so the model keeps contents only for the lines that differ from the memory,
+which are few; for the others it keeps the tag. This is exact: a test compares it with a plain cache
+in 400000 random accesses. It takes 4 to 8 % more of this computer's instructions. The WebAssembly
+module needs up to 7 % more time in the heavy parts, preview and recording, about 60 % of one core
+in all (measured with Node.js on a busy computer).
+
+What the tests or the command line change from outside (`Bus::poke`) is seen by the CPU at once;
+what a part of the chip writes goes through `Bus::master_write`.
 
 ### What the camera sees
 
@@ -214,7 +250,7 @@ Seen in the emulator, and explained by the stock firmware's code; the camera sho
 (*inferred*).
 
 - A video's sound stops up to 1 s before its pictures; a video of less than 1 s has none
-  ([why](../docs/hardware/soc/audio.md#microphone)).
+  ([why](../docs/notes/firmware.md#the-sound-of-a-video)).
 - Pure magenta turns black in the slide show: its transitions use RGB565 `0xF81F` as their
   transparent colour (*read*, `0x2CDDC`).
 - A favourite whose photo was deleted stays in My favorites: the counter counts it, the picture
@@ -224,7 +260,7 @@ Seen in the emulator, and explained by the stock firmware's code; the camera sho
   flag, `0xC6D78`, which is 0 (*read*, `0x245C4`, `0x55570`). The photo is stored all the same.
 - Frequency has no effect: the menu passes on the place in its list, 0 or 1, where `0x647D4`
   compares with 60, so it always chooses 50 Hz (*read*, `0x24204`; *run*: the image sensor gets the
-  same settings either way).
+  same settings either way). [More](../docs/notes/firmware.md#the-frequency-setting)
 - With Cyclic Record on and too little space, button 12 does nothing: the stock firmware looks for
   an old video to delete, and says nothing when there is none (*read*, `0x27CC4`, `0x27D1C`; *run*).
 - `sdc free space` is printed in KiB with the unit MB (*run*).
@@ -266,7 +302,8 @@ period, a guess. Take the charger out first.
 ## Tests
 
 - [tests/boot.rs](tests/boot.rs): from the reset vector to the home menu, with and without a card; a
-  button opens the camera; the flash is not changed; the home menu shows its six icons; the
+  button opens the camera; a run divided into slices of any length gives the same state; a flash chip
+  that fails its check loses sounds; the flash is not changed; the home menu shows its six icons; the
   projector goes on and off with button 2, and off in Camera. The stock updater takes a 64 KiB
   `xno_upgrade.bin`: it erases the whole chip and leaves the rest blank. Ignored by default because
   it is slow: it writes the whole file of [mkupdate.py](../tools/mkupdate.py), and the flash then
@@ -277,7 +314,8 @@ period, a guess. Take the charger out first.
   it with the right colours; Video records and stops, the file has its pictures and its tone, and
   Album plays it; a photo of 48M; a video of 1080P with Cyclic Record on.
 - [tests/app.rs](tests/app.rs): a small [app](tests/data/app.s) of ours, started both ways: it draws
-  in the frame buffer, with and without the set-up of the panel. The loader for the camera,
+  in the frame buffer, with and without the set-up of the panel, with the serial port on, and with
+  the picture processor off. The loader for the camera,
   [load.s](../tools/ram/load.s), beside the stock firmware in its home menu: the same state as
   `take_over`. Its other half is tested by [test_run_ram.py](../tools/test_run_ram.py).
 - [tests/clock.rs](tests/clock.rs): both clocks alone; the alarm clock tool, from setting an alarm
@@ -293,6 +331,9 @@ period, a guess. Take the charger out first.
 - [tests/usb.rs](tests/usb.rs): an emulated computer enumerates the disk and the webcam of the stock
   firmware and the disk of the BootROM, and reads from the disks. What it finds is what was seen on
   the camera.
+- [src/cache.rs](src/cache.rs): each command, write back, locked lines, and the comparison with a
+  plain cache. In [tests/examples.rs](tests/examples.rs), `stale_code` shows why
+  [run_ram.py](../tools/run_ram.py) reads other addresses after it has loaded a program.
 - [tests/usb_unlock.rs](tests/usb_unlock.rs): the stock firmware's USB command code refuses memory
   reads as it is, and allows them with the one-byte patch. The routines that drive the USB hardware
   are replaced.
@@ -325,7 +366,12 @@ described so.
 | The alarm comes when the counter reaches it, if enabled then; one already past does not ring | When the alarm rings |
 | Real-time clock: bit 15 of `R_RTC_CTRL` runs it; its seconds change together with the counter's | Up to 1 s between the time shown and the alarm |
 | Fuses, startup straps and every stored register read 0 at first | See the end-of-run table |
-| 2 clock cycles per instruction | All delays, and the speed that the page calls the camera's |
+| 2 clock cycles per instruction, whatever it is, and more for [slow accesses](../docs/hardware/soc/clocks-power.md#cache). The camera takes 1 to 5 (*seen*) | All delays, and the speed that the page calls the camera's |
+| A read of any peripheral costs 5 cycles more, as that of a timer (*seen*); a write to one, or to the internal RAM, no more than usual | Waits that count their turns |
+| Cache: of several invalid ways the lowest is filled. That a line fill otherwise replaces the way after the last used one, and that the line fill of a fetch is a use, is *inferred* from [what the camera did](../docs/hardware/soc/clocks-power.md#cache) | Which stale data is still seen |
+| Cache: write-allocate with write back | The same |
+| Cache: addresses below `0x80000000` are cached, the flash at `0x30000000` too | Little: the stock firmware does not read there |
+| Cache: the lockdown command does a line fill; an invalidate command takes locked lines too; the write buffer is always empty | Little: the stock firmware locks nothing |
 | Interrupts masked at reset; lowest number first | Order of handlers |
 | Flash ID `85 60 17`, from the P25D64SH data sheet; erase and program take no time | Little |
 | DMA, SPI, card and analogue conversions take no time, but for a card command that nothing answers: 112 clocks of the card | Races are hidden |
@@ -340,7 +386,12 @@ described so.
 | A picture is read whole from the frame buffer when it is started | Tearing is hidden |
 | Mode `0xC` sends pictures without end, sets bit 19 after each, and ends with any other write to `R_TFT2_CTRL` | Apps that use it |
 | The panel at power-on is asleep, off, not inverted and not set to 16 bits a pixel; asleep or off it is black; a command sent during a picture is lost | An app's own set-up of the panel |
-| A pin that nothing drives counts as 1 for the panel | Little |
+| The panel is as at power-on after `0x01` and after a reset of the chip | Colours after a restart |
+| `R_PPU_ENABLE` is 0 at power-on, and any other value sends the picture | An app that writes a value of its own |
+| The serial port's output is on `IOA7` whatever `R_FUNPOS1` says, and always at 1 | Programs that use both the port and the screen |
+| The refreshes keep one rate each, 47.9 and 45.1 Hz, where the camera's move by several Hz (*seen*); `IOC12` and `IOC13` pulse even if the panels are not set up | Programs that count on a rate, or have no set-up |
+| An external line's flag comes also while the line is switched off; line 0 follows its edge bit as line 1 does | Little |
+| A pin that nothing drives counts as 1 for the panel, and reads 0 | Little |
 | The JPEG codec and the scalers handle one pixel per clock cycle; the codec's stop is immediate | Little; the stock firmware gives up a photo after 60 s |
 | The codec enlarges a picture to be compressed by taking the nearest pixel | Sharpness of 1080P videos |
 | The codec ends the data it compresses with the end marker; colours use the full range, as in JPEG files | Photos taken, colours |

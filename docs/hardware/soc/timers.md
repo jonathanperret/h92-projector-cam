@@ -23,11 +23,10 @@ Eight timers, `0x20` apart from `0xC0020000` (*read*, *run*). Timers 0 to 7 are 
 The *seen* rates were measured against a CPU clock taken as 144 MHz. **Starting a timer loads its
 preload into the count** (*seen*).
 
-Source B gates source A (*inferred*): the code always gives it 6, which the *SDK* calls "1", always
-on. Other values are slow clocks: 0 is 2048 Hz, 1 is 1024 Hz, 2 is 256 Hz (*SDK*). The preload for a
-frequency f is 65536 − rate / f. The data sheet says that the timers have 32 bits; the stock
-firmware uses
-16. Whether the count goes beyond 16 is not known.
+Source B gates source A (*inferred*): the stock firmware always gives it 6, which the *SDK* calls
+"1", always on. Other values are slow clocks: 0 is 2048 Hz, 1 is 1024 Hz, 2 is 256 Hz (*SDK*). The
+preload for a frequency f is 65536 − rate / f. The data sheet says that the timers have 32 bits; the
+stock firmware uses 16. Whether the count goes beyond 16 is not known.
 
 **Example:** [clock](../examples.md#clock-how-fast-is-the-cpu),
 [timer](../examples.md#timer-preload-and-count).

@@ -390,7 +390,7 @@ impl Scaler {
                 self.last_camera_line = Some((bus.step, to));
             }
             for (o, d) in format.write_line(line, at) {
-                bus.poke(to.wrapping_add(o as u32), &d);
+                bus.master_write(to.wrapping_add(o as u32), &d);
             }
         }
         self.buffers[k].1 += 1;

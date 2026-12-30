@@ -17,6 +17,8 @@ Start with [README.md](README.md), then [docs/notes/next-steps.md](docs/notes/ne
   camera, *read* in the code of a dump, read on a named web page, or *inferred*. Keep it so, and
   correct a note when it proves wrong. Check in the dumps or on the camera rather than from memory.
 - The [hardware reference](docs/hardware/README.md) holds what is known of the chip and the board.
+  What the stock firmware does with them is mentioned there only in passing, and always clearly as
+  the stock firmware's; the rest goes into [docs/notes/firmware.md](docs/notes/firmware.md).
   **Keep it in sync with the emulator, always**: a hardware fact learned or corrected goes into both
   in the same piece of work. **Check every unknown on the camera itself**: a run in the emulator
   proves nothing about the hardware. List it in

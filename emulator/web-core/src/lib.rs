@@ -28,8 +28,8 @@ struct Web {
     app: Option<Vec<u8>>,
     /// The app runs now. When it restarts the chip, the stock firmware does, as on the camera.
     in_app: bool,
-    /// Why the app's last picture was not shown, as the log has it
-    refused: Option<&'static str>,
+    /// Why the app's last picture was not shown, or not as it is in the memory, as the log has it
+    trouble: [Option<&'static str>; 2],
     /// From the first power-on; it stays while the camera is off, for its flash, card and clock
     machine: Option<Machine>,
     /// Seconds since power-on, at the camera's speed
@@ -63,7 +63,7 @@ impl Web {
         self.seconds = 0.0;
         self.pressed_until = if key { POWER_ON_PRESS } else { 0.0 };
         self.in_app = self.app.is_some();
-        self.refused = None;
+        self.trouble = [None; 2];
         if let (Some(elf), Some(m)) = (&self.app, &mut self.machine) {
             m.start_app(elf)?;
             // The press that switches the camera on is not for the app
@@ -120,10 +120,11 @@ impl Web {
                 log.push_str(&String::from_utf8_lossy(&std::mem::take(
                     &mut m.bus.per.uart.out,
                 )));
-                if m.bus.refused != self.refused {
-                    self.refused = m.bus.refused;
-                    if let Some(why) = self.refused {
-                        log.push_str(&format!("[picture not shown: {why}]\n"));
+                let trouble = [m.bus.refused, m.bus.spoilt];
+                if trouble != self.trouble {
+                    self.trouble = trouble;
+                    for why in trouble.into_iter().flatten() {
+                        log.push_str(&format!("[picture not shown as it is: {why}]\n"));
                     }
                 }
                 stop

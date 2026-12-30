@@ -12,6 +12,8 @@ pub struct IntC {
     mask: u64,
     all: bool,
     external: u32,
+    /// The levels on the external lines
+    levels: u32,
 }
 
 impl Default for IntC {
@@ -21,6 +23,7 @@ impl Default for IntC {
             mask: !0,
             all: true,
             external: 0,
+            levels: 0,
         }
     }
 }
@@ -38,7 +41,19 @@ impl IntC {
             .find(|n| pending >> (n & 63) & 1 != 0 && self.mask >> (64 - n) & 1 == 0)
             .unwrap_or(0)
     }
-    /// An edge came on external line `n`.
+    /// The level on external line `n`. The flag comes with a rise if the edge bit is 1, with a fall if it is 0 (seen on
+    /// line 1), also with the interrupt masked (seen). GUESS: also with the line's enable bit at 0.
+    pub fn level(&mut self, n: u32, high: bool) {
+        let was = self.levels >> n & 1 != 0;
+        let rise = self.external >> (3 + n) & 1 != 0;
+        if high != was {
+            self.levels ^= 1 << n;
+            if high == rise {
+                self.edge(n);
+            }
+        }
+    }
+    /// The edge that external line `n` waits for has come.
     pub fn edge(&mut self, n: u32) {
         self.external |= 0x40 << n;
     }

@@ -82,7 +82,7 @@ impl Bus {
             }
             sleep(Micros::from_millis(wait as u64));
         }
-        // A panel that is set up already, as after the stock firmware, shows inverted colours after the table
+        // Normal colours, whatever the panel was left with
         self.invert(false);
     }
     /// Between two pictures only. Any other command ends the writing of pictures, so that is started again.

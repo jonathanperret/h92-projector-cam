@@ -1,10 +1,10 @@
-@ Does the CPU see what DMA wrote once the cache has been told to forget it? And does DMA copy what the CPU wrote just before?
+@ Does the CPU see what DMA wrote once the cache lines are invalidated? And does DMA copy what the CPU wrote just before?
 @ Argument: the number of words in bits 23:8, 1 to 4096; in 7:0 what to do after the copy: 0 nothing,
-@ 1 forget each line in the four ways, 2 forget the range of addresses, 3 forget the four ways whole.
+@ 1 invalidate each line in the four ways, 2 invalidate the range of addresses, 3 invalidate the four ways whole.
 @ The cache never holds the only copy of anything: it writes through (bit 2 of R_CACHE_CTRL is 0, checked). Channel 3. The copy is
 @ from 0x700000 to 0x708000, which must be free.
 @ Result: 1 when done, 0 when the channel is in use, 2 when the copy does not end, 0x10 unknown argument, 0x11 the cache writes back; of the
-@ words, those copied as last written; words that a normal read gets wrong after the command; the same through 0xA0000000; R_CACHE_CTRL; time of
+@ words, those copied as last written; stale words in a normal read after the command; wrong words through 0xA0000000; R_CACHE_CTRL; time of
 @ the command in units of 256 cycles (timer D, only read).
         .include "example.inc"
         .equ    R_DMA3_CTRL, 0xd03000c0
@@ -102,7 +102,7 @@ over:   and     r1, r1, #DONE
         ldr     r12, [r9]
         mov     r3, #1
         cmp     r6, #0
-        beq     forgot
+        beq     finish
         str     r3, [r10, #DRAIN_WRITE_BUFFER]
         cmp     r6, #2
         beq     range
@@ -111,7 +111,7 @@ over:   and     r1, r1, #DONE
 line:   ldr     r1, =0xff0
         and     r1, r1, r0
         orr     r1, r1, #GO
-        orr     r1, r1, #1                      @ forget
+        orr     r1, r1, #1                      @ invalidate
         mov     r2, #4
 1:      str     r1, [r10, #INVALID_LINE]
         add     r1, r1, #1 << 2                 @ way
@@ -122,14 +122,14 @@ line:   ldr     r1, =0xff0
         add     r1, r8, r1, lsl #2
         cmp     r0, r1
         blo     line
-        b       forgot
+        b       finish
 range:  ldr     r0, words
         lsl     r0, r0, #2
         str     r0, [r10, #INVALID_RANGE_SIZE]
         orr     r0, r8, #GO
         orr     r0, r0, #1
         str     r0, [r10, #INVALID_RANGE_ADDR]
-        b       forgot
+        b       finish
 ways:   mov     r1, #GO
         orr     r1, r1, #1
         mov     r2, #4
@@ -137,7 +137,7 @@ ways:   mov     r1, #GO
         add     r1, r1, #1 << 2
         subs    r2, r2, #1
         bne     1b
-forgot: ldr     r0, [r9]
+finish: ldr     r0, [r9]
         sub     r0, r0, r12
         lsl     r0, r0, #16
         lsr     r0, r0, #16

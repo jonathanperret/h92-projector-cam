@@ -31,8 +31,12 @@ fn runs_to(m: &mut Machine, text: &str, limit: u64) -> String {
     out
 }
 
+/// A card, and the numbers of the camera's flash chip: without them the stock firmware drops one sound in four, at
+/// random (0x65B0C), and so sometimes starts without its sound.
 fn with_card(flash: Vec<u8>, files: &[(String, Vec<u8>)]) -> Machine {
     let mut m = Machine::from_reset(dumps().0, flash);
+    let id = image::load(&image::dumps_dir().join("flash-identity.bin")).unwrap();
+    m.bus.per.flash.set_identity(&id).unwrap();
     m.bus.per.sdc.card = Some(Card::new(cardimage::with_files(files).unwrap()));
     m
 }
@@ -59,9 +63,7 @@ fn home_works(m: &mut Machine) {
 /// the selection and gives new pictures; after the sixth they come again.
 #[test]
 fn home_menu_has_six_icons() {
-    let id = image::load(&image::dumps_dir().join("flash-identity.bin")).unwrap();
     let mut m = with_card(dumps().1, &[]);
-    m.bus.per.flash.set_identity(&id).unwrap();
     runs_to(&mut m, "home : start", 400_000_000);
     assert_eq!((m.bus.peek32(0xb36c0), m.bus.peek32(0xb39c4)), (128, 1));
     m.bus.per.sys.power = 0;
@@ -93,9 +95,7 @@ fn press(m: &mut Machine, code: u32) {
 /// Tool, Calculator: the background is a JPEG picture, decompressed and scaled by the hardware.
 #[test]
 fn calculator_has_its_background() {
-    let id = image::load(&image::dumps_dir().join("flash-identity.bin")).unwrap();
     let mut m = with_card(dumps().1, &[]);
-    m.bus.per.flash.set_identity(&id).unwrap();
     runs_to(&mut m, "home : start", 400_000_000);
     m.bus.per.sys.power = 0;
     assert_eq!(m.run(150_000_000, &[], |_| ()), Stop::Limit);
@@ -145,14 +145,68 @@ fn without_a_card() {
 fn with_an_empty_card() {
     let (_, flash) = dumps();
     let mut m = with_card(flash.clone(), &[]);
-    // With another flash chip, the stock firmware leaves out a sound one time in four, by R_RANDOM0 (read, 0x65B0C): then
-    // it does not wait for its start-up sound, and the home menu comes before the card is read
-    let id = image::load(&image::dumps_dir().join("flash-identity.bin")).unwrap();
-    m.bus.per.flash.set_identity(&id).unwrap();
-    let out = runs_to(&mut m, "home : start", 400_000_000);
-    assert!(out.contains("sdc normal"), "{out}");
+    // The home menu waits for the end of the start-up sound
+    let out = runs_to(&mut m, "sdc normal", 100_000_000);
+    assert!(out.contains("audio player : MAX-ADPCM"), "{out}");
+    assert!(!out.contains("home : start"), "{out}");
+    runs_to(&mut m, "home : start", 400_000_000);
     home_works(&mut m);
     assert!(m.bus.per.flash.data == flash, "the flash changed");
+}
+
+/// The same start in one run and in runs of several lengths: after each, all is the same.
+#[test]
+fn dividing_a_run_changes_nothing() {
+    for card in [true, false] {
+        let start = |length: u64| {
+            let mut m = with_card(dumps().1, &[]);
+            if !card {
+                m.bus.per.sdc.card = None;
+            }
+            while m.cpu.steps < 45_000_000 {
+                let left = 45_000_000 - m.cpu.steps;
+                assert_eq!(m.run(length.min(left), &[], |_| ()), Stop::Limit);
+            }
+            m
+        };
+        let whole = start(u64::MAX);
+        for length in [1_000_000, 920_022, 99_991, 700, 1] {
+            let m = start(length);
+            assert_eq!(m.cpu.steps, whole.cpu.steps, "{length}");
+            assert_eq!(m.cpu.cpsr(), whole.cpu.cpsr(), "{length}");
+            for r in 0..16 {
+                assert_eq!(m.cpu.reg(r), whole.cpu.reg(r), "{length}, r{r}");
+            }
+            assert!(m.bus.sdram == whole.bus.sdram, "{length}: SDRAM");
+            assert!(m.bus.sram == whole.bus.sram, "{length}: internal RAM");
+            let played = |m: &Machine| m.bus.per.dac.samples.clone();
+            assert!(played(&m) == played(&whole), "{length}: sound");
+            assert!(m.bus.screen.pixels == whole.bus.screen.pixels, "{length}");
+        }
+    }
+}
+
+/// The check of the flash chip failed: a sound is dropped when the random number, modulo 4, is 1 (0x65B1C).
+#[test]
+fn unknown_flash_chip_loses_sounds() {
+    for random in 0..4 {
+        let (rom, flash) = dumps();
+        let mut m = Machine::from_reset(rom, flash);
+        let mut asked = false;
+        let mut out = String::new();
+        let stop = m.run(26_000_000, &[], |m| {
+            if m.cpu.pc() == 0x65b20 {
+                asked = true;
+                m.cpu.set_reg(0, random);
+            }
+            if let Some(t) = debug::debug_print(m) {
+                out += &t;
+            }
+        });
+        assert_eq!(stop, Stop::Limit);
+        assert!(asked, "{out}");
+        assert_eq!(out.contains("audio player : mixer"), random != 1, "{out}");
+    }
 }
 
 /// The updater writes a file of any length: it erases the whole chip first, then writes what there is.

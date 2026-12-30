@@ -40,6 +40,9 @@ pub fn drain() {
 
 /// Forgets what the cache holds of `len` bytes at `p`. After another master has written them. Nothing is lost, since
 /// what the processor writes goes to the memory too; other addresses may be forgotten with them.
+///
+/// The same memory at `0x2000_0000` has lines of its own, which stay: read a buffer at its address from 0 only, or past
+/// the cache ([`crate::mem::uncached`]).
 pub fn invalidate<T>(p: *const T, len: usize) {
     drain();
     let (start, end) = lines(p as usize & (SDRAM_SIZE as usize - 1), len);

@@ -19,8 +19,14 @@ The set-up is a table of 31 commands at `0xB1FB2`, from `0xFD` to `0x2C` (*read*
   (*inferred*). The table gives `0xB6` the first parameter `0x44`, where that data sheet has the
   start value `0x04` and a bit `rev` that inverts too; that it is this bit is *inferred*. On the
   camera `0x21` inverts the colours and `0x20` brings the normal ones back (*seen*).
-- **The table sent again** to a panel that is set up already leaves its colours inverted; `0x20`, then
-  `0x2C`, brings the normal ones back (*seen*).
+- **A panel that has had the table may show inverted colours after another set-up**; the cause is
+  not known. `0x20`, then `0x2C`, brings the normal ones back. *Seen*, each time without a reset:
+  - Our table, then `0x20` and `0x2C`; later the stock firmware started again, and sent its table:
+    normal colours. Twice, after two programs.
+  - Our table without `0x20` after it: inverted. They stayed so after the stock firmware had started
+    again, until `0x20` and `0x2C`. Before that, the stock firmware had started again at least once
+    with the [serial port](../soc/uart.md) on, so the panel had got a table with bit 7 of every byte
+    at 1; whether that matters is not known.
 - `0x35` with 0 switches the tearing effect output on, `0x3A` with `0x55` chooses 16 bits a pixel,
   `0x36` is 0 (*read*; meanings from the same data sheet).
 
@@ -29,6 +35,37 @@ with `R_TFT2_CTRL` at 0: chip select `IOB2` low, `IOB1` low, `IOB0` high, the co
 `IOA7`, `IOB3` low then high, `IOB2` high. For the command's data, `IOB1` is high (`0x770BC`).
 [invert.s](../../../tools/ram/invert.s) does this beside the running stock firmware (*seen*). `IOB0`
 then reads 0 though it is set to 1; the other pins read as they are set (*seen*).
+
+**The refresh rate can be changed** with command `0xB1` (*seen*), and both panels obey. The data
+sheet above gives rate = oscillator / (divider x (240 + a + h) x (320 + b + v)), with h and v the
+first two parameters and a and b not given. The third, the divider, was left at the stock 4.
+
+| h, v | Screen | Projector |
+|---|---|---|
+| `0x0F`, `0x02`: the stock firmware's | 48.84 Hz | 49.10 Hz |
+| `0x1F`, `0x02` | 46.02 Hz | 46.29 Hz |
+| `0x3F`, `0x02` | 41.29 Hz | 41.54 Hz |
+| `0x0F`, `0x1F` | 44.90 Hz | 45.10 Hz |
+| `0x3F`, `0x1F`: the most | 37.92 Hz | 38.14 Hz |
+
+- It is a private command: send `0xFD` `0x06` `0x08` before it, `0xFD` `0xFA` `0xFC` after it, then
+  `0x2C`.
+- **The panels cannot be set apart**, as both take every command, and nothing found lets the chip
+  start a refresh: with the same setting they still differed by 0.2 to 0.3 Hz.
+- **Do not go below the stock values.** During such a test (h down to 0, about 50 Hz) the screen's
+  picture went dim, and stayed so for some 3 minutes after the stock values were sent again; then it
+  was bright again (*seen*). The cause is not known, nor whether the setting is to blame.
+- **Both rates fell at the same time**, from about 49 Hz to 45.3 and 45.2 within 3 minutes, though
+  the stock values were set (*seen*). Within 4 more minutes they were back near 48.8, without a
+  restart. The cause is not known either. So always follow the signal, never a fixed rate.
+
+**Each panel has a clock of its own**, by that data sheet an RC oscillator, so the two are never in
+step for long. **The screen's own light slows the screen a little** (*seen*): with the light off for
+90 s its rate rose from 48.9 to 49.4 Hz, and with it on again fell back to 48.9 in 2 minutes. The
+projector's stayed within 0.1 Hz of 48.9. As the change is gradual, it is probably the warmth of the
+light (*inferred*).
+
+**Example:** [pace](../examples.md#pace-the-panels-refresh-rate).
 
 ## Frame buffer
 
@@ -62,23 +99,9 @@ lamp, on a heat sink, through a panel and a lens
 ([photo](../../../photos/teardown-05-tray-off-optics.jpg)): so the projector shows a panel of its
 own (*inferred*).
 
-**On and off.** The stock firmware switches the projector with pin `IOC6`, 1 = on, which it calls
-`power` (*read*, *run*). On the camera, holding the top left key, code 2, in the home menu starts
-the projector (*seen*); that the pin itself is the projector's is *inferred* from this, not
-measured.
+**On and off.** Pin `IOC6`, 1 = on (*seen*). With the stock firmware, holding the top left key
+switches it, by [rules of its own](../../notes/firmware.md#the-projector).
 
-- Button code 2, held for 0.9 s, turns the pin over. A short press does not. A third party's manual
-  for the "Usteetic H92" describes the same: hold the projector key for a few seconds (from a search
-  engine's summary; the page did not open).
-- The stock firmware refuses in its first 5 s, and in Camera and Video; entering these switches the
-  projector off. So does the shutdown.
-- Connected to a computer, on the USB screen, the key works as usual: the projection shows that
-  screen, the USB logo with "SS" (*seen*, *run*).
-- With a charger (*read* only): connecting it while the projector is on, or holding the button
-  later, leads to the charging mode, which starts by writing 0 to the pin.
-- After 120 s without a button (*read*, *run*), the screen's light (`IOC5`) goes out and the
-  projector stays on; a button lights the screen again (*seen*, on the USB screen). The
-  time-out that switches the camera off, 5 minutes at first, holds while it projects too (*run*).
 - **The projection without the screen**: `IOC5` at 0 darkens the screen at once and leaves the
   projection as it is; at 1 the screen is back, with its picture (*seen*,
   [example](../examples.md#backlight-the-screens-light)).
@@ -87,13 +110,10 @@ measured.
   [example](../examples.md#alternate-screen-and-projection-in-turn)). With another picture sent at
   each change, the two should show different ones in turn (*inferred*).
 
-**The picture.** The stock firmware knows one panel: one table of set-up commands, sent once at
-start with one chip select, and one stream of pictures. Switching the projector writes to no other
-register, but for lighting the screen (*read*, *run*). The projector's panel is on the same bus as
-the screen and takes the same commands: one `0x21` inverts the colours of both (*seen*). It shows
-the same picture: the home menu looks identical in the projection (*seen*). Its own controller is
-not known; it must accept the NV3030A's commands. The screen stays lit beside the projection
-(*seen*).
+**The picture.** The projector's panel is on the same bus as the screen and takes the same commands:
+one `0x21` inverts the colours of both (*seen*). It shows the same picture (*seen*). Its own
+controller is not known; it must accept the NV3030A's commands: the stock firmware sends one set-up,
+with one chip select, for both (*read*, *run*). The screen stays lit beside the projection (*seen*).
 
 **One bus, one chip select.** On the board, each data line (package pins 31 to 38) forks near the
 chip: one branch runs on under the projector's connector, the other goes through a via
@@ -107,8 +127,10 @@ cannot be sent different pictures (*inferred*). Package pin 19 (`IOC13`) goes to
 connector only (*seen*), and pin 18 (`IOC12`), it seems, to the main one only. The stock firmware
 leaves both as inputs (*run*). They are the panels' tearing effect outputs, not selects: each rises
 once per refresh, for 1.9 ms, and not at the same moment, so the two panels refresh independently
-(*seen*, with the projector off). Pictures are started on `IOC12` only, so the projection may show
-some tearing (*inferred*). Do not drive them.
+(*seen*, with the projector off). Pictures that start with the screen's refresh, `IOC12`, are
+therefore torn in the projection, in places that change (*seen*, [how](../soc/display.md#timing)).
+Started on a rise of `IOC13`, they are whole there and torn on the screen (*seen*). Do not drive
+them.
 
 **The lamp and the fan.** `IOC6` switches both (*seen*): with nothing else changed, the lamp lights,
 the fan turns, and the projection shows the picture that the screen has, here the USB logo
@@ -126,12 +148,16 @@ from the frame buffer ([display](../soc/display.md)). The panel takes commands t
 `0x11`, `0x20`, `0x21`, `0x28`, `0x29`, `0x2A`, `0x2B`, `0x2C`, `0x36` and `0x3A`, with the meanings
 of the NV3030B's data sheet. Pictures get into its memory only after `0x2C`, with 16 bits a pixel,
 the whole window and `0x36` at 0. It shows them once it is awake and on, else it is black: a program
-that leaves the set-up out shows nothing. *Guesses*: its state at power-on (asleep, off, colours
-not inverted), black while it is off, and that a command sent during a picture is lost. The other
-commands (voltages, gamma curves) and the waits after `0x11` and `0x29` do nothing there, so a
-set-up without them works there and may fail on the camera.
+that leaves the set-up out shows nothing. While the [serial port](../soc/uart.md) is on, commands
+and pictures get there with bit 7 of each byte at 1.
+
+The set-up table sent again changes nothing there, so the inverted colours described
+[above](#the-panel) do not come: send `0x20` after a set-up.
+
+*Guesses*: the panel's state at power-on (asleep, off, colours not inverted), and that `0x01` and a
+reset of the chip bring that state back; black while it is off; that a command sent during a picture
+is lost. The other commands (voltages, gamma curves, `0xB1`) and the waits after `0x11` and `0x29`
+do nothing there, so a set-up without them works there and may fail on the camera.
 
 **Sources.** Stock firmware: `0xB219C` (name of the panel), `0x63EF8`, `0x15F4C`, `0x76FFC`;
-set-up of the panel `0x35608`; projector `0x2106C`, `0x20F50` (Camera and Video), `0x20FE8` (first
-5 s), `0x20E68` (120 s), `0x2140C` and `0x2AA74` (charger), `0x239A4` (shutdown); long press
-`0x71660`; pin `0x20670`, `0x206A0`.
+set-up of the panel `0x35608`; pin of the projector `0x20670`, `0x206A0`.
