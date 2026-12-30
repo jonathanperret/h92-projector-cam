@@ -238,6 +238,21 @@ in 400000 random accesses. It takes 4 to 8 % more of this computer's instruction
 module needs up to 7 % more time in the heavy parts, preview and recording, about 60 % of one core
 in all (measured with Node.js on a busy computer).
 
+Not modelled:
+
+- The counters of accesses and hits: they would need work at each instruction, and the stock
+  firmware does not read them.
+- The write buffer. On the camera more than 11 writes in a row cost
+  [5 cycles each](../docs/hardware/soc/clocks-power.md#cache) instead of 2, so a loop that fills
+  memory with `stm` is faster here. With 2 cycles for every instruction, an `stm` of eight registers
+  included, a model of it would not make the time right.
+
+- The time that the flash takes: a word through its window costs
+  [610 cycles more](../docs/hardware/soc/clocks-power.md#cache) on the camera, a line fill from it
+  860, at 144 MHz. How this changes with the clocks, as in the first moments of a start, is not known.
+  Here the window is as fast as the SDRAM in the cache, so a program that copies itself from it
+  starts too soon.
+
 What the tests or the command line change from outside (`Bus::poke`) is seen by the CPU at once;
 what a part of the chip writes goes through `Bus::master_write`.
 
@@ -404,11 +419,9 @@ described so.
 | Real-time clock: bit 15 of `R_RTC_CTRL` runs it; its seconds change together with the counter's | Up to 1 s between the time shown and the alarm |
 | Fuses, startup straps and every stored register read 0 at first | See the end-of-run table |
 | 2 clock cycles per instruction, whatever it is, and more for [slow accesses](../docs/hardware/soc/clocks-power.md#cache). The camera takes 1 to 5 (*seen*) | All delays, and the speed that the page calls the camera's |
-| A read of any peripheral costs 5 cycles more, as that of a timer (*seen*); a write to one, or to the internal RAM, no more than usual | Waits that count their turns |
-| Cache: of several invalid ways the lowest is filled. That a line fill otherwise replaces the way after the last used one, and that the line fill of a fetch is a use, is *inferred* from [what the camera did](../docs/hardware/soc/clocks-power.md#cache) | Which stale data is still seen |
-| Cache: write-allocate with write back | The same |
-| Cache: addresses below `0x80000000` are cached, the flash at `0x30000000` too | Little: the stock firmware does not read there |
-| Cache: the lockdown command does a line fill; an invalidate command takes locked lines too; the write buffer is always empty | Little: the stock firmware locks nothing |
+| A read of any peripheral below `0xD0000000` costs 5 cycles more, a write 4, as those of a timer (*seen*); from there on, 4 for both, as a read of `R_SYSTEM_PLLEN` (*seen*) | Waits that count their turns |
+| Cache: of several invalid ways the lowest is filled. That a line fill otherwise replaces the way after the last used one, and that the line fill for a branch to the last word of a line is a use, is *inferred* from [what the camera did](../docs/hardware/soc/clocks-power.md#cache) | Which stale data is still seen |
+| Cache: the invalidate commands on a line and on a way take locked lines too, as that on a range does (*seen*) | Little: the stock firmware locks nothing |
 | Interrupts masked at reset; lowest number first | Order of handlers |
 | Flash ID `85 60 17`, from the P25D64SH data sheet; erase and program take no time | Little |
 | DMA, SPI, card and analogue conversions take no time, but for a card command that nothing answers: 112 clocks of the card | Races are hidden |

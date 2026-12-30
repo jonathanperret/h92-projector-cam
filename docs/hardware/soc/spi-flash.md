@@ -1,6 +1,8 @@
 # Flash controller
 
-`0xC0010000` (*read*, *run*). It gives the read-only window at `0xB0000000`, and sends commands. The
+`0xC0010000` (*read*, *run*). It gives the read-only window at `0xB0000000`, and at `0x30000000`
+through the [cache](clocks-power.md#cache), where [what a read costs](clocks-power.md#cache) is:
+some 610 CPU cycles for a word, 860 for a line of 16 bytes (*seen*). It also sends commands. The
 names are the members of the *SDK*'s `SPIFC_SFR`; its bits agree with the stock firmware's code. The
 bits of `CTRL` from 2 to 8 and those of `PARA` are *read* with the *SDK*'s meaning.
 
@@ -61,8 +63,8 @@ chip select is then `IOD0`, and `R_FUNPOS0` bits 15:14 choose the pins. The Boot
 | 0x10 | `R_SPI0_RX_DATA` | Data in |
 | 0x14 | `R_SPI0_MISC` | The BootROM sets bit 8 |
 
-**In the emulator**: both are modelled; transactions take no time, the chip's own work
-[can](../camera/flash.md). With +0x30 in the on-chip RAM it
+**In the emulator**: both are modelled; reads through the window and transactions take no time,
+the chip's own work [can](../camera/flash.md). With +0x30 in the on-chip RAM it
 writes zeros, as the camera does.
 
 **Sources.** Stock firmware: `0x152F8`, `0x15588`, `0x155B0`, `0x15DAC`, `0x8AA34`, `0x8AAB0`.
