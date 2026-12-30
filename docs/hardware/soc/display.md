@@ -73,23 +73,47 @@ look the same.
 
 ## Timing
 
-**The panel refreshes 49.76 times a second**, every 20.10 ms, and tells it on `IOC12`, its
+**The panel refreshes about 49 times a second**, every 20 ms or so, and tells it on `IOC12`, its
 tearing-effect output: the pin rises once per refresh and stays at 1 for 1.9 ms. External interrupt
-line 0 gets an edge each time, with the pin at 1 (*seen*, 24 periods, 20.08 to 20.10 ms; that the
-line is fed by this pin is *inferred* from it). The flag is bit 6 of `R_INT_KECON`
-([interrupts](interrupts.md)), and is set with the line's interrupt masked too (*seen*).
+line 0 gets an edge each time, with the pin at 1 (*seen*; that the line is fed by this pin is
+*inferred* from it). The flag is bit 6 of `R_INT_KECON` ([interrupts](interrupts.md)), and is set
+with the line's interrupt masked too (*seen*).
 
-The stock firmware starts a picture on each of these edges (*read*).
+**The rate is not fixed**: 48.84, 49.57 and 49.76 Hz were measured at different times (*seen*),
+steady within 0.1 % over half a second. The lowest was soon after a cold start, so it may rise with
+the temperature (*inferred*). Follow the signal, and pace a program with a [timer](timers.md).
 
-A picture takes 16.03 ms to send, less than a refresh. So one started at each edge gives 49.76
-pictures a second, probably without tearing (*inferred*, not looked at). More can be sent without
-waiting for the edge, up to 62 a second, but the panel does not show them all.
+A picture takes 16.03 ms to send, less than a refresh.
+
+**To send without tearing**: draw in one buffer while the other is sent, wait for the end of the
+sending, then for the edge, and start at once. What a white bar moving up and down looks like, at
+300 pixels a second (*seen*):
+
+| Pictures started | On the screen | [Projected](../camera/screen.md#the-projector) |
+|---|---|---|
+| **At each edge of external line 0** (`IOC12`) | **Whole** | Broken, in places that change |
+| **At each rise of `IOC13`**, the projector's | Broken, in places that change | **Whole** |
+| As soon as the one before is sent, 62 a second | Broken, in places that change | The same |
+| 3 ms after the edge of line 0 | Broken in one place, 2/3 from the left | Broken, in places that change |
+| 3 ms after the rise of `IOC13` | | Broken in one place, 2/3 from the left |
+
+**So follow the projector's signal while it is on, and the screen's otherwise.** The two panels have
+clocks of their own, and one picture cannot be in step with both. No interrupt is known for `IOC13`:
+the program that did this read the pin in a loop (`0xC0000040`, bit 13), which is at 1 for 1.9 ms.
+
+The fixed break fits a panel that is read out from left to right, as held, during nearly the whole
+refresh: the writing, which is faster, then catches up with it at 0.7 of the width (*inferred*).
+
+**What moves fast up or down looks slightly slanted**, one way going up and the other going down,
+even without tearing (*seen*). The right side of the screen is shown up to 20 ms after the left, so
+for the eye that follows the object it is late: 6 pixels at 300 a second (*inferred*).
 
 **A start while a picture is on its way is ignored** (*seen*): a second one 4.98 ms after the first
 changed nothing, bit 19 of `R_PPU_IRQ_STATUS` came once, at 16.03 ms, and the next picture was sent
 as usual. To send another, wait for that bit.
 
-**Example:** [refresh](../examples.md#refresh-the-panels-pace).
+**Examples:** [refresh](../examples.md#refresh-the-panels-pace),
+[tear](../examples.md#tear-a-moving-bar).
 
 ## Image converter
 
@@ -145,9 +169,9 @@ and `R_PPU_ENABLE`, which the stock firmware also writes, are not looked at, nor
 program that leaves them out works there and may fail on the camera. Modes `0x8` and `0xA` do
 nothing.
 
-The panel refreshes 49.76 times a second, a start during a picture is ignored, the random numbers
-have 15 bits, and an address without a register gives the value read just before, all as on the
-camera.
+The panel refreshes 49.76 times a second, one of the paces measured, without its drift. A start
+during a picture is ignored, the random numbers have 15 bits, and an address without a register
+gives the value read just before, all as on the camera.
 
 *Guesses*: the picture is read whole at the start; mode `0xC` sets bit 19 after each picture; a write
 does not change the value that an address without a register gives.

@@ -4,7 +4,8 @@
 @ - 1 clears both pictures, puts the bar at the top and draws as many small squares as the number, 0 to 9;
 @ - 2 moves the bar for 1.4 s; each picture starts at an edge of external line 0, or later by the number, in units of 256 cycles, to 2000;
 @ - 3 the same, but each picture starts as soon as the one before is sent;
-@ - 4 sends the stock firmware's picture again.
+@ - 4 sends the stock firmware's picture again;
+@ - 5 as 2, but at a rise of IOC13, the refresh of the projector's panel, which is polled.
 @ The interrupts 0x26 (line 0) and 0x3B (picture sent) of the stock firmware are masked meanwhile, see refresh.s; the others stay on, and with
 @ them the watchdog's feeding. The address of the stock firmware's picture is put back at the end of each call.
 @ Time comes from timer D, only read; ticks, then a number of turns, are the other limits.
@@ -18,6 +19,8 @@
         .equ    LINE0, 1 << 6
         .equ    LINE_IRQ, 1 << 26
         .equ    SENT_IRQ, 1 << 5
+        .equ    R_IOC_I_DATA, 0xc0000040
+        .equ    IOC13, 1 << 13
         .equ    R_PPU_IRQ_STATUS, 0xd050018c
         .equ    SENT, 1 << 19
         .equ    FBI_ADDR, 0xd05001e0 - R_PPU_IRQ_STATUS
@@ -63,7 +66,7 @@ example:
         str     r1, [sp, #LATER]
         mov     r3, #0x10
         sub     r2, r0, #1
-        cmp     r2, #3
+        cmp     r2, #4
         bhi     out
         cmp     r1, #2000
         bhi     out
@@ -159,6 +162,8 @@ frame:  bl      move
         bl      wait_sent
         bne     late
         ldr     r0, [sp, #MODE]
+        cmp     r0, #5
+        beq     pin
         cmp     r0, #2
         bne     now
         ldr     r0, [r4]                @ the edge
@@ -176,7 +181,7 @@ frame:  bl      move
         push    {r1}
         bl      ack
         pop     {r1}
-        ldr     r2, [sp, #LATER]
+later:  ldr     r2, [sp, #LATER]
 2:      ldr     r0, [r7, #UPCOUNT]
         sub     r0, r0, r1
         lsl     r0, r0, #16
@@ -192,6 +197,25 @@ now:    ldr     r0, [r9, #WHICH]
         ldr     r0, [r8, #TICKS]
         subs    r0, r0, r11
         bmi     frame
+        b       last
+pin:    ldr     r2, =R_IOC_I_DATA
+        ldr     r0, [r2]
+        tst     r0, #IOC13              @ 1 already: this edge is past
+        ldrne   r0, [r5, #8]
+        addne   r0, r0, #1
+        strne   r0, [r5, #8]
+1:      bl      limit
+        bne     late
+        ldr     r0, [r2]
+        tst     r0, #IOC13
+        bne     1b
+1:      bl      limit
+        bne     late
+        ldr     r0, [r2]
+        tst     r0, #IOC13
+        beq     1b
+        ldr     r1, [r7, #UPCOUNT]
+        b       later
 last:   bl      wait_sent
         mov     r3, #1
         beq     back
@@ -205,6 +229,8 @@ out:    str     r3, [r5]
         add     sp, sp, #LOCALS
         pop     {lr}
         bx      lr
+
+state:  .word   0, 1, 0, 0, 0, 0
 
         @ "equal" while there is time: 200 ms more than the length
 limit:  subs    r6, r6, #1
@@ -366,5 +392,3 @@ clear_both:                             @ r1: how many squares
         bx      lr
 begun:  .word   0
         .ltorg
-        .balign 4
-state:  .word   0, 1, 0, 0, 0, 0

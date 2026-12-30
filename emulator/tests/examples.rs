@@ -1001,7 +1001,7 @@ fn tear(arg: u32, pictures: u32) {
     m.bus.poke32(SENDING, 1);
     assert_eq!(ask_over_usb(m, 2, |_| ())[0], 0x14);
     m.bus.poke32(SENDING, 0);
-    for arg in [0, 5, 1 | 10 << 8, 2 | 2001 << 8] {
+    for arg in [0, 6, 1 | 10 << 8, 2 | 2001 << 8] {
         assert_eq!(ask_over_usb(m, arg, |_| ())[0], 0x10);
     }
     assert_eq!(regs(m), before);
@@ -1016,6 +1016,19 @@ fn tear_refresh() {
 fn tear_free() {
     tear(3, 25);
 }
+/// The projector's signal is not modelled: the program gives up, and puts all back
+#[test]
+fn tear_projector() {
+    let mut c = disk_mode("tear");
+    let m = &mut c.m;
+    let regs = |m: &mut Machine| {
+        [KECON, IRQMASK, TFT2_CTRL, 0xd050_01e0].map(|a| m.bus.per.read(a, m.cpu.steps).0)
+    };
+    let before = regs(m);
+    let r = ask_over_usb(m, 5, |_| ());
+    assert_eq!(r[..2], [2, 0]);
+    assert_eq!(regs(m), before);
+}
 #[test]
 fn tear_late() {
     tear(2 | 100 << 8, 20);
@@ -1024,7 +1037,8 @@ fn tear_late() {
 /// Sends the command and runs until its answer is there; `each` is called before each instruction.
 fn ask_over_usb(m: &mut Machine, arg: u32, mut each: impl FnMut(&mut Machine)) -> [u32; 7] {
     let sent = send(m, arg);
-    let last = m.cpu.steps + 80_000_000;
+    // `tear` waits up to 1.6 s for a signal
+    let last = m.cpu.steps + 130_000_000;
     while !m.bus.per.usb.host.done(sent[1]) {
         assert_eq!(m.run(100_000, &[], &mut each), Stop::Limit);
         assert!(m.cpu.steps < last, "no answer");
@@ -1195,6 +1209,78 @@ fn refresh_limits() {
         assert_eq!(e.reg(IRQMASK), 0xdaec_6650);
         assert_eq!(e.reg(KECON) & 0x3f, 9);
     }
+}
+
+/// Lines 1 and 2 get no edge in the emulator: here the test makes a projector's signal, 100 Hz, and lets one of them
+/// follow its rises or its falls. Shows that the program tells these apart, and puts everything back.
+#[test]
+fn lines() {
+    let mut c = disk_mode("lines");
+    let m = &mut c.m;
+    let regs = |m: &mut Machine| {
+        [KECON, IRQMASK, 0xd010_0054].map(|a| m.bus.per.read(a, m.cpu.steps).0 & !0x1c0)
+    };
+    let before = regs(m);
+    for (arg, line, falls) in [(1, 1, false), (2, 2, true), (1, 0, false)] {
+        m.bus.log.entries.clear();
+        let (mut last, start) = (0, m.cpu.steps);
+        let r = ask_over_usb(m, arg, |m| {
+            let level = ((m.cpu.steps - start) * CYCLES_PER_INSTRUCTION / 144_000 % 10 < 2) as u32;
+            if level != last {
+                last = level;
+                m.bus.per.write(PORT_C, level << 13, 1 << 13, m.cpu.steps);
+                if line != 0 && (level == 0) == falls {
+                    m.bus.per.intc.edge(line);
+                }
+            }
+        });
+        println!("lines, argument {arg}: {r:x?}");
+        let bytes = |i: usize| r[i].to_le_bytes();
+        let on = if arg == 1 { 0x3f } else { 0x0f };
+        assert_eq!((r[0], bytes(1)[3]), (1, on));
+        assert!((14..=16).contains(&bytes(1)[0]), "line 0, 60 Hz for 0.25 s");
+        assert!((24..=26).contains(&bytes(2)[2]) && (24..=26).contains(&bytes(2)[3]));
+        for l in 1..=2 {
+            let (n, with) = (bytes(1)[l as usize], bytes(l as usize + 2));
+            if l == line {
+                assert!((24..=26).contains(&n));
+                // The first may have come just before the first look at the pin
+                let seen = with[2 + falls as usize];
+                assert!(seen == n || seen + 1 == n);
+                assert_eq!(with.iter().map(|&w| w as u32).sum::<u32>(), seen as u32);
+            } else {
+                assert_eq!((n, with), (0, [0; 4]));
+            }
+        }
+        assert_eq!(regs(m), before);
+        assert_eq!(written_by_program(m), [KECON, IRQMASK]);
+    }
+}
+
+#[test]
+fn lines_limits() {
+    let set = [(KECON, 9), (IRQMASK, 0xdaec_6650), (0xd010_0054, !0)];
+    let new = || beside_registers("lines", &set);
+    refuses(
+        new,
+        &[
+            (KECON, 8, 0x11),
+            (KECON, 0xb, 0x11),
+            (IRQMASK, 0xdeec_6650, 0x11),
+            (0xd010_0054, !(1 << 10), 0x11),
+            (0xd010_0054, !(1 << 11), 0x11),
+        ],
+    );
+    // Timer D stands still: the ticks end it
+    let mut e = new();
+    let r = e.ask_and(1, |m| {
+        tick(m);
+        if m.bus.per.read(IRQMASK, m.cpu.steps).0 & 1 << 26 != 0 {
+            m.bus.per.write(TIMERD_CTRL, 0, !0, m.cpu.steps);
+        }
+    });
+    assert_eq!(r[0], 2);
+    assert_eq!((e.reg(KECON) & 0x3f, e.reg(IRQMASK)), (9, 0xdaec_6650));
 }
 
 const DAC_CTRL: u32 = 0xc00e_0000;

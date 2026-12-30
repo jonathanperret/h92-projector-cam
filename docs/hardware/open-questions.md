@@ -24,7 +24,7 @@ What a game needs first ([coverage](coverage.md#what-an-app-needs)).
 | Question | What is known | Test |
 |---|---|---|
 | Do the values of the keys move with the battery? | [keys](camera/keys.md#two-keys-at-once): measured on USB only | RAM: each key held once with the battery low, [key_pairs.py](../../tools/key_pairs.py) for the pairs |
-| Is there tearing on the screen, and in the projection, when pictures start on the refresh? | [display](soc/display.md#timing), [screen](camera/screen.md#the-projector) | RAM: [tear.py](../../tools/tear.py), a horizontal bar that moves up and down, sent on each refresh, without waiting, and 3 ms late. The panel's lines are vertical on the screen as held, so a tear would be a vertical break in the bar; the owner looks |
+| Can a rise of `IOC13`, the projector's refresh, raise an interrupt? | [display](soc/display.md#timing); external lines 1 and 2 are not used ([interrupts](soc/interrupts.md)) | RAM: with their interrupts masked, switch lines 1 and 2 on in `R_INT_KECON` and look whether their flags follow the pin |
 
 ## Chip
 

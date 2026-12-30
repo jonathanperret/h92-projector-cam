@@ -68,7 +68,7 @@ The package's pin numbers are the data sheet's. How to drive a pin: [gpio](../so
 | `IOC5` | 52 | 1 = the [screen](screen.md)'s backlight on | *read*, *run*, *seen* |
 | `IOC6` | 53 | 1 = [projector](screen.md#the-projector) on, lamp and fan | *seen* |
 | `IOC7` | 54 | 1 = the blue LED below the power button lit. [When the stock firmware lights it](../../notes/firmware.md#the-blue-led) | *read*; the LED *seen* |
-| `IOC12`, `IOC13` | 18, 19 | Tearing effect outputs of the screen, 49.76 Hz ([display](../soc/display.md#timing)), and of the projector's panel, at about the same pace; inputs | *seen*; which panel, *inferred* |
+| `IOC12`, `IOC13` | 18, 19 | Tearing effect outputs of the screen, about 49 Hz ([display](../soc/display.md#timing)), and of the projector's panel, at about the same pace; inputs | *seen*, each by what tears when pictures follow it |
 | `IOD10`, `IOD11`, `IOD13` | 29, 28, 26 | Memory card: command and data on the first and the last, clock on `IOD11` ([sd](../soc/sd.md)) | *read*; roles *inferred* |
 | `IOD0` | 55 | Chip select of the flash, when SPI0 drives it | *read* |
 | `ADIN0` | 46 | [Buttons and battery](keys.md) | *read* |
