@@ -36,6 +36,12 @@ a count of words that 8 divides gets burst 2, one that only 4 divides burst 1. T
 
 Interrupt line `0x38` for all channels.
 
+**Control words of the stock firmware** (*read*, `0x1A6AC`; *run*): bits 0, 3 and 8 and the unit
+always; for a peripheral bits 14 and 2 too, with 10 and 6 if it is the destination, 11 and 7 if it
+is the source: `0x554D` for sound. A single transfer also has a burst: 17:16 = 2 for a count that is
+a multiple of 8, 1 for one of 4. A stream has none: at the end of a buffer the channel is left on,
+and source, target and count alone, in this order, start the next (`0x1AE14`).
+
 A copy in memory of 64 words on channel 3, control `0x22109`, was right (*seen*). The addresses were
 those of the SDRAM at `0x20000000`. **Mind the [cache](clocks-power.md#cache)**.
 

@@ -9,10 +9,8 @@ const WAYS: u32 = 4;
 const FORGET: u32 = 1 << 31 | 1;
 const ON: u32 = 1;
 const WRITE_BUFFER: u32 = 2;
-/// The size of a range that was tried on the camera
-const RANGE: usize = 256;
-/// From this size on, forgetting everything takes less time than the ranges
-const LARGE: usize = 5 * RANGE;
+/// The largest range that was tried on the camera: the size of the cache
+const RANGE: usize = 0x4000;
 
 /// Empties the cache and switches it on, with the write buffer, as the stock firmware does.
 pub fn enable() {
@@ -38,16 +36,17 @@ pub fn drain() {
 pub fn invalidate<T>(p: *const T, len: usize) {
     drain();
     let (start, end) = lines(p as usize & (SDRAM_SIZE as usize - 1), len);
-    if end - start >= LARGE {
+    if start == end {
+        return;
+    }
+    if end - start > RANGE {
         return forget_all();
     }
-    for at in (start..end).step_by(RANGE) {
-        // Two writes for one command: an interrupt handler may want the same
-        critical_section::with(|_| {
-            R_CACHE_INVALID_RANGE_SEZE.write(RANGE.min(end - at) as u32);
-            R_CACHE_INVALID_RANGE_ADDR.write(FORGET | at as u32);
-        })
-    }
+    // Two writes for one command: an interrupt handler may want the same
+    critical_section::with(|_| {
+        R_CACHE_INVALID_RANGE_SEZE.write((end - start) as u32);
+        R_CACHE_INVALID_RANGE_ADDR.write(FORGET | start as u32);
+    })
 }
 
 /// The whole lines around `len` bytes at `start`: first address, and the one after the last.

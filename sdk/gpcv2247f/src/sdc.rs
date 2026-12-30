@@ -122,6 +122,7 @@ pub struct Sdc {
 impl Sdc {
     /// The controller, with a DMA channel for it alone. The board has set the pins up (`R_FUNPOS0` bits 24:21).
     pub fn new(_: peripherals::Sdc0, dma: Channel, wires: Wires) -> Sdc {
+        dma.allow_longest();
         Sdc {
             dma,
             wires,
