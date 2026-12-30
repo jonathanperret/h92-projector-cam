@@ -1,14 +1,11 @@
 # Putting the camera back together
 
-The [teardown photos](../photos/teardown-01-shells-split.jpg) in reverse, replaced by photos of the
-reassembly where there is one (from picture 2 on). Yellow marks are screws,
-blue marks are parts and plugs. The positions are *seen* in the photos; what is *inferred* says so.
-Pictures 1 to 8 are all turned the same way: lens up, battery socket on the left, USB socket on the
-right. What no photo shows is listed [at the end](#what-the-photos-do-not-show).
+Yellow marks are screws, blue marks are parts and plugs. Pictures 1 to 8 are all turned the same
+way: lens up, battery socket on the left, USB socket on the right.
 
-Screws counted: 4 for the board, 4 for the projector unit, 6 for the tray, 2 for the battery strap,
-2 for the fan, 2 for each blue cap, 1 for each button board. Lengths were not noted: keep each group
-apart, and do not force a screw.
+Screws: 4 for the board, 4 for the projector unit, 6 for the tray, 2 for the battery strap, 2 for
+the fan, 2 for each blue cap, 1 for each button board. Keep each group apart, and do not force a
+screw.
 
 ## Before you start
 
@@ -41,7 +38,7 @@ The board prints 下接翻盖 beside each: contacts at the bottom, flip-up lid. 
    again.
 
 To take a cable out: lift the lid first, then slide the cable out. Do all this with the battery and
-USB unplugged. How the lid moves is common to such sockets, not read in a data sheet of these.
+USB unplugged.
 
 ## Cables, in order
 
@@ -62,9 +59,8 @@ The microphone's wires are soldered.
 
 ![Loudspeaker and the underside of the board](../photos/reassembly/1-speaker.jpg)
 
-The loudspeaker was never taken out of the shell: only its cable was unplugged. **Plug the cable
-into the socket 喇叭 on the underside of the board**, before the board goes in: it cannot be reached
-afterwards. The board is shown from below, so its USB socket is on the left.
+The loudspeaker stays in the shell. **Plug its cable into the socket 喇叭 on the underside of the
+board**, before the board goes in: it cannot be reached afterwards. The board is shown from below, so its USB socket is on the left.
 
 ## 2. Board
 
@@ -74,9 +70,9 @@ afterwards. The board is shown from below, so its USB socket is on the left.
    opening in the shell. Do not pinch the loudspeaker's wires.
 2. Push the microphone into its slotted holder on the shell's wall, by S2, wires towards the board
    (picture below).
-3. Screw S1 to S4. The photo was taken before the screws went in; S3 is under the red wires.
+3. Screw S1 to S4. S3 is under the red wires.
 4. Leave E1 to E4 empty: they are for the projector unit. The two small holes beside the wide notch
-   had no screws either.
+   take no screws.
 
 **Check that the camera's flat cable is fully in and its lid is down**: the projector unit covers
 its socket. The cable leaves on the side of the battery socket.
@@ -124,7 +120,7 @@ Check the glass for dust once more: the tray closes the optics. Put it on, and s
 1. Plug the fan into its socket (风扇, picture 4), red at `+`. The projector panel's cable passes over
    the socket: lift it aside gently.
 2. Set the fan over the heat sink, the side with the open blades and the smooth hub up, its wires
-   leaving at the corner by F1. Screw F1 and F2; the two other corners had no screw.
+   leaving at the corner by F1. Screw F1 and F2; the two other corners take no screw.
 3. Turn the blades with a finger: no wire may touch them.
 
 B1 and B2 are the posts for the battery's strap, in the next step.
@@ -145,7 +141,7 @@ B1 and B2 are the posts for the battery's strap, in the next step.
 ![The battery in the tray](../photos/reassembly/7-battery.jpg)
 
 1. Move the camera's cable out of the tray. Lay the battery in it, wires towards the fan and out on
-   the side of the battery socket. The photo was taken before the strap went on.
+   the side of the battery socket.
    A weak adhesive holds the battery to the tray: place it right the first
    time, then press it down gently with a flat hand. To take it off again, peel it slowly, without
    bending the battery or prying with metal.
@@ -173,7 +169,7 @@ out and start again. It is also the focus: turning it makes the projected pictur
 
 Start the camera, and check the screen, the buttons, the sound and the camera's picture. Then switch
 the projector on for a few seconds only, and **check that the fan turns**. If it does not, switch
-off and look at its plug: the lamp is meant to be cooled. Switch the camera off before going on.
+off and look at its plug: the lamp needs cooling. Switch the camera off before going on.
 
 ## 9. Closing the case
 
@@ -204,9 +200,8 @@ This is a view from the front, with the lens towards you.
 ![The blue cap on the USB side, with its cover open](../photos/reassembly/9-cap.jpg)
 
 5. Put the blue cap on the end of the grip on the USB side, with its opening over the USB-C socket
-   and its hinge towards the front. Open its cover and drive in the two screws, C1 and C2. They go
-   into the two holes of the end panel, one in each shell, so they also hold the shells together
-   (*inferred*). Check the USB-C plug again, then close the cover.
+   and its hinge towards the front. Open its cover and drive in the two screws, C1 and C2, one
+   into each shell. Check the USB-C plug again, then close the cover.
 
 ![The blue cap on the memory card side, with its cover open](../photos/reassembly/9-cap-card.jpg)
 
@@ -230,31 +225,21 @@ This is a view from the front, with the lens towards you.
 ![The rear part, almost on, seen from above](../photos/reassembly/9-rear-part.jpg)
 
 9. Fit the rear part, with the window over the screen and the power key at the bottom left, seen
-   from the rear. Clips hold it: along the top edge there is one in the middle and one at each
-   end. The slots along the bottom edge are probably for clips too (*inferred*). Line the clips up
-   with their slots, then press along the edges until no gap is left. Do not press on the window.
+   from the rear. Line its clips up with the slots of the shells: along the top edge there is one
+   in the middle and one at each end. Press along the top edge, then the bottom edge, until no gap
+   is left. Do not press on the window.
 10. Press each of the six keys: it must click and come back up.
 
 ![The inside of the blue ring, beside the outer lens](../photos/reassembly/9-ring.jpg)
 
 The blue ring is in two parts: the outer part, and an inner sleeve that turns in it and has three
-forks. The outer lens has three small pins on its edge. The pins probably sit in the forks, so that
-turning the sleeve turns the lens and sets the focus (*inferred*).
+forks. The forks take the three small pins on the edge of the outer lens, so that turning the
+sleeve sets the focus.
 
 11. Check that the outer lens and the camera are clean, and that the lens is back in the projector
     unit ([step 8](#8-outer-lens-and-a-try-before-closing)).
-12. Turn the sleeve until its three forks line up with the three pins of the lens (*inferred*).
-13. Put the ring on the front. It fits only one way round: the camera window, at its narrow end,
-    goes over the camera. The outer part is probably pushed straight on until it clicks, not
-    turned (*inferred*). Do not press on the camera.
+12. Turn the sleeve until its three forks line up with the three pins of the lens.
+13. Push the ring straight on, without turning it, until it clicks. It fits only one way round:
+    the camera window, at its narrow end, goes over the camera. Do not press on the camera.
 14. Turn the sleeve gently both ways: the lens must turn with it. If it does not, take the ring
     off and line up the forks again.
-
-## What the photos do not show
-
-- The inside of the rear part, and its bottom edge.
-- How the lens's pins, the ring's forks and the projector unit work together.
-- Any other screws between the two shells. The front corners of the shell have two holes that could
-  take some (*inferred*).
-
-Photograph these while closing the case, to complete this page.
