@@ -297,8 +297,8 @@ the serial port or the disk; a serial port that was there comes back after the d
 ## Other USB devices
 
 `h.usb.bus(speed)` is the bus for any other class made for the crate
-[usb-device](https://docs.rs/usb-device). The hardware has three bulk endpoints each way and three
-interrupt endpoints to the computer; isochronous ones are not supported.
+[usb-device](https://docs.rs/usb-device). The hardware has one bulk endpoint each way, which share
+a queue, and three interrupt endpoints to the computer; isochronous ones are not supported.
 
 **At the start of every app the camera leaves the USB bus**, so that the computer sees the stock
 firmware's disk go.

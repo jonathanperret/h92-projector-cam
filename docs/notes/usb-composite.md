@@ -89,7 +89,7 @@ can open that, but it is not a port that the system finds by itself.
 | Pictures, after the 12 bytes of header | 500 kB/s | 8.1 MB/s |
 | 960 x 720 as JPEG, 40 kB each | 12 a second | all that the sensor gives |
 | the same, 80 kB each | 6 a second | all that the sensor gives |
-| Bulk | *seen* 629 kB/s for the disk's direction, alone | more; not measured |
+| Bulk | *seen* 629 kB/s from the computer, alone | more; not measured |
 
 **High speed is the aim**: the webcam wants it. The descriptors follow the speed of the bus. But our
 driver has been *seen* at full speed only, so that is what the first tests use. At full speed the
