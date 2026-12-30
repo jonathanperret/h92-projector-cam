@@ -1,10 +1,11 @@
 //! The whole firmware on a camera that is only memory.
 use super::*;
-use crate::board::{AppFile, Files, Lens, Reading, Recorder, Speaker};
+use crate::board::{AppFile, FileError, Files, Lens, Reading, Recorder, Speaker};
+use crate::flash::{Broken, Flash, Part};
 use crate::photo::{Effect, Size};
 use crate::settings::Item;
+use crate::update;
 use crate::update::tests::{file, seal, some, Chip};
-use crate::update::{self, Flash, Slot};
 use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
 use h92::clock::DateTime;
@@ -184,6 +185,7 @@ struct Fake {
     returned: Option<u32>,
     date: Option<DateTime>,
     lent: u32,
+    repaired: u32,
     chip: Chip,
 }
 impl Board for Fake {
@@ -248,6 +250,9 @@ impl Board for Fake {
         self.date = Some(date);
         true
     }
+    fn download_mode(&mut self) {
+        self.repaired += 1;
+    }
     fn lend_card(&mut self) -> bool {
         self.lent += 1;
         self.lent == 1
@@ -305,10 +310,20 @@ impl Test {
             returned: None,
             date: None,
             lent: 0,
+            repaired: 0,
             chip: Chip::blank(),
         };
         let app = App::new(&mut b);
         Test { app, b }
+    }
+    /// With our own firmware in the flash
+    fn ours(files: BTreeMap<String, Vec<u8>>) -> Test {
+        let mut t = Test::with(Cable::None, true, files);
+        t.b.chip.lay_out();
+        t.b.chip.put(Part::First, 2, &some(1));
+        t.b.chip.put(Part::Second, 1, &some(1));
+        t.b.chip.running = Some(some(1));
+        t
     }
     fn new() -> Test {
         Test::with(Cable::None, true, BTreeMap::new())
@@ -355,37 +370,50 @@ fn starts_in_the_home_menu_with_the_projector_off() {
     assert_eq!(t.b.pictures, drawn, "it draws though nothing changes");
 }
 #[test]
-fn a_setting_is_kept_on_the_card() {
-    let mut t = Test::new();
+fn settings_are_kept_in_the_flash() {
+    let mut t = Test::ours(BTreeMap::new());
     t.press(&TO_SETTINGS);
     t.press(&[Right, Key::Ok, Right, Key::Ok]);
-    assert_eq!((t.depth(), t.get(Item::PhotoSize)), (2, 1));
-    let files = t.b.files.files;
-    assert!(String::from_utf8(files[settings::FILE].clone())
-        .unwrap()
-        .contains("photo=1280x720"));
-    assert_eq!(Test::with(Cable::None, true, files).get(Item::PhotoSize), 1);
-}
-#[test]
-fn a_volume_left_with_the_power_key_is_kept_too() {
-    let mut t = Test::new();
-    t.press(&TO_SETTINGS);
-    t.press(&[Key::Ok, Right, Right, Power]);
-    assert_eq!(t.depth(), 2);
-    assert_eq!(
-        Settings::from_file(&t.b.files.files[settings::FILE]).get(Item::Volume),
-        7
-    );
-}
-#[test]
-fn without_a_card_it_says_so_once() {
-    let mut t = Test::with(Cable::None, false, BTreeMap::new());
-    t.press(&TO_SETTINGS);
-    t.press(&[Key::Ok, Right, Key::Ok]);
-    assert!(t.app.words.is_some() && t.app.no_card);
-    t.run(2500);
+    t.press(&[Left, Key::Ok, Right, Right, Power]);
+    // Written once, when the user leaves the settings
+    assert_eq!((t.depth(), t.b.chip.operations), (2, 0));
     t.press(&[Power]);
-    assert!(t.app.words.is_none() && t.get(Item::Volume) == 6);
+    assert_eq!((t.depth(), t.b.chip.operations, says(&t)), (1, 2, None));
+    t.press(&TO_SETTINGS);
+    t.press(&[Key::Ok, Right, Left, Key::Ok, Power]);
+    assert_eq!(t.b.chip.operations, 2, "nothing has changed");
+    let again = |b: Fake| Test {
+        app: App::new(&mut { b }),
+        ..Test::new()
+    };
+    let t = again(t.b);
+    assert_eq!((t.get(Item::PhotoSize), t.get(Item::Volume)), (1, 7));
+}
+#[test]
+fn settings_are_kept_when_the_camera_goes_off() {
+    let mut t = Test::ours(BTreeMap::new());
+    t.press(&TO_SETTINGS);
+    t.press(&[Key::Ok, Right]);
+    assert_eq!(t.hold(Power, 1500), State::Off);
+    assert_eq!(store::load(&t.b.chip).get(Item::Volume), 6);
+}
+/// As when our firmware is tried from RAM, on a camera with the stock firmware: the settings hold, and the flash is not touched.
+#[test]
+fn a_flash_that_is_not_ours_is_never_written() {
+    let mut t = Test::new();
+    let before = t.b.chip.data.clone();
+    t.press(&TO_SETTINGS);
+    t.press(&[Key::Ok, Right, Power, Power]);
+    assert_eq!(says(&t), Some(t.app.settings.texts().not_saved));
+    assert_eq!(t.get(Item::Volume), 6);
+    t.run(2500);
+    // It says so once
+    t.press(&[Key::Ok, Power]);
+    assert_eq!((says(&t), t.get(Item::Volume)), (None, 6));
+    t.press(&TO_SETTINGS);
+    t.press(&[Key::Ok, Right]);
+    assert_eq!(t.hold(Power, 1500), State::Off);
+    assert!(t.b.chip.operations == 0 && t.b.chip.data == before);
 }
 #[test]
 fn defaults_ask_first() {
@@ -426,13 +454,12 @@ fn formatting_asks_and_begins_on_no() {
     t.b.files.card = true;
     t.run(1500);
     assert!(photo(&t));
-    // Yes: only the settings are on it then
+    // Yes: nothing is on it then
     t.press(&[Key::Ok, Left, Key::Ok]);
     t.run(100);
     let words = t.app.words.map(|w| w.0);
     assert_eq!((t.depth(), words), (2, Some(Settings::default().texts().done)));
-    assert_eq!(t.b.files.files.len(), 1);
-    assert!(t.b.files.files[settings::FILE].starts_with(b"volume="));
+    assert!(t.b.files.files.is_empty());
 }
 #[test]
 fn formatting_that_fails() {
@@ -576,14 +603,13 @@ fn apps() {
     assert!(t.b.started.is_none() && t.app.no_card);
 }
 #[test]
-fn the_settings_of_a_card_put_in_later() {
-    let files = [(settings::FILE.to_string(), b"language=fr".to_vec())];
-    let mut t = Test::with(Cable::None, false, files.into());
+fn a_card_put_in_later() {
+    let mut t = Test::with(Cable::None, false, BTreeMap::new());
     t.run(1500);
-    assert!(t.get(Item::Language) == 0 && t.app.no_card);
+    assert!(t.app.no_card);
     t.b.files.card = true;
     t.run(1500);
-    assert!(t.get(Item::Language) == 1 && !t.app.no_card);
+    assert!(!t.app.no_card);
 }
 #[test]
 fn the_date() {
@@ -1105,10 +1131,7 @@ fn music_without_a_card() {
 /// Ours runs, the same in both slots, and the card has another one; the chosen row is Update.
 fn with_an_update(file: Option<Vec<u8>>) -> Test {
     let files = file.map(|f| (update::FILE.to_string(), f));
-    let mut t = Test::with(Cable::None, true, files.into_iter().collect());
-    t.b.chip.put(Slot::First, 2, &some(1));
-    t.b.chip.put(Slot::Second, 1, &some(1));
-    t.b.chip.running = Some(some(1));
+    let mut t = Test::ours(files.into_iter().collect());
     t.press(&[Left, Left, Key::Ok, Left, Left, Left, Left]);
     assert_eq!(t.depth(), 2);
     t
@@ -1120,7 +1143,7 @@ fn says(t: &Test) -> Option<&'static str> {
 fn an_update() {
     let texts = Settings::default().texts();
     let mut t = with_an_update(Some(file(&some(2))));
-    let before = t.b.chip.slots.clone();
+    let before = t.b.chip.data[Part::First.range()].to_vec();
     // It begins on No
     t.press(&[Key::Ok]);
     t.run(100);
@@ -1143,11 +1166,14 @@ fn an_update() {
     t.press(&[Key::Ok]);
     assert_eq!(t.depth(), 2);
     assert_eq!(t.b.chip.starts(), Some(&some(2)[..]));
-    assert!(t.b.chip.slots[0] == before[0], "the one that runs stays");
+    assert!(
+        t.b.chip.data[Part::First.range()] == before[..],
+        "the one that runs stays"
+    );
     // Once more: over the same slot, which does not run yet
     t.press(&[Key::Ok, Left, Key::Ok]);
     t.run(100);
-    assert!(t.b.chip.slots[0] == before[0]);
+    assert!(t.b.chip.data[Part::First.range()] == before[..]);
     assert_eq!(t.b.chip.starts(), Some(&some(2)[..]));
 }
 #[test]
@@ -1233,6 +1259,33 @@ fn a_file_that_changes_under_way() {
     let header = update::Header::read(good.first_chunk().unwrap(), good.len() as u64).unwrap();
     let mut other = crate::film::tests::Memory(file(&some(3)));
     let done = update::install(&mut other, &header, &mut t.b, &mut |_, _| {});
-    assert_eq!(done, Err(update::Broken));
+    assert_eq!(done, Err(Broken));
     assert_eq!(t.b.chip.starts(), Some(&some(1)[..]));
+}
+
+#[test]
+fn a_cable_with_the_check_mark_held() {
+    for (key, cable, expected) in [
+        (Key::Ok, Cable::Computer, 1),
+        (Key::Ok, Cable::Charger, 1),
+        (Left, Cable::Computer, 0),
+    ] {
+        let mut t = Test::new();
+        // The key opens Settings: the camera does not come back from the USB mode, this one does
+        t.press(&[Left, Left]);
+        t.b.projector = true;
+        t.b.event = Some(Event::Pressed(key));
+        t.run(300);
+        assert_eq!(t.b.repaired, 0);
+        t.b.cable = cable;
+        t.run(10);
+        assert_eq!((t.b.repaired, t.b.projector), (expected, expected == 0));
+    }
+    // The cable first, then the key: nothing. Nor when the cable goes
+    let mut t = Test::with(Cable::Computer, true, BTreeMap::new());
+    t.b.event = Some(Event::Pressed(Key::Ok));
+    t.run(300);
+    t.b.cable = Cable::None;
+    t.run(300);
+    assert_eq!(t.b.repaired, 0);
 }

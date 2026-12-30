@@ -4,6 +4,9 @@ use h92emu::machine::Stop;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
+#[path = "common/flash.rs"]
+mod flash;
+
 const PROJECTOR: u32 = 2;
 const LEFT: u32 = 7;
 const RIGHT: u32 = 8;
@@ -50,6 +53,21 @@ impl Firmware {
         }
         c.m.bus.per.sys.power = power;
         Firmware(c)
+    }
+    /// With our own flash, and these settings in it
+    fn with_settings(card: Option<Vec<u8>>, settings: &str) -> Firmware {
+        let mut f = Firmware::with(card, false, 0);
+        let mut flash = flash::image();
+        if !settings.is_empty() {
+            let mut d = b"H92S\x01\0\0\0".to_vec();
+            d.extend((settings.len() as u32).to_le_bytes());
+            d.extend(settings.as_bytes());
+            d.extend(flash::crc32(&d).to_le_bytes());
+            flash[0x70_0000..][..d.len()].copy_from_slice(&d);
+        }
+        f.0.m.bus.per.flash.data = flash;
+        f.run(700);
+        f
     }
     fn app() -> Firmware {
         let mut f = Firmware::start(false, 0);
@@ -265,25 +283,79 @@ fn card(contents: &[(&str, &[u8])]) -> Vec<u8> {
     card
 }
 
+/// Kept in our own flash, whatever the card, and not before the user has left them.
 #[test]
-fn settings_on_the_card() {
-    let mut f = Firmware::with(Some(card(&[])), false, 0);
-    f.run(700);
-    f.picture("home-card");
+fn settings_in_the_flash() {
+    let mut f = Firmware::with_settings(Some(card(&[])), "");
+    let before = f.0.m.bus.per.flash.data.clone();
     f.press(&[LEFT, LEFT, OK, LEFT, LEFT, LEFT, LEFT, LEFT, LEFT, OK, RIGHT, OK]);
-    f.picture("settings-saved");
-    let mut after = f.0.card().to_vec();
-    let content = read(&files(&mut after), "SYSTEM/H92.CFG");
-    assert!(String::from_utf8(content).unwrap().contains("language=fr\r\n"));
-    // It starts with them the next time, and also when the card comes later
-    let mut g = Firmware::with(Some(after.clone()), false, 0);
+    f.press(&[RIGHT; 6]);
+    f.press(&[OK, RIGHT]);
+    f.power(200);
+    assert_eq!(f.0.m.bus.per.flash.erases, 0);
+    f.power(200);
+    f.run(100);
+    let french = f.picture("home-fr-saved");
+    assert_eq!(f.0.m.bus.per.flash.erases, 1);
+    let after = f.0.m.bus.per.flash.data.clone();
+    let changed: Vec<_> = (0..after.len() / 4096)
+        .filter(|s| after[s * 4096..][..4096] != before[s * 4096..][..4096])
+        .collect();
+    assert_eq!(changed, [0x700]);
+    assert!(after[0x70_0000..][..200].windows(13).any(|w| w == b"language=fr\r\n"));
+    // The next time, without a card
+    let mut g = Firmware(Camera::with_app(None, elf()));
+    g.0.m.bus.per.flash.data = after;
     g.run(700);
-    let french = g.picture("home-card-fr");
+    assert!(g.picture("home-fr-again") != french, "the card's sign is there");
+    g.press(&[LEFT, LEFT, OK]);
+    let settings = g.picture("settings-fr-again");
     let mut g = Firmware::app();
-    assert!(g.picture("home-no-card") != french);
-    g.0.m.bus.per.sdc.card = Some(h92emu::periph::sdc::Card::new(after));
-    g.run(2000);
-    assert!(g.picture("home-card-later") == french);
+    g.press(&[LEFT, LEFT, OK]);
+    assert!(g.picture("settings-en") != settings);
+}
+
+/// As our firmware is first tried: from RAM, with the stock firmware in the flash. Settings hold until it goes off, and nothing is
+/// written: not one command that changes anything goes to the chip.
+#[test]
+fn the_stock_firmwares_flash_is_never_written() {
+    let mut m = h92_app_tests::stock_firmware();
+    m.bus.per.uart.echo = false;
+    m.power_key(true);
+    m.run_for(1.5);
+    m.power_key(false);
+    m.run_for(4.0);
+    // What the stock firmware itself has written
+    let (before, erases, programs) = {
+        let f = &m.bus.per.flash;
+        (f.data.clone(), f.erases, f.programs)
+    };
+    m.take_over(elf()).unwrap();
+    m.insert_card(&[("SYSTEM/H92.UPD".into(), b"H92U".repeat(100))])
+        .unwrap();
+    let mut f = Firmware(Camera { m });
+    f.run(700);
+    f.press(&[LEFT, LEFT, OK, OK, RIGHT, RIGHT]);
+    f.power(200);
+    f.power(200);
+    f.picture("settings-not-kept");
+    f.run(2500);
+    f.press(&[OK, OK]);
+    f.picture("settings-hold");
+    f.power(200);
+    // Update, and going off with something changed
+    f.press(&[LEFT, LEFT, LEFT, LEFT, OK]);
+    f.run(500);
+    f.picture("update-from-ram");
+    f.press(&[RIGHT; 4]);
+    f.press(&[OK, RIGHT, RIGHT]);
+    f.0.m.power_key(true);
+    f.run(2500);
+    f.0.m.power_key(false);
+    let _ = f.end(1000);
+    let flash = &f.0.m.bus.per.flash;
+    assert!(flash.data == before);
+    assert_eq!((flash.erases, flash.programs), (erases, programs));
 }
 
 /// An app starts from the list and comes back to it: also when our firmware came from the flash, where the power key must be
@@ -439,8 +511,7 @@ fn photos() {
     f.power(200);
     f.run(300);
     f.picture("camera-left");
-    // Of the card, only that it has no settings yet
-    assert!(!said.contains("photo:") && said.matches("card:").count() == 1, "{said}");
+    assert!(!said.contains("photo:") && !said.contains("card:"), "{said}");
     // The sensor is off
     let lines = |f: &Firmware| f.0.m.bus.per.scaler[1].last_camera_line;
     let last = lines(&f);
@@ -659,9 +730,7 @@ fn a_video_with_sound() {
 /// Photos and videos of all that the sensor gives, as the settings say
 #[test]
 fn the_whole_picture() {
-    let settings = b"photo=1280x720\r\nvideo=1280x720\r\n";
-    let mut f = Firmware::with(Some(card(&[("SYSTEM/H92.CFG", settings)])), false, 0);
-    f.run(700);
+    let mut f = Firmware::with_settings(Some(card(&[])), "photo=1280x720\r\nvideo=1280x720\r\n");
     f.press(&[LEFT, LEFT, OK, RIGHT, OK]);
     f.picture("whole-setting");
     f.power(200);
@@ -732,9 +801,7 @@ fn the_whole_picture() {
 /// With the loop recording on, in French
 #[test]
 fn a_video_loop() {
-    let settings = b"language=fr\r\nloop=3\r\n";
-    let mut f = Firmware::with(Some(card(&[("SYSTEM/H92.CFG", settings)])), false, 0);
-    f.run(700);
+    let mut f = Firmware::with_settings(Some(card(&[])), "language=fr\r\nloop=3\r\n");
     f.press(&[RIGHT, OK]);
     f.run(1500);
     f.press(&[SHUTTER]);
@@ -1096,8 +1163,9 @@ fn formatting_a_card() {
         }
         f.picture("format-goes-on");
         let mut ms = 0;
-        // The settings are written last
-        while !f.0.card().windows(11).any(|w| w == b"H92     CFG") {
+        // It then leaves the page
+        let page = f.0.m.bus.screen.count;
+        while f.0.m.bus.screen.count == page {
             f.run(50);
             ms += 50;
             assert!(ms < 20_000, "{gib} GiB: {}", f.0.said());

@@ -9,8 +9,8 @@ mod camera {
     use firmware::app::{App, State};
     use firmware::avi::{self, Avi, Sink};
     use firmware::board::{AppFile, Board, Cable, FileError, Files, Lens, Reading, Recorder, Speaker};
+    use firmware::flash::{is_ours, Broken, Flash, Part};
     use firmware::photo::{self, Effect, Size};
-    use firmware::update::{Broken, Flash, Slot};
     use h92::card;
     use h92::chip::system;
     use h92::exec;
@@ -207,22 +207,26 @@ mod camera {
         }
     }
     impl Camera {
-        /// The right to write in this slot, and nowhere else
+        /// The right to write in this part, and nowhere else. Every change of the flash comes through here.
         fn write(
             &mut self,
-            slot: Slot,
+            part: Part,
             work: impl FnOnce(&mut Writer) -> Result<(), flash::Error>,
         ) -> Result<(), Broken> {
-            let done = self.h.flash.writer(slot.range()).and_then(|mut w| work(&mut w));
+            if !is_ours(self.h.flash.contents()) {
+                println!("flash: not ours, nothing written");
+                return Err(Broken);
+            }
+            let done = self.h.flash.writer(part.range()).and_then(|mut w| work(&mut w));
             done.map_err(|e| {
-                println!("update: {e}");
+                println!("flash: {e}");
                 Broken
             })
         }
     }
     impl Flash for Camera {
-        fn slot(&self, slot: Slot) -> &[u8] {
-            &self.h.flash.contents()[slot.range()]
+        fn contents(&self) -> &[u8] {
+            self.h.flash.contents()
         }
         fn running(&self) -> Option<&[u8]> {
             extern "C" {
@@ -234,11 +238,11 @@ mod camera {
             let constant = unsafe { core::slice::from_raw_parts(RAM, core::ptr::addr_of!(__constant_end) as usize) };
             from_flash().then_some(constant)
         }
-        fn erase(&mut self, slot: Slot, at: usize) -> Result<(), Broken> {
-            self.write(slot, |w| w.erase(slot.range().start + at))
+        fn erase(&mut self, part: Part, at: usize) -> Result<(), Broken> {
+            self.write(part, |w| w.erase(part.range().start + at))
         }
-        fn program(&mut self, slot: Slot, at: usize, data: &[u8]) -> Result<(), Broken> {
-            self.write(slot, |w| w.program(slot.range().start + at, data))
+        fn program(&mut self, part: Part, at: usize, data: &[u8]) -> Result<(), Broken> {
+            self.write(part, |w| w.program(part.range().start + at, data))
         }
     }
     const ASK_CLOCK: Micros = Micros::from_millis(250);
@@ -329,6 +333,9 @@ mod camera {
         fn set_date(&mut self, date: DateTime) -> bool {
             self.asked = None;
             self.h.clock.set(date).is_ok()
+        }
+        fn download_mode(&mut self) {
+            h92::usb::restart_to_download_mode()
         }
         fn lend_card(&mut self) -> bool {
             let H92 { usb, card, keys, .. } = &mut self.h;

@@ -2,6 +2,8 @@
 //! the whole of it, puts it at address 0 and starts it. It is written once and never changes, writes nothing to the
 //! flash, and depends on as little as it can: no interrupts, no variables, every wait ends.
 //!
+//! With the check mark (right, bottom) held and a cable in, it goes to the BootROM's USB mode before all that, to repair the flash.
+//!
 //! The program with the highest number starts. With the projector's key (left, top) held, the next one does. A program that is
 //! not whole is passed over; with none left, the BootROM's USB mode comes, from which the flash can be repaired.
 #![cfg_attr(target_os = "none", no_std)]
@@ -45,6 +47,11 @@ _start:
     }
     const WORDS: usize = core::mem::size_of::<Record>() / 4;
     const MARK: u32 = u32::from_le_bytes(*b"H92F");
+
+    /// By this our firmware knows a flash that is laid out for it (`../../firmware/src/flash.rs`)
+    #[used]
+    #[link_section = ".config"]
+    static NAME: [u8; 16] = *b"H92 first stage\0";
 
     /// Where the two records are ([`place`]), 0 for none. Filled by `image.py`, by this name in the ELF file.
     #[no_mangle]
@@ -131,20 +138,25 @@ _start:
         crc.of(RAM, r.length) == r.crc
     }
 
-    /// Whether the projector's key is held: eight equal answers in a row, since the input rises through the values of other keys.
-    /// Without an answer from the converter, no.
-    fn key_held() -> bool {
+    /// What the converter gives for the keys, one input for all (`docs/hardware/camera/keys.md`)
+    const PROJECTOR: core::ops::RangeInclusive<u32> = 1401..=1900;
+    const CHECK_MARK: core::ops::RangeInclusive<u32> = 2901..=3400;
+
+    /// What the input of the keys and the battery reads, once eight answers in a row are nearly equal: it rises to a key's value
+    /// through those of others. 0 if it does not settle, or if the converter does not answer: then no key counts.
+    fn key() -> u32 {
         const DONE: u32 = 1 << 15;
         const ERRORS: u32 = 3 << 4;
         const START: u32 = 1 << 6;
         const LOOKS: u32 = 64;
+        const EQUAL: u32 = 24;
         let look = || {
             R_ADC_MADC_CTRL.write(DONE | ERRORS);
             R_ADC_MADC_CTRL.write(START);
             let done = (0..100_000).any(|_| R_ADC_MADC_CTRL.any(DONE));
             let value = R_ADC_MADC_DATA.read() >> 4 & 0xFFF;
             R_ADC_MADC_CTRL.write(DONE);
-            done && (1401..=1900).contains(&value)
+            done.then_some(value)
         };
         // As the drivers do (`clock.rs`, `adc.rs`)
         clock::enable_peripherals();
@@ -152,17 +164,19 @@ _start:
         R_ADC_SETUP.write(1 << 15 | 1 << 10);
         R_ADC_SH_WAIT.write(0x807);
         R_ADC_USELINEIN.set(1);
-        let mut row = 0;
+        let (mut last, mut row) = (0, 0);
         for _ in 0..LOOKS {
-            row = if look() { row + 1 } else { 0 };
+            let Some(value) = look() else { return 0 };
+            row = if value.abs_diff(last) <= EQUAL { row + 1 } else { 0 };
+            last = value;
             if row == 8 {
-                return true;
+                return value;
             }
             for _ in 0..10_000 {
                 core::hint::spin_loop();
             }
         }
-        false
+        0
     }
 
     /// The cache as after the power-on: off.
@@ -183,6 +197,9 @@ _start:
     /// flash again, where it would find this first stage. Its memory is untouched. The
     /// watchdog, which the header has started, must be off: nothing feeds it there.
     fn usb() -> ! {
+        // At the start from the flash the controller is as at power-on. In a rehearsal it was in use, and `run_app.py` has left the bus
+        #[cfg(feature = "rehearse")]
+        gpcv2247f::usb::leave_to_bootrom();
         KEY0.write(0xA12B);
         KEY1.write(0x2495);
         R_SYSTEM_WATCHDOG_CTRL.write(5);
@@ -208,6 +225,11 @@ _start:
     extern "C" fn main() -> ! {
         system::feed_watchdog();
         cache::enable();
+        let key = key();
+        // Before anything of the programs is looked at: this must work whatever they are
+        if CHECK_MARK.contains(&key) && system::external_power() {
+            usb()
+        }
         let crc = Crc::new();
         let slot = |n: usize| {
             // SAFETY: a static that `image.py` has changed behind the compiler's back
@@ -217,7 +239,7 @@ _start:
         let mut all = [0, 1].map(|n| slot(n).and_then(|at| record(&crc, at)));
         // Highest number first
         all.sort_unstable_by_key(|r| core::cmp::Reverse(r.map_or(0, |r| r.number.saturating_add(1))));
-        if key_held() && all[1].is_some() {
+        if PROJECTOR.contains(&key) && all[1].is_some() {
             all.swap(0, 1);
         }
         for r in all.iter().flatten() {

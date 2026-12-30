@@ -1,4 +1,5 @@
 //! What `../../../image.py` makes, for the tests that start from the chip's reset.
+#![allow(dead_code)] // each test takes what it needs
 use h92_app_tests::built;
 use std::path::PathBuf;
 use std::process::Command;
@@ -42,4 +43,13 @@ pub fn firmware() -> PathBuf {
 pub fn image() -> Vec<u8> {
     static IMAGE: OnceLock<Vec<u8>> = OnceLock::new();
     IMAGE.get_or_init(|| made("image", Some(firmware()))).clone()
+}
+
+pub fn crc32(d: &[u8]) -> u32 {
+    !d.iter().fold(!0, |c, b| {
+        (0..8).fold(
+            c ^ *b as u32,
+            |c, _| if c & 1 != 0 { c >> 1 ^ 0xEDB8_8320 } else { c >> 1 },
+        )
+    })
 }

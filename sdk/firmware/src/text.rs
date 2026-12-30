@@ -128,7 +128,7 @@ texts! {
     yes: "Yes", "Oui";
     no: "No", "Non";
     done: "Done", "C'est fait";
-    not_saved: "Not saved: no card", "Pas enregistré : pas de carte";
+    not_saved: "Kept until I go off", "Gardé jusqu'à l'arrêt";
     // Camera
     grey: "Grey", "Gris";
     sepia: "Sepia", "Sépia";
@@ -166,6 +166,8 @@ texts! {
     eject: "Eject the disk, then press a key", "Éjecte, puis une touche";
     off_and_on: "Switch me off and on first", "Éteins-moi et rallume-moi";
     // Anywhere
+    repair: "Repair over USB", "Réparation par USB";
+    reset_hole: "Reset switches me off", "Reset m'éteint";
     being_made: "Still being made", "Encore en travaux";
     eyes: "Do not look into the lamp", "Ne regarde pas la lampe";
     no_projector_on_charger: "Not while charging", "Pas pendant la charge";

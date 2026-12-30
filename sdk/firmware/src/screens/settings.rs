@@ -7,7 +7,7 @@ use crate::art;
 use crate::board::FileError;
 use crate::draw::{Area, PictureSize, H, W};
 use crate::input::step_of;
-use crate::settings::{Item, FILE, VOLUME_MAX};
+use crate::settings::{Item, VOLUME_MAX};
 use crate::update;
 use h92::keys::Key;
 
@@ -286,19 +286,11 @@ impl Screen for Format {
                 self.starts = Some(true);
                 Action::Draw
             }
-            Some(true) => {
-                let files = cx.board.files();
-                match files.format() {
-                    Ok(()) => {}
-                    Err(FileError::NoCard) => return Action::BackSaying(|t| t.no_card),
-                    Err(_) => return Action::BackSaying(|t| t.format_fails),
-                }
-                // They were on the card
-                match files.write(FILE, cx.settings.to_file().as_bytes()) {
-                    Ok(()) => Action::BackSaying(|t| t.done),
-                    Err(_) => Action::BackSaying(|t| t.format_fails),
-                }
-            }
+            Some(true) => Action::BackSaying(match cx.board.files().format() {
+                Ok(()) => |t| t.done,
+                Err(FileError::NoCard) => |t| t.no_card,
+                Err(_) => |t| t.format_fails,
+            }),
         }
     }
 }

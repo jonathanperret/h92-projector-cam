@@ -4,18 +4,12 @@
 //! number whose checksums are right. The new one goes to the slot that does not run, in an order that lets the camera start
 //! at every moment: the old record goes first, the program follows and is read back, and only then comes its record.
 use crate::board::{Board, Reading};
+use crate::flash::{program, word, Broken, Crc, Flash, Part, PROGRAM, RECORD, SECTOR, SLOT_SIZE};
 use alloc::vec;
-use core::ops::Range;
 
 pub const FILE: &str = "SYSTEM/H92.UPD";
-/// Erased at once, and the unit of the work
-pub const SECTOR: usize = 0x1000;
-/// Of a slot; the program starts behind the record, at [`PROGRAM`]
-pub const SLOT_SIZE: usize = 0x30_0000;
-pub const PROGRAM: usize = 0x100;
 /// Before the program, in the file
 pub const HEADER: usize = 64;
-const RECORD: usize = 24;
 const FORMAT: u32 = 1;
 const CAMERA: [u8; 8] = *b"H92\0\0\0\0\0";
 
@@ -37,82 +31,6 @@ pub fn version() -> &'static str {
 fn text(version: &[u8; 16]) -> &str {
     let end = version.iter().position(|b| *b == 0).unwrap_or(version.len());
     core::str::from_utf8(&version[..end]).unwrap_or("")
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Slot {
-    First,
-    Second,
-}
-impl Slot {
-    pub const BOTH: [Slot; 2] = [Slot::First, Slot::Second];
-    /// Its part of the flash
-    pub const fn range(self) -> Range<usize> {
-        let start = match self {
-            Slot::First => 0x10_0000,
-            Slot::Second => 0x40_0000,
-        };
-        start..start + SLOT_SIZE
-    }
-}
-
-/// The two slots of the flash: nothing else of it can be reached. Offsets are those within the slot.
-pub trait Flash {
-    fn slot(&self, slot: Slot) -> &[u8];
-    /// The start of the program that runs, as far as it does not change itself. `None` if it did not come from the flash.
-    fn running(&self) -> Option<&[u8]>;
-    /// Makes a sector blank. `Ok` here and below: it was read back.
-    fn erase(&mut self, slot: Slot, at: usize) -> Result<(), Broken>;
-    /// Writes where it is blank.
-    fn program(&mut self, slot: Slot, at: usize, data: &[u8]) -> Result<(), Broken>;
-}
-/// The flash or the card did not do what it should.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Broken;
-
-/// CRC-32 as of zlib
-#[derive(Clone, Copy)]
-pub struct Crc(u32);
-static CRC: [u32; 256] = {
-    let mut table = [0; 256];
-    let mut i = 0;
-    while i < 256 {
-        let (mut c, mut bit) = (i as u32, 0);
-        while bit < 8 {
-            c = c >> 1 ^ if c & 1 == 1 { 0xEDB8_8320 } else { 0 };
-            bit += 1;
-        }
-        table[i] = c;
-        i += 1;
-    }
-    table
-};
-impl Crc {
-    pub fn new() -> Crc {
-        Crc(!0)
-    }
-    pub fn add(&mut self, data: &[u8]) {
-        for b in data {
-            self.0 = self.0 >> 8 ^ CRC[(self.0 as u8 ^ b) as usize];
-        }
-    }
-    pub fn value(self) -> u32 {
-        !self.0
-    }
-    pub fn of(data: &[u8]) -> u32 {
-        let mut crc = Crc::new();
-        crc.add(data);
-        crc.value()
-    }
-}
-impl Default for Crc {
-    fn default() -> Self {
-        Crc::new()
-    }
-}
-
-fn word(d: &[u8], at: usize) -> u32 {
-    d[at..].first_chunk().map_or(0, |b| u32::from_le_bytes(*b))
 }
 
 /// The start of the file.
@@ -162,7 +80,7 @@ impl Header {
     }
 }
 
-fn record(number: u32, slot: Slot, h: &Header) -> [u8; RECORD] {
+pub fn record(number: u32, slot: Part, h: &Header) -> [u8; RECORD] {
     let mut r = [0; RECORD];
     let source = slot.range().start + PROGRAM;
     let words = [
@@ -180,28 +98,19 @@ fn record(number: u32, slot: Slot, h: &Header) -> [u8; RECORD] {
     r
 }
 
-/// The number of the program in a slot, and the program, if the first stage would take the record. The program may be damaged.
-fn program(flash: &dyn Flash, slot: Slot) -> Option<(u32, &[u8])> {
-    let d = flash.slot(slot);
-    let whole = &d[..4] == b"H92F" && Crc::of(&d[..RECORD - 4]) == word(d, RECORD - 4);
-    let here = word(d, 8) as usize == slot.range().start + PROGRAM;
-    let program = d[PROGRAM..].get(..word(d, 12) as usize)?;
-    (whole && here).then_some((word(d, 4), program))
-}
-
 /// Where a new version goes, and its number. `None` if what runs is in neither slot: then nothing may be written.
-pub fn place(flash: &dyn Flash) -> Option<(Slot, u32)> {
-    let running = flash.running()?;
-    let programs = Slot::BOTH.map(|s| program(flash, s));
+pub fn place(flash: &dyn Flash) -> Option<(Part, u32)> {
+    let running = flash.running().filter(|_| flash.is_ours())?;
+    let programs = Part::SLOTS.map(|s| program(flash.contents(), s));
     let runs = programs.map(|p| p.is_some_and(|(_, d)| d.starts_with(running)));
     let numbers = programs.map(|p| p.map_or(0, |(n, _)| n));
     let slot = match runs {
         [false, false] => return None,
-        [true, false] => Slot::Second,
-        [false, true] => Slot::First,
+        [true, false] => Part::Second,
+        [false, true] => Part::First,
         // The same in both: the older one goes
-        [true, true] if numbers[0] < numbers[1] => Slot::First,
-        [true, true] => Slot::Second,
+        [true, true] if numbers[0] < numbers[1] => Part::First,
+        [true, true] => Part::Second,
     };
     Some((slot, numbers[0].max(numbers[1]).checked_add(1)?))
 }
@@ -228,7 +137,7 @@ pub fn install(
         on_the_way(board, part.end - PROGRAM);
     }
     let flash = board.flash();
-    if Crc::of(&flash.slot(slot)[PROGRAM..end]) != h.crc {
+    if Crc::of(&flash.part(slot)[PROGRAM..end]) != h.crc {
         return Err(Broken);
     }
     flash.program(slot, 0, &record(number, slot, h))

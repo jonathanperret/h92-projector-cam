@@ -32,7 +32,7 @@ fn read(path: PathBuf) -> Vec<u8> {
     std::fs::read(path).unwrap()
 }
 
-/// The whole flash with nothing but a firmware of ours, as `image.py alone` makes it. That firmware is a stand-in: see
+/// The whole flash with nothing but a firmware of ours, as `image.py image` makes it. That firmware is a stand-in: see
 /// `test-apps/src/bin/reachable.rs`.
 fn alone() -> Vec<u8> {
     static IMAGE: OnceLock<Vec<u8>> = OnceLock::new();
@@ -47,7 +47,7 @@ fn alone() -> Vec<u8> {
         let elf = built_mute("test-apps", "--bin", "reachable");
         let done = python
             .arg(top().join("sdk/image.py"))
-            .arg("alone")
+            .arg("image")
             .args([&elf, &out])
             .status()
             .unwrap();

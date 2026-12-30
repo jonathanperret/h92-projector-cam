@@ -104,7 +104,9 @@ impl Camera {
 
 #[test]
 fn a_new_version() {
-    let old = image();
+    let mut old = image();
+    // The settings: an update does not touch them
+    old[0x70_0000..0x70_2000].fill(0x5A);
     let mut c = Camera::on(old.clone(), Some(update("0.2.0")), None);
     c.ask();
     c.picture("question");

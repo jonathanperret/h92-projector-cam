@@ -1,9 +1,9 @@
-//! What the user chooses, and the text file that keeps it: `SYSTEM/H92.CFG`, a line `name=value` for each choice.
+//! What the user chooses, and the text that keeps it, a line `name=value` for each choice: [`crate::store`]. A version of the
+//! firmware passes over the names and values that it does not know.
 use crate::text::Texts;
 use alloc::format;
 use alloc::string::{String, ToString};
 
-pub const FILE: &str = "SYSTEM/H92.CFG";
 pub const VOLUME_MAX: u8 = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,7 +18,7 @@ pub enum Item {
     Language,
 }
 
-/// Name in the file, its values there, and which of them is the first.
+/// Name in the text, its values there, and which of them is the first.
 struct Choice {
     name: &'static str,
     values: &'static [&'static str],
@@ -125,7 +125,7 @@ impl Settings {
             .map(|(c, v)| format!("{}={}\r\n", c.name, c.values[v as usize]))
             .collect()
     }
-    /// What the file says; the defaults for what it does not say, or says wrongly.
+    /// What the text says; the defaults for what it does not say, or says wrongly.
     pub fn from_file(content: &[u8]) -> Settings {
         let mut s = Settings::default();
         let text = core::str::from_utf8(content).unwrap_or("");

@@ -11,7 +11,7 @@
         for tools/run_app.py too, before the installation: the first stage reads and checks a program in the flash as it will later. What is there
         is still the stock firmware: that starts
 FLASH.bin is what the camera's flash holds now, as tools/write_flash.py saves it in build/ (default: dumps/flash.bin, of one camera). The image
-takes from it the first day that the clock counts from, so that the date stays right. FIRMWARE.elf: cargo build --release -p firmware. The first
+takes from it the first day that the clock counts from, so that the date stays right, and the settings of our firmware, if it is there already. FIRMWARE.elf: cargo build --release -p firmware. The first
 stage (boot/) is built if need be.
 Putting an image in the flash needs the owner's go-ahead, each time (AGENTS.md). How it works: firmware/README.md, "In the flash"."""
 import argparse,os,struct,subprocess,sys,zlib
@@ -23,6 +23,7 @@ STAGE=0x7FC000
 PLACE=0x300000                  # boot/link.x: the first stage runs there, and programs end below
 STOCK_CODE=0x200                # of its program, in the flash
 SLOTS=(0x100000,0x400000)       # one version of our firmware in each
+OURS=0x700000,0x702000          # the settings of our firmware (firmware/src/store.rs)
 SETTINGS=0x1000                 # what the clock of the SDK reads (h92/src/clock.rs), found by the word at 0x1EC as in the stock firmware
 RAM,WINDOW,MOST=0x20000000,0xB0000000,0x500000      # MOST: tools/run_app.py takes no more
 # The stock firmware's header: wait 5 ms, watchdog on, and an unknown register
@@ -98,8 +99,10 @@ def settings(flash):
     if at>SIZE-0x100 or flash[at:at+4]!=b'OJE\0' or sum(flash[at:at+0x41])!=u32(flash,at+0x44): fail('no settings in this flash: the first day of the clock is not known')
     b=flash[at:at+8].ljust(0x44,b'\0'); return b+struct.pack('<I',sum(b[:0x41]))
 def image(ours,one,flash):
-    img=bytearray(b'\xff'*SIZE)
-    s=stage(SLOTS); h=header(len(s))
+    img=bytearray(b'\xff'*SIZE); a,b=OURS
+    if u32(flash,4)==0x30000000+STAGE and b'H92 first stage' in flash[STAGE:STAGE+SECTOR]: img[a:b]=flash[a:b]
+    # The whole sector: the BootROM copies by DMA, and is only known to do so for a multiple of 1 KiB, the stock firmware's length
+    s=stage(SLOTS).ljust(SECTOR,b'\xff'); h=header(len(s))
     for at,d in ((0,h),(0x1EC,struct.pack('<I',SETTINGS)),(SETTINGS,settings(flash)),(SLOTS[0],slot(2,SLOTS[0],ours)),
         (SLOTS[1],b'' if one else slot(1,SLOTS[1],ours)),(STAGE,s)): img[at:at+len(d)]=d
     return img

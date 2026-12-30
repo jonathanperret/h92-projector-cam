@@ -1,9 +1,9 @@
 use super::*;
 use alloc::vec::Vec;
 
-/// The two slots, as a chip holds them. The power fails in the middle of operation `cut`, counted from 0.
+/// The flash as a chip holds it. The power fails in the middle of operation `cut`, counted from 0.
 pub struct Chip {
-    pub slots: [Vec<u8>; 2],
+    pub data: Vec<u8>,
     pub running: Option<Vec<u8>>,
     pub operations: usize,
     pub cut: Option<usize>,
@@ -11,15 +11,25 @@ pub struct Chip {
 impl Chip {
     pub fn blank() -> Chip {
         Chip {
-            slots: [vec![0xFF; SLOT_SIZE], vec![0xFF; SLOT_SIZE]],
+            data: vec![0xFF; 0x80_0000],
             running: None,
             operations: 0,
             cut: None,
         }
     }
-    pub fn put(&mut self, slot: Slot, number: u32, program: &[u8]) {
+    /// Header and first stage, as far as [`is_ours`] looks at them
+    pub fn lay_out(&mut self) {
+        let source = 0x307F_C000u32.to_le_bytes();
+        self.data[..4].copy_from_slice(b"SPII");
+        self.data[4..8].copy_from_slice(&source);
+        for i in 0..4 {
+            self.data[20 + i] = source[i] ^ b"SPII"[i];
+        }
+        self.data[0x7F_C800..][..15].copy_from_slice(b"H92 first stage");
+    }
+    pub fn put(&mut self, slot: Part, number: u32, program: &[u8]) {
         let r = record(number, slot, &header(program));
-        let d = &mut self.slots[slot as usize];
+        let d = &mut self.data[slot.range()];
         d.fill(0xFF);
         d[..RECORD].copy_from_slice(&r);
         d[PROGRAM..][..program.len()].copy_from_slice(program);
@@ -36,26 +46,27 @@ impl Chip {
     }
     /// What the first stage would start (`../../../boot`)
     pub fn starts(&self) -> Option<&[u8]> {
-        let good = Slot::BOTH.map(|s| program(self, s).filter(|(_, d)| Crc::of(d) == word(self.slot(s), 16)));
+        let crc = |s: Part| word(&self.data, s.range().start + 16);
+        let good = Part::SLOTS.map(|s| program(&self.data, s).filter(|(_, d)| Crc::of(d) == crc(s)));
         good.into_iter().flatten().max_by_key(|p| p.0).map(|p| p.1)
     }
 }
 impl Flash for Chip {
-    fn slot(&self, slot: Slot) -> &[u8] {
-        &self.slots[slot as usize]
+    fn contents(&self) -> &[u8] {
+        &self.data
     }
     fn running(&self) -> Option<&[u8]> {
         self.running.as_deref()
     }
-    fn erase(&mut self, slot: Slot, at: usize) -> Result<(), Broken> {
-        assert!(at.is_multiple_of(SECTOR) && at < SLOT_SIZE);
+    fn erase(&mut self, part: Part, at: usize) -> Result<(), Broken> {
+        assert!(at.is_multiple_of(SECTOR) && at < part.range().len());
         let (n, done) = self.share(SECTOR);
-        self.slots[slot as usize][at..at + n].fill(0xFF);
+        self.data[part.range()][at..at + n].fill(0xFF);
         done
     }
-    fn program(&mut self, slot: Slot, at: usize, data: &[u8]) -> Result<(), Broken> {
+    fn program(&mut self, part: Part, at: usize, data: &[u8]) -> Result<(), Broken> {
         let (n, done) = self.share(data.len());
-        let to = &mut self.slots[slot as usize][at..at + data.len()];
+        let to = &mut self.data[part.range()][at..at + data.len()];
         assert!(to.iter().all(|b| *b == 0xFF), "not blank");
         to[..n].copy_from_slice(&data[..n]);
         done
@@ -133,10 +144,11 @@ fn files() {
 
 #[test]
 fn the_slot_that_does_not_run() {
-    use Slot::{First, Second};
+    use Part::{First, Second};
     let (a, b) = (some(1), some(2));
     let with = |first: Option<u32>, second: Option<(u32, &[u8])>, running: Option<&[u8]>| {
         let mut c = Chip::blank();
+        c.lay_out();
         if let Some(n) = first {
             c.put(First, n, &a);
         }

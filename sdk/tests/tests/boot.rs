@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 #[path = "common/flash.rs"]
 mod flash;
-use flash::{SLOTS, firmware, image, made, made_as, target};
+use flash::{SLOTS, crc32, firmware, image, made, made_as, target};
 
 /// Key codes of the stock firmware
 const PROJECTOR: u32 = 2;
@@ -134,15 +134,6 @@ fn a_full_replacement() {
     assert!(with != clock(without, "date-lost"), "the bar shows no time");
 }
 
-fn crc32(d: &[u8]) -> u32 {
-    !d.iter().fold(!0, |c, b| {
-        (0..8).fold(
-            c ^ *b as u32,
-            |c, _| if c & 1 != 0 { c >> 1 ^ 0xEDB8_8320 } else { c >> 1 },
-        )
-    })
-}
-
 #[test]
 fn nothing_whole_leads_to_usb() {
     let usb = |flash: Vec<u8>| {
@@ -243,4 +234,145 @@ fn rehearsal_with_a_damaged_flash() {
 #[test]
 fn the_first_stage_fits() {
     assert!(image()[STAGE + 0x1000..].iter().all(|b| *b == 0xFF));
+}
+
+/// Until the BootROM's USB loop or a program: whether it is the first, and how long it took, in instructions.
+fn to_usb(flash: Vec<u8>, key: Option<u32>, cable: bool, adc: bool) -> (bool, u64) {
+    const CABLE: u32 = 4;
+    let mut m = Machine::from_reset(dump("bootrom.bin"), flash);
+    m.bus.per.uart.echo = false;
+    m.bus.per.adc.dead = !adc;
+    m.power_key(true);
+    m.hold(key);
+    if cable {
+        m.bus.per.sys.power |= CABLE;
+    }
+    // Where every program starts
+    let end = m.run(400_000_000, &[USB_LOOP, 0], |_| {});
+    assert!(matches!(end, Stop::Breakpoint(_)), "{end:?}");
+    (end == Stop::Breakpoint(USB_LOOP), m.cpu.steps)
+}
+
+/// The check mark held at the start, with a cable in: the BootROM's USB mode, whatever the flash holds behind the first stage.
+#[test]
+fn the_check_mark_leads_to_usb() {
+    const CHECK_MARK: u32 = 1;
+    let good = image();
+    assert!(to_usb(good.clone(), Some(CHECK_MARK), true, true).0);
+    let mut empty = good.clone();
+    empty[0x1000..STAGE].fill(0);
+    assert!(to_usb(empty, Some(CHECK_MARK), true, true).0);
+    // No cable; another key; no key
+    assert!(!to_usb(good.clone(), Some(CHECK_MARK), false, true).0);
+    for key in [None, Some(PROJECTOR), Some(RIGHT), Some(7), Some(12)] {
+        assert!(!to_usb(good.clone(), key, true, true).0, "{key:?}");
+    }
+    // A converter that does not answer costs little time
+    let (_, usual) = to_usb(good.clone(), None, true, true);
+    let (usb, steps) = to_usb(good, Some(CHECK_MARK), true, false);
+    assert!(!usb && steps < usual + 10_000_000, "{usual} {steps}");
+}
+
+/// With a valid header in the flash: held for a moment or for long, the mode stays, for half a minute after. The first stage
+/// leaves the BootROM's variables alone before it goes there.
+#[test]
+fn the_usb_mode_stays() {
+    const FIRST_STAGE: u32 = 0x30_0000;
+    const VARIABLES: usize = 0xA04;
+    for held in [0.0, 10.0] {
+        let mut m = Machine::from_reset(dump("bootrom.bin"), image());
+        m.bus.per.uart.echo = false;
+        m.power_key(true);
+        m.hold(Some(1));
+        m.bus.per.sys.power |= 4;
+        assert_eq!(
+            m.run(400_000_000, &[FIRST_STAGE], |_| {}),
+            Stop::Breakpoint(FIRST_STAGE)
+        );
+        let before = m.bus.sram[..VARIABLES].to_vec();
+        // The BootROM's timer, the first of its functions that the first stage calls
+        const TIMER: u32 = 0xF000_24C0;
+        assert_eq!(m.run(400_000_000, &[TIMER], |_| {}), Stop::Breakpoint(TIMER));
+        assert!(m.bus.sram[..VARIABLES] == before);
+        assert_eq!(m.run(400_000_000, &[USB_LOOP], |_| {}), Stop::Breakpoint(USB_LOOP));
+        m.run_for(held);
+        m.hold(None);
+        m.power_key(false);
+        // A mark where the first stage would be loaded again
+        m.bus.sdram[FIRST_STAGE as usize..][..4].fill(0xA5);
+        assert_eq!(m.run_for(35.0), Stop::Limit);
+        assert_eq!(m.bus.sdram[FIRST_STAGE as usize..][..4], [0xA5; 4]);
+        assert!(m.cpu.pc() >= 0xF000_0000, "{:#x}", m.cpu.pc());
+        m.plug_in_computer();
+        assert_eq!(m.enumerated(5.0).unwrap().id(), (0x1b3f, 0x8006));
+    }
+}
+
+/// The computer sees the BootROM: after a start from the flash, and in a rehearsal, where the stock firmware had the USB port.
+#[test]
+fn the_computer_sees_the_bootrom() {
+    const CHECK_MARK: u32 = 1;
+    let mut m = Machine::from_reset(dump("bootrom.bin"), image());
+    m.bus.per.uart.echo = false;
+    m.power_key(true);
+    m.hold(Some(CHECK_MARK));
+    m.plug_in_computer();
+    assert_eq!(m.enumerated(5.0).unwrap().id(), (0x1b3f, 0x8006));
+
+    let mut m = h92_app_tests::stock_firmware();
+    m.bus.per.uart.echo = false;
+    m.insert_card(&[song()]).unwrap();
+    m.plug_in_computer();
+    m.power_key(true);
+    m.run_for(1.5);
+    m.power_key(false);
+    assert_eq!(m.enumerated(8.0).unwrap().id(), (0x1b3f, 0x8301));
+    m.hold(Some(CHECK_MARK));
+    m.take_over(&our_rehearsal()).unwrap();
+    let seen = m.usb_until(8.0, |m| {
+        m.bus
+            .per
+            .usb
+            .host
+            .device
+            .as_ref()
+            .is_some_and(|d| d.id() == (0x1b3f, 0x8006))
+    });
+    assert_eq!(seen, Ok(true));
+}
+
+/// The check mark held when the cable comes, while our firmware runs: the BootROM, and no device of ours before it.
+#[test]
+fn the_check_mark_while_it_runs() {
+    let mut m = switch_on(image(), None);
+    m.hold(Some(1));
+    m.run_for(0.3);
+    m.plug_in_computer();
+    assert_eq!(m.enumerated(5.0).unwrap().id(), (0x1b3f, 0x8006));
+    std::fs::write(target("boot-repair.ppm"), m.bus.screen.ppm()).unwrap();
+    // It stays when the key is let go
+    m.hold(None);
+    m.run_for(3.0);
+    assert_eq!(m.bus.per.usb.host.device.as_ref().unwrap().id(), (0x1b3f, 0x8006));
+    assert_eq!(m.bus.per.flash.erases, 0);
+}
+
+/// Where our firmware is already, a new image leaves its settings. Of the stock firmware nothing is taken for settings.
+#[test]
+fn an_image_keeps_our_settings() {
+    const SETTINGS: std::ops::Range<usize> = 0x70_0000..0x70_2000;
+    let mut flash = image();
+    assert!(flash[SETTINGS].iter().all(|b| *b == 0xFF));
+    for (i, b) in flash[SETTINGS].iter_mut().enumerate() {
+        *b = (i % 251) as u8;
+    }
+    let file = target("../with-settings.bin");
+    std::fs::write(&file, &flash).unwrap();
+    let again = made_as(
+        "image-again",
+        "image",
+        &["--flash", file.to_str().unwrap()],
+        Some(firmware()),
+    );
+    assert!(again == flash);
 }
