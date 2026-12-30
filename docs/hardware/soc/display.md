@@ -32,6 +32,16 @@ controllers, `TFT` from +0x140 and `TFT2` from +0x2C0. The stock firmware uses t
 | 0xC | `TFT_MODE_MEM_CONTI` | Pictures without end (*SDK*) |
 | 0xD | `TFT_MODE_MEM_ONCE` | One picture |
 
+The stock firmware has routines for the first two modes, `0x63FA8` (command) and `0x63FE8` (data):
+each puts the byte in +0x2EC, then the mode and bit 0 in +0x2C0. They do not wait, do not put mode
+`0xD` back, and do not touch the pins (*read*). It uses them only for a panel whose settings have 0
+at +0x14; here there is 1, and the set-up goes [through the pins](../camera/screen.md#the-panel)
+(*read*, *run*). So **these two modes are untried on this camera**.
+
+Who has the pins: during that set-up +0x2C0 is 0 and the pins are plain outputs. Then it is set to
+`0x20D4` and pictures go out, though the pins' registers stay the same (*read*, *run*). So the
+controller takes the pins while it has a mode, and lets go of them at 0 (*inferred*).
+
 **To send a picture**: write the address to +0x1E0; write 1 to bit 19 of +0x18C to clear it; set
 bit 0 of +0x2C0; wait until bit 19 of +0x18C is 1. *Seen* to work with the panel set up by the stock
 firmware. With that firmware running, turn interrupts off meanwhile, or its handler clears the bit

@@ -16,7 +16,7 @@ it** (queues, flags): look at its page first.
 |---|---|---|
 | Do `IOC5` and `IOC6` drive the backlight and the projector? | [board](camera/board.md#pins): `lcd`, `power`; what the stock firmware does with them fits. The top left key, code 2, starts the projector (*seen*), as the stock firmware does with `IOC6` | The meter on `IOC6` (pin 53), projector off and on |
 | What turns on the fan? | Perhaps `IOC6`: no other pin changes with the projector, and the fan runs while it is on (*seen*) | Owner: does the fan stop when the projector goes off? Bench: follow the trace from the connector. Before any test of the lamp |
-| Do the two panels share the chip select `IOB2` as well as the data lines? | very likely both: the traces fork to the two connectors on the photos, not followed to the end for the select ([screen](camera/screen.md#the-projector)) | RAM, projector on, no picture being sent: send the panel `0x21` (invert), 2 s later `0x20`; both pictures inverting means a shared bus and select. Or with a meter between the connectors |
+| Do the two panels share the chip select `IOB2` as well as the data lines? | very likely both: the traces fork to the two connectors on the photos, not followed to the end for the select ([screen](camera/screen.md#the-projector)) | RAM, projector on: [invert.py](../../tools/invert.py), which sends the panel `0x21` (invert), 2 s later `0x20`; both pictures inverting means a shared bus and select. Or with a meter between the connectors |
 | How long does the watchdog leave, for each period? | [clocks-power](soc/clocks-power.md#watchdog): it is on, period 5 | RAM: with interrupts off, loop without feeding it and time the restart; then again with bit 15 clear |
 
 ## Chip
@@ -50,6 +50,7 @@ it** (queues, flags): look at its page first.
 | Question | What is known | Test |
 |---|---|---|
 | Is external line 0 the panel's tearing-effect output, and at what rate? | the emulator: 60 Hz, a *guess* | RAM: count its flag in `0xD0100020` for a second |
+| Does `R_TFT2_CTRL` at 0 give the screen's pins back to the port? | [display](soc/display.md#display-controller): *inferred* | RAM: [invert.py](../../tools/invert.py) prints the levels read on the pins, `0x121` then `0x12C` if so |
 | What does a start do while a picture is being sent? | the emulator ignores it, a *guess* | RAM: start twice, 5 ms apart, and time bit 19 of `R_PPU_IRQ_STATUS` |
 | Is the pad `TX` the chip's serial output, at 115200 bauds? | [uart](soc/uart.md) | Bench: oscilloscope on the pad at power-up |
 | Does the image processor's input alone awaken the image sensor, and which of its bits? | [board](camera/board.md#image-sensor): with the clock it does, the clock alone does not (*seen*) | RAM, after a restart without opening Camera: [sensor.s](../../tools/ram/examples/sensor.s) with argument 2 first |

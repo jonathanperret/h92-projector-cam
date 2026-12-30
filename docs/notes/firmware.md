@@ -210,8 +210,9 @@ right results, and put the pointer and the memory back.
   [cache](../hardware/soc/clocks-power.md#cache); whether that is needed is not known.
 - The broker passes `FD2A` only for `0x14`, the pointer (two values) and the 4 KiB at `0x7FE000`.
 
-[tools/test_run_ram.py](../../tools/test_run_ram.py) tests the loader, the screen program and the
-broker's rules against the stock firmware's own command code in an emulator, without the cache.
+[tools/test_run_ram.py](../../tools/test_run_ram.py) tests the loader, the screen program, the
+colour inversion and the broker's rules against the stock firmware's own command code in an
+emulator, without the cache.
 
 ## The screen
 
@@ -234,3 +235,19 @@ broker's rules against the stock firmware's own command code in an emulator, wit
   `0xD1A5C` is 0 when the stock firmware is not sending; the handler then gives no buffer back
   (*read*), so our frames do not disturb its queue. `screen.py` checks that word first.
 - Our last picture stays until the stock firmware draws again.
+
+**Inverting the colours**, to show whether the screen and the projector's panel share the bus and
+the chip select: [tools/invert.py](../../tools/invert.py) with
+[invert.s](../../tools/ram/invert.s), written on 2026-12-30, tested in emulators only, not yet run
+on the camera. With the projector on, `python3 tools/invert.py [SECONDS [TIMES]]` sends the panel
+`0x21`, waits (2 s by default) and sends `0x20`, also after an error or Ctrl-C.
+
+- The code writes to the pins as the stock firmware does at start, with `R_TFT2_CTRL` at 0
+  meanwhile, and interrupts off. It first waits for the word at `0xD1A5C` to be 0, for a limited
+  time. It does not see a picture that a program of ours started.
+- The routine at `0x63FA8` was not used: the stock firmware never calls it with this panel, and it
+  leaves the controller in command mode ([display](../hardware/soc/display.md#display-controller)).
+- After each command it sends `0x2C`, or the panel would ignore the next pictures
+  ([the panel](../hardware/camera/screen.md#the-panel)).
+- The answer gives the levels read on the pins during the write strobe. `0x121` then `0x12C` mean
+  that the controller had let go of them; the tool says so when they differ.

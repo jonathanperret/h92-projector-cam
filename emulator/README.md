@@ -239,7 +239,8 @@ period, a guess. Take the charger out first.
   what is left after a power-off; music and a button's sound; the wait for a card; charger, computer
   and empty battery; the power light; the alarm of a camera that is off; the watchdog.
 - [tests/examples.rs](tests/examples.rs): the [examples](../docs/hardware/examples.md) of the
-  hardware reference, with the results that the camera gave where the emulator models them.
+  hardware reference, with the results that the camera gave where the emulator models them; and
+  [invert.s](../tools/ram/invert.s) beside the stock firmware.
 - [tests/usb_unlock.rs](tests/usb_unlock.rs): the stock firmware's USB command code refuses memory
   reads as it is, and allows them with the one-byte patch. The routines that drive the USB hardware
   are replaced.

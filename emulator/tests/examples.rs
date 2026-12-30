@@ -1,5 +1,5 @@
 //! The examples of ../docs/hardware/examples.md, ../tools/ram/examples/*.bin: the same programs that ../tools/examples.py
-//! runs on the camera. Reads the flash dump from ../dumps. The firmware's routine that sends the answer over USB is replaced.
+//! runs on the camera; and ../tools/ram/invert.bin, which is loaded in the same way. Reads the flash dump from ../dumps. The firmware's routine that sends the answer over USB is replaced.
 use h92emu::cpu::Event;
 use h92emu::machine::{Machine, Stop};
 use h92emu::periph::rtc::{counter_seconds, parse_date};
@@ -13,6 +13,9 @@ const SEND: u32 = 0x5_cfd0;
 
 struct Example {
     m: Machine,
+    /// First bytes of the answer, and its length
+    head: &'static [u8; 4],
+    len: usize,
 }
 
 impl Example {
@@ -24,15 +27,19 @@ impl Example {
         m.bus.poke(CODE, &image::load(&path).unwrap());
         // The stock firmware's clock setting
         m.bus.per.write(0xd000_005c, 0x171d, !0, 0);
-        Example { m }
+        Example {
+            m,
+            head: b"H92E",
+            len: 32,
+        }
     }
-    /// One command 0xF1F1, as the firmware's dispatcher gives it. Returns the seven words of the answer.
+    /// One command 0xF1F1, as the firmware's dispatcher gives it. Returns the words of the answer, 0 for those not sent.
     fn ask(&mut self, arg: u32) -> [u32; 7] {
         let m = &mut self.m;
         let mut command = vec![0xf1, 0xf1];
         command.extend(arg.to_be_bytes());
         m.bus.poke(ST + 0x3f, &command);
-        m.bus.poke32(ST + 0x18, 32);
+        m.bus.poke32(ST + 0x18, self.len as u32);
         for r in 4..12 {
             m.cpu.set_reg(r, r as u32);
         }
@@ -50,8 +57,11 @@ impl Example {
                 }
                 SEND => {
                     let d = m.bus.peek(m.cpu.reg(0), m.cpu.reg(1) as usize);
-                    assert_eq!((d.len(), &d[..4]), (32, &b"H92E"[..]));
-                    let word = |i| u32::from_le_bytes(d[4 * i..][..4].try_into().unwrap());
+                    assert_eq!((d.len(), &d[..4]), (self.len, &self.head[..]));
+                    let word = |i| {
+                        d.get(4 * i..4 * i + 4)
+                            .map_or(0, |w| u32::from_le_bytes(w.try_into().unwrap()))
+                    };
                     answer = Some(std::array::from_fn(|i| word(i + 1)));
                     let lr = m.cpu.reg(14);
                     m.cpu.set_pc_bx(lr);
@@ -123,9 +133,8 @@ fn dma() {
     assert_eq!(e.ask(3)[0], 0);
 }
 
-/// Beside the firmware, as on the camera: the clock runs only once the firmware has started it.
-#[test]
-fn rtc() {
+/// The stock firmware in its home menu, switched on at 01:11:41
+fn home_menu() -> Machine {
     let load = |name| image::load(&image::dumps_dir().join(name)).unwrap();
     let mut m = Machine::from_reset(load("bootrom.bin"), load("flash.bin"));
     let start = parse_date("2026-12-30T01:11:41").and_then(counter_seconds);
@@ -140,10 +149,17 @@ fn rtc() {
         assert!(m.cpu.steps < 400_000_000, "no home menu");
     }
     m.bus.per.sys.power = 0;
-    let first = ask_beside_firmware(&mut m);
+    m
+}
+
+/// Beside the firmware, as on the camera: the clock runs only once the firmware has started it.
+#[test]
+fn rtc() {
+    let mut m = home_menu();
+    let first = ask_beside_firmware(&mut m, "examples/rtc", 0);
     let steps = 5 * m.bus.per.sys.cpu_hz() / CYCLES_PER_INSTRUCTION;
     assert_eq!(m.run(steps, &[], |_| ()), Stop::Limit);
-    let second = ask_beside_firmware(&mut m);
+    let second = ask_beside_firmware(&mut m, "examples/rtc", 0);
     println!("rtc: {first:x?}, 5 s later {second:x?}");
     let seconds = |r: [u32; 7]| {
         assert_eq!(r[0], 1);
@@ -155,18 +171,20 @@ fn rtc() {
     assert_eq!(seconds(second) - seconds(first), 5);
 }
 
-/// Runs the rtc example with the firmware stopped, and gives everything back to the firmware.
-fn ask_beside_firmware(m: &mut Machine) -> [u32; 7] {
+/// Runs a program with the firmware stopped, and gives everything back to the firmware.
+fn ask_beside_firmware(m: &mut Machine, name: &str, arg: u32) -> [u32; 7] {
     let saved: Vec<u32> = (0..15).map(|r| m.cpu.reg(r)).collect();
     let (pc, cpsr) = (m.cpu.pc(), m.cpu.cpsr());
     let ram = m.bus.sdram.clone();
     m.cpu.set_cpsr(cpsr & !0x20 | 0xc0);
-    let code = image::dumps_dir().join("../tools/ram/examples/rtc.bin");
+    let code = image::dumps_dir().join(format!("../tools/ram/{name}.bin"));
     m.bus.poke(CODE, &image::load(&code).unwrap());
     let mut e = Example {
         m: std::mem::replace(m, Machine::from_reset(vec![], vec![0; 16])),
+        head: if name == "invert" { b"H92!" } else { b"H92E" },
+        len: if name == "invert" { 24 } else { 32 },
     };
-    let answer = e.ask(0);
+    let answer = e.ask(arg);
     *m = e.m;
     m.bus.sdram = ram;
     for (r, v) in saved.into_iter().enumerate() {
@@ -175,6 +193,41 @@ fn ask_beside_firmware(m: &mut Machine) -> [u32; 7] {
     m.cpu.set_pc_bx(pc | (cpsr >> 5 & 1));
     m.cpu.set_cpsr(cpsr);
     answer
+}
+
+/// ../tools/ram/invert.bin beside the firmware: it finds the pins and the controller as the firmware's own set-up leaves them, puts
+/// them back, and pictures go on. The panel's commands are not modelled, nor the levels read on the pins.
+#[test]
+fn invert() {
+    // The firmware's: not 0 while its picture is on its way
+    const SENDING: u32 = 0xd_1a5c;
+    const REGS: [u32; 7] = [
+        0xc000_0004,
+        0xc000_0008,
+        0xc000_000c,
+        0xc000_0024,
+        0xc000_0028,
+        0xc000_002c,
+        0xd050_02c0,
+    ];
+    let mut m = home_menu();
+    let regs = |m: &mut Machine| REGS.map(|a| m.bus.per.read(a, m.cpu.steps).0);
+    for (sending, command) in [(true, 0x21), (false, 0x21), (false, 0x20)] {
+        // Each turn also shows that the firmware still sends pictures
+        for want in [!sending, sending] {
+            let last = m.cpu.steps + 100_000_000;
+            while (m.bus.peek32(SENDING) != 0) != want {
+                assert_eq!(m.run(1000, &[], |_| ()), Stop::Limit);
+                assert!(m.cpu.steps < last, "no change of {SENDING:#x}");
+            }
+        }
+        let before = regs(&mut m);
+        let r = ask_beside_firmware(&mut m, "invert", command);
+        println!("invert, {command:#x}: {r:x?}, registers {before:x?}");
+        let result = if sending { 2 } else { 1 };
+        assert_eq!(r[..5], [result, 0, 0, 0x20d4, 0x20d4]);
+        assert_eq!(regs(&mut m), before);
+    }
 }
 
 #[test]

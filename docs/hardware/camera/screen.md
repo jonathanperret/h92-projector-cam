@@ -7,6 +7,26 @@ a quarter, so the picture as held is 320 x 240. At start the stock firmware sets
 pins themselves ([board](board.md#pins)), then hands it to the [display
 controller](../soc/display.md) (*read*, *run*).
 
+The set-up is a table of 31 commands at `0xB1FB2`, from `0xFD` to `0x2C` (*read*):
+
+- **The picture's memory write is started once**, by the last command, `0x2C`; nothing found in the
+  code sends it again for each picture (*read*). By the [data sheet of the
+  NV3030B](https://download.kamami.pl/p1190049-NV3030B_datasheet_V0.6_20220118.pdf), a near relative,
+  the place in the memory then goes back to the start after each full picture, and any other command
+  ends the write. So after another command, send `0x2C` again, between two pictures (*inferred*).
+- **Colour inversion**: neither `0x20` (off) nor `0x21` (on) is in the table, nor the reset `0x01`
+  (*read*). That data sheet gives off as the state after power-on, so the normal state is `0x20`
+  (*inferred*). The table gives `0xB6` the first parameter `0x44`, where that data sheet has the
+  start value `0x04` and a bit `rev` that inverts too; that it is this bit is *inferred*.
+- `0x35` with 0 switches the tearing effect output on, `0x3A` with `0x55` chooses 16 bits a pixel,
+  `0x36` is 0 (*read*; meanings from the same data sheet).
+
+**To send a command** between two pictures, as the stock firmware does at start (*read*, `0x77118`),
+with `R_TFT2_CTRL` at 0: chip select `IOB2` low, `IOB1` low, `IOB0` high, the command on `IOA0` to
+`IOA7`, `IOB3` low then high, `IOB2` high. For the command's data, `IOB1` is high (`0x770BC`).
+[invert.s](../../../tools/ram/invert.s) does this beside the running stock firmware (*run*); not
+tried on the camera.
+
 ## Frame buffer
 
 | | | Known |
@@ -81,7 +101,8 @@ supply. The fan runs while the projector is on (*seen*). It is either on the sam
 controlled by the processor and always on (*inferred*).
 
 **In the emulator**: the projector shows the screen's picture while `IOC6` is 1. The picture is not
-taken from the frame buffer ([display](../soc/display.md)).
+taken from the frame buffer ([display](../soc/display.md)). The panel's commands, inversion
+included, are not modelled.
 
 **Sources.** Stock firmware: `0xB219C` (name of the panel), `0x63EF8`, `0x15F4C`, `0x76FFC`;
 set-up of the panel `0x35608`; projector `0x2106C`, `0x20F50` (Camera and Video), `0x20FE8` (first
