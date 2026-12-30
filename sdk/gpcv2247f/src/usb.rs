@@ -30,7 +30,8 @@ use usb_device::{Result, UsbDirection, UsbError};
 mod long;
 
 pub use long::{
-    accept_packet, cancel_long, long_active, long_received, one_packet_at_a_time, receive_long, send_long, LONG_UNIT,
+    accept_packet, cancel_long, long_active, long_left, long_received, one_packet_at_a_time, receive_long, send_long,
+    LONG_UNIT,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -500,14 +501,25 @@ impl State {
         if !wanted(setup) {
             return false;
         }
+        // Endpoint 0 may still be open for the empty packet that ended the transfer before: if the processor was busy, the
+        // data of this request have come through it already, and must stay. That packet itself has no bytes
+        REP0_CTRL.clear(EP0_ON);
+        let brings_data = setup[0] & 0x80 == 0 && setup[6..] != [0, 0];
+        let there = brings_data && RDLCIF_UDLC.any(EP0_OUT) && REP0_CNTR.read() & 0x7F != 0;
         // What is left of the transfer before it
-        RDLCIF_UDLC.write(EP0_IN | EP0_OUT);
+        RDLCIF_UDLC.write(if there { EP0_IN } else { EP0_IN | EP0_OUT });
         self.busy &= !1;
         self.waiting &= !1;
+        // That a refusal ends with the next set-up packet by itself is not seen on the camera: this ends it in any case
+        if (self.stalled[0] | self.stalled[1]) & 1 != 0 {
+            RUDC_STALL_CTRL.modify(|v| v & !1 | 1 << 8);
+        }
         self.stalled = self.stalled.map(|s| s & !1);
         self.sent = false;
         self.control = Control::of(setup);
-        if !self.control.to_computer && self.control.expected > 0 {
+        if there {
+            RDLCIE_UDLC.set(EP0_OUT);
+        } else if brings_data {
             Control::listen();
         }
         critical_section::with(|cs| LARGE_DATA.borrow_ref_mut(cs).1 = 0);

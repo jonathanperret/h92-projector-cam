@@ -140,6 +140,11 @@ pub fn long_active() -> bool {
     with(|s| s.way != Way::None)
 }
 
+/// How many bytes the DMA has still to move, as its register says
+pub fn long_left() -> usize {
+    RUDC_EP12DMA.read() as usize & LONGEST
+}
+
 /// Gives up the transfer that runs, if any. How many bytes the DMA had still to move: those of the last packets may
 /// be lost.
 pub fn cancel_long() -> usize {

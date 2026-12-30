@@ -25,6 +25,6 @@ class Device:
     def read(s,e,n,ms=1000): return _ask(IN,e,n=n,ms=ms)
     def write(s,e,d,ms=1000): _ask(OUT,e,ms=ms,data=bytes(d)); return len(d)
     def clear_halt(s,e): s.ctrl_transfer(2,1,0,e)
-def find(idVendor,idProduct,find_all=False):
+def find(idVendor,idProduct,find_all=False,backend=None):
     d=_ask(FIND,setup=struct.pack('<HHI',idVendor,idProduct,0))
     return [Device(d)] if d else []
