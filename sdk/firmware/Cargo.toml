@@ -16,13 +16,10 @@ path = "src/main.rs"
 test = false
 bench = false
 
-[features]
-# The loudspeaker gets nothing
-mute = ["h92/mute", "launcher/mute"]
-
 [dependencies]
 critical-section.workspace = true
-h92 = { path = "../h92" }
+# For its own update (src/update.rs)
+h92 = { path = "../h92", features = ["flash-write"] }
 launcher = { path = "../launcher" }
 mp3 = { path = "../mp3" }
 

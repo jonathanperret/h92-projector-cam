@@ -38,18 +38,6 @@ def parse(b):
     if any(a+len(d)>z for (a,d),(z,_) in zip(r,r[1:])): bad('two segments overlap')
     if entry%4 or not any(a<=entry<a+len(d) for a,d in r): bad(f'the entry point {entry:#x} is not ARM code in the file')
     return r,entry
-def section(b,name):
-    """The contents of a section, or None: for an ELF that `parse` has accepted."""
-    try:
-        table,=struct.unpack_from('<I',b,32); size,count,names=struct.unpack_from('<3H',b,46)
-        if not table or size!=40 or names>=count: return None
-        h=[struct.unpack_from('<10I',b,table+40*i) for i in range(count)]
-    except struct.error: return None
-    for s in h:
-        if s[1]!=8 and b[h[names][4]+s[0]:].split(b'\0',1)[0]==name: return b[s[4]:s[4]+s[5]]    # 8: not in the file
-def silent(b):
-    """For sdk/image.py alone: is this the first stage's rehearsal, whose section .h92.sound says `mute`?"""
-    return (section(b,b'.h92.sound') or b'').rstrip(b'\0')==b'mute'
 def blocks(segments):
     """What to send: {offset: 8 bytes}. Between the segments nothing is sent, and zeros fill up a block that a segment shares."""
     r={}

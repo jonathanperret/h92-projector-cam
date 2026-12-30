@@ -32,7 +32,7 @@ fn read(path: PathBuf) -> Vec<u8> {
     std::fs::read(path).unwrap()
 }
 
-/// The whole flash with nothing but a firmware of ours, as `image.py alone` makes it. That firmware is a stand-in: see
+/// The whole flash with nothing but a firmware of ours, as `image.py image` makes it. That firmware is a stand-in: see
 /// `test-apps/src/bin/reachable.rs`.
 fn alone() -> Vec<u8> {
     static IMAGE: OnceLock<Vec<u8>> = OnceLock::new();
@@ -47,7 +47,7 @@ fn alone() -> Vec<u8> {
         let elf = built("test-apps", "--bin", "reachable");
         let done = python
             .arg(top().join("sdk/image.py"))
-            .arg("alone")
+            .arg("image")
             .args([&elf, &out])
             .status()
             .unwrap();
@@ -165,7 +165,7 @@ fn load(c: &mut Camera, app: PathBuf) {
 }
 fn example(name: &str) -> PathBuf {
     elf(name);
-    top().join(format!("sdk/target/mute/armv4t-none-eabi/release/examples/{name}"))
+    top().join(format!("sdk/target/armv4t-none-eabi/release/examples/{name}"))
 }
 
 /// A question of `loader.rs`
@@ -282,23 +282,6 @@ fn a_wrong_crc_starts_nothing() {
     assert_eq!(ask(&mut c, &question(b'B', 0x50_0001, 0, None)), Some((3, 0x50_0000)));
     assert!(c.m.bus.per.usb.host.device.is_some(), "the loader has gone");
     load(&mut c, example("usb_serial"));
-    assert_eq!(product(&next(&mut c)), APP);
-}
-
-/// `run_app.py` sends nothing of an app that is not muted, unless told so; `--look` only looks.
-#[test]
-fn only_muted_apps() {
-    let mut c = in_loader();
-    elf("usb_serial");
-    let loud = top().join("sdk/target/armv4t-none-eabi/release/examples/usb_serial");
-    let loud = loud.to_str().unwrap();
-    let (good, text) = run_app(&mut c, &[loud], usize::MAX);
-    assert!(!good && text.contains("may make a sound"), "{text}");
-    let (good, text) = run_app(&mut c, &[loud, "--sound", "--look"], usize::MAX);
-    assert!(good && text.contains("nothing sent"), "{text}");
-    assert_eq!(product(c.m.bus.per.usb.host.device.as_ref().unwrap()), LOADER);
-    let (good, text) = run_app(&mut c, &[loud, "--sound"], usize::MAX);
-    assert!(good, "{text}");
     assert_eq!(product(&next(&mut c)), APP);
 }
 

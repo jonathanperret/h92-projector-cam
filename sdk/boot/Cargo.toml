@@ -6,7 +6,7 @@ edition.workspace = true
 publish.workspace = true
 
 [features]
-# Not for the flash: from RAM, the stock firmware without any sound (`../image.py rehearse`)
+# Not for the flash: from RAM (`../image.py rehearse` and `rehearse-flash`)
 rehearse = []
 
 [dependencies]
