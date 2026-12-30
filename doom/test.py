@@ -62,6 +62,7 @@ def door(wad,folder):
     closed=go('door_closed',4,walk); assert closed[1]<1536,'through a closed door: %d'%closed[1]
     opened=go('door_opened',4,(0,OK,.1),walk); assert opened[1]>1552,'OK opens no door: %d'%opened[1]
     assert opened[6]==before[6],'a shot at a door: %d'%opened[6]
+    other=go('door_weapon',4,(0,POWER,.1),walk); assert other[1]<1536 and other[5]!=before[5],'Power opens a door, or changes no weapon: %s'%other
     shot=go('door_shot',4,(0,OK,.1),(2,OK,.1)); assert shot[6]==before[6]-1,'no shot through an open door: %d'%shot[6]
 
 def tour(wad,folder):

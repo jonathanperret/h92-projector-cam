@@ -21,6 +21,7 @@ def private():
     owner=re.search(r'([^/:]+)/[^/]+$',setting('remote.origin.url')); public=[r'\bnoreply@[\w.-]+',r'\bgit@github\.com',r'Copyright \(c\) \d{4}.*']
     if owner: public.append(r'github\.com/'+re.escape(owner[1])+r'\b')
     if domain: public.append(r'\bcode\.'+re.escape(domain)+'/')
+    public.append(r'/home/me\b')      # nobody's: a placeholder in a test of the emulator
     look=re.compile('|'.join(PRIVATE+[r'\b'+re.escape(x)+r'\b' for x in (name,domain) if x]),re.I); public=re.compile('|'.join(public),re.I)
     # --cc: of a merge, what neither side has
     lines=[l for l in text('log','--format=','-p','--cc',NEW).split('\n') if re.match(r' *\+',l)]+text('log','--format=%B',NEW).split('\n')

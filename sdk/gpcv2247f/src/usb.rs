@@ -183,16 +183,19 @@ impl Usb {
 /// Goes from the bus, as if the cable were pulled, and stops the controller, whoever used it. The computer needs a
 /// quarter of a second to notice: a new connection waits for that.
 pub fn disconnect() {
-    if R_SYSTEM_MIPI_CTRL.read() & TRANSCEIVER_OFF == TRANSCEIVER_OFF {
+    if !let_go() {
         return;
     }
-    let_go();
     let now = Instant::now().as_micros();
     critical_section::with(|cs| UNPLUGGED_AT.borrow(cs).set(now));
 }
 
-/// What [`disconnect`] does, whatever the state, and without the time.
-pub(crate) fn let_go() {
+/// What [`disconnect`] does, without the time. False if the transceiver is off already: the controller is not touched then, since an
+/// access to it may never be answered (`soc/usb.md`).
+pub(crate) fn let_go() -> bool {
+    if R_SYSTEM_MIPI_CTRL.read() & TRANSCEIVER_OFF == TRANSCEIVER_OFF {
+        return false;
+    }
     RUDLC_SET1.set(DISCONNECT_TOO);
     RUDLC_SET0.set(SOFT_DISCONNECT);
     RUDCCS_UDC.set(DISCONNECT);
@@ -207,14 +210,18 @@ pub(crate) fn let_go() {
     let _ = reset_controller();
     RUDLC_SET0.set(SOFT_DISCONNECT);
     R_SYSTEM_MIPI_CTRL.set(TRANSCEIVER_OFF);
+    true
 }
 
-/// After [`disconnect`], for the BootROM: it takes for granted that two switches are as at power-on. The computer still sees
-/// nothing.
+/// After [`let_go`], for the BootROM: the transceiver, on. The controller must be left alone for some ms.
+#[cfg_attr(not(target_os = "none"), allow(dead_code))]
+pub(crate) fn transceiver_on() {
+    R_SYSTEM_MIPI_CTRL.clear(TRANSCEIVER_OFF);
+}
+/// Then: the BootROM takes for granted that these switches are as at power-on. The computer still sees nothing.
 #[cfg_attr(not(target_os = "none"), allow(dead_code))]
 pub(crate) fn leave_to_bootrom() {
     RUDLC_SET1.clear(DISCONNECT_TOO | FULL_SPEED_ONLY);
-    R_SYSTEM_MIPI_CTRL.clear(TRANSCEIVER_OFF);
 }
 
 fn reset_controller() -> core::result::Result<(), TimedOut> {

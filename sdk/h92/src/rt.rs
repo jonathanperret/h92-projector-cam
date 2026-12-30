@@ -426,15 +426,119 @@ pub(crate) fn download_mode() -> ! {
     lamp_off();
     gpcv2247f::bootrom::usb_mode()
 }
+/// Where a trial stopped
+#[derive(Clone, Copy, Debug)]
+pub struct Stopped {
+    /// [`gpcv2247f::bootrom::progress`]
+    pub progress: u32,
+    /// The instruction, and the link register of its mode
+    pub at: u32,
+    pub link: u32,
+}
+type Outcome = Result<gpcv2247f::bootrom::Rehearsal, Stopped>;
+
+// A call that an interrupt can end. r0 the function, r1 what it gets, r2 where the stack pointer goes
+global_asm!(
+    r#"
+    .section .text.call_that_can_end, "ax"
+    .arm
+    .global _call_that_can_end
+    .global _end_call
+_call_that_can_end:
+    push {{r4-r11, lr}}
+    str sp, [r2]
+    mov r3, r0
+    mov r0, r1
+    mov lr, pc
+    bx  r3
+    pop {{r4-r11, lr}}
+    bx  lr
+@ From the interrupt: r0 the stack pointer kept. Back in supervisor mode, interrupts off
+_end_call:
+    msr cpsr_c, #0xd3
+    mov sp, r0
+    pop {{r4-r11, lr}}
+    bx  lr
+    "#
+);
+extern "C" {
+    #[allow(improper_ctypes)] // Rust on both sides
+    fn _call_that_can_end(f: extern "C" fn(*mut Trial), trial: *mut Trial, sp: *mut u32);
+    fn _end_call(sp: u32) -> !;
+    static __stack_irq: u32;
+}
+#[repr(C)]
+struct Trial {
+    seconds: u32,
+    outcome: Option<Outcome>,
+}
+/// Of the trial that runs: its stack pointer, the last progress, for how many ticks, and where it stopped
+static mut TRIAL_SP: u32 = 0;
+static WATCHED: Mutex<Cell<(u32, u32)>> = Mutex::new(Cell::new((0, 0)));
+static STOPPED: Mutex<Cell<Option<Stopped>>> = Mutex::new(Cell::new(None));
+/// Ticks of 10 ms without progress
+const STOPPED_AFTER: u32 = 300;
+
+fn watch_trial() {
+    let progress = gpcv2247f::bootrom::progress();
+    let ticks = critical_section::with(|cs| {
+        let watched = WATCHED.borrow(cs);
+        let (before, ticks) = watched.get();
+        let ticks = if before == progress { ticks + 1 } else { 0 };
+        watched.set((progress, ticks));
+        ticks
+    });
+    if ticks < STOPPED_AFTER {
+        return;
+    }
+    let link: u32;
+    // SAFETY: in the interrupt, whose entry has put the address to return to at the top of its stack. The trial is in supervisor
+    // mode, and does not go on
+    unsafe {
+        let at = core::ptr::addr_of!(__stack_irq).sub(1).read_volatile();
+        core::arch::asm!("msr cpsr_c, #0xd3", "mov {0}, lr", "msr cpsr_c, #0xd2", out(reg) link);
+        critical_section::with(|cs| STOPPED.borrow(cs).set(Some(Stopped { progress, at, link })));
+        _end_call(core::ptr::addr_of!(TRIAL_SP).read_volatile())
+    }
+}
+extern "C" fn trial(t: *mut Trial) {
+    let watch = || {
+        critical_section::with(|cs| WATCHED.borrow(cs).set((0, 0)));
+        time::on_tick(watch_trial);
+        // For what no interrupt can end: an access that is never answered
+        system::start_watchdog();
+        interrupt::reset_controller();
+        time::start();
+        // SAFETY: as in `start`
+        unsafe { interrupt::enable() }
+    };
+    // SAFETY: the caller's, which waits
+    unsafe { (*t).outcome = Some(Ok(gpcv2247f::bootrom::rehearse((*t).seconds, watch))) }
+}
 /// See [`crate::usb::rehearse_download_mode`].
-pub(crate) fn rehearse_download_mode(seconds: u32) -> gpcv2247f::bootrom::Rehearsal {
+pub(crate) fn rehearse_download_mode(seconds: u32) -> Outcome {
     exec::quiet();
-    let r = gpcv2247f::bootrom::rehearse(seconds);
+    let mut t = Trial { seconds, outcome: None };
+    critical_section::with(|cs| STOPPED.borrow(cs).set(None));
+    // SAFETY: nothing that the trial leaves behind has to be freed
+    unsafe { _call_that_can_end(trial, &mut t, core::ptr::addr_of_mut!(TRIAL_SP)) };
+    interrupt::disable();
+    let stopped = critical_section::with(|cs| STOPPED.borrow(cs).take());
+    if stopped.is_some() {
+        // While it is on, no picture reaches the screen
+        regs::uart::CTRL.write(0);
+        let _ = gpcv2247f::bootrom::last_step();
+    }
     system::start_watchdog();
     cache::enable();
     interrupt::reset_controller();
+    time::on_tick(watch_power_key);
     time::start();
     // SAFETY: as in `start`
     unsafe { interrupt::enable() };
-    r
+    match stopped {
+        Some(s) => Err(s),
+        // SAFETY: written by the trial, behind the compiler's back
+        None => unsafe { core::ptr::addr_of!(t.outcome).read_volatile() }.expect("the trial has ended"),
+    }
 }

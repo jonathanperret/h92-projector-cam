@@ -438,9 +438,9 @@ fn to_download_mode() -> ! {
 }
 
 /// The download mode for so many seconds, then the app goes on: for trials, see `examples/download_mode.rs`. Nothing else may use
-/// USB, sound, a timer or a card at the time.
+/// USB, sound, a timer or a card at the time. If a part of it stops for 3 s, it ends there and says where.
 #[cfg(target_os = "none")]
-pub fn rehearse_download_mode(seconds: u32) -> gpcv2247f::bootrom::Rehearsal {
+pub fn rehearse_download_mode(seconds: u32) -> Result<gpcv2247f::bootrom::Rehearsal, crate::rt::Stopped> {
     crate::rt::rehearse_download_mode(seconds)
 }
 
