@@ -40,6 +40,18 @@ impl Pins {
         put(R_IOA_O_DATA, number, true);
         Input { number }
     }
+    /// Leaves pin `number` to the peripheral that `R_FUNPOS0` or `1` gives it to: `floating` for one that the peripheral
+    /// alone drives, otherwise as an input with, most likely, a pull-up.
+    ///
+    /// # Safety
+    /// Nothing else may use the pin.
+    pub unsafe fn peripheral(&self, number: u8, floating: bool) {
+        put(R_IOA_DIR, number, false);
+        put(R_IOA_ATT, number, floating);
+        if !floating {
+            put(R_IOA_O_DATA, number, true);
+        }
+    }
 }
 
 /// A pin that the program drives.

@@ -91,7 +91,8 @@ endian, ARM, linked at address 0, whose vectors come first. Its segments are cop
 
 - **`--app` alone is a shortcut**: RAM full of `0xA5`, the SDRAM at 0, supervisor mode, interrupts
   masked, and all else as at power-on, without the BootROM: the clock at its lowest, the watchdog
-  off, the panel not set up.
+  off, the panel not set up. Only bit 0 of `R_SYSTEM_POWER_CTRL0` is set, as the BootROM leaves it:
+  without it the camera goes off when the power key is let go.
 - **With `--takeover N`** the stock firmware runs N instructions first. Then its last picture is
   sent to its end, the interrupts are masked, the sound is stopped with its volume at 0, the DMA
   channels are reset, and the app starts with all else as the stock firmware left it: clock at
@@ -119,6 +120,7 @@ For tests in Rust, `Machine` ([src/machine.rs](src/machine.rs)) has `app`, `star
 | [src/cardimage.rs](src/cardimage.rs) | Makes a FAT16 card image holding given files, in folders too; reads the files of a FAT16 or FAT32 one |
 | [src/elf.rs](src/elf.rs) | Reads an app of ours |
 | [src/machine.rs](src/machine.rs) | The ways to start, the run loop, why it stopped, helpers for tests |
+| [src/computer.rs](src/computer.rs) | What a program on the computer does with the camera over USB, for tests |
 | [src/debug.rs](src/debug.rs) | Task list; the debug messages, which the camera itself discards |
 | [src/main.rs](src/main.rs) | Command line |
 | [src/bin/usbhost.rs](src/bin/usbhost.rs) | The BootROM's USB mode, for a program that plays the computer |
@@ -139,7 +141,7 @@ For tests in Rust, `Machine` ([src/machine.rs](src/machine.rs)) has `app`, `star
 | Entertainment | *run*: My music plays the MP3 files of the card's folder `MP3`; My card, the alphabet with its voice; My game, five games, played to the end but for the box-pushing one. The second game makes no sound |
 | Setting | *run*: all twelve pages. What is chosen takes effect and is there after a power-off; Format makes a FAT32 card that the camera uses. Frequency has [no effect](#oddities-of-the-stock-firmware). With Cyclic Record at 3 minutes the recording goes on in a new file after 180 s |
 | Power-off | *run*: by the power key, by the time-outs of Setting (screen dark, then off), and by an empty battery. [More below](#power-off) |
-| Charger, computer | *run*: the charging screen and icon; the USB screen, but no disk or webcam behind it ([usb.md](../docs/hardware/soc/usb.md)) |
+| Charger, computer | *run*: the charging screen and icon; the USB screen; an emulated computer enumerates the disk or the webcam, with the strings *seen* on the camera, and reads the card ([usb.md](../docs/hardware/soc/usb.md)). No picture from the webcam: isochronous endpoints are not modelled |
 | Power light | *run*: blue follows `IOC7`: lit from 0.3 s after the start, out for 0.4 s at a photo, a second out and a second lit while a video is recorded, lit on the charging screen. Red is lit while the USB socket gives power, with the camera on or off; both together make purple, as *seen*. The page shows it, and `h92emu` prints it at the end |
 | Home menu | *run*: six icons, the selection moves and blinks. Album, Entertainment, Tool and Setting open and draw their screens |
 | Camera | *run*: live preview, photos of all nine sizes, 1152x864 (1M) to 8000x6000 (48M), that other programs open (those above 1M are enlarged from 640x480), bursts of 3 and 5, self-timers of 3, 5 and 10 s, and one of 5 s with a burst (button 1), zoom (hold 8 or 7), colour and shape effects (short 8 or 7). The camera sees the [scene](#what-the-camera-sees) |
@@ -147,7 +149,7 @@ For tests in Rust, `Machine` ([src/machine.rs](src/machine.rs)) has `app`, `star
 | Album | *run*: shows the photos and plays the videos taken here, with pause (1) and volume (12); favourites (1) and deletion (hold 1); a slide show after 20 s without a button (*read*, `0x28240`); button 12 in My photos chooses eight photos and makes a video of them with music, which My Creations plays. [What it does by itself](#oddities-of-the-stock-firmware) |
 | Backgrounds and photos | *run*: the JPEG codec and scaler 0. The screens of Tool, Entertainment and Setting have the right pictures. Album also shows JPEG files put in the card's `PHOTO` folder as `PHO00001.JPG`, with [limits of its own](#photos-from-elsewhere) |
 | Compressing pictures | *run*: photos and videos |
-| USB in the BootROM | *run*: its disk mode and vendor commands, through [usbhost](src/bin/usbhost.rs). Bulk pipes only: the enumeration is skipped |
+| USB in the BootROM | *run*: its disk mode and vendor commands, through [usbhost](src/bin/usbhost.rs) |
 | Projector | *run*: button 2 held for 0.9 s switches it on and off, by pin `IOC6`. It shows the same pictures as the screen: the stock firmware drives one panel only ([screen.md](../docs/hardware/camera/screen.md#the-projector)). The page darkens the panel that is not lit |
 | The projector's fan | Not modelled: on the camera it runs while the projector is on (*seen*) |
 
@@ -280,6 +282,9 @@ period, a guess. Take the charger out first.
 - [tests/examples.rs](tests/examples.rs): the [examples](../docs/hardware/examples.md) of the
   hardware reference, with the results that the camera gave where the emulator models them; and
   [invert.s](../tools/ram/invert.s) beside the stock firmware.
+- [tests/usb.rs](tests/usb.rs): an emulated computer enumerates the disk and the webcam of the stock
+  firmware and the disk of the BootROM, and reads from the disks. What it finds is what was seen on
+  the camera.
 - [tests/usb_unlock.rs](tests/usb_unlock.rs): the stock firmware's USB command code refuses memory
   reads as it is, and allows them with the one-byte patch. The routines that drive the USB hardware
   are replaced.
@@ -302,7 +307,8 @@ described so.
 | `EXT_RTC`: registers all 0 without a battery, but for the counter; they outlive a power-off | Start-up path |
 | The supply goes when `0xD0000064` bit 0 is cleared with neither key nor charger; an alarm with bits 1 and 2 of `R_EXTRTC_INT_ENABLE` brings it back | Power-off, alarm |
 | The watchdog's period doubles at each step from 0.5 s for 2 | Restart of a camera on its charger; programs that forget to feed it |
-| A computer resets the bus 0.1 s after the USB controller listens, and asks for its first descriptor 0.1 s later | Little |
+| A computer resets the bus 0.1 s after the device connects, takes 20 ms for it, then does one packet for each pipe every 50 µs | Speed of transfers; programs that depend on the time between two packets |
+| The reset of the USB controller (bit 18 of `0xD1100080`) stops all but the transceiver, and disconnects the device | An app that starts after the stock firmware |
 | Random numbers have 15 bits, and depend on the time and on how many came before | The games |
 | The loudness is in proportion to the volume register | Loudness on the page |
 | `R_EXTRTC_CTRL`, `0x00`: bit 4, busy, always reads 0 | Little |

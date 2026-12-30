@@ -1,7 +1,9 @@
 [workspace]
 members = [
+    "fat",
     "gpcv2247f",
     "h92",
+    "test-apps",
     "games/kit",
     "games/shell",
     "games/windup",
@@ -29,6 +31,10 @@ critical-section = "1.2"
 embedded-hal = "1.0"
 embedded-graphics = "0.8"
 embedded-alloc = { version = "0.6", default-features = false, features = ["llff"] }
+usb-device = "0.3.3"
+# Used by usb-device alone: with this feature it does without atomic instructions, which the processor has not
+heapless = { version = "0.9", features = ["portable-atomic-critical-section"] }
+usbd-serial = "0.2.2"
 
 # The drivers' busy loops are too slow without optimisation.
 [profile.dev]

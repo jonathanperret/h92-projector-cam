@@ -1,6 +1,6 @@
 """Tests run_ram.py, screen.py, invert.py and run_app.py against the firmware's own USB command code in an emulator, and the broker's rules. No camera.
     uv run --with unicorn python tools/test_run_ram.py [OUT]     OUT: the picture drawn, 240 x 320 RGB565"""
-import ctypes,os,signal,struct,sys,zlib
+import ctypes,os,signal,struct,sys,tempfile,types,zlib
 from unicorn import *
 from unicorn.arm_const import *
 import gpbroker,invert,run_app,run_ram,screen
@@ -134,6 +134,26 @@ def no_app(b,why):
     else: raise AssertionError(f'accepted, but {why}')
 for b,why in((b'',"no ELF"),(code,'no ELF'),(APP[:-1],'cut short'),(APP[:40],'cut short'),(elf(0,(0,A,300),machine=3),'ARM'),(elf(1,(0,A,300)),'entry'),(elf(0x200,(0,A,0x400)),'entry'),
     (elf(0,(0,A,300),(0x128,A,300)),'overlap'),(elf(0,(0,A,300),(0x500000-296,A,300)),'fit'),(elf(0,(0,A,0x800001)),'fit')): no_app(b,why)
+def sections(*named):    # APP with a table of sections
+    names=b'\0'; d=b''; h=[bytes(40)]
+    for n,x in(*named,(b'.shstrtab',None)):
+        i=len(names); names+=n+b'\0'; x=names if x is None else x; h.append(struct.pack('<10I',i,1,0,0,len(APP)+len(d),len(x),0,0,1,0)); d+=x
+    b=bytearray(APP+d+b''.join(h)); struct.pack_into('<I',b,32,len(APP)+len(d)); struct.pack_into('<3H',b,46,40,len(h),len(h)-1); return bytes(b)
+S=b'.h92.sound'; MUTE=sections((b'.text',b'code'),(S,b'mute'))
+for b,want in((APP,False),(sections(),False),(MUTE,True),(sections((S,b'mute\0\0')),True),(sections((S,b'on')),False),(sections((S,b'')),False),(sections((S,b'muted')),False),(sections((S+b's',b'mute')),False),(MUTE[:-1],False)):
+    run_app.parse(b); assert run_app.silent(b)==want,b[len(APP):]
+# main, with a stand-in for the module that opens the camera: nothing here can reach a real one
+class Opened(Exception): pass
+def opened(): raise Opened
+real=sys.modules.get('gpmem'); sys.modules['gpmem']=types.SimpleNamespace(Cam=opened)
+with tempfile.TemporaryDirectory() as t:
+    for b,args,want in((APP,[],SystemExit),(APP,['--look'],SystemExit),(APP,['--sound'],Opened),(MUTE,[],Opened),(b'x',['--sound'],SystemExit)):
+        open(t+'/app','wb').write(b)
+        try: run_app.main([t+'/app',*args])
+        except want as x: assert want is Opened or b==b'x' or 'may make a sound' in str(x),x
+        else: raise AssertionError('neither refused nor taken')
+if real: sys.modules['gpmem']=real
+else: del sys.modules['gpmem']
 LOAD=os.path.getsize(run_ram.DIR+'/load.bin'); began=[]
 def at_0(u,a,n,_): began.append((bytes(u.mem_read(0,far+len(B))),u.reg_read(UC_ARM_REG_CPSR),{r:rd(r) for r in(0xd0100020,0xd0100030,0xd0100034,0xd0100038,0xd0100054,0xd0300000,0xd03000c0,0xd03001fc,0xd000002c,0xc00e0000,0xc00e002c,0xc0020080)})); u.emu_stop()
 u.hook_add(UC_HOOK_CODE,at_0,begin=0,end=0)
