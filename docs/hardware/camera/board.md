@@ -87,7 +87,8 @@ version string is `U80-H92-H63P-3030A-260730`, where `3030A` is the panel's NV30
 
 It has the [I2C](../soc/i2c.md) address `0x80` (*seen*). It answers in disk mode when its clock and
 the image processor's input are already on, as when Camera was opened before USB was plugged in
-(*inferred*). When they were off it did not, even with its clock then switched on (*seen*); what it lacks is not known.
+(*inferred*). When they were off it did not, even with its clock then switched on (*seen*);
+what it lacks is not known.
 We found no data sheet for it. The stock firmware knows only this one: an event
 "csi flip" (`0xA00000`) only prints a message, and the routine that would mirror the picture,
 `0x2EE40`, has no caller (*read*).

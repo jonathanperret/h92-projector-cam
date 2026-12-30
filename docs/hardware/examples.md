@@ -218,6 +218,6 @@ Reads the sensor's registers `0x09` to `0x0B`, byte by byte.
 
 After a stop, a second start with address `0x81` reads the value. Nothing else is sent.
 
-Open Camera first, then plug in USB: the sensor should then be on, and answer (*inferred*). The program takes the I2C
-only while the stock firmware is not using it, and leaves it with the queue off, as the stock
+Open Camera first, then plug in USB: the sensor should then be on, and answer (*inferred*).
+The program takes the I2C only while the stock firmware is not using it, and leaves it with the queue off, as the stock
 firmware does after a read of its own. Do not run it with a live picture.
