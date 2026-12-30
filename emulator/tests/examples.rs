@@ -62,7 +62,7 @@ impl Example {
         panic!("the example did not return");
     }
     fn reg(&mut self, a: u32) -> u32 {
-        self.m.bus.per.read(a, 0).0
+        self.m.bus.per.read(a, self.m.cpu.steps).0
     }
 }
 
@@ -78,7 +78,7 @@ fn clock() {
         assert_eq!((e.reg(0xc002_00a0), e.reg(0xc002_00c0)), (0, 0));
     }
     // A timer that the firmware uses is left alone
-    e.m.bus.per.write(0xc002_00c0, 0x2061, !0, 0);
+    e.m.bus.per.write(0xc002_00c0, 0x2061, !0, e.m.cpu.steps);
     assert_eq!(e.ask(2)[0], 0);
     assert_eq!(e.reg(0xc002_00c0) & 0x7fff, 0x2061);
 }
@@ -103,7 +103,7 @@ fn run_loop() {
 #[test]
 fn adc() {
     let mut e = Example::new("adc");
-    e.m.bus.per.write(0xc00d_0004, 0x4003, !0, 0);
+    e.m.bus.per.write(0xc00d_0004, 0x4003, !0, e.m.cpu.steps);
     let r = e.ask(0);
     println!("adc: {r:x?}");
     assert_eq!((r[0], r[1]), (1, 512));
@@ -181,11 +181,11 @@ fn ask_beside_firmware(m: &mut Machine) -> [u32; 7] {
 fn square() {
     const FRAME: u32 = 0x2012_cfc0;
     let mut e = Example::new("square");
-    e.m.bus.per.write(0xd050_01e0, FRAME, !0, 0);
+    e.m.bus.per.write(0xd050_01e0, FRAME, !0, e.m.cpu.steps);
     let before: Vec<u8> = (0..240 * 320 * 2u32)
         .map(|i| ((i * 31) >> 3) as u8)
         .collect();
-    e.m.bus.per.write(0xd050_02c0, 0x20d4, !0, 0);
+    e.m.bus.per.write(0xd050_02c0, 0x20d4, !0, e.m.cpu.steps);
     e.m.bus.poke(FRAME, &before);
     let r = e.ask(0);
     println!("square: {r:x?}");

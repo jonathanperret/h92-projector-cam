@@ -2,6 +2,8 @@
 use crate::bus::Bus;
 use crate::cpu::{Cpu, Event};
 use crate::image::{FW_OFFSET, FW_SIZE};
+use crate::periph::sdc::Card;
+use crate::periph::sysctl::End;
 
 pub struct Machine {
     pub cpu: Cpu,
@@ -20,8 +22,12 @@ pub enum Stop {
     Lost(u32),
     Undefined(u32, u32),
     Unpredictable(u32, u32),
-    /// `b .`: nothing but an interrupt can leave it, and interrupts are masked
+    /// `b .`: nothing but an interrupt can leave it, and interrupts are masked; nor will the watchdog
     DeadLoop(u32),
+    /// The firmware switched the camera off
+    Off,
+    /// The watchdog restarts the chip: `restart` goes on
+    Reset,
 }
 
 impl Machine {
@@ -42,6 +48,25 @@ impl Machine {
             .copy_from_slice(&m.bus.per.flash.data[FW_OFFSET..FW_OFFSET + FW_SIZE]);
         m.bus.sdram_at_0 = true;
         m
+    }
+
+    /// Starts again from reset, as after a power-off or by the watchdog. What outlives the supply stays: flash, card,
+    /// the counter of EXT_RTC and its registers. So does what is outside the camera: buttons, cable, scene.
+    pub fn restart(&mut self) {
+        let flash = std::mem::take(&mut self.bus.per.flash.data);
+        let mut new = Self::from_reset(std::mem::take(&mut self.bus.rom), flash);
+        let (old, per) = (&mut self.bus.per, &mut new.bus.per);
+        per.flash.keep_identity(&mut old.flash);
+        std::mem::swap(&mut per.pmu, &mut old.pmu);
+        per.sdc.card = old.sdc.card.take().map(|c| Card::new(c.data));
+        per.sys.power = old.sys.power;
+        per.adc.button = old.adc.button;
+        per.adc.battery = old.adc.battery;
+        per.usb.computer = old.usb.computer;
+        per.uart.echo = old.uart.echo;
+        std::mem::swap(&mut new.bus.scene, &mut self.bus.scene);
+        std::mem::swap(&mut new.bus.log, &mut self.bus.log);
+        *self = new;
     }
 
     #[inline(always)]
@@ -68,6 +93,13 @@ impl Machine {
                 return Stop::Breakpoint(pc);
             }
             first = false;
+            if self.cpu.steps & 63 == 0 {
+                match self.bus.per.sys.end() {
+                    Some(End::Off) => return Stop::Off,
+                    Some(End::Reset) => return Stop::Reset,
+                    None => {}
+                }
+            }
             if !self.executable(pc) {
                 return Stop::Lost(pc);
             }
@@ -77,7 +109,10 @@ impl Machine {
                 Event::Unpredictable(op) => return Stop::Unpredictable(pc, op),
                 _ => {}
             }
-            if self.cpu.pc() == pc && self.cpu.cpsr() & (crate::cpu::I | crate::cpu::F) == 0xc0 {
+            if self.cpu.pc() == pc
+                && self.cpu.cpsr() & (crate::cpu::I | crate::cpu::F) == 0xc0
+                && !self.bus.per.sys.watchdog_on()
+            {
                 return Stop::DeadLoop(pc);
             }
             if self.cpu.pc() == pc && self.cpu.cpsr() & crate::cpu::I == 0 {

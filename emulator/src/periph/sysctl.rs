@@ -5,12 +5,38 @@ pub struct SysCtl {
     pll: u32,
     /// Bits 0-2 of +0x68, the power inputs: 0 the power key, 2 the charger or USB (inferred)
     pub power: u32,
+    /// The firmware took its supply away: it cleared bit 0 of +0x64
+    off: bool,
+    /// +0x28: bits 2-0 period, 15 on
+    watchdog: u32,
+    /// Clock cycles since the watchdog was last fed
+    hungry: u64,
+}
+
+/// Inputs of `power` that keep the camera supplied by themselves
+const KEY: u32 = 1;
+const CHARGER: u32 = 1 << 2;
+const WATCHDOG_ON: u32 = 1 << 15;
+const FEED: u32 = 0xa005;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum End {
+    /// The supply is gone
+    Off,
+    /// The watchdog restarts the chip
+    Reset,
 }
 
 impl Default for SysCtl {
     fn default() -> Self {
         // Bit 0, the power key, is held at power-on. When it is not, the firmware goes to standby (seen in a run).
-        SysCtl { pll: 0, power: 1 }
+        SysCtl {
+            pll: 0,
+            power: KEY,
+            off: false,
+            watchdog: 0,
+            hungry: 0,
+        }
     }
 }
 
@@ -20,6 +46,22 @@ impl SysCtl {
     /// Read in the BootROM (0x24D4) and the firmware (0x987DC): (18 MHz * n + 54 MHz) / 4, n = +0x5C bits 5-0.
     pub fn cpu_hz(&self) -> u64 {
         ((self.pll & 0x3f) as u64 * 18_000_000 + 54_000_000) / 4
+    }
+    pub fn advance(&mut self, cycles: u64) {
+        self.hungry += cycles;
+    }
+    pub fn watchdog_on(&self) -> bool {
+        self.watchdog & WATCHDOG_ON != 0
+    }
+    /// Whether the chip stops here. GUESS: the supply lasts as long as the power key is held or the charger is in, for
+    /// the firmware waits there for the key, and restarts by the watchdog (read, 0x98634).
+    /// GUESS: the watchdog's period doubles at each step from 0.5 s for 2, the only one that the maker's code states.
+    pub fn end(&self) -> Option<End> {
+        if self.off && self.power & (KEY | CHARGER) == 0 {
+            return Some(End::Off);
+        }
+        let period = (self.cpu_hz() << (self.watchdog & 7)) / 8;
+        (self.watchdog_on() && self.hungry > period).then_some(End::Reset)
     }
     pub fn read(&self, o: u32, _old: u32) -> R {
         match o {
@@ -35,6 +77,22 @@ impl SysCtl {
         match o {
             0x5c => {
                 self.pll = v;
+                Model::Modelled
+            }
+            0x28 => {
+                self.watchdog = v;
+                self.hungry = 0;
+                Model::Guess
+            }
+            0x2c => {
+                if v == FEED {
+                    self.hungry = 0;
+                }
+                Model::Modelled
+            }
+            // "LDO 3.3 V off" in the maker's code (sys_ldo33_off); the firmware's at 0x9861C
+            0x64 => {
+                self.off = v & 1 == 0;
                 Model::Modelled
             }
             _ => Model::Unmodelled,

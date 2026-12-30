@@ -14,7 +14,7 @@ it** (queues, flags): look at its page first.
 
 | Question | What is known | Test |
 |---|---|---|
-| Which button gives which code, and which value? | [keys](camera/keys.md); with none held, 508 to 518 | The owner holds each button in turn while [the adc example](examples.md#adc-buttons-and-battery) runs |
+| Which button gives which code, and which value? | [keys](camera/keys.md): the codes *inferred* from the games' screens; with none held, 508 to 518 | The owner holds each button in turn while [the adc example](examples.md#adc-buttons-and-battery) runs |
 | Do `IOC5`, `IOC6`, `IOC7` drive the backlight, the projector and an indicator light? | [board](camera/board.md#pins): `lcd`, `power`, `led`; what the firmware does with them fits | Owner: hold each button for 2 s in the home menu; which one starts the projector? Then the meter on `IOC6` (pin 53), projector off and on |
 | What turns on the fan? | Perhaps `IOC6`: no other pin changes with the projector | Owner: does the fan start with the projector, or run always? Bench: follow the trace from the connector. Before any test of the lamp |
 | Is the projector's panel on the screen's bus? | *inferred*: the firmware drives one panel ([screen](camera/screen.md#the-projector)) | Owner: does the projection show the screen's picture, does the screen stay lit, and is there text the right way round on the wall? Bench: compare the two connectors contact by contact with a meter; the same signals but one mean a shared bus and two chip selects |
@@ -36,6 +36,9 @@ it** (queues, flags): look at its page first.
 | How do the bits of `R_EXTRTC_INT_STATUS` clear, and does an alarm already past ring? | a 0 clears, a 1 leaves it; it does not ring: *guesses* | RAM: with IRQ `0x23` masked, set an alarm 2 s ahead, write 1 then 0 to the bit; then an alarm 2 s ago |
 | Is the codec's description right? Does it add the end marker? | [jpeg](soc/jpeg.md): *read*, and a *guess* | RAM: compress a small picture on `CODEC1`, look at the last bytes, and decompress it again |
 | How do the scalers interpolate? Does Cb come before Cr in packed 4:2:0? | [scaler](soc/scaler.md): *guesses* | RAM: scale a small picture of known pixels on `SCALER1`, in each format and with both outputs |
+| Does the alarm switch the camera on? Does it keep to its weekdays, and ring again the next day? | the code says no to all three ([clocks-power](soc/clocks-power.md#switching-off-and-on-again), [emulator](../../emulator/README.md#date-and-time)) | Owner: in Tool, Alarm clock, set an alarm two minutes ahead for today, switch off, wait; then one for another weekday, camera on; then leave it on until the same time the next day |
+| Does the power key restart a camera that was switched off on its charger? | the code waits for the key, then for the watchdog, which another task still feeds every 0.3 s; it depends on the period | Owner: charger in, switch off, press the key for a second |
+| Does `R_RANDOM0` change by itself, and has it 16 bits or more? | [display](soc/display.md): *inferred* | Word: read `0xD0500380` ten times |
 | Do the power unit's registers survive a power-off? Without the battery? | *inferred* | RAM: read the signature after each |
 | What do bits 1, 2 and 5 of `0xD0000068` mean? | a second power key (*SDK*), the charger (*inferred*), unknown; `0x24` with USB in and the button up | Word: read it with the power button held. USB off: a program that keeps the reading in RAM |
 | What is bit 15 of `R_SYSTEM_PLLEN`? | set on the camera, not in the emulator | Code first: who writes it. RAM: write it 0 and read it back, without a change of the other bits |

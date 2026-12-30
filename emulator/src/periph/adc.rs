@@ -17,17 +17,29 @@ const BUSY: u32 = 0x30;
 /// The firmware's codes for the buttons, in the order of its table
 pub const BUTTONS: [u32; 5] = [2, 8, 7, 1, 12];
 
-#[derive(Default)]
 pub struct Adc {
     ctrl: u32,
     /// Index in `BUTTONS` of the button held down
     pub button: Option<usize>,
+    /// Value with no button held
+    pub battery: u32,
+}
+
+impl Default for Adc {
+    fn default() -> Self {
+        Adc {
+            ctrl: 0,
+            button: None,
+            // GUESS: a full battery (above the highest step of the firmware's table at 0xB12C0, 495)
+            battery: 512,
+        }
+    }
 }
 
 impl Adc {
     fn value(&self) -> u32 {
-        // GUESS: a full battery (above the highest step of the firmware's table at 0xB12C0, 495)
-        self.button.map_or(512, |i| 1400 + 250 + 500 * i as u32)
+        self.button
+            .map_or(self.battery, |i| 1400 + 250 + 500 * i as u32)
     }
     pub fn read(&self, o: u32) -> Option<(u32, Model)> {
         match o {

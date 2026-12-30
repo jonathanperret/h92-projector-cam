@@ -21,9 +21,11 @@ cd emulator
 ```
 
 The page shows the screen, the projection, the six buttons, the sound and the firmware's debug
-messages, and can put files on a card. The camera's clock starts at this computer's local time. The
-page reloads itself when a file of [web](web) changes. The server listens on this computer only,
-since it hands the dumps to the page: do not publish them.
+messages, can put files on a card, and a charger or a computer in the USB socket. The camera's clock
+starts at this computer's local time, and goes on while the camera is off. Hold Power to switch off,
+as on the camera, and press it to switch on again. The page reloads itself when a file of [web](web)
+changes. The server listens on this computer only, since it hands the dumps to the page: do not
+publish them.
 
 ### The camera's back
 
@@ -42,11 +44,11 @@ Which button sends which code is *inferred*, not checked on the camera:
 
 | Button, as the listing names it | Code | Why |
 |---|---|---|
-| Projector, top left | 2 | Held for 0.9 s, it switches the projector (*run*) |
-| Left | 7 | Moves back in the home menu (*run*) |
+| Projector, top left | 2 | Held for 0.9 s, it switches the projector; moves up in a game whose screen shows this button's sign for up (*run*) |
+| Left | 7 | Moves back in the home menu, and left in the games (*run*) |
 | Power / Back, bottom left | 9 | The power key's own input (*read*); leaves Setting for the home menu (*run*) |
-| Shutter, top right | 12 | Opens the camera from the home menu (*run*) |
-| Right | 8 | Moves forward in the home menu (*run*) |
+| Shutter, top right | 12 | Opens the camera from the home menu; moves down in the same game, with the camera's sign (*run*) |
+| Right | 8 | Moves forward in the home menu, and right in the games (*run*) |
 | OK, bottom right | 1 | Opens the selected icon (*run*) |
 
 ## Command line
@@ -60,6 +62,7 @@ target/release/h92emu --limit 400M --release-power 100M --press 320M:1:15M --deb
 target/release/h92emu --limit 600M --release-power 100M --press 480M:2:90M --projection wall.ppm --log off   # projector
 target/release/h92emu --break 0xb80 --log new    # stop at the idle task, log registers as they are used
 target/release/h92emu --date 2027-02-17T13:58:50 --screen home.ppm    # default: 2026-01-01T00:00
+target/release/h92emu --limit 500M --release-power 100M --power 5 --computer --debug-print --log off    # USB screen
 target/release/h92emu --help
 cargo test --release
 cargo test --release -- --ignored                # the whole card update, about 2 minutes
@@ -89,14 +92,18 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 
 | | State |
 |---|---|
-| Start-up to the home menu | *run*, with and without a card, 3 s of the camera's time |
+| Start-up to the home menu | *run*, with and without a card, 4 s of the camera's time |
 | Buttons | *run*: five on one analogue input, codes 2, 8, 7, 1 and 12, and the power key, code 9. In the home menu 7 goes back, 8 goes forward, 1 opens, 12 opens the camera. Which physical button sends which code is [inferred](#the-cameras-back) |
 | Memory card | *run*: FAT16 recognised, folders created |
 | Card update | *run* with the firmware's own updater: see [the tests](#tests) |
-| Sound | The samples are taken at the right pace; the page plays them. The output block is not modelled |
+| Sound | *run*: button, game, alarm and music sounds, at their pace and with the volume of Setting; the page plays them |
 | Microphone | Silence, at the right pace |
 | Date and time | *run*: right in the home menu, in Setting and past midnight; can be set in Setting. [More below](#date-and-time) |
-| Tool menu | *run*: Alarm clock rings and shows its window, Count down, Calendar and Stop watch work. Count down and Stop watch do not use the clocks |
+| Tool menu | *run*: Alarm clock rings and shows its window; Count down, Calculator, Calendar, Stop watch and the three themes work. Count down and Stop watch do not use the clocks |
+| Entertainment | *run*: My music plays the MP3 files of the card's folder `MP3`; My card, the alphabet with its voice; My game, five games, played to the end but for the box-pushing one. The second game makes no sound |
+| Setting | *run*: all twelve pages. What is chosen takes effect and is there after a power-off; Format makes a FAT32 card that the camera uses. Not checked: the effect of Frequency, Cyclic record and Video resolution |
+| Power-off | *run*: by the power key, by the time-outs of Setting (screen dark, then off), and by an empty battery. [More below](#power-off) |
+| Charger, computer | *run*: the charging screen and icon; the USB screen, but no disk or webcam behind it ([usb.md](../docs/hardware/soc/usb.md)) |
 | Home menu | *run*: six icons, the selection moves and blinks. Album, Entertainment, Tool and Setting open and draw their screens |
 | Camera | *run*: live preview, photos of 1152x864 that other programs open, burst and self-timer (button 1), zoom (hold 8 or 7), colour and shape effects (short 8 or 7). The camera sees the [scene](#what-the-camera-sees) |
 | Video | *run*: preview, recording and stopping (button 12). The file is an AVI, 960x720 Motion JPEG at 30 pictures a second with a silent sound track. A new card has 512 MiB, since the app wants 400 MiB free; only the part in use takes memory |
@@ -105,7 +112,7 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | Compressing pictures | *run*: photos and videos |
 | USB in the BootROM | *run*: its disk mode and vendor commands, through [usbhost](src/bin/usbhost.rs). Bulk pipes only: the enumeration is skipped |
 | Projector | *run*: button 2 held for 0.9 s switches it on and off, by pin `IOC6`. It shows the same pictures as the screen: the firmware drives one panel only ([screen.md](../docs/hardware/camera/screen.md#the-projector)). The page darkens the panel that is not lit |
-| USB in the firmware, the projector's fan | Not modelled |
+| The projector's fan | Not modelled |
 
 **The flash chip's numbers.** At start, `0x71250` derives a value from the chip's unique number
 (command `0x4B`) and compares it with its security registers (command `0x48`) (*read*). When they do
@@ -133,16 +140,29 @@ at `0xCCB50`.
 
 - The year is not in the clock but in the settings, in the flash; the counter holds the time since
   that year began (*read*, `0x7ECC8`). The dump's year is 2026, and `--date` and the page count from
-  there. A year set in the camera's Setting menu and kept in the flash therefore shifts the next
-  `--date`; on the page, until it is loaded again.
-- The alarm rings on every day, whatever days are chosen (*run*: one for Monday rang on a
-  Wednesday). The firmware looks for the time of the alarm in registers `0xC0040010` to
-  `0xC0040018`, which no code fills (*read*, `0x3BA30`, `0x1467C`), finds 0:00, and skips its test
-  of the day. The camera should do the same (*inferred*). It then sets the same alarm for the same
-  moment, already past (*read*, `0x64548`), so the next day it may not ring unless the camera was
-  switched on again (*inferred*).
+  there. A year set in the camera's Setting menu and kept with `--save-flash` therefore shifts the
+  next `--date`. On the page the counter goes on from the first start, so the date stays right.
+- The alarm rings on every day, whatever days are chosen: one for Monday rang on a Wednesday
+  (*run*). The firmware reads the time of the alarm from registers `0xC0040010` to `0xC0040018`,
+  finds 0:00, and skips its test of the day (*read*, `0x3BA30`; it prints "check.3,0:0", *run*). The
+  one routine that fills these registers, `0x1467C`, is called from nowhere (*read*). This is the
+  firmware's own fault, unless the chip copies the alarm there, for which nothing speaks
+  (*inferred*).
+- After ringing it sets the same alarm again within the same second. As "later than now" is not true
+  of now, it takes the moment just past and not the next day (*read*, `0x64548`; *run*). So it does
+  not ring the next day unless the camera was switched on again (*inferred*).
+- The alarm does not switch the camera on:
+  [the reference](../docs/hardware/soc/clocks-power.md#switching-off-and-on-again).
 - In Alarm clock, codes 2 and 12 change the hour and the minute, 1 accepts each, 8 and 7 move, and 1
   on "Next step" saves.
+
+### Power-off
+
+What outlives a power-off here: the flash, the card, the counter and the registers of `EXT_RTC`. The
+page lets the time pass for them; an alarm starts the camera, and the firmware switches it off again
+at once. With a charger in, the chip goes on running with a dark screen, as the firmware's code
+expects. Whether the power key then starts the camera depends on the watchdog's period, a guess:
+here it does only if the camera was off when the charger came. Take the charger out first.
 
 ## Tests
 
@@ -154,12 +174,15 @@ at `0xCCB50`.
   equals that file.
 - [tests/boot.rs](tests/boot.rs) also opens the calculator and checks the colours of its background.
   The JPEG code, the codec's registers and the scaler have their own tests, beside the code.
-- [tests/camera.rs](tests/camera.rs): Camera shows the test picture, takes a photo, and Album shows it
-  with the right colours; Video records and stops, the file has its pictures, and Album plays it.
+- [tests/camera.rs](tests/camera.rs): Camera shows the test picture, takes a photo, and Album shows
+  it with the right colours; Video records and stops, the file has its pictures, and Album plays it.
 - [tests/clock.rs](tests/clock.rs): both clocks alone; the alarm clock tool, from setting an alarm
   to its sound.
-- [tests/examples.rs](tests/examples.rs): the [examples](../docs/hardware/examples.md) of the hardware
-  reference, with the results that the camera gave where the emulator models them.
+- [tests/features.rs](tests/features.rs): the year, a theme and the volume set in the menus, and
+  what is left after a power-off; music; charger, computer and empty battery; the alarm of a camera
+  that is off; the watchdog.
+- [tests/examples.rs](tests/examples.rs): the [examples](../docs/hardware/examples.md) of the
+  hardware reference, with the results that the camera gave where the emulator models them.
 - [tests/usb_unlock.rs](tests/usb_unlock.rs): the firmware's USB command code refuses memory reads
   as it is, and allows them with the one-byte patch. The routines that drive the USB hardware are
   replaced.
@@ -179,7 +202,12 @@ described so.
 | Guess | Effect if wrong |
 |---|---|
 | A write of `0xD0200304` with bit 0 set puts the SDRAM at address 0 | Only the moment of the switch |
-| `EXT_RTC`: registers all 0 at power-on, but for the counter | Start-up path |
+| `EXT_RTC`: registers all 0 without a battery, but for the counter; they outlive a power-off | Start-up path |
+| The supply goes when `0xD0000064` bit 0 is cleared with neither key nor charger; an alarm with bits 1 and 2 of `R_EXTRTC_INT_ENABLE` brings it back | Power-off, alarm |
+| The watchdog's period doubles at each step from 0.5 s for 2 | Restart of a camera on its charger; programs that forget to feed it |
+| A computer resets the bus 0.1 s after the USB controller listens, and asks for its first descriptor 0.1 s later | Little |
+| Random numbers have 15 bits, and depend on the time and on how many came before | The games |
+| The loudness is in proportion to the volume register | Loudness on the page |
 | `R_EXTRTC_CTRL`, `0x00`: bit 4, busy, always reads 0 | Little |
 | Writing `R_EXTRTC_LOAD_TIME5`, `0x15`, moves `0x10`-`0x15` to the counter; reading `R_EXTRTC_TIME0`, `0x30`, holds `0x31`-`0x35` | Little: this is the firmware's order |
 | `R_EXTRTC_INT_STATUS`, `0x40`: a 0 clears a bit, a 1 leaves it | A false alarm at start |
@@ -191,7 +219,7 @@ described so.
 | Flash ID `85 60 17`, from the P25D64SH data sheet; erase and program take no time | Little |
 | DMA, SPI, card and analogue conversions take no time | Races are hidden |
 | A DMA channel left enabled goes on with the next buffer when its source is written | Sound |
-| One sound sample is taken each time timer 4 overflows | Speed of the sound |
+| One sound sample is taken every second time timer 4 overflows | Speed of the sound |
 | Card controller: status bit 9 is "no answer", as in the SDK of related chips | Little: the firmware treats the three error bits alike |
 | The panel gives a pulse on external interrupt line 0 at each refresh, 60 times a second | How often the screen can change |
 | `IOC6` switches the projector, lamp included; its panel hangs on the screen's bus and shows the same picture, not mirrored | What the projection shows, and when |

@@ -34,8 +34,8 @@ frequency f is 65536 − rate / f. The data sheet says that the timers have 32 b
 Interrupt lines, timers 0 to 7: `0x39`, `0x31`, `0x2A`, `0x29`, `0x32`, `0x1C`, `0x18`, `0x17`.
 
 In the stock firmware, timer 0 gives a tick of 100 Hz (source 1, preload `0xEA07`), timer 3 counts
-time for short waits, and timer 4 sets the pace of the [sound](audio.md): 32000 Hz for the start-up
-sound (source 0, preload `0xF736`) (*run*).
+time for short waits, and timer 4 sets the pace of the [sound](audio.md), at twice the sample rate:
+32000 Hz for the start-up sound (source 0, preload `0xF736`) (*run*).
 
 ## Time bases
 

@@ -60,6 +60,11 @@ impl Flash {
         self.security = d[16..].to_vec();
         Ok(())
     }
+    /// Takes the chip's numbers from `old`.
+    pub fn keep_identity(&mut self, old: &mut Flash) {
+        self.unique = std::mem::take(&mut old.unique);
+        self.security = std::mem::take(&mut old.security);
+    }
     pub fn select(&mut self, on: bool) {
         if self.selected && !on {
             self.finish();

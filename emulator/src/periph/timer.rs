@@ -24,6 +24,20 @@ struct Timer {
     overflows: u64,
 }
 
+impl Timer {
+    /// Ticks for each cycle of a CPU clock of `hz`: numerator and denominator
+    fn source(&self, hz: u64) -> Option<(u64, u64)> {
+        Some(match self.ctrl & 15 {
+            0 => (1, 2),
+            1 => (1, 256),
+            2 => (32768, hz),
+            3 => (8192, hz),
+            4 => (4096, hz),
+            _ => return None,
+        })
+    }
+}
+
 #[derive(Default)]
 pub struct Timers {
     t: [Timer; 8],
@@ -35,13 +49,8 @@ impl Timers {
             if t.ctrl & 1 << 13 == 0 {
                 continue;
             }
-            let (num, den) = match t.ctrl & 15 {
-                0 => (1, 2),
-                1 => (1, 256),
-                2 => (32768, hz),
-                3 => (8192, hz),
-                4 => (4096, hz),
-                _ => continue, // unknown source: the timer stands still
+            let Some((num, den)) = t.source(hz) else {
+                continue; // unknown source: the timer stands still
             };
             t.frac += cycles * num;
             let ticks = t.frac / den;
@@ -56,6 +65,12 @@ impl Timers {
             }
             t.count = c as u32;
         }
+    }
+    /// How many times a second timer `n` overflows, running or not
+    pub fn rate(&self, n: usize, hz: u64) -> Option<u64> {
+        let (num, den) = self.t[n].source(hz)?;
+        let period = 0x10000 - (self.t[n].preload as u64 & 0xffff);
+        Some(hz * num / (den * period))
     }
     /// How many times timer `n` has overflowed since the last call.
     pub fn overflows(&mut self, n: usize) -> u64 {

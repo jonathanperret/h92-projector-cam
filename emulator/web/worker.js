@@ -2,6 +2,7 @@
 let h, on = false, shown = 0, lights = 0, sounding = false;
 const SLICE = 0.01;        // seconds of the camera
 let start = 0, begun = 0;  // wall clock and camera time that belong together
+let first = 0, passed = 0; // when it was first switched on, and the time that its clock has counted before this start
 
 const give = (bytes) => {
   const p = h.h92_alloc(bytes.length);
@@ -18,22 +19,44 @@ const log = () => {
 };
 const pace = () => { start = performance.now() / 1000; begun = h.h92_seconds(); };
 
-function power(state) {
-  on = false;
-  if (state) {
-    // The camera's clock keeps local time, and has no time zone
-    h.h92_clock(Date.now() / 1000 - new Date().getTimezoneOffset() * 60);
-    on = h.h92_power_on() === 0;
-  } else h.h92_power_off();
+// How it went on or off
+function now(state, more) {
+  if (on && !state) passed += h.h92_seconds();
+  on = state;
   shown = lights = 0;
   pace();
   log();
-  postMessage({ on });
+  postMessage({ on, ...more });
+}
+// Its clock catches up with this computer's, also with what it lost by running too slowly
+function sleep() {
+  const due = Math.max(0, (performance.now() - first) / 1000 - passed);
+  passed += due;
+  const alarm = h.h92_sleep(due);
+  if (alarm) now(true);
+  return alarm;
+}
+function power(state, key = 1) {
+  if (!state) return now(false);
+  if (on) now(false);
+  if (sleep()) return;
+  now(h.h92_power_on(key) === 0);
 }
 
+const POWER_KEY = 9;
 const actions = {
   power: (m) => power(m.power),
-  button: (m) => h?.h92_button(m.button, m.down ? 1 : 0),
+  button(m) {
+    if (!h) return;
+    h.h92_button(m.button, m.down ? 1 : 0);
+    if (!on && m.down && m.button === POWER_KEY) power(true);
+  },
+  // 0 nothing, 1 a charger, 2 a computer. The cable supplies a camera that is off
+  cable({ cable }) {
+    if (!h) return;
+    h.h92_cable(cable);
+    if (cable && !on) power(true, 0);
+  },
   sound: (m) => { sounding = m.sound; },
   card(m) {
     let failed = 0;
@@ -42,7 +65,7 @@ const actions = {
       failed = h.h92_card_new();
     } else h.h92_card_none();
     log();
-    if (failed) { on = false; postMessage({ on }); } else power(true);
+    if (failed) now(false); else power(true);
   },
   // A picture (width, height, data: RGBA) or null for the test picture
   scene({ scene: s }) {
@@ -55,12 +78,19 @@ onmessage = ({ data }) => { for (const k in actions) if (k in data) return actio
 
 let reported = 0, last = 0;
 function loop() {
-  if (!on) return void setTimeout(loop, 50);
+  if (!on) {
+    if ((performance.now() - first) / 1000 - passed > 1) sleep();
+    return void setTimeout(loop, 50);
+  }
   const until = performance.now() + 12;
   let due = performance.now() / 1000 - start;
   if (due - (h.h92_seconds() - begun) > 0.2) { pace(); due = SLICE; }   // too slow: do not try to catch up
   while (h.h92_seconds() - begun < due && performance.now() < until) {
-    if (h.h92_run(SLICE)) { on = false; log(); postMessage({ on, stopped: true }); break; }
+    const end = h.h92_run(SLICE);
+    if (end) {
+      now(false, { stopped: end === 1 });
+      return void setTimeout(loop, 1);
+    }
   }
   const n = h.h92_pictures();
   if (n !== shown) {
@@ -72,12 +102,12 @@ function loop() {
   if (lit !== lights) postMessage({ lights: lights = lit });
   log();
   const sound = get(2);
-  if (sounding && sound.length) postMessage({ sound }, [sound.buffer]);
-  const now = performance.now();
-  if (now - reported > 500) {
+  if (sounding && sound.length) postMessage({ sound, rate: h.h92_sound_rate() }, [sound.buffer]);
+  const t = performance.now();
+  if (t - reported > 500) {
     const s = h.h92_seconds();
-    postMessage({ seconds: s, speed: Math.max(0, (s - last) / ((now - reported) / 1000)) });
-    reported = now;
+    postMessage({ seconds: s, speed: Math.max(0, (s - last) / ((t - reported) / 1000)) });
+    reported = t;
     last = s;
   }
   setTimeout(loop, 1);
@@ -99,7 +129,10 @@ try {
   h.h92_load(1, ...give(flash));
   if (identity) h.h92_load(2, ...give(identity));
   h.h92_card_new();
-  power(true);
+  // The camera's clock keeps local time, and has no time zone
+  h.h92_clock(Date.now() / 1000 - new Date().getTimezoneOffset() * 60);
+  first = performance.now();
+  now(h.h92_power_on(1) === 0);
   loop();
 } catch (e) {
   postMessage({ error: String(e.message ?? e) });

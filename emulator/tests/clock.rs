@@ -1,15 +1,13 @@
 //! The clocks: the model alone, then the firmware's alarm clock tool.
-use h92emu::machine::{Machine, Stop};
-use h92emu::periph::adc::BUTTONS;
+#[path = "common/camera.rs"]
+mod camera;
+use camera::Camera;
 use h92emu::periph::rtc::{counter_seconds, parse_date};
 use h92emu::periph::{Peripherals, CYCLES_PER_INSTRUCTION};
-use h92emu::{debug, image};
 
 const RTC: u32 = 0xc004_0000;
 const EXT_RTC: u32 = 0xc005_0000;
 const INTC: u32 = 0xd010_0000;
-/// The firmware's own clock: days (16 bits), hours, minutes, seconds (read, 0x646CC)
-const FIRMWARE_CLOCK: u32 = 0xccb50;
 
 /// The peripherals alone, with a time that the test moves
 struct Clocks {
@@ -157,65 +155,12 @@ fn alarm_of_the_counter() {
     assert_eq!(c.irq(), 0, "a time gone by does not ring");
 }
 
-/// The camera, and what the firmware printed
-struct Camera {
-    m: Machine,
-    out: String,
-}
-
-impl Camera {
-    fn run(&mut self, seconds: f64) {
-        let n = seconds * self.m.bus.per.sys.cpu_hz() as f64 / CYCLES_PER_INSTRUCTION as f64;
-        let out = &mut self.out;
-        let stop = self.m.run(n as u64, &[], |m| {
-            if let Some(t) = debug::debug_print(m) {
-                *out += &t;
-            }
-        });
-        assert_eq!(stop, Stop::Limit, "{out}");
-    }
-    fn press(&mut self, codes: &[u32]) {
-        for code in codes {
-            self.m.bus.per.adc.button = BUTTONS.iter().position(|b| b == code);
-            self.run(0.15);
-            self.m.bus.per.adc.button = None;
-            self.run(0.5);
-        }
-    }
-    /// Days, hours, minutes, seconds
-    fn clock(&mut self) -> [u32; 4] {
-        let d = self.m.bus.peek(FIRMWARE_CLOCK, 5);
-        [
-            d[0] as u32 | (d[1] as u32) << 8,
-            d[2] as u32,
-            d[3] as u32,
-            d[4] as u32,
-        ]
-    }
-}
-
 /// Tool, Alarm clock: sets 01:00 on Wednesdays, on Wednesday 2027-02-17 at 00:59, and waits for it.
 #[test]
 fn alarm_clock_rings() {
-    let load = |name| image::load(&image::dumps_dir().join(name)).unwrap();
-    let mut m = Machine::from_reset(load("bootrom.bin"), load("flash.bin"));
-    let id = load("flash-identity.bin");
-    m.bus.per.flash.set_identity(&id).unwrap();
-    let start = parse_date("2027-02-17T00:59:32")
-        .and_then(counter_seconds)
-        .unwrap();
-    m.bus.per.pmu.set_seconds(start);
-    m.bus.per.sys.power = 1;
-    let mut c = Camera {
-        m,
-        out: String::new(),
-    };
-    while !c.out.contains("home : start") {
-        c.run(0.03);
-        assert!(c.m.cpu.steps < 400_000_000, "{}", c.out);
-    }
-    c.m.bus.per.sys.power = 0;
-    c.run(1.0);
+    let mut c = Camera::new("2027-02-17T00:59:32", None);
+    let start = c.m.bus.per.pmu.seconds();
+    c.switch_on();
     let [days, hours, minutes, seconds] = c.clock();
     assert_eq!([days, hours, minutes], [365 + 31 + 16, 0, 59]);
     let now = c.m.bus.per.pmu.seconds();
@@ -231,9 +176,9 @@ fn alarm_clock_rings() {
     let left = 60 - c.clock()[3];
     c.run(left as f64 - 1.5);
     assert!(!c.out.contains("dialog : open"), "too early:\n{}", c.out);
-    c.m.bus.per.dac.samples.clear();
+    c.samples.clear();
     c.run(3.0);
     assert!(c.out.contains("dialog : open"), "no alarm:\n{}", c.out);
     assert_eq!(c.clock()[..3], [days, 1, 0]);
-    assert!(c.m.bus.per.dac.samples.iter().any(|s| *s != 0), "silent");
+    assert!(c.samples.iter().any(|s| *s != 0), "silent");
 }

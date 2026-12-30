@@ -30,10 +30,31 @@ What the BootROM's bulk transfers use (*read*, *run*):
 | 0x3BC | Bit 1 stalls the pipe to the host |
 | 0x400, 0x404 | Status (write 1 to clear) and enable: 0 bus reset, 6 packet sent, 7 packet received, 15 DMA to the host done, 18 configured |
 
-The control pipe, and so the enumeration, is not written up.
+What the stock firmware's start-up uses besides (*read*, *run*):
 
-**In the emulator**: the bulk pipes, as the BootROM uses them. The enumeration is skipped, and the
-stock firmware's USB does not run.
+| Offset | Meaning |
+|---|---|
+| 0x10 | DMA of a second pair of pipes: 29 empties the buffer, 30 that is done |
+| 0x20 | Access to the transceiver's registers: 0 start, 0 again when done; 1 write; 2 always set |
+| 0x24 | 15:8 number of the transceiver's register, 7:0 its value |
+| 0x348 | A set-up packet, 8 bytes, 4 at a time |
+| 0x34C | Control pipe: 1 and 2 a set-up packet is there; 0, 3 and 8 set to send an answer |
+| 0x340, 0x350, 0x354 | Answer on the control pipe: which bytes count, length, data |
+| 0x400, 0x404 | Also 2 set-up packet, 4 packet sent on the control pipe |
 
-**Sources.** BootROM: `0x2B58`, `0x2E04`, `0x2F46`, `0x301C`, `0x3040`, `0x30B0`, `0x30BC`,
-`0x314A`.
+Interrupt line `0x35`, for +0x400 and +0x88. The rest of the enumeration is not written up.
+
+**Charger or computer.** When the [power input](clocks-power.md#power-inputs) shows a cable, the
+firmware starts the controller and waits. The first set-up packet makes it a computer: the USB
+screen opens. A bus reset alone does not. Without one in 2 s it is a charger: the battery icon
+moves, or when the camera was switched on with the cable in, "Charging..." shows until a button is
+pressed (*run*; `0x231CC`, `0x10AFC`, `0x64C18`, *read*).
+
+**In the emulator**: the bulk pipes, as the BootROM uses them, without the enumeration. For the
+stock firmware, a charger, or a computer that resets the bus 0.1 s after the controller listens (a
+*guess*) and asks for the device descriptor. The answer goes nowhere, so the USB screen shows and
+the disk and webcam do not work.
+
+**Sources.** Firmware: `0x5E2F0`, `0x5E318`, `0x5C658`, `0x5C67C`, `0x5CD5C` to `0x5CEA0`,
+`0x5CF7C`, `0x5E38C`, `0x5E404`, `0x10824` to `0x10CB4`. BootROM: `0x2B58`, `0x2E04`, `0x2F46`,
+`0x301C`, `0x3040`, `0x30B0`, `0x30BC`, `0x314A`.

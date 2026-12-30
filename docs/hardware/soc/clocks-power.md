@@ -104,12 +104,27 @@ there; its names are in the driver, `drv_l1_rtc.h`. All *read*, but for what is 
 | `0x21`–`0x25` | `R_EXTRTC_ALARM0` to `4` | Alarm: bits 47:8 of the counter's value, lowest byte first |
 | `0x30`–`0x35` | `R_EXTRTC_TIME0` to `5` | The counter, 48 bits, 32768 a second, lowest byte first |
 | `0x40` | `R_EXTRTC_INT_STATUS` | Bit 1 alarm; 0 second and 2 wake-up (*SDK*). The handler writes 0 to clear |
-| `0x50` | `R_EXTRTC_INT_ENABLE` | Same bits |
+| `0x50` | `R_EXTRTC_INT_ENABLE` | Same bits. With an alarm set, the firmware sets bit 2 too before it switches off; its start writes 0 |
 | `0x60` | `R_EXTRTC_PWM_CTRL` | Written by the firmware; two PWM outputs in the *SDK*, with periods and preloads at `0x62` to `0x69` |
 
 Interrupt line `0x23`. The counter holds the time since the start of the year that the firmware
 keeps in its settings, in the flash: [the emulator's
 notes](../../../emulator/README.md#date-and-time).
+
+## Switching off, and on again
+
+`R_SYSTEM_POWER_CTRL0`, `0xD0000000+0x64`: bit 0 is the 3.3 V regulator that supplies the camera
+(*SDK*: `sys_ldo33_off`; the firmware's way off fits, *read*, `0x98634`). To switch off, the
+firmware clears it, slows the CPU to 22.5 MHz, and waits. If it still runs, with a charger in or the
+power key held, it waits for the key for 21 looks of 2.7 ms in a row, sets the [watchdog](#watchdog)
+to period 3 and loops until that restarts the chip (*read*, *run*).
+
+At start the firmware goes on only if the power key is held 0.3 s after power-on, or if the alarm is
+enabled in register `0x50` of the power unit (*read*, `0x20298`). **The alarm therefore does not
+switch the camera on**, as far as the code shows: the start of the clocks clears `0x50` and `0x40`
+first (`0x142D4` to `0x14304`), so the camera is off again after 0.4 s (*run*). The maker's driver
+notes the wake-up in a variable before it clears them (*SDK*), which this firmware's test does not
+use. Not checked on the camera: [open questions](../open-questions.md#chip).
 
 ## Power inputs
 
@@ -159,8 +174,12 @@ and raise their interrupts; the alarm of the first is not modelled, that of the 
 *Guesses*: bit 15 of `R_RTC_CTRL` alone runs the real-time clock; both clocks change second
 together; neither is ever busy; writing register `0x15` loads the counter, and reading `0x30` holds
 the other five bytes; a 0 clears a bit of `0x40` and a 1 leaves it; an alarm already past does not
-ring. The other registers of the power unit are a memory, zeros at power-on. The watchdog and the
-cache are not modelled: a program that forgets them works there and may fail on the camera.
+ring. The other registers of the power unit are a memory, zeros without a battery; they and the
+counter outlive a power-off. The camera goes off when bit 0 of +0x64 is cleared and neither the
+power key nor a charger supplies it (*inferred*). An alarm switches it on if bits 1 and 2 of `0x50`
+are set (*guess*). The watchdog is modelled, with a period that doubles at each step from 0.5 s for
+2 (a *guess* but for the 0.5 s). The cache is not: a program that forgets it works there and may
+fail on the camera.
 
 **Sources.** Firmware: `0x987DC` (clock), `0x15DF4` (clock change), `0x15284` (flash divider),
 `0x9853C`, `0x9855C`, `0x987C8` and `0x64AA0` (watchdog), `0x14320`, `0x13AD8` and `0x146EC`

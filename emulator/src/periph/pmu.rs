@@ -12,17 +12,19 @@
 //!      bits 7-0, is never written
 //! 0x30-0x35 R_EXTRTC_TIME0 to 5: the counter, 48 bits, 32768 a second (0x13C44)
 //! 0x40 R_EXTRTC_INT_STATUS, 0x50 R_EXTRTC_INT_ENABLE: bit 1 alarm; bits 0 and 2 have handlers too (0x13F44): a second and
-//!      a wake-up in the maker's driver, not modelled
+//!      a wake-up in the maker's driver. The firmware enables bit 2 before it switches off with an alarm set (0x646A0);
+//!      here it lets the alarm switch the camera on, and does no more
 use crate::log::Model;
 
 const BUSY: u8 = 1 << 4;
 const ALARM: u8 = 1 << 1;
+const WAKE: u8 = 1 << 2;
 /// Counts a second: the firmware divides by 32768 (0x13D70)
 const HZ: u64 = 32768;
 const COUNTER_MASK: u64 = (1 << 48) - 1;
 
 pub struct Pmu {
-    /// GUESS: all 0 at power-on. The BootROM takes 0 in registers 2, 4, 5 and 6 as a first power-on and fills them.
+    /// GUESS: all 0 without a battery. The BootROM takes 0 in registers 2, 4, 5 and 6 as a first power-on and fills them.
     pub regs: [u8; 256],
     index: u8,
     wdata: u8,
@@ -54,6 +56,21 @@ impl Pmu {
         self.counter / HZ
     }
 
+    /// Time passes while the camera is off. Stops at an alarm that switches it on, and gives true.
+    pub fn sleep(&mut self, seconds: f64) -> bool {
+        let ticks = (seconds * HZ as f64) as u64;
+        let alarm = self.six_bytes(0x20);
+        let wakes = self.regs[0x50] & (ALARM | WAKE) == ALARM | WAKE
+            && self.counter < alarm
+            && alarm <= self.counter + ticks;
+        if wakes {
+            self.counter = alarm;
+            self.regs[0x40] |= ALARM;
+        } else {
+            self.counter = (self.counter + ticks) & COUNTER_MASK;
+        }
+        wakes
+    }
     /// Advances the counter; gives the number of whole seconds that ended.
     pub fn advance(&mut self, cycles: u64, hz: u64) -> u64 {
         self.frac += cycles * HZ;

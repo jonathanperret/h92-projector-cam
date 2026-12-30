@@ -56,7 +56,7 @@ fn home_works(m: &mut Machine) {
 }
 
 /// With the numbers of the camera's flash chip its check passes, as on the camera (seen: 128 and 1). Each press moves
-/// the selection and gives a new picture; after the sixth they come again.
+/// the selection and gives new pictures; after the sixth they come again.
 #[test]
 fn home_menu_has_six_icons() {
     let id = image::load(&image::dumps_dir().join("flash-identity.bin")).unwrap();
@@ -67,16 +67,19 @@ fn home_menu_has_six_icons() {
     m.bus.per.sys.power = 0;
     assert_eq!(m.run(60_000_000, &[], |_| ()), Stop::Limit);
     let mut seen = std::collections::HashSet::new();
-    for press in 0..12 {
-        m.bus.per.adc.button = BUTTONS.iter().position(|b| *b == 8);
-        assert_eq!(m.run(12_000_000, &[], |_| ()), Stop::Limit);
-        m.bus.per.adc.button = None;
-        assert_eq!(m.run(12_000_000, &[], |_| ()), Stop::Limit);
-        seen.insert(m.bus.screen.pixels.clone());
-        // The selected icon blinks: one more picture can show none selected
-        let expected = (press + 1).min(6);
+    for press in 1..=12 {
+        for button in [BUTTONS.iter().position(|b| *b == 8), None] {
+            m.bus.per.adc.button = button;
+            for _ in 0..10 {
+                assert_eq!(m.run(2_000_000, &[], |_| ()), Stop::Limit);
+                seen.insert(m.bus.screen.pixels.clone());
+            }
+        }
+        // The selected icon blinks: one more picture shows none selected
+        let expected = press.min(6);
         assert!((expected..=7).contains(&seen.len()), "press {press}");
     }
+    assert_eq!(seen.len(), 7);
 }
 
 /// Presses a button for a moment, and leaves the time to act on it.

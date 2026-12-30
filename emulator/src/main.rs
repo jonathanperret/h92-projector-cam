@@ -29,6 +29,8 @@ h92emu [options]
   --summary MODE     table of register accesses at the end: off, unmodelled (default), all
   --date DATE        date and time at power-on, YYYY-MM-DDTHH:MM[:SS] (default 2026-01-01T00:00)
   --power N          value of the power inputs, 0xD0000068 bits 2-0 (default 1; a guess, see README)
+  --computer         with bit 2 of --power: a computer at the other end of the USB cable, not a charger
+  --battery N        what the battery reads (default 512, full; the firmware switches off below 415)
   --press N:B:T      hold button B (its code: 2, 8, 7, 1 or 12; 9 = power) from instruction N, for T; may be repeated
   --release-power N  let go of the power key at instruction N
   --screen FILE      write the last picture sent to the display to FILE (PPM)
@@ -75,6 +77,7 @@ fn main() {
     let (mut log, mut summary) = ("new".to_string(), "unmodelled".to_string());
     let mut power = 1;
     let mut clock = 0;
+    let (mut computer, mut battery) = (false, None);
     let mut dumps = vec![];
     let (mut save, mut save_card) = (None, None);
     let mut presses = vec![];
@@ -111,6 +114,8 @@ fn main() {
             "--log" => log = val(),
             "--summary" => summary = val(),
             "--power" => power = hex(&val()) & 7,
+            "--computer" => computer = true,
+            "--battery" => battery = Some(count(&val()) as u32),
             "--date" => {
                 clock = rtc::parse_date(&val())
                     .and_then(rtc::counter_seconds)
@@ -185,6 +190,10 @@ fn main() {
     m.bus.scene = scene;
     m.bus.per.uart.echo = true;
     m.bus.per.sys.power = power;
+    m.bus.per.usb.computer = computer;
+    if let Some(v) = battery {
+        m.bus.per.adc.battery = v;
+    }
     m.bus.per.pmu.set_seconds(clock);
     m.bus.log.live = log != "off";
     m.bus.log.all = log == "all";
@@ -428,6 +437,8 @@ fn describe(s: &Stop) -> String {
             format!("instruction 0x{op:08x} at 0x{a:08x}, whose result is not defined")
         }
         Stop::DeadLoop(a) => format!("endless loop at 0x{a:08x} with interrupts masked"),
+        Stop::Off => "the firmware switched the camera off".into(),
+        Stop::Reset => "the watchdog restarts the chip".into(),
     }
 }
 

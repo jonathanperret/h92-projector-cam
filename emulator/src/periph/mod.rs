@@ -107,13 +107,26 @@ impl Peripherals {
         self.latch.get(&a).copied().unwrap_or(0)
     }
 
+    /// Sound samples a second, as timer 4 is set now
+    pub fn sound_rate(&self) -> Option<u64> {
+        let hz = self.timer.rate(dac::TIMER, self.sys.cpu_hz())?;
+        Some(hz / dac::OVERFLOWS)
+    }
+
+    /// The part of full loudness that the volume leaves. GUESS: in proportion to the register.
+    pub fn volume(&self) -> f32 {
+        (self.latched(dac::VOLUME) & 63) as f32 / 63.0
+    }
+
     /// Advance the timers to instruction number `step`.
     pub fn tick(&mut self, step: u64) {
         let cycles = (step - self.last_step) * CYCLES_PER_INSTRUCTION;
         self.last_step = step;
+        self.sys.advance(cycles);
         self.timer.advance(cycles, self.sys.cpu_hz());
         self.rtc
             .advance(self.pmu.advance(cycles, self.sys.cpu_hz()));
+        self.usb.advance(cycles, self.sys.cpu_hz());
         if self.display.advance(cycles, self.sys.cpu_hz()) {
             self.intc.edge(0);
         }
@@ -127,9 +140,9 @@ impl Peripherals {
         if let Some(ch) = self.mic.advance(cycles, self.latched(mic::PACE)) {
             self.dma.buffer_done(ch);
         }
-        let samples = self.timer.overflows(dac::TIMER);
-        if samples > 0 {
-            if let Some(ch) = self.dac.advance(samples) {
+        let overflows = self.timer.overflows(dac::TIMER);
+        if overflows > 0 {
+            if let Some(ch) = self.dac.advance(overflows) {
                 self.dma.buffer_done(ch);
             }
         }
@@ -302,6 +315,9 @@ impl Peripherals {
         }
         if self.cdsp.pending() {
             p |= 1 << 0x2c;
+        }
+        if self.usb.pending() {
+            p |= 1 << 0x35;
         }
         if self.adc.pending() {
             p |= 1 << 0x3d;

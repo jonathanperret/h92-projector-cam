@@ -8,6 +8,8 @@ use std::cell::RefCell;
 
 /// The power key's code in the firmware; it has its own input
 const POWER_KEY: u32 = 9;
+/// The power input for the cable
+const CABLE: u32 = 1 << 2;
 /// How long the power key stays down when the camera is switched on, in seconds of the camera
 const POWER_ON_PRESS: f64 = 1.0;
 /// Log text kept if the page does not collect it
@@ -21,11 +23,16 @@ struct Web {
     files: Vec<(String, Vec<u8>)>,
     card: Option<Vec<u8>>,
     scene: Scene,
+    /// From the first power-on; it stays while the camera is off, for its flash, card and clock
     machine: Option<Machine>,
     /// Seconds since power-on, at the camera's speed
     seconds: f64,
     power_key: bool,
-    /// Local date and time at the next power-on, in seconds since 1970
+    /// The power key is held down until then, whatever the page says
+    pressed_until: f64,
+    /// Bits of the power inputs besides the key
+    cable: u32,
+    /// Local date and time at the first power-on, in seconds since 1970
     clock: Option<f64>,
     /// Results for the page to read
     log: String,
@@ -40,22 +47,27 @@ fn with<T>(f: impl FnOnce(&mut Web) -> T) -> T {
 }
 
 impl Web {
-    /// Switched off: what the camera wrote to its flash and card stays.
-    fn power_off(&mut self) {
-        if let Some(m) = self.machine.take() {
-            self.flash = m.bus.per.flash.data;
-            self.card = m.bus.per.sdc.card.map(|c| c.data);
+    /// `key`: switched on by the power key; if not, by an alarm or by the cable.
+    fn power_on(&mut self, key: bool) -> Result<(), String> {
+        match &mut self.machine {
+            Some(m) => m.restart(),
+            None => self.machine = Some(self.first_start()?),
         }
+        self.seconds = 0.0;
+        self.pressed_until = if key { POWER_ON_PRESS } else { 0.0 };
+        Ok(())
     }
 
-    fn power_on(&mut self) -> Result<(), String> {
-        self.power_off();
+    fn first_start(&mut self) -> Result<Machine, String> {
         if self.rom.len() != h92emu::image::ROM_SIZE
             || self.flash.len() != h92emu::image::FLASH_SIZE
         {
             return Err("the BootROM or the flash dump is missing, or has another size".into());
         }
-        let mut m = Machine::from_reset(self.rom.clone(), std::mem::take(&mut self.flash));
+        let mut m = Machine::from_reset(
+            std::mem::take(&mut self.rom),
+            std::mem::take(&mut self.flash),
+        );
         if !self.identity.is_empty() {
             m.bus.per.flash.set_identity(&self.identity)?;
         }
@@ -68,10 +80,14 @@ impl Web {
         }
         m.bus.per.sdc.card = self.card.take().map(Card::new);
         m.bus.scene = self.scene.clone();
-        self.machine = Some(m);
-        self.seconds = 0.0;
-        self.power_key = false;
-        Ok(())
+        Ok(m)
+    }
+
+    fn set_card(&mut self, card: Option<Vec<u8>>) {
+        match &mut self.machine {
+            Some(m) => m.bus.per.sdc.card = card.map(Card::new),
+            None => self.card = card,
+        }
     }
 
     /// Runs for `time` seconds of the camera.
@@ -79,7 +95,8 @@ impl Web {
         let end = self.seconds + time;
         let m = self.machine.as_mut()?;
         while self.seconds < end {
-            m.bus.per.sys.power = (self.power_key || self.seconds < POWER_ON_PRESS) as u32;
+            let key = self.power_key || self.seconds < self.pressed_until;
+            m.bus.per.sys.power = key as u32 | self.cable;
             let hz = m.bus.per.sys.cpu_hz() as f64;
             let before = m.cpu.steps;
             let log = &mut self.log;
@@ -89,8 +106,10 @@ impl Web {
                 }
             });
             self.seconds += ((m.cpu.steps - before) * CYCLES_PER_INSTRUCTION) as f64 / hz;
-            if stop != Stop::Limit {
-                return Some(stop);
+            match stop {
+                Stop::Limit => {}
+                Stop::Reset => m.restart(),
+                _ => return Some(stop),
             }
         }
         if self.log.len() > LOG_KEPT {
@@ -136,24 +155,21 @@ pub unsafe extern "C" fn h92_card_file(name: *mut u8, name_len: usize, p: *mut u
     with(|w| w.files.push((name, d)))
 }
 
-/// Switches off, then puts in a freshly formatted card with the files given. 0 when done; the log says why not.
+/// Puts in a freshly formatted card with the files given: a camera that is on must be switched on again. 0 when done;
+/// the log says why not.
 #[no_mangle]
 pub extern "C" fn h92_card_new() -> u32 {
     with(|w| {
-        w.power_off();
         let files = std::mem::take(&mut w.files);
-        let r = cardimage::with_files(&files).map(|c| w.card = Some(c));
+        let r = cardimage::with_files(&files).map(|c| w.set_card(Some(c)));
         report(w, r)
     })
 }
 
-/// Switches off, then takes the card out.
+/// Takes the card out, as `h92_card_new` puts one in.
 #[no_mangle]
 pub extern "C" fn h92_card_none() {
-    with(|w| {
-        w.power_off();
-        w.card = None;
-    })
+    with(|w| w.set_card(None))
 }
 
 /// What the image sensor sees from now on: a picture of 4 bytes per pixel (R, G, B, not used), or with a width of 0
@@ -192,34 +208,49 @@ fn report(w: &mut Web, r: Result<(), String>) -> u32 {
     r.is_err() as u32
 }
 
-/// Sets the date and time for the next power-on: local time, in seconds since 1970.
+/// Sets the date and time for the first power-on: local time, in seconds since 1970. From then on the camera keeps it.
 #[no_mangle]
 pub extern "C" fn h92_clock(local: f64) {
     with(|w| w.clock = Some(local))
 }
 
-/// 0 when done; the log says why not.
+/// `key` 1: as by the power key, held for a second; 0: as by the cable. 0 when done; the log says why not.
 #[no_mangle]
-pub extern "C" fn h92_power_on() -> u32 {
+pub extern "C" fn h92_power_on(key: u32) -> u32 {
     with(|w| {
-        let r = w.power_on();
+        let r = w.power_on(key != 0);
         report(w, r)
     })
 }
 
+/// Lets `time` seconds pass for a camera that is off. 1 when an alarm has switched it on.
 #[no_mangle]
-pub extern "C" fn h92_power_off() {
-    with(Web::power_off)
+pub extern "C" fn h92_sleep(time: f64) -> u32 {
+    with(|w| {
+        let alarm = |m: &mut Machine| m.bus.per.pmu.sleep(time);
+        (w.machine.as_mut().is_some_and(alarm) && w.power_on(false).is_ok()) as u32
+    })
 }
 
-/// Runs for `time` seconds of the camera. 0 when it can go on; the log says why not.
+/// Runs for `time` seconds of the camera. 0 when it can go on, 2 when it has switched itself off, 1 when it has
+/// stopped; the log says why.
 #[no_mangle]
 pub extern "C" fn h92_run(time: f64) -> u32 {
+    with(|w| match w.run(time) {
+        None => 0,
+        Some(Stop::Off) => 2,
+        Some(s) => report(w, Err(format!("stopped: {s:x?}"))),
+    })
+}
+
+/// What is in the USB socket: 0 nothing, 1 a charger, 2 a computer.
+#[no_mangle]
+pub extern "C" fn h92_cable(kind: u32) {
     with(|w| {
-        let r = w
-            .run(time)
-            .map_or(Ok(()), |s| Err(format!("stopped: {s:x?}")));
-        report(w, r)
+        w.cable = if kind == 0 { 0 } else { CABLE };
+        if let Some(m) = &mut w.machine {
+            m.bus.per.usb.computer = kind == 2;
+        }
     })
 }
 
@@ -245,6 +276,15 @@ pub extern "C" fn h92_button(code: u32, down: u32) {
                 *held = None;
             }
         }
+    })
+}
+
+/// Samples a second of the sound that `h92_get` gives
+#[no_mangle]
+pub extern "C" fn h92_sound_rate() -> u32 {
+    with(|w| {
+        let m = w.machine.as_ref();
+        m.and_then(|m| m.bus.per.sound_rate()).unwrap_or(0) as u32
     })
 }
 
@@ -279,7 +319,9 @@ pub extern "C" fn h92_get(what: u32) -> *const u8 {
             w.picture.as_ptr()
         }
         (2, Some(m)) => {
-            w.sound = m.bus.per.dac.samples.drain(..).collect();
+            let volume = m.bus.per.volume();
+            let samples = m.bus.per.dac.samples.drain(..);
+            w.sound = samples.map(|s| (s as f32 * volume) as i16).collect();
             w.sound.as_ptr().cast()
         }
         (3, Some(m)) => match &m.bus.per.sdc.card {

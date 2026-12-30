@@ -1,7 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const worker = new Worker("worker.js", { type: "module" });
 const panels = ["screen", "projection"].map((id) => $(id).getContext("2d"));   // both get the same pictures
-const RATE = 32000;   // samples per second: 144 MHz / 2 / (0x10000 - 0xF736), timer 4 as the firmware sets it
 let on = false, audio = null, playAt = 0;
 
 const say = (text) => { $("state").textContent = text; };
@@ -38,7 +37,8 @@ const show = {
   seconds: (m) => say(`On for ${m.seconds.toFixed(1)} s · ${Math.round(m.speed * 100)}% of the camera's speed`),
   sound(m) {
     if (!sounding()) return;   // dropped, so that the sound does not lag later
-    const s = new Int16Array(m.sound.buffer), b = audio.createBuffer(1, s.length, RATE), to = b.getChannelData(0);
+    const rate = Math.min(Math.max(m.rate, 8000), 96000);   // what every browser takes
+    const s = new Int16Array(m.sound.buffer), b = audio.createBuffer(1, s.length, rate), to = b.getChannelData(0);
     for (let i = 0; i < s.length; i++) to[i] = s[i] / 32768;
     const from = audio.createBufferSource();
     from.buffer = b;
@@ -122,12 +122,16 @@ for (const type of ["pointerdown", "pointerup", "click", "keydown"]) {
 try { $("sound").checked = localStorage.getItem("sound") !== "off"; } catch { /* on */ }
 setSound();
 
+$("cable").onchange = (e) => worker.postMessage({ cable: Number(e.target.value) });
+
 $("card-empty").onclick = () => { $("card").textContent = "Empty card"; worker.postMessage({ card: [] }); };
 $("card-none").onclick = () => { $("card").textContent = "No card"; worker.postMessage({ card: null }); };
 $("card-save").onclick = () => worker.postMessage({ save: true });
 $("card-files").onclick = () => $("files").click();
+// My music looks in one folder only
+const cardPath = (name) => /\.mp3$/i.test(name) ? `MP3/${name}` : name;
 $("files").onchange = async (e) => {
-  const card = await Promise.all([...e.target.files].map(async (f) => ({ name: f.name, data: await f.arrayBuffer() })));
+  const card = await Promise.all([...e.target.files].map(async (f) => ({ name: cardPath(f.name), data: await f.arrayBuffer() })));
   e.target.value = "";
   if (!card.length) return;
   $("card").textContent = `Card with ${card.map((f) => f.name).join(", ")}`;
