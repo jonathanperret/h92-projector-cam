@@ -180,10 +180,17 @@ This is a view from the front, with the lens towards you.
 
 1. Push the camera into its slot at the front of the upper shell, lens forward and cable inwards. It
    must not turn or lean.
-2. Lower the upper shell onto the other. Fold the camera's cable inside without a sharp crease, and
-   keep every wire out of the seam and clear of the fan. The two button boards stay out at the rear.
-3. Press the shells together until the clips meet all round. If a gap stays, open and look for a wire:
-   do not force it.
+2. Lower the upper shell onto the other, watching the **two flat cables**. A pinch or a sharp crease
+   can break them:
+   - **Camera sensor**: it runs from the camera, over the battery, and down between the tray and the
+     shell on the battery side. Its slack folds in a loose loop above the battery, not across the edge
+     of the shell.
+   - **Main screen**: it stands up beside the fan on the USB side, close to the seam. Tuck it inwards,
+     clear of the fan's blades.
+
+   Keep the battery's and the fan's wires out of the seam too. The button boards stay out at the rear.
+3. Press the shells together until the clips meet all round. If a gap stays, open and look for a cable:
+   do not force it. Then try the camera's picture and the main screen again.
 ![The shells together, from the USB side](../photos/reassembly/9-shells.jpg)
 
 4. Check that a USB-C plug goes into its slot, and that the main screen and both button boards are
