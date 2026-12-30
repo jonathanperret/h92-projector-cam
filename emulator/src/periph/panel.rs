@@ -8,6 +8,10 @@
 //! seen on the camera. GUESS: the state at power-on (asleep, off, not inverted, whole window, not 16 bits a pixel), and
 //! that a panel asleep or off is black.
 //!
+//! The stock firmware's table sent again to a panel that has had it leaves the colours inverted, until 0x20 (seen). Which
+//! of its commands does that is not known, so only the whole table does it here, known by its commands in their order,
+//! whatever their data. GUESS: it is as good as new after 0x01, or a reset of the chip.
+//!
 //! Not modelled: the voltages and the gamma curves of the other commands, the time that a command takes (the stock
 //! firmware waits 200 ms after 0x11 and 10 ms after 0x29), pixels sent through the pins.
 
@@ -16,6 +20,12 @@ const WRITE: u8 = 0x2c;
 /// Columns 0 to 239 and rows 0 to 319, as the parameters of 0x2A and 0x2B
 const WHOLE: [u8; 8] = [0, 0, 0, 239, 0, 0, 1, 63];
 const SIXTEEN_BITS: u8 = 0x55;
+
+/// The commands of the stock firmware's table (read, 0xB1FB2)
+const TABLE: [u8; 31] = [
+    0xfd, 0x61, 0x62, 0x65, 0x66, 0x67, 0x68, 0xb1, 0xb4, 0xb5, 0xb6, 0xe6, 0xe7, 0xe8, 0xec, 0xdf,
+    0xe0, 0xe3, 0xe1, 0xe4, 0xe2, 0xe5, 0xf6, 0xf1, 0xfd, 0x3a, 0x35, 0x36, 0x11, 0x29, 0x2c,
+];
 
 /// Bits of port B
 const DATA: u32 = 1 << 1;
@@ -53,6 +63,9 @@ pub struct Panel {
     asleep: bool,
     on: bool,
     inverted: bool,
+    /// How many commands of `TABLE` have just come, and whether all of it came before
+    in_table: usize,
+    set_up: bool,
     /// What is shown may have changed, for the bus to collect
     pub changed: bool,
 }
@@ -72,6 +85,8 @@ impl Default for Panel {
             asleep: true,
             on: false,
             inverted: false,
+            in_table: 0,
+            set_up: false,
             changed: false,
         }
     }
@@ -110,6 +125,15 @@ impl Panel {
             0x28 => self.on = false,
             0x29 => self.on = true,
             _ => {}
+        }
+        self.in_table = if command == TABLE[self.in_table] {
+            self.in_table + 1
+        } else {
+            (command == TABLE[0]) as usize
+        };
+        if self.in_table == TABLE.len() {
+            self.inverted |= self.set_up;
+            (self.in_table, self.set_up) = (0, true);
         }
     }
     fn parameter(&mut self, v: u8) {
@@ -193,6 +217,35 @@ mod tests {
             send(&mut p, false, c, true);
             assert_eq!(p.shows(), shows, "{c:#x}");
         }
+    }
+
+    #[test]
+    fn table_sent_again() {
+        let mut p = Panel::default();
+        let table = |p: &mut Panel, commands: &[u8]| {
+            for c in commands {
+                send(p, false, *c, true);
+                if *c == 0x3a {
+                    send(p, true, 0x55, true);
+                }
+            }
+        };
+        table(&mut p, &TABLE);
+        assert_eq!((p.trouble(), p.shows()), (None, Some(false)));
+        // Not the whole table
+        table(&mut p, &TABLE[1..]);
+        assert_eq!(p.shows(), Some(false));
+        for _ in 0..2 {
+            table(&mut p, &TABLE);
+            assert_eq!((p.trouble(), p.shows()), (None, Some(true)));
+        }
+        table(&mut p, &[0x20]);
+        assert!(p.trouble().is_some());
+        table(&mut p, &[0x2c]);
+        assert_eq!((p.trouble(), p.shows()), (None, Some(false)));
+        table(&mut p, &[0x01]);
+        table(&mut p, &TABLE);
+        assert_eq!(p.shows(), Some(false));
     }
 
     #[test]
