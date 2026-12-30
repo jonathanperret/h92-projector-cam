@@ -241,6 +241,9 @@ fn button_sound() {
 #[test]
 fn watchdog() {
     let mut s = sysctl::SysCtl::default();
+    // The two keys, without which the control does not change
+    s.write(0x88, 0xa12b);
+    s.write(0x8c, 0x2495);
     s.write(0x28, 0x8002);
     let half = s.cpu_hz() / 2;
     s.advance(half);

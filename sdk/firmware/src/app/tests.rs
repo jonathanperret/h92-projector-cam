@@ -167,6 +167,8 @@ impl Speaker for Loud {
 }
 
 struct Fake {
+    /// While it films, and when it ends
+    film_fails: (bool, bool),
     now: Micros,
     event: Option<Event>,
     raw: u16,
@@ -270,10 +272,16 @@ impl Recorder for Fake {
     fn roll(&mut self) -> Result<u32, FileError> {
         let (_, since) = self.film.as_ref().unwrap();
         self.files.free -= (1 << 20) / 100;
+        if self.film_fails.0 {
+            return Err(FileError::Failed);
+        }
         Ok((self.now - *since).as_millis() as u32)
     }
     fn stop(&mut self) -> Result<(), FileError> {
         let (path, since) = self.film.take().unwrap();
+        if self.film_fails.1 {
+            return Err(FileError::Failed);
+        }
         let length = (self.now - since).as_millis();
         self.files.write(&path, format!("{length} ms").as_bytes())
     }
@@ -293,6 +301,7 @@ impl Test {
             frame: Box::new(Frame([0; WIDTH * HEIGHT])),
             pictures: 0,
             light: true,
+            film_fails: (false, false),
             projector: true,
             tones: vec![],
             volume: 99,
@@ -802,6 +811,26 @@ fn a_full_card_ends_a_video_and_keeps_it() {
         (words, videos(&t).len()),
         (Some(Settings::default().texts().card_full), 1)
     );
+}
+#[test]
+fn a_video_that_breaks_off_is_not_one_that_is_lost() {
+    let texts = Settings::default().texts();
+    for (fails, says, kept) in [
+        ((true, false), texts.video_fails, 1),
+        ((true, true), texts.video_lost, 0),
+        ((false, true), texts.video_lost, 0),
+    ] {
+        let mut t = video(0);
+        t.press(&PHOTO);
+        t.run(1000);
+        t.b.film_fails = fails;
+        t.run(20);
+        if !fails.0 {
+            t.press(&PHOTO);
+        }
+        let long = videos(&t).iter().filter(|v| v.1 > 900).count();
+        assert_eq!((t.app.words.map(|w| w.0), long), (Some(says), kept));
+    }
 }
 /// 3 minutes a piece, 180 MiB; room for three: it deletes its own pieces, and not what was there.
 #[test]

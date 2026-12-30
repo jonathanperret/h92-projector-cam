@@ -175,9 +175,11 @@ later.
 ## [DMA](../docs/hardware/soc/dma.md)
 
 Channels 0 to 3 are modelled. A transfer completes at once, but for sound; sprite copies are not
-modelled yet, and are done as plain ones. For the next buffer of an enabled channel, the stock
-firmware writes source, destination and count, in this order (*read*); that the count starts it is a
-*guess*.
+modelled yet, and are done as plain ones. A channel stays enabled after a transfer with the card,
+and writing its count then starts it at once, as
+[on the camera](../docs/hardware/soc/dma.md#channel-left-enabled-after-a-transfer). A write to the
+card on a channel left enabled by a read goes wrong in one of the ways listed there: see
+[memory card](#memory-card).
 
 ## [ADC](../docs/hardware/soc/adc.md)
 
@@ -209,8 +211,9 @@ writes zeros, as the camera does.
 The controller is modelled, with an SDHC card; commands take no time, but for one without a
 response: 48 card clocks for the command, and the 64 that the SD specification allows a card to
 begin its response. The emulator skips that time without running the polling loop. The command of a
-write takes 300 clocks (a *guess*), with bit 0 at 0: data that the DMA writes before that, after a
-read, reach the card as described there.
+write takes 112 card clocks, with bit 0 of the status at 1. Of the results of a write whose DMA
+channel is still set for a read, only the first is modelled, 8 zero words and then the data one word
+late, and it always occurs.
 
 ## [USB](../docs/hardware/soc/usb.md)
 

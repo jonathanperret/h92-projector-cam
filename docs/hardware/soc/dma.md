@@ -48,6 +48,25 @@ those of the SDRAM at `0x20000000`. **Mind the [cache](clocks-power.md#cache)**.
 
 **Example:** [dma](../examples.md#dma-a-copy-and-the-cache).
 
+## Channel left enabled after a transfer
+
+After a transfer with the card, bit 0 of `R_DMA0_CTRL` (+0x0), the start bit, is still 1: the
+register reads `0x2698D` after a read, with `R_DMA0_TX_COUNT` (+0xC) at 0 (*seen*). **Writing
+`R_DMA0_TX_COUNT` then starts the channel at once**, with the settings still in `R_DMA0_CTRL`
+(*seen*). A stream continues this way, but a transfer in the other direction goes wrong. For a write
+to the card after a read, with `0x2654D` written to `R_DMA0_CTRL` last:
+
+| CPU cycles between the writes to `R_DMA0_TX_COUNT` and to `R_DMA0_CTRL` | Result (*seen*) |
+|---|---|
+| 200 to 6400 | The whole count is transferred with the settings of the read, the destination address incrementing from `0xC0260000` to `0xC0260200`. The card receives no block |
+| About 100 | Part of the count is transferred, then the channel stays busy forever |
+| 0 to 3 instructions | In most cases one burst of 8 words is corrupted: the card receives 8 zero words, but the source address has advanced by fewer than 8 words, so the data after them are late. One instruction more or less changes the result, and so does the address of the code in memory |
+
+**Write `0x200`, the reset bit, to `R_DMA0_CTRL` before the other registers.** This write sets
+`R_DMA0_CTRL` to 0 and leaves the source, the destination and the timeout unchanged (*seen*). With
+it, 900 of 900 writes were right, whatever the delay before the write to `R_DMA0_CTRL` (*seen*). The
+stock firmware resets a channel in this way when it allocates it and when it frees it (*read*).
+
 ## Copy a sprite
 
 A channel can copy a small image into a larger one, and skip the pixels of one colour
@@ -78,4 +97,5 @@ the *Generalplus SDK*'s chips have these eight, the datasheet knows four in all.
 channel 4 does not run: no completion flag, and nothing copied (*seen*); 5 to 7 were not tried.
 
 **Sources.** Stock firmware: `0x19A40` to `0x1AA80`, with control words for the card `0x1AA80` and
-for the rest `0x1A6AC`; next buffer of a stream `0x1AE14`. BootROM: `0x2610`, `0x29AA`.
+for the rest `0x1A6AC`; next buffer of a stream `0x1AE14`; reset of a channel when allocated
+`0x19AB4`, when freed `0x19C04`. BootROM: `0x2610`, `0x29AA`.

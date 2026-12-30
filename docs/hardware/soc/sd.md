@@ -78,23 +78,27 @@ requested is at most 50 MHz, which gives divisor 1, 36 MHz; if that fails 25 MHz
 **To write blocks:** the same with `0x1719` (`0x1318`) and DMA control `0x2654D`. The stock firmware
 waits for the card to finish before its next command, not after the transfer.
 
-**Do not start the DMA of a write too early**: no error is reported. When it starts before the
-controller has begun the command, a write that comes right after a read puts 8 zero words on the
-card first, then the data from word 7 on (*seen*, 1-bit bus, 36 MHz). The whole transfer, over all
-its blocks, is one word late, and its last word is missing. Eight words are one burst of the DMA. A
-write of one block after a write is not affected (*seen*); why is not known.
+**Reset the DMA channel before a write that follows a read**, by writing `0x200` to its control
+register before its other registers ([why](dma.md#channel-left-enabled-after-a-transfer)). Without
+the reset, the write goes wrong and no error is reported: the controller computes the CRC of
+whatever words it receives. *Seen*, 1-bit bus, 36 MHz:
 
-Bit 0 of `R_SDC_STATUS` can still be 0 just after the command (*inferred*), so it does not tell that
-the controller is ready. For a write:
+- the card receives 8 zero words, then the data one word late over all the blocks, and the last word
+  is missing; other shifts occur too;
+- in a write of multiple blocks, the last block keeps its old contents and the others are right: the
+  controller received too few words;
+- the DMA never completes.
 
-- wait for bit 2 itself, and disable interrupts between the command and the start of the DMA;
-- keep the card's clock running for 128 cycles after bit 8: "transmit buffer ready" does not say
-  that the last two words, the CRC and the card's CRC status response (89 clocks) are over
-  (*inferred*);
-- poll the card with command 13 until it is in its state 4 and ready for data.
+With the reset, 6640 of 6640 writes were right, where 6900 of 6900 were wrong without it (*seen*).
 
-With these three, 1334 writes of 1 to 1024 blocks were right (*seen*). The first is the likely cure
-(*inferred*); they were not tried one by one.
+**Timing of a write:**
+
+- After the command, bit 0 of `R_SDC_STATUS` is 1 within 200 CPU cycles, bit 6 is set after some 380
+  and bit 2 after some 450, at 144 MHz with the card at 36 MHz (*seen*).
+- When bit 8 is set at the end, the last two words, the CRC and the card's CRC status response are
+  not over yet (*inferred*): keep the card's clock running for 128 cycles more. The CRC and the
+  response take 89 of them.
+- The card is ready for the next command when command 13 reports its state 4 and ready for data.
 
 **Without a card** the stock firmware looks for one every 1.5 s, and for 1.4 s of them repeats
 command 1, with timeouts of 0.4 s and then 1 s (*read*, *run*). It polls the status meanwhile, so

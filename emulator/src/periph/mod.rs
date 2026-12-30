@@ -293,7 +293,7 @@ impl Peripherals {
                         _ => Dma { dst: End::Sdc, ..d },
                     };
                     self.dma_request.push(d);
-                    self.dma.done(ch);
+                    self.sdc.late = self.dma.card_done(ch);
                 }
                 Some(dma::Start::Peripheral(_, d)) if matches!(d.src, End::Memory(mic::DATA)) => {
                     if let End::Memory(to) = d.dst {

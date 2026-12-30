@@ -7,8 +7,12 @@
 //! +0x1F4 request number, 4 bits per channel; +0x1F8 bits 11-8 its fifth bit
 //! +0x1FC bit n = channel n done, bit n+4 = failed (write 1 to clear). IRQ 0x38.
 //!
-//! Transfers are done at once.
+//! Transfers are done at once. After one with the card the channel stays on, with its count at 0, until the control is
+//! written again (seen on the camera).
 use crate::log::Model;
+
+const FROM_PERIPHERAL: u32 = 1 << 11;
+const SDC_DATA_OUT: u32 = 0xC026_0000;
 
 /// One side of a transfer: memory at an address, or a peripheral.
 #[derive(Clone, Copy, Debug)]
@@ -39,6 +43,8 @@ struct Channel {
     dst: u32,
     count: u32,
     active: bool,
+    /// Its count was written while it was still on from a read of the card, for a write to it
+    stray: bool,
 }
 
 #[derive(Default)]
@@ -85,18 +91,21 @@ impl DmaCtl {
                     0 => {
                         c.ctrl = v;
                         if v & 1 << 9 != 0 {
-                            *c = Channel::default();
+                            // The addresses stay (seen)
+                            (c.ctrl, c.stray) = (0, false);
                         }
-                        c.active = v & 1 != 0;
+                        c.active = c.ctrl & 1 != 0 && c.count > 0;
                     }
                     4 => c.src = v,
                     8 => c.dst = v,
                     0xc => {
                         c.count = v;
-                        // GUESS: a double-buffered channel, left enabled by the interrupt handler (0x19E2C), goes on
-                        // with the next buffer when it is given its length, which comes after the two addresses
-                        // (read, 0x1AECC to 0x1AEEC)
-                        c.active |= c.ctrl & 1 != 0;
+                        // A channel that is still on starts at once, as its old control says (seen with the card).
+                        // The stock firmware uses it for double buffers, left on by the interrupt handler (0x19E2C):
+                        // the length comes after the two addresses (read, 0x1AECC to 0x1AEEC)
+                        let on = c.ctrl & 1 != 0;
+                        c.stray = on && c.ctrl & FROM_PERIPHERAL != 0 && c.dst == SDC_DATA_OUT;
+                        c.active |= on && !c.stray;
                     }
                     _ => return Model::Unmodelled,
                 }
@@ -135,6 +144,13 @@ impl DmaCtl {
     pub fn buffer_done(&mut self, n: usize) {
         self.status |= 1 << n;
     }
+    /// A transfer with the card is over; the channel stays on. Whether it began before the control for it was written.
+    pub fn card_done(&mut self, n: usize) -> bool {
+        let c = &mut self.ch[n];
+        (c.active, c.count) = (false, 0);
+        self.status |= 1 << n;
+        std::mem::take(&mut c.stray)
+    }
     pub fn done(&mut self, n: usize) {
         self.ch[n].active = false;
         self.ch[n].ctrl &= !1;
@@ -142,5 +158,42 @@ impl DmaCtl {
     }
     pub fn pending(&self) -> bool {
         self.status & 15 != 0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const READ: u32 = 0x2698D;
+    const WRITE: u32 = 0x2654D;
+
+    /// A write to the card after a read; whether it began in the read's direction
+    fn write_after_read(reset: bool) -> bool {
+        let mut d = DmaCtl::default();
+        for (o, v) in [
+            (4, SDC_DATA_OUT + 4),
+            (8, 0x2000_0000),
+            (0xC, 128),
+            (0, READ),
+        ] {
+            d.write(o, v);
+        }
+        assert!(d.ready(0).is_some() && !d.card_done(0));
+        // On still, with nothing left to do (seen)
+        assert_eq!((d.ch[0].ctrl, d.ch[0].count, d.status), (READ, 0, 1));
+        assert!(d.ready(0).is_none());
+        if reset {
+            d.write(0, 0x200);
+        }
+        for (o, v) in [(4, 0x2000_0000), (8, SDC_DATA_OUT), (0xC, 128), (0, WRITE)] {
+            d.write(o, v);
+        }
+        assert!(d.ready(0).is_some());
+        d.card_done(0)
+    }
+    #[test]
+    fn a_channel_left_on() {
+        assert!(write_after_read(false));
+        assert!(!write_after_read(true));
     }
 }
