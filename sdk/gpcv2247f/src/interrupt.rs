@@ -68,6 +68,15 @@ pub fn ignore(irq: Irq) {
     })
 }
 
+/// Masks every line, and the controller itself: before another program starts.
+pub fn mask_all() {
+    R_INT_GMASK.write(1);
+    R_INT_IRQMASK.write(!0);
+    IRQMASK_LOW.write(!0);
+    // The external lines off, their flags cleared
+    R_INT_KECON.write(0x1C0);
+}
+
 /// Masks every line and lets the controller work. Once, at start.
 pub fn reset_controller() {
     R_INT_GMASK.write(1);

@@ -1,12 +1,12 @@
 //! From the first instruction to the app's `main`; exceptions; panics; the heap.
-use crate::H92;
+use crate::{exec, H92};
 use core::arch::global_asm;
 use core::cell::Cell;
 use core::fmt::Write;
 use core::panic::PanicInfo;
 use critical_section::Mutex;
 use embedded_alloc::LlffHeap;
-use gpcv2247f::{cache, clock, dac, dma, interrupt, mem, regs, system, time, Peripherals};
+use gpcv2247f::{cache, clock, dac, dma, interrupt, regs, system, time, Peripherals};
 
 // The image starts here: from the BootROM, or from the loader with the stock firmware's settings still in the chip.
 global_asm!(
@@ -117,7 +117,9 @@ static HEAP: LlffHeap = LlffHeap::empty();
 
 extern "C" {
     static mut __heap_start: u8;
-    static mut __heap_end: u8;
+    static __image_end: u8;
+    #[allow(improper_ctypes)] // Rust on both sides
+    static H92_IS_HOME: bool;
     /// Defined by [`entry!`](crate::entry)
     #[allow(improper_ctypes)] // Rust on both sides
     fn h92_main(h: H92);
@@ -147,11 +149,11 @@ extern "C" fn start() -> ! {
     regs::gpio::R_FUNPOS1.write(0x40_0000);
     regs::gpio::R_GPIOCTRL.write(0);
     cache::enable();
-    // SAFETY: the linker script keeps this memory for the heap; once
+    // SAFETY: from there on the memory is free, but for what `exec` keeps at its end; once
     unsafe {
         let from = core::ptr::addr_of_mut!(__heap_start) as usize;
-        let to = core::ptr::addr_of_mut!(__heap_end) as usize;
-        debug_assert!(to <= mem::SDRAM_SIZE as usize);
+        let image_end = core::ptr::addr_of!(__image_end) as u32;
+        let to = exec::begin(H92_IS_HOME, image_end, from as u32) as usize;
         HEAP.init(from, to - from);
     }
     time::start();
@@ -161,8 +163,7 @@ extern "C" fn start() -> ! {
     let h = H92::new(Peripherals::take().expect("the peripherals are taken already"));
     // SAFETY: `entry!` checks the function's type
     unsafe { h92_main(h) };
-    crate::sound::silence();
-    system::restart()
+    exec::leave()
 }
 
 /// Bytes of the heap that are free.
@@ -191,8 +192,7 @@ fn watch_power_key() {
     if restart {
         // With nothing but the battery the key's hold keeps the supply: the stock firmware starts
         lamp_off();
-        crate::sound::silence();
-        system::restart()
+        exec::leave()
     }
 }
 
@@ -200,7 +200,7 @@ fn lamp_off() {
     regs::gpio::R_IOA_O_DATA.step(2, regs::gpio::PORT_STRIDE).clear(1 << 6);
 }
 
-/// The message goes to the serial port and to the screen; a key then restarts the camera.
+/// The message goes to the serial port and to the screen; a key then ends the app.
 #[panic_handler]
 fn panic(info: &PanicInfo) -> ! {
     use embedded_graphics::mono_font::{ascii::FONT_6X13, MonoTextStyle};
@@ -218,7 +218,7 @@ fn panic(info: &PanicInfo) -> ! {
     // SAFETY: the app does not run any more
     let mut h = H92::new(unsafe { Peripherals::steal() });
     let mut text = Wrapped::default();
-    let _ = write!(text, "{info}\n\nPress a key to restart.");
+    let _ = write!(text, "{info}\n\nPress a key to leave.");
     let _ = h.screen.clear(Rgb565::CSS_DARK_RED);
     let style = MonoTextStyle::new(&FONT_6X13, Rgb565::WHITE);
     let text = core::str::from_utf8(&text.bytes[..text.len]).unwrap_or("?");
@@ -229,7 +229,7 @@ fn panic(info: &PanicInfo) -> ! {
     loop {
         system::feed_watchdog();
         if let Some(crate::keys::Event::Pressed(_)) = h.keys.poll() {
-            system::restart()
+            exec::leave()
         }
     }
 }

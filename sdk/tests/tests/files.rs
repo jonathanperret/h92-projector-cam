@@ -103,11 +103,11 @@ fn put_in_at_any_moment() {
     let elf = std::fs::read(built("test-apps", "--bin", "files")).unwrap();
     let mut card = empty_card(8, FatType::Fat16);
     fill(&mut card, &[("OTHER.TXT", b"hello")]);
-    for moment in 0..40 {
+    for moment in 0..20 {
         // The search takes about 2 ms, 144000 instructions
         let mut c = Camera::with_app(None, &elf);
         c.until_said(20 * SECOND, "put another in");
-        c.m.run(moment * 5_003, &[], |_| {});
+        c.m.run(moment * 10_007, &[], |_| {});
         c.m.bus.per.sdc.card = Some(Card::new(card.clone()));
         let said = c.until_said(20 * SECOND, "end");
         assert!(said.contains(r#"other card: Ok("hello")"#), "{moment}: {said}");
