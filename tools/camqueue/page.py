@@ -19,8 +19,8 @@ import heavy
 ME = Path(__file__).resolve()
 TURN = camqueue.turn_file()
 VERSION = str(ME.stat().st_mtime_ns)
-USB = {0x8301: 'Connected: disk mode (1b3f:8301), its card in',
-       0x2002: 'Connected: webcam mode (1b3f:2002), no card',
+USB = {0x8301: 'Connected: stock firmware, disk mode (1b3f:8301), its card in',
+       0x2002: 'Connected: stock firmware, webcam mode (1b3f:2002), no card',
        0x8006: 'Connected: BootROM download mode (1b3f:8006)'}
 seen = [0, '']
 lock = threading.Lock()
