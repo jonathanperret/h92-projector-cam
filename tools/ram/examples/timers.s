@@ -149,10 +149,12 @@ known:  mov     r3, #0x13
         ldr     r1, [r4, #2 * NEXT]
         orr     r0, r0, r1
         ldr     r2, =R_TIMEBASEA_CTRL
-        ldr     r1, [r2]
-        orr     r0, r0, r1
         ldr     r1, [r2, #4]
         orr     r0, r0, r1
+        bic     r1, r6, #3
+        cmp     r1, #0x300              @ time base A runs on the camera: only its own test needs it free
+        ldreq   r1, [r2]
+        orreq   r0, r0, r1
         tst     r0, #RUN_OR_INT
         bne     out
         ldr     r0, [r10, #IRQMASK_LOW]

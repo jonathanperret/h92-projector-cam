@@ -1863,7 +1863,6 @@ fn timers_limits() {
     let mut more = vec![
         (IRQMASK, 0x9eec_6650, 0x11),
         (0xd010_0038, 1, 0x11),
-        (TIMEBASEA_CTRL, 0x2000, 0x11),
         (TIMEBASEA_CTRL + 4, 0x4000, 0x11),
     ];
     more.extend([4, 8, 9, 12].map(|b| (IRQMASK_LOW, !(1 << b), 0x11)));
@@ -1882,6 +1881,22 @@ fn timers_limits() {
             assert_eq!(e.ask(arg)[0], *result, "{a:#x} = {v:#x}, {arg:#x}");
             assert_eq!(written(&e.m), []);
         }
+    }
+    // Time base A runs on the camera: only its own test needs it free, and nothing else touches it
+    for (arg, refused) in [
+        (0x116, false),
+        (0x200, false),
+        (0x400, false),
+        (0x303, true),
+    ] {
+        let mut e = new();
+        e.m.bus.per.write(TIMEBASEA_CTRL, 0xa002, !0, e.m.cpu.steps);
+        e.m.bus.log.entries.clear();
+        assert_eq!(e.ask(arg)[0] == 0x11, refused, "{arg:#x}");
+        assert!(
+            written(&e.m).iter().all(|w| w.0 != TIMEBASEA_CTRL),
+            "{arg:#x}"
+        );
     }
     let mut e = new();
     let cpsr = e.m.cpu.cpsr();

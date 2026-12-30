@@ -270,7 +270,7 @@ def timers(c,at):
             r=go(0x100|a<<4|b); print(f'  source B {b:2} ({SOURCE_B[b] if b<8 else "not in the SDK"}): {r[1]} counts in {ms(r[2]):.2f} ms, {r[1]/r[2] if r[2] else 0:.4f} of the clock / 256, {r[1]/(r[2]*UNIT) if r[2] else 0:.1f} a second; stood still {r[3]} times, {ms(r[4]):.3f} ms at most; control {r[5]:#x}',flush=True)
     for i,p in enumerate((0xfff0,0x1fff0,0xfffffff0)):
         r=go(0x200+i); n=r[6]&0xffff; print(f'preload {p:#x}, 4096 Hz: first count {r[1]:#x}, highest {r[2]:#x}; '+(f'went down {n} times, first to {r[3]:#x} after {ms(r[4]):.3f} ms' if n else 'never went down')+'; flag '+(f'seen after {ms(r[5]):.3f} ms' if r[5] else 'not seen')+f'; control {r[6]>>16:#x}')
-    for b,s in((1,0),(1,1),(1,2),(1,3),(0,3)):
+    for b,s in((1,0),(1,1),(1,2),(1,3)):    # B only: A runs already, started before any program of ours
         r=go(0x300|b<<4|s); print(f'time base {"AB"[b]}, setting {s} ({(8<<s) if b else 4} Hz in the SDK), control {r[6]:#x}: {r[1]} flags in {ms(r[5]):.1f} ms'+(f', the first after {ms(r[2]):.2f} ms' if r[1] else '')+(f', {(r[1]-1)/(r[3]*UNIT):.3f} Hz' if r[1]>1 and r[3] else '')+f'; {r[4]} still at 1 after being cleared',flush=True)
     assert not late,'time ran out: '+' '.join(map(hex,late))
 def irqs(c,at):    # with the owner beside the camera: a wrong guess about the interrupt controller could hang it
@@ -324,7 +324,8 @@ def extrtc(c,at):
     for first,n in REGISTERS:
         r=extrtc_ask(c,0x20000|n<<8|first); b=struct.pack('<6I',*r[1:]); one,two=b[:n],b[8:8+n]; longest=max(longest,r[5])
         regs.update({first+i:v for i,v in enumerate(two)}); before,back,after,ready=b[20:24]
-        if one!=two and first!=0x30: unlike.append(first)
+        if one!=two and first not in(0x10,0x30):    # 0x10 to 0x15 read as the counter as well
+            unlike.append(first)
         print(f'  {first:#04x}: {two.hex(" ")}'+('' if one==two else f', and {one.hex(" ")} just before')+f'; R_EXT_RTC_ADDR {before:#x}, {back:#x} during the last access ({first+n-1:#x} written), {after:#x} after; bit 0 of R_EXT_RTC_READY was {ready}',flush=True)
     print(f'longest access {longest*UNIT*1e6:.0f} us; the counter: {counter(regs):.0f} s')
     for n,(mask,v) in trimming(*f[:2]).items(): print(f'  register {n:#x}, bits {mask:#x}: {regs[n]&mask:#x}, {"as" if regs[n]&mask==v else "NOT as"} the BootROM copies them ({v:#x})')
