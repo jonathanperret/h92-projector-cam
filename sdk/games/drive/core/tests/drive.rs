@@ -7,7 +7,8 @@ use games_kit::{HEIGHT, Held, Pixels, WIDTH};
 
 fn game(seed: u32, help: u8) -> Box<Game> {
     let mut g = Box::new(Game::new(seed));
-    g.settings.help = help;
+    // At a speed that is set, without a key held
+    (g.settings.help, g.settings.pedals) = (help, false);
     g.screen = Screen::Drive;
     g
 }
@@ -411,10 +412,36 @@ fn towed() {
     assert!(g.car.surface == Surface::Road && g.car.driven > 200);
 }
 
+/// Two keys at once: faster while turning, and round a corner under power; both let go, the car rolls out.
+#[test]
+fn steers_and_accelerates() {
+    let mut g = Box::new(Game::new(1));
+    for key in [Held::OK, 0, Held::OK, 0] {
+        g.step(Held(key));
+    }
+    assert!(g.screen == Screen::Drive && g.settings.pedals);
+    g.settings.help = 0;
+    let hold = |g: &mut Game, keys: u8, steps: u32| {
+        (0..steps).for_each(|_| g.step(Held(keys)));
+        (g.car.kmh(), g.car.angle())
+    };
+    let (slow, before) = hold(&mut g, Held::UP, 64);
+    let (fast, after) = hold(&mut g, Held::UP | Held::RIGHT, 48);
+    assert!(
+        slow > 3 && fast > slow + 3 && wrap(after - before) > 2000,
+        "{slow} {fast} {before} {after}"
+    );
+    let (faster, back) = hold(&mut g, Held::UP | Held::LEFT, 96);
+    assert!(wrap(back - after) < -500, "{after} {back}");
+    let (rolling, _) = hold(&mut g, 0, 64);
+    assert!(faster > fast && rolling < faster, "{faster} {rolling}");
+}
+
 /// The menu, one key at a time: title, a setting, driving, braking to a stand, backing up only on a second press.
 #[test]
 fn keys_do_what_they_say() {
     let mut g = Box::new(Game::new(1));
+    g.settings.pedals = false;
     let press = |g: &mut Game, k: u8, steps: u32| {
         for _ in 0..steps {
             g.step(Held(k));

@@ -1,6 +1,8 @@
-//! Rocks drift in from the right. The ship steers up and down and fires by itself, faster while the check mark is held:
-//! as one key is seen at a time, that is instead of steering. Big rocks split in two. Three ships; the rocks get faster
-//! every 250 points.
+//! Rocks drift in from the right. The ship flies up and down, and fires while the check mark is held. Big rocks split in
+//! two. Three ships; the rocks get faster every 250 points.
+//!
+//! "Down" is the key below the projector's: the camera cannot see the shutter's together with the check mark. The shutter
+//! alone works too.
 //!
 //! [`Game::step`] advances by 1/64 s, [`Game::draw`] draws 320 x 240 palette indices, [`colour`] gives their colours.
 //! Positions are in 1/32 pixel.
@@ -19,21 +21,19 @@ use games_kit::{Held, Pixels};
 const BLACK: u8 = 0;
 const WHITE: u8 = 1;
 const PANEL: u8 = 2;
-const DIM: u8 = 3;
-const TEXT: u8 = 4;
-const ORANGE: u8 = 5;
-const RED: u8 = 6;
-const YELLOW: u8 = 7;
-const BLUE: u8 = 8;
+const TEXT: u8 = 3;
+const ORANGE: u8 = 4;
+const RED: u8 = 5;
+const YELLOW: u8 = 6;
+const BLUE: u8 = 7;
 /// Three, the far ones first
-const STARS: u8 = 9;
+const STARS: u8 = 8;
 /// Four kinds, two shades each
-const ROCKS: u8 = 12;
-static COLOURS: [(u8, u8, u8); 20] = [
+const ROCKS: u8 = 11;
+static COLOURS: [(u8, u8, u8); 19] = [
     (0, 0, 0),
     (255, 255, 255),
     (30, 36, 52),
-    (140, 150, 170),
     (232, 236, 242),
     (236, 110, 40),
     (232, 64, 60),
@@ -62,9 +62,8 @@ const SHIP_X: i32 = 40 * P;
 /// The room between the two bars
 const TOP: i32 = 22 * P;
 const BOTTOM: i32 = 240 * P;
-/// Steps between two shots, and with the check mark held
-const FIRE: u32 = 24;
-const FAST_FIRE: u32 = 11;
+/// Steps between two shots
+const FIRE: u32 = 12;
 const LEVEL: u32 = 250;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -233,17 +232,13 @@ impl Game {
     }
 
     fn ship(&mut self, held: Held) {
-        self.vy += 3 * (held.has(Held::DOWN) as i32 - held.has(Held::UP) as i32);
+        self.vy += 3 * (held.has(Held::DOWN | Held::LEFT) as i32 - held.has(Held::UP) as i32);
         self.vy -= self.vy / 16 + self.vy.signum();
         self.y = (self.y + self.vy).clamp(TOP + 9 * P, BOTTOM - 9 * P);
         self.safe = self.safe.saturating_sub(1);
         self.reload = self.reload.saturating_sub(1);
-        // Held, the check mark does not wait for the slow shot to be due
-        if held.has(Held::OK) {
-            self.reload = self.reload.min(FAST_FIRE);
-        }
-        if self.reload == 0 {
-            self.reload = if held.has(Held::OK) { FAST_FIRE } else { FIRE };
+        if self.reload == 0 && held.has(Held::OK) {
+            self.reload = FIRE;
             self.shots.push((SHIP_X + 12 * P, self.y));
             self.cue(Cue::Shot);
         }
@@ -432,9 +427,8 @@ impl Game {
         disc(b, 256, 56, 3, ROCKS + 1);
         disc(b, 268, 66, 4, ROCKS + 1);
         self.fonts.centred(b, "R O C K S", 160, 52, Big, ORANGE);
-        self.fonts.centred(b, "the ship fires by itself", 160, 96, Bold, DIM);
-        self.fonts.centred(b, "△ ▽ steer", 160, 122, Bold, TEXT);
-        self.fonts.centred(b, "✓ held: fire faster", 160, 142, Bold, TEXT);
+        self.fonts.centred(b, "△ up     ◁ down", 160, 106, Bold, TEXT);
+        self.fonts.centred(b, "✓ held: fire", 160, 134, Bold, TEXT);
         self.fonts.centred(b, "⏻ pause", 160, 162, Bold, TEXT);
         self.fonts.centred(b, "✓ PLAY     ⏻ LEAVE", 160, 204, Bold, YELLOW);
     }
