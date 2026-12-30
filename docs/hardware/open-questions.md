@@ -52,7 +52,7 @@ it** (queues, flags): look at its page first.
 | Is external line 0 the panel's tearing-effect output, and at what rate? | the emulator: 60 Hz, a *guess* | RAM: count its flag in `0xD0100020` for a second |
 | What does a start do while a picture is being sent? | the emulator ignores it, a *guess* | RAM: start twice, 5 ms apart, and time bit 19 of `R_PPU_IRQ_STATUS` |
 | Is the pad `TX` the chip's serial output, at 115200 bauds? | [uart](soc/uart.md) | Bench: oscilloscope on the pad at power-up |
-| Does the image processor's input alone awaken the image sensor, and which of its bits? | [board](camera/board.md#image-sensor): with the clock it does, the clock alone does not (*seen*) | RAM, after a restart without opening Camera: [sensor.s](../../tools/ram/examples/sensor.s) with argument 2 first |
+| Which bits awaken the image sensor? | [board](camera/board.md#image-sensor): `0x2900`, `0x4800` and `0x19` in three registers, together (*seen*) | RAM, after a restart without opening Camera: the same with one bit less at a time; a restart after each success |
 | Which voltage does each battery step stand for? | [keys](camera/keys.md#battery) | Bench: meter on the battery while the ADC is read, at several charges |
 | Does the red LED go out when the battery is charged? | [board](camera/board.md#connectors): the charger drives it (*inferred*) | Owner: leave the camera on its charger, switched off, until charged |
 | What is the button behind the `Reset` hole wired to? | [board](camera/board.md#connectors): it switches the camera off with USB plugged in, and the clock runs on (*seen*) | Bench: follow its traces |
