@@ -33,7 +33,9 @@ launcher, or run in the emulator:
 ```sh
 # On the camera:
 python3 doom/build.py --run --camera
-# In the emulator:
+# In the emulator's window:
+python3 doom/build.py --run --card-file doom/shareware/doom1.wad
+# In the emulator, only the picture at the end:
 python3 doom/build.py --run --card-file doom/shareware/doom1.wad --screen a.ppm --limit 700M
 ```
 

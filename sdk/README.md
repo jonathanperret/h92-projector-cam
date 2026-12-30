@@ -27,7 +27,7 @@ Needs [rustup](https://rustup.rs), which fetches the toolchain of
 
 ```sh
 cargo build --release --example hello
-cargo run --release --example hello                # in the emulator
+cargo run --release --example hello                # in the emulator, in a window
 cargo run --release --example hello -- --camera    # on the camera
 ```
 
@@ -107,16 +107,18 @@ script `link.x` with it: there is nothing to copy.
 **In the emulator**, in the app's folder:
 
 ```sh
-cargo run --release                                            # 5 seconds of the camera's time
-cargo run --release -- --screen a.ppm                          # the last picture, in a file
+cargo run --release                                            # in a window
+cargo run --release -- --screen a.ppm                          # 5 seconds, the last picture in a file
 cargo run --release -- --card-file level.bin --press 100M:1:15M  # a file on the card, a key pressed
 ```
 
+[The window](../emulator/README.md#the-window) has the camera's picture, sound and keys. On Linux it
+needs ALSA's development package; `--no-default-features` installs the emulator without the window.
 `h92emu --help` lists the options; [its README](../emulator/README.md#command-line) says more. It
 reads the dumps from Cargo's copy of the repository: after `cargo clean gc` or the like, install it
-again with `--force`. To see the app move, hear it and press its keys, open the ELF file with the
-"App…" button of the [emulator's page](https://code.jonathanperret.net/h92-projector-cam/), which
-runs in the browser and sends the file nowhere.
+again with `--force`. The "App…" button of the
+[emulator's page](https://code.jonathanperret.net/h92-projector-cam/) runs the ELF file too, in the
+browser, and sends it nowhere.
 
 **On the camera.** While an app of the SDK runs there, it takes the next one by itself:
 
