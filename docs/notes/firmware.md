@@ -208,9 +208,9 @@ When the check passes, `0xB39C4` is 1. When it fails, the camera still starts, b
 
 ### What a failed check does
 
-The result is kept at `0xB35BC`: 0 when the check passed (*read*, `0x677F0`, `0x67840`). `0x6782C`
-gives it to those who ask, for "resource" `0x5118` after a new check, for `0x5119` as it was kept.
-When it is not 0:
+The result is kept at `0xB35BC`: 0 when the check passed (*read*, `0x677F0`, `0x67840`), as on the
+camera (*seen*). `0x6782C` gives it to those who ask, for "resource" `0x5118` after a new check, for
+`0x5119` as it was kept. When it is not 0:
 
 | Where | Effect |
 |---|---|
@@ -468,8 +468,9 @@ At start it goes on only if the power key is held 0.3 s after power-on, or if th
 in register `0x50` of the power unit (*read*, `0x20298`). **The alarm therefore does not switch the
 camera on**, as far as its code shows: the start of the clocks clears `0x50` and `0x40` first
 (`0x142D4` to `0x14304`), so the camera is off again after 0.4 s (*run*). The maker's driver notes
-the wake-up in a variable before it clears them (*SDK*), which this test does not use. Not checked
-on the camera: [open questions](../hardware/open-questions.md#chip).
+the wake-up in a variable before it clears them (*SDK*), which this test does not use. On the
+camera nothing lit up at the time of an alarm left on (*seen*, 2026-12-30), as the code has it; whether
+the chip started at all is [open](../hardware/open-questions.md#chip).
 
 The watchdog is fed by the audio task (`0x6531C`, priority 1, the most urgent) at each turn of a
 loop, 50 ms apart at most (*read*, *run*). The task that answers USB commands has priority 11

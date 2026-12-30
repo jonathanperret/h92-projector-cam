@@ -12,10 +12,10 @@ it (*read*):
 | `0x1D` | 144 MHz, which the stock firmware uses (*seen*: the register reads `0x971D`, and the speed fits three slower clocks) |
 | 2 | 22.5 MHz, for a request of 48 MHz or less |
 
-Bit 15 is set on the camera, but not in what the stock firmware writes in the emulator, `0x171D`.
-All the code found that writes the register keeps the bit, and none looks at it (*read*): so the
-chip sets it, or it is 1 at reset (*inferred*). One of these writes, of the flash's divider, is made
-at full speed with no precaution (*read*, `0x15284`).
+Bit 15 is set on the camera. It can be written: at 0 for some microseconds, it read back as 0 and
+nothing else changed (*seen*). All the code found that writes the register keeps the bit, and none
+looks at it (*read*): so it is probably 1 at reset (*inferred*); its role is not known. One of these
+writes, of the flash's divider, is made at full speed with no precaution (*read*, `0x15284`).
 
 Bits 13:9 are a divider for the flash (*read*). To change the clock, the stock firmware waits until
 `R_SYSTEM_POWER_STATE` (+0x3C) is not 0, before and after (*read*). It read 2 on the camera, with
@@ -73,15 +73,19 @@ In the *SDK* these set the priority of each user of the memory, `R_MEM_M2_BUS_PR
 |---|---|---|
 | 0x0, 0x4, 0x8 | `R_RTC_SEC`, `R_RTC_MIN`, `R_RTC_HOUR` | Seconds, minutes, hours (*seen*: 01:11:41, then 01:11:46 after 5.0 s) |
 | 0x10, 0x14, 0x18 | `R_RTC_ALARM_SEC`, `_MIN`, `_HOUR` | Alarm (*SDK*); no code of the stock firmware fills them (*read*) |
-| 0x50 | `R_RTC_CTRL` | Bit 15 clock on, 9 hours, minutes and seconds on, 10 alarm, 8 periodic interrupt (*SDK*). The stock firmware writes 0, then sets 15, then 9 |
+| 0x50 | `R_RTC_CTRL` | Bit 15 clock on (*seen*: at 0 the seconds stand still), 9 hours, minutes and seconds on, 10 alarm, 8 periodic interrupt (*SDK*). With bit 9 at 0 the seconds go on all the same (*seen*). The stock firmware writes 0, then sets 15, then 9 |
 | 0x54 | `R_RTC_INT_STATUS` | Interrupt flags, write 1 to clear: bits 1, 2, 3 = a new second, minute, hour. In the *SDK* also 0 half a second, 4 day, 8 periodic, 10 alarm; the stock firmware has handlers for them, and never turns them on |
 | 0x58 | `R_RTC_INT_CTRL` | Interrupt enable, same bits; the stock firmware sets `0xE` |
-| 0x5C | `R_RTC_BUSY` | Bits 14, 13 and 15 are waited on, until 0, after minutes, hours and seconds are written |
+| 0x5C | `R_RTC_BUSY` | Bits 14, 13 and 15 are waited on, until 0, after minutes, hours and seconds are written. After the seconds, 15 is at 1 for less than 0.1 ms (*seen*) |
 
 Interrupt line `0x11`. The time of day only: at start the stock firmware copies it from the counter
 of the [power unit](#power-unit), then counts the days in RAM (*read*).
 
-**Example:** [rtc](../examples.md#rtc-the-time-of-day).
+**Writing the seconds does not start a new one** (*seen*): the next change comes when it would have
+come without the write.
+
+**Example:** [rtc](../examples.md#rtc-the-time-of-day),
+[rtcbits](../examples.md#rtcbits-what-runs-the-real-time-clock).
 
 ## Power unit
 
@@ -108,11 +112,11 @@ driver, `drv_l1_rtc.h`. All *read*, but for what is marked:
 | `0x02` | `R_EXTRTC_RELIABLE` | The stock firmware writes `0x15` if it finds another value |
 | `0x02`, `0x04`, `0x05`, `0x06` | | If all four are 0, the BootROM takes this for a first start and writes the signature `0xA5`, `0x12`, `0x34`, `0x56` |
 | `0x03` | `R_EXTRTC_LVR` | Written by the stock firmware; the name suggests a low-voltage reset (*inferred*) |
-| `0x08`, `0x09`, `0x63`–`0x66` | | On a first start the BootROM writes bits 6:0 of 8, bits 2:0 of 9, `0x63` and `0x64` from the [words at `0xC0150000`](memory-map.md#peripherals), and `0x2D` to `0x65`, `0xC7` to `0x66` |
-| `0x10`–`0x15` | `R_EXTRTC_LOAD_TIME0` to `5` | New value of the counter, lowest byte first |
-| `0x21`–`0x25` | `R_EXTRTC_ALARM0` to `4` | Alarm: bits 47:8 of the counter's value, lowest byte first |
+| `0x08`, `0x09`, `0x63`–`0x66` | | On a first start the BootROM writes bits 6:0 of 8, bits 2:0 of 9, `0x63` and `0x64` from the [words at `0xC0150000`](memory-map.md#peripherals), and `0x2D` to `0x65`, `0xC7` to `0x66`. They read `0x26`, 6, 0, 1, `0x2D` and `0xFF` (*seen*): the first four are what this copy gives |
+| `0x10`–`0x15` | `R_EXTRTC_LOAD_TIME0` to `5` | New value of the counter, lowest byte first. Read, they give the counter itself (*seen*) |
+| `0x21`–`0x25` | `R_EXTRTC_ALARM0` to `4` | Alarm: bits 47:8 of the counter's value, lowest byte first. **It does not come at that very moment** (*seen*): set 0.25 s ahead, it came after 0.03, 0.09 and 0.11 s, and once not within 0.4 s. So fewer bits are probably compared (*inferred*). One set 2 s in the past did not come |
 | `0x30`–`0x35` | `R_EXTRTC_TIME0` to `5` | The counter, 48 bits, 32768 a second, lowest byte first |
-| `0x40` | `R_EXTRTC_INT_STATUS` | Bit 1 alarm; 0 second and 2 wake-up (*SDK*). The handler writes 0 to clear |
+| `0x40` | `R_EXTRTC_INT_STATUS` | Bit 1 alarm; 0 second and 2 wake-up (*SDK*). **Write 0 to clear bit 1; a 1 leaves it** (*seen*) |
 | `0x50` | `R_EXTRTC_INT_ENABLE` | Same bits. With an alarm set, the stock firmware sets bit 2 too before it switches off; its start writes 0 |
 | `0x60` | `R_EXTRTC_PWM_CTRL` | Written by the stock firmware; two PWM outputs in the *SDK*, with periods and preloads at `0x62` to `0x69` |
 
@@ -129,7 +133,12 @@ changes are off while an alarm is set; the rest of the code of the alarm (`0x646
 waits 100 ms at most for `R_EXT_RTC_READY`. In disk mode, with no key pressed, it does not use the
 window (*run*).
 
-**Example:** [extrtc](../examples.md#extrtc-the-power-units-registers), not yet run on the camera.
+An access takes some 5 µs, and `R_EXT_RTC_ADDR` reads back what was written (*seen*). After a press
+on `Reset` and a restart, all the registers that were read were the same, and the counter had gone
+on (*seen*).
+
+**Example:** [extrtc](../examples.md#extrtc-the-power-units-registers),
+[alarmflags](../examples.md#alarmflags-the-alarms-flag).
 
 **The date.** The counter holds the time since the start of a year (*read*, `0x7ECC8`), which the
 stock firmware keeps in its settings in the flash. The word at `0x1EC` of the flash says where they
@@ -151,8 +160,9 @@ The stock firmware packs the days since then in 12 bits (*read*, `0x70EF8`), so 
 it. With a charger in, or the power key held, the chip goes on running (*inferred*: the stock
 firmware provides for it): the program must then wait, or restart it with the [watchdog](#watchdog).
 
-An alarm of the power unit, enabled in its register `0x50`, may start the chip (a *guess*); not
-checked on the camera: [open questions](../open-questions.md#chip). In passing: the stock firmware
+An alarm of the power unit, enabled in its register `0x50`, may start the chip (a *guess*).
+Tried with [wake](../examples.md#wake-an-alarm-left-on), nothing lit up at the alarm's time (*seen*),
+which decides nothing: [open questions](../open-questions.md#chip). In passing: the stock firmware
 switches itself off again after such a start ([how it switches off and
 on](../../notes/firmware.md#switching-off-and-on)).
 
@@ -411,16 +421,18 @@ put there needs its lines invalidated first: the old code runs otherwise (*seen*
 [more of it](../examples.md#the-cache-more-of-it).
 
 **In the emulator**: the clock is modelled, with 2 cycles for each instruction (a *guess*); +0x3C
-reads 2 and bit 15 of +0x5C stays as written. The real-time clock and the power unit keep the time
-and raise their interrupts; the alarm of the first is not modelled, that of the second is.
-*Guesses*: bit 15 of `R_RTC_CTRL` alone runs the real-time clock; both clocks change second
-together; neither is ever busy; writing register `0x15` loads the counter, and reading `0x30` holds
-the other five bytes; a 0 clears a bit of `0x40` and a 1 leaves it; an alarm already past does not
-ring. The other registers of the power unit are a memory, zeros without a battery; they and the
-counter outlive a power-off. The camera goes off when bit 0 of +0x64 is cleared and neither the
-power key nor a charger supplies it (*inferred*). An alarm switches it on if bits 1 and 2 of `0x50`
-are set (*guess*). The watchdog is modelled, with a period that doubles at each step from 0.5 s for
-2 (a *guess* but for the 0.5 s).
+reads 2 and bit 15 of +0x5C stays as written, 1 at reset (*inferred*). The real-time clock and the
+power unit keep the time and raise their interrupts; the alarm of the first is not modelled, that of
+the second is. *Guesses*: bit 15 of `R_RTC_CTRL` alone runs the real-time clock; both clocks change
+second together; neither is ever busy; writing register `0x15` loads the counter, and reading `0x30`
+holds the other five bytes; a 0 clears a bit of `0x40` and a 1 leaves it; an alarm already past does
+not ring. **The alarm rings at the exact count, unlike the camera's**, whose rule is not known. The
+other registers of the power unit are a memory, zeros without a battery, so four read otherwise than
+on the camera (*seen*): `0x03` 0 for 2, `0x60` `0x0F` for `0x1F`, `0x66` `0xC7` for `0xFF`, `0x69` 0
+for `0xC0`. They and the counter outlive a power-off. The camera goes off when bit 0 of +0x64 is
+cleared and neither the power key nor a charger supplies it (*inferred*). An alarm switches it on if
+bits 1 and 2 of `0x50` are set (*guess*). The watchdog is modelled, with a period that doubles at
+each step from 0.5 s for 2 (a *guess* but for the 0.5 s).
 
 The cache is modelled for its contents: DMA, codecs, scalers, microphone and USB write the memory
 only, so what was *seen* around DMA happens there too, and `h92emu` lists at its end the

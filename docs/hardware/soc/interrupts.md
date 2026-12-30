@@ -7,7 +7,7 @@
 | 0x0, 0x4 | `R_INT_IRQFLAG`, `R_INT_FIQFLAG` | Not used by the stock firmware |
 | 0x20 | `R_INT_KECON` | Three [external lines](#external-lines): bits 2:0 enable, 5:3 which edge, 8:6 flags (write 1 to clear) |
 | 0x24 | | Eight inputs, an enable bit for each, 14 to 0, every other bit. Routines for it are in the stock firmware, which never calls them |
-| 0x28 | `R_INT_IRQNUM` | Number of the IRQ to serve, 0 if none |
+| 0x28 | `R_INT_IRQNUM` | Number of the IRQ to serve, 0 if none. **If several wait, the highest** (below) |
 | 0x2C | `R_INT_FIQNUM` | The same for FIQ |
 | 0x30 | `R_INT_IRQMASK` | Mask of IRQs 33 to 64: IRQ n is bit 64 − n; 1 = masked |
 | 0x34 | `R_INT_FIQMASK` | Mask of the FIQs |
@@ -16,6 +16,13 @@
 
 **To serve them**: read +0x28; call the handler of that line, which clears the peripheral's own
 flag; read +0x28 again, until it is 0. Nothing is written to the controller.
+
+**The highest number comes first** (*seen*): with `0x17`, `0x18` and `0x1C` waiting, +0x28 gave
+`0x1C`, whatever the order in which they were raised, then the highest of those left. Reading it
+twice gives the same number. Only these three were compared; that it holds for all lines is
+*inferred*.
+
+**Example:** [irqs](../examples.md#timers-source-b-width-time-bases-which-irq).
 
 ## Lines
 
@@ -73,8 +80,8 @@ that of line 1, and a flag comes also while its line's enable bit is 0.
 
 ## Emulator and sources
 
-**In the emulator**: modelled, but for FIQ, `0x1B`, `0x27`, `0x2F` and `0x30`. That the lowest
-number wins, and that everything is masked at reset, are *guesses*.
+**In the emulator**: modelled, but for FIQ, `0x1B`, `0x27`, `0x2F` and `0x30`. The highest number
+wins, on all lines. That everything is masked at reset is a *guess*.
 
 **Sources.** Stock firmware: `0x1C880`, `0x1C8FC`, `0x1CA78`, `0x1CB10`, `0x1B520` to `0x1B740`,
 `0x16D98` (timers), `0x1300C` (ADC), `0x560E0` (codecs), `0x628C8` (scalers), `0x1430C` (`0x23`),

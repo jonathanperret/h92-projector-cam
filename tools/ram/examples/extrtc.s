@@ -22,6 +22,10 @@
 @   ticks waited, 10 ms each, and in the upper half 1 if the bit came; the counter at the end; the longest access, and in
 @   the upper half the ticks in all;
 @ - 0x40002: puts back what one of these two could not. The bytes, as far as they apply;
+@ - 0x6ssss: sets the alarm ssss seconds ahead, 1 to 3600, enables it, and leaves it on: when the stock firmware switches
+@   the camera off, it finds the bit and prepares the wake-up (0x646A0). 0x60000: takes the alarm off, clears its flag and
+@   writes 0 to its registers. The counter, bits 39:8; the alarm, the same; R_EXTRTC_INT_ENABLE and R_EXTRTC_INT_STATUS
+@   read back, a byte each;
 @ - 0x50000: with interrupts off, writes R_SYSTEM_PLLEN as it is, reads it, writes it again; then the same with bit 15 at
 @   0 in the first write. By then the code is in the cache. The register before; just after bit 15 was written 0; once
 @   R_SYSTEM_POWER_STATE was not 0; after the old value was written; R_SYSTEM_POWER_STATE before, meanwhile and after, a
@@ -100,6 +104,8 @@ example:
         beq     2f
         cmp     r9, #4
         beq     4f
+        cmp     r9, #6
+        beq     6f
         cmp     r9, #1
         cmpne   r9, #3
         cmpne   r9, #5
@@ -116,6 +122,9 @@ example:
         bhi     out
         b       check
 4:      cmp     r6, #2
+        bhi     out
+        b       check
+6:      cmp     r6, #3600
         bhi     out
 
 check:  mov     r3, #0x13
@@ -178,6 +187,8 @@ check:  mov     r3, #0x13
 1:      str     r0, [r10, #IDLE]
         cmp     r9, #4
         beq     alarm
+        cmp     r9, #6
+        beq     wake
 
         ldr     r0, [r4, #ADDR]
         strb    r0, [r5, #24]
@@ -415,6 +426,67 @@ told:   ldr     r0, [r10, #LONGEST]
         ldr     r1, [r10, #FIRST_TICK]
         sub     r0, r0, r1
         strh    r0, [r5, #26]
+        b       out
+
+wake:   ldr     r0, [r10, #ACTIVE]
+        mov     r3, #0x11
+        cmp     r0, #0
+        bne     out
+        mov     r0, #INT_ENABLE
+        bl      rd
+        bne     failed
+        mov     r3, #0x11
+        cmp     r6, #0
+        beq     1f
+        cmp     r0, #0                  @ an alarm is set
+        bne     out
+        b       2f
+1:      cmp     r0, #RINGS              @ only what this program sets is taken off
+        cmpne   r0, #0
+        bne     out
+2:      mov     r0, #INT_ENABLE
+        mov     r1, #0
+        bl      put
+        bne     failed
+        mov     r0, #INT_STATUS
+        mov     r1, #0
+        bl      put
+        bne     failed
+        bl      now
+        bne     failed
+        str     r0, [r5, #4]
+        adds    r0, r0, r6, lsl #7      @ 128 a second
+        adc     r1, r1, #0
+        cmp     r6, #0
+        moveq   r0, #0
+        moveq   r1, #0
+        str     r0, [r5, #8]
+        str     r0, [r10, #NEW_ALARM]
+        strb    r1, [r10, #NEW_ALARM + 4]
+        mov     r9, #0
+1:      add     r0, r10, #NEW_ALARM
+        ldrb    r1, [r0, r9]
+        add     r0, r9, #ALARM
+        bl      put
+        bne     failed
+        add     r9, r9, #1
+        cmp     r9, #5
+        blo     1b
+        cmp     r6, #0
+        beq     1f
+        mov     r0, #INT_ENABLE
+        mov     r1, #RINGS
+        bl      put
+        bne     failed
+1:      mov     r0, #INT_ENABLE
+        bl      rd
+        bne     failed
+        strb    r0, [r5, #12]
+        mov     r0, #INT_STATUS
+        bl      rd
+        bne     failed
+        strb    r0, [r5, #13]
+        mov     r3, #1
         b       out
 
 putback: push   {r6, r9, lr}            @ eq if all is as before

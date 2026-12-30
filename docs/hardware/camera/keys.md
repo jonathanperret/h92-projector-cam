@@ -86,15 +86,15 @@ meet, but a fixed limit between the others is not safe. A program can measure th
 move its limits by that. The other values move by up to 18. Their gaps are wide enough for that, but
 for the one between left with right and the check mark, which can shrink from 26 to 10.
 
-**With the battery.** Whether the values move with it is not known. They should (*inferred*): with v0
-the value without a key, v = (v0 + 4096 G) / (1 + G). At v0 = 435 the check mark would give 2913, the
-value of left with right on USB, and the shutter 3693. The gaps between the shutter's pairs stay the
-same within 1 from v0 = 415 to 530.
+**With the battery.** Whether the values move with it is not known. They should (*inferred*): with
+v0 the value without a key, v = (v0 + 4096 G) / (1 + G). At v0 = 435 the check mark would give 2913,
+the value of left with right on USB, and the shutter 3693. The gaps between the shutter's pairs stay
+the same within 1 from v0 = 415 to 530.
 
 **The speed.** The input goes to its value exponentially (*seen* in the readings of the pairs, one
-every 3 ms). When all keys are let go the time constant is 9.7 ms; with keys held it is less, 9.7 ms
-/ (1 + G) (*inferred*): 1.1 ms with the shutter. Pressing a key slowly takes longer: up to 25 ms were
-seen from the first change to the final value.
+every 3 ms). When all keys are let go the time constant is 9.7 ms; with keys held it is less,
+9.7 ms / (1 + G) (*inferred*): 1.1 ms with the shutter. Pressing a key slowly takes longer: up to
+25 ms were seen from the first change to the final value.
 
 ### How the SDK reads them
 
