@@ -145,7 +145,7 @@ NEW=sections((b'.text',b'code'),(b'.h92.link',b'link')); assert run_app.parse(NE
 class Opened(Exception): pass
 def opened(): raise Opened
 run_app.usb_loader.reach=lambda look=False:None    # no look at the real USB bus
-real=sys.modules.get('gpmem'); sys.modules['gpmem']=types.SimpleNamespace(Cam=opened)
+real=sys.modules.get('h92_tools.gpmem'); sys.modules['h92_tools.gpmem']=types.SimpleNamespace(Cam=opened)
 with tempfile.TemporaryDirectory() as t:
     for b,args,want in((NEW,[],Opened),(NEW,['--look'],Opened),(APP,[],'USB link'),(OLD,[],'USB link'),(b'x',[],'not an app')):
         open(t+'/app','wb').write(b)
@@ -153,8 +153,8 @@ with tempfile.TemporaryDirectory() as t:
         except Opened: assert want is Opened,'taken'
         except SystemExit as x: assert want is not Opened and want in str(x),x
         else: raise AssertionError('neither refused nor taken')
-if real: sys.modules['gpmem']=real
-else: del sys.modules['gpmem']
+if real: sys.modules['h92_tools.gpmem']=real
+else: del sys.modules['h92_tools.gpmem']
 LOAD=os.path.getsize(run_ram.DIR+'/load.bin'); began=[]
 def at_0(u,a,n,_): began.append((bytes(u.mem_read(0,far+len(B))),u.reg_read(UC_ARM_REG_CPSR),{r:rd(r) for r in(0xd0100020,0xd0100030,0xd0100034,0xd0100038,0xd0100054,0xd0300000,0xd03000c0,0xd03001fc,0xd000002c,0xc00e0000,0xc00e002c,0xc0020080)})); u.emu_stop()
 u.hook_add(UC_HOOK_CODE,at_0,begin=0,end=0)
