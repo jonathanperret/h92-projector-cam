@@ -1,0 +1,22 @@
+[package]
+name = "games-shell"
+description = "The games' way to the camera: screen, keys, time and sound"
+version.workspace = true
+edition = "2024"
+publish.workspace = true
+
+[lib]
+bench = false
+test = false
+
+[features]
+# No sound reaches the speaker. To pass on to the feature of the same name of `h92` once that has its sound; until then
+# the games are silent with or without it.
+mute = []
+
+[dependencies]
+games-kit = { path = "../kit" }
+h92 = { path = "../../h92" }
+
+[lints]
+workspace = true

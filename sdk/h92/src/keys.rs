@@ -109,6 +109,18 @@ impl Keys {
             _ => None,
         }
     }
+    /// As [`Keys::poll`], for a program that calls it only once a picture: while a key is changing it waits until that is
+    /// certain, some 10 ms.
+    pub fn poll_settled(&mut self) -> Option<Event> {
+        for _ in 0..SAME {
+            let event = self.poll();
+            if event.is_some() || self.times >= SAME {
+                return event;
+            }
+            sleep(PACE);
+        }
+        None
+    }
     /// The key that is held, as of the last [`Keys::poll`].
     pub fn held(&self) -> Option<Key> {
         self.held.map(|h| h.0)

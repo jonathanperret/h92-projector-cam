@@ -52,6 +52,27 @@ The drivers fit the usual crates: the screen is a `DrawTarget` of
 A picture held in rows (`screen::Rows`) goes to the screen with `h.screen.show_rows`, turned by the
 chip in 2.7 ms ([example](h92/examples/rows.rs)).
 
+## Games
+
+One folder each in [games](games). Start one in the emulator, or on the camera, by its name:
+
+```sh
+cargo run --release -p windup
+cargo run --release -p windup -- --camera
+cargo run --release -p windup --features mute -- --camera    # without sound
+```
+
+| Game | What it is |
+|---|---|
+| [windup](games/windup) | Windup Post: carry parcels through a town of toys, on foot or in any car. In French and English |
+
+The keys are shown on each game's first screen. A short press on the power key is a pause; pressed again, it leaves the
+game.
+
+A game is a crate `core` with its rules and pictures, which knows no hardware, and a small app around it. They share
+[games/kit](games/kit) (fixed point, polygons, letters, the keys' icons) and [games/shell](games/shell) (screen, keys and
+time). The games come from vision-print-cam, a similar project for another camera (MIT licence); the controls are new.
+
 ## For those who change the SDK
 
 - A driver takes its peripheral's token from `Peripherals`, so that nothing is used twice. Register
@@ -66,4 +87,5 @@ chip in 2.7 ms ([example](h92/examples/rows.rs)).
 - What does not touch registers has unit tests. They run on the computer, from the repository's main
   folder, where this folder's cargo settings do not apply:
   `cargo test --manifest-path sdk/Cargo.toml --target-dir sdk/target/host --lib`
+  (with `-p windup-core --test play` for a game's rules)
 - [tests](tests) builds example apps and runs them in the emulator: `cd sdk/tests && cargo test`.
