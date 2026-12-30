@@ -141,9 +141,13 @@ pub fn has_home() -> bool {
     critical_section::with(|cs| HOME.borrow(cs).get().is_some() && !IS_HOME.borrow(cs).get())
 }
 
+/// Whether a program of this SDK ran just before, which leaves the screen set up.
+pub(crate) fn goes_on() -> bool {
+    critical_section::with(|cs| GOES_ON.borrow(cs).get())
+}
 /// Whether the projector is to be on from the start, as the program before left it.
 pub(crate) fn lamp_at_start() -> bool {
-    critical_section::with(|cs| GOES_ON.borrow(cs).get()) && crate::lamp::is_on()
+    goes_on() && crate::lamp::is_on()
 }
 
 /// Calls `stop` before another program takes the memory over, with interrupts off. A driver whose peripheral writes to
