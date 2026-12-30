@@ -32,7 +32,8 @@ a race (*read*; not timed) that USB normally wins (*inferred*):
 - The USB check (`0x230c4`) also waits more than 10 ticks, then starts the USB controller and looks
   for a computer. When one answers, the start-up code (`0x23d10`) or the main screen (`0x21400`)
   goes to state 9, USB mode, where the card task does not look for the file.
-- There is no second try: unplugging USB in that mode leads to state 1, the shutdown (`0x2a964`).
+- There is no second try: unplugging USB in that mode leads to state 1, the shutdown (`0x2a964`; *seen*:
+  the camera switches off).
 - With a charger and no computer, state 9 comes only after about 200 more ticks, so the card task
   has more time to come first. Not tried.
 
