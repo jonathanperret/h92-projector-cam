@@ -91,7 +91,36 @@ Both firmwares can use the same card, each with the other's photos and videos.
 | `SYSTEM/H92.CFG` | Our settings | Ours |
 | `APPS/*.elf` | Apps | Ours |
 
+## For those who change it
+
+| File | What |
+|---|---|
+| [main.rs](src/main.rs) | The camera's side: drivers, start, switching off |
+| [app.rs](src/app.rs) | What holds on every screen: bar, projector's and power key, battery, time-outs |
+| [screens](src/screens) | A module for each screen; `Screen` is what the app asks of one |
+| [board.rs](src/board.rs) | What the firmware needs from the camera, and stand-ins for drivers that do not exist yet |
+| [text.rs](src/text.rs) | All texts, in English and French; a language is one more column |
+| [make_art.py](tools/make_art.py) | Makes the letters and pictures. The font is Fredoka, under the [Open Font License](assets/Fredoka-OFL.txt). Some of the pictures come from the owner's vision-print-cam project |
+
+The background is black because black is no light: in the projection only the shapes are seen.
+
+Tests, from the repository's main folder: the logic on the computer, then the firmware in the
+emulator, which leaves pictures of the screens in `sdk/target/pictures`.
+
+```sh
+cargo test --manifest-path sdk/Cargo.toml --target-dir sdk/target/host -p firmware --lib
+(cd sdk/tests && cargo test --test firmware)
+```
+
+A program that runs from RAM takes whatever is in the USB socket for a computer, one that was
+started from the flash takes it for a charger, until the USB driver can tell them apart. The
+variable `FROM_FLASH` tells the two starts apart.
+
 ## In the flash
 
 Not ready. What is known so far: the stock firmware's image and its settings end at `0x5EF000`; the
-2116 KiB from there to the end of the flash are blank. Both firmwares may therefore fit side by side.
+2116 KiB from there to the end of the flash are blank. Both firmwares may therefore fit side by
+side.
+
+To solve first: an app ends with a restart, and our firmware, like the stock firmware, goes off
+again if the power key is not held at the start. It must then know that an app has just ended.

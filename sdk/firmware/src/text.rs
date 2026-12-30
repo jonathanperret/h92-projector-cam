@@ -1,6 +1,6 @@
 //! Every text that the screen shows, once for each language.
 //!
-//! For another language: add a column here and its code in `settings.rs`. The tests check that each text fits its place.
+//! For another language: add a column here and its code in `settings.rs`. The tests check that the texts fit.
 //! The letters that exist are in `tools/make_art.py`.
 
 macro_rules! texts {
@@ -35,16 +35,16 @@ texts! {
     computer: "Computer", "Ordinateur";
     // Settings
     volume: "Volume", "Volume";
-    photo_size: "Photo size", "Taille des photos";
-    video_size: "Video size", "Taille des vidéos";
+    photo_size: "Photo size", "Taille photo";
+    video_size: "Video size", "Taille vidéo";
     loop_recording: "Loop recording", "Film en boucle";
     screen_off: "Screen goes dark", "Écran éteint";
-    auto_off: "Switches off", "Arrêt automatique";
+    auto_off: "Switches off", "S'éteint après";
     language: "Language", "Langue";
-    defaults: "Start afresh", "Tout remettre à zéro";
+    defaults: "Reset settings", "Réinitialiser";
     about: "About", "À propos";
     off: "Never", "Jamais";
-    ask_defaults: "Put all settings back?", "Remettre les réglages ?";
+    ask_defaults: "Put all settings back?", "Remettre tous les réglages ?";
     made_1: "Free software in Rust,", "Logiciel libre en Rust,";
     made_2: "made for this camera", "fait pour cet appareil";
     yes: "Yes", "Oui";
@@ -59,4 +59,27 @@ texts! {
     charging: "Charging", "En charge";
     charge_me: "Please charge me", "Recharge-moi";
     bye: "Bye!", "À bientôt !";
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::art::{BIG, TEXT};
+    use crate::draw::W;
+    #[test]
+    fn every_letter_exists_and_every_text_fits() {
+        for t in &LANGUAGES {
+            for text in t.all() {
+                assert!(text.chars().all(|c| TEXT.has(c) && BIG.has(c)), "{text}");
+                // The band at the bottom has 16 pixels beside its words
+                assert!(TEXT.width(text) <= W - 32, "{text}");
+            }
+            let large = [
+                t.camera, t.video, t.album, t.music, t.apps, t.tools, t.settings, t.computer,
+            ];
+            for text in large.into_iter().chain([t.charging, t.charge_me, t.bye]) {
+                assert!(BIG.width(text) <= W - 16, "{text}");
+            }
+        }
+    }
 }

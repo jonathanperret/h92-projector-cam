@@ -279,3 +279,30 @@ impl Screen for About {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn names_and_values_fit_beside_each_other() {
+        for language in 0..Item::Language.count() {
+            let t = Texts::of(language);
+            for row in ROWS {
+                let value = match row {
+                    Row::Choice(item) => (0..item.count()).map(|v| art::TEXT.width(&item.label(v, t))).max(),
+                    _ => None,
+                };
+                let free = W - 24 + 8 - 12 - 50 - value.unwrap_or(0);
+                assert!(art::TEXT.width(row.name(t)) + 8 <= free, "{}", row.name(t));
+            }
+        }
+    }
+    #[test]
+    fn the_chosen_row_is_in_sight() {
+        for chosen in 0..9 {
+            let first = first_shown(chosen, 9, 5);
+            assert!((first..first + 5).contains(&chosen) && first + 5 <= 9);
+        }
+        assert_eq!(first_shown(1, 2, 4), 0);
+    }
+}
