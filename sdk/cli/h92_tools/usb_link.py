@@ -35,6 +35,7 @@ def backend():
 def present():
     """Whether a camera with the link is on USB. None if this Python has no pyusb, or finds no libusb."""
     if os.environ.get('H92_LINK'): return True
+    if os.environ.get('H92_PORT'): return False     # a test with the loader's port alone: the real USB is not for it
     try: import usb.core
     except ImportError: return None
     b=backend()
