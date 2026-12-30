@@ -111,7 +111,7 @@ python3 h92-c/build.py h92-c/examples/hello.c --run --camera  # or on the camera
 ```
 
 It needs clang beside rustup; on a Mac, the one of Xcode's command line tools will do. Its
-[README](h92-c/README.md) says more.
+[README](h92-c/README.md) says more. A large program in C is [DOOM](../doom).
 
 ## For those who change the SDK
 
