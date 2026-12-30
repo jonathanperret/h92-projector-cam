@@ -541,7 +541,7 @@ press on the power key is a pause; pressed again, it leaves the race or the game
 A game is a crate `core` with its rules and pictures, which knows no hardware, and a small app around it. They share
 [games/kit](games/kit) (fixed point, polygons, letters, the keys' icons) and [games/shell](games/shell) (screen, keys and
 time). The games come from vision-print-cam, a similar project for another camera, under the MIT licence
-([its notice](games/LICENSE)); the controls are new.
+([its notice](games/LICENSE)). The controls are new, but for those of Windup Post.
 
 ## For those who change the SDK
 

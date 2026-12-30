@@ -14,5 +14,18 @@ pub mod palette;
 mod tiles;
 pub mod town;
 
+/// The keys named on the screen, as the markers of their icons: each help line takes its keys from here.
+pub mod keys {
+    pub const GO: char = '⏏';
+    pub const STOP: char = '◁';
+    pub const LEFT: char = '▣';
+    pub const RIGHT: char = '▷';
+    /// In and out of a car.
+    pub const CAR: char = '✓';
+    /// Marble or horn; starts; takes the picture.
+    pub const ACTION: char = '✓';
+    pub const PORTRAIT: char = '▣';
+    pub const POWER: char = '⏻';
+}
 pub use album::Album;
 pub use game::{Car, Cue, Driver, Game, Job, Kind, Screen, SoundState};
