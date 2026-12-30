@@ -107,13 +107,14 @@ app at the next start, until "Stock firmware" is chosen. An app that never waits
 may run slower than on the camera: only the time spent waiting is skipped.
 
 The power key counts as held until `--release-power`. When a picture that was sent is not shown, or
-is not the one in the memory, a line at the end says why. Three mistakes that show nothing, or wrong
+is not the one in the memory, a line at the end says why. Two mistakes that show nothing, or wrong
 colours, on the camera do the same here:
 
 - the [serial port](../docs/hardware/soc/uart.md) switched on: it holds a data line of the screen;
-- [`R_PPU_ENABLE`](../docs/hardware/soc/display.md#display-controller) left at 0: zeros are sent;
-- the panel's whole [set-up table](../docs/hardware/camera/screen.md#the-panel) sent again, without
-  `0x20` and `0x2C` after it: the colours are inverted.
+- [`R_PPU_ENABLE`](../docs/hardware/soc/display.md#display-controller) left at 0: zeros are sent.
+
+A third does not: a set-up of the panel without `0x20` after it, which has left the
+[colours inverted](../docs/hardware/camera/screen.md#the-panel) on the camera, for a reason not known.
 
 For tests in Rust, `Machine` ([src/machine.rs](src/machine.rs)) has `app`, `start_app` and
 `take_over` for the two ways, `run_for`, and what an app's test looks at: `serial`, `hold` and
@@ -314,7 +315,7 @@ period, a guess. Take the charger out first.
   Album plays it; a photo of 48M; a video of 1080P with Cyclic Record on.
 - [tests/app.rs](tests/app.rs): a small [app](tests/data/app.s) of ours, started both ways: it draws
   in the frame buffer, with and without the set-up of the panel, with the serial port on, and with
-  the picture processor off. The stock firmware started again without a reset. The loader for the camera,
+  the picture processor off. The loader for the camera,
   [load.s](../tools/ram/load.s), beside the stock firmware in its home menu: the same state as
   `take_over`. Its other half is tested by [test_run_ram.py](../tools/test_run_ram.py).
 - [tests/clock.rs](tests/clock.rs): both clocks alone; the alarm clock tool, from setting an alarm
@@ -385,7 +386,7 @@ described so.
 | A picture is read whole from the frame buffer when it is started | Tearing is hidden |
 | Mode `0xC` sends pictures without end, sets bit 19 after each, and ends with any other write to `R_TFT2_CTRL` | Apps that use it |
 | The panel at power-on is asleep, off, not inverted and not set to 16 bits a pixel; asleep or off it is black; a command sent during a picture is lost | An app's own set-up of the panel |
-| The panel is as at power-on after `0x01` and after a reset of the chip; its set-up table inverts it the second time only if it is whole | Colours after a restart, or after another set-up |
+| The panel is as at power-on after `0x01` and after a reset of the chip | Colours after a restart |
 | `R_PPU_ENABLE` is 0 at power-on, and any other value sends the picture | An app that writes a value of its own |
 | The serial port's output is on `IOA7` whatever `R_FUNPOS1` says, and always at 1 | Programs that use both the port and the screen |
 | The refreshes keep one rate each, 47.9 and 45.1 Hz, where the camera's move by several Hz (*seen*); `IOC12` and `IOC13` pulse even if the panels are not set up | Programs that count on a rate, or have no set-up |

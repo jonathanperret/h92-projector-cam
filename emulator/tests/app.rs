@@ -140,25 +140,6 @@ fn zeros_without_the_picture_processor() {
     assert!(m.bus.spoilt.unwrap().contains("R_PPU_ENABLE"));
 }
 
-/// The stock firmware started again without a reset sends its table to a panel that has had it.
-#[test]
-fn panel_set_up_twice_is_inverted() {
-    let mut m = home_menu();
-    assert_eq!(m.bus.per.panel.shows(), Some(false));
-    let copy = m.bus.per.flash.data[image::FW_OFFSET..][..image::FW_SIZE].to_vec();
-    m.bus.poke(0, &copy);
-    m.cpu.set_cpsr(0xd3);
-    m.cpu.set_pc_bx(0);
-    m.power_key(true);
-    let pictures = m.bus.screen.count;
-    assert_eq!(m.run_for(3.0), Stop::Limit);
-    assert!(m.bus.screen.count > pictures && m.bus.refused.is_none());
-    assert_eq!(m.bus.per.panel.shows(), Some(true));
-    m.restart();
-    assert_eq!(m.run_for(3.0), Stop::Limit);
-    assert_eq!(m.bus.per.panel.shows(), Some(false));
-}
-
 fn home_menu() -> Machine {
     let mut c = camera::Camera::new("2026-12-30T12:00:00", Some(&[]));
     c.switch_on();
