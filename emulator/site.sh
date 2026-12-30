@@ -4,7 +4,7 @@
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 mkdir "$1" "$1/dumps"
-cp -R "$here"/web/ "$1/"
+cp -R "$here"/web/. "$1/"
 test -f "$1/apps/list.json" -a -f "$1/h92.wasm"
 cp "$here"/../dumps/{bootrom,flash,flash-identity}.bin "$1/dumps/"
 mdbook build "$here/../docs/site" --dest-dir "$(cd "$1" && pwd)/reference"
