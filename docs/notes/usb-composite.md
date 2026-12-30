@@ -20,7 +20,7 @@ others (*seen*): 0; 1 in and 2 out, bulk; 6 in, interrupt. The pairs 8, 9 and 10
 | 4 in, interrupt, 32 | Free |
 | 5 in, isochronous | The webcam's pictures |
 | 6 in, interrupt, 8 | Free |
-| 7 in, isochronous | The microphone |
+| 7 in, isochronous | The microphone, [if it can send](#the-microphone) |
 
 So the camera can receive data in two ways only: endpoint 2, and control requests.
 
@@ -55,6 +55,31 @@ its requests, and how one is added, are at the top of [link.rs](../../sdk/h92/sr
 answer has up to 65535 bytes, a request 4096. On the computer:
 [usb_link.py](../../tools/usb_link.py). libusb reaches such an interface on macOS without root
 (*seen* with the probe, whose interface was the only one; beside a mounted disk: *to try*).
+
+### The microphone
+
+A sound input of the USB audio class 1.0, which macOS, Linux and Windows serve without a driver;
+version 2.0 has nothing to add for one channel, and older versions of Windows do not know it. The
+code is [sound_input.rs](../../sdk/h92/src/usb/sound_input.rs). *Run* in the emulator only.
+
+**It does not work on the camera yet**: endpoint 7 sends only empty packets
+([usb.md](../hardware/soc/usb.md#isochronous-sound)). If no order makes it send, the way that is left
+is a program on the computer that reads raw samples from the link, by control requests, or from
+endpoint 1 in the disk's place. Neither is a sound input of the system.
+
+- **Rate**: 22050 a second in the descriptor, 22058.8 from the converter (+0.04 %), whose clock
+  divides 144 MHz / 64 by whole numbers. 16000 would be off by 0.27 %.
+- **Two clocks**: the endpoint is asynchronous, so the computer follows the camera. A packet has 22 or
+  23 samples by the converter's true rate; one fewer or more when those that wait become too few or
+  too many. No sample is dropped or doubled.
+- **Nobody is recorded unseen**: the converter starts when the computer has opened the input (setting
+  1), takes packets and has not muted it, and the app has drawn the sign "MIC ON". Before that the
+  packets are silence. It stops when the input is closed, or after 0.2 s in which no packet was taken:
+  cable out, computer asleep.
+- **The app comes first**: while it records for itself, a video for example, the computer hears
+  silence; its sound comes back by itself.
+- **Mute, but no volume**: the class wants steps in dB, and what a step of the converter's gain does
+  has not been measured.
 
 ## Speed
 

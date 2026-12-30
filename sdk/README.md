@@ -277,11 +277,29 @@ ejected or a key is pressed: [card_reader.rs](h92/examples/card_reader.rs). Anyt
 of 512 bytes can take the card's place: implement `h92::usb::Blocks`. USB does one thing at a time,
 the serial port or the disk; a serial port that was there comes back after the disk.
 
+## A microphone of the computer
+
+After `h.usb.connect()` the camera is also a sound input, without a driver. The computer hears
+silence until the app shows that it listens. So an app that connects draws the sign last in every picture,
+and draws the picture again when the sign must come or go:
+
+```rust
+if h92::microphone::sign_is_due() {
+    draw_the_picture(&mut h.screen);
+    h92::microphone::draw_sign(&mut h.screen)?;
+    h.screen.show()?;
+}
+```
+
+[usb_microphone.rs](h92/examples/usb_microphone.rs) is a whole app. While the app itself
+records, the computer hears silence. This works in the emulator only for now.
+
 ## Other USB devices
 
 `h.usb.bus(speed)` is the bus for any other class made for the crate
 [usb-device](https://docs.rs/usb-device). The hardware has one bulk endpoint each way, which share
-a queue, and three interrupt endpoints to the computer; isochronous ones are not supported.
+a queue, and three interrupt endpoints to the computer; of the
+isochronous ones, that for sound (7, to the computer) is supported.
 
 **At the start of every app the camera leaves the USB bus**, so that the computer sees the stock
 firmware's disk go.

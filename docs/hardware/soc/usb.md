@@ -27,7 +27,7 @@ the stock firmware do with them. Unless marked otherwise, uses and orders below 
 | 4 in | Interrupt | 32 | *read* in driver code that nothing calls |
 | 5 in | Isochronous, video | 1024 in the webcam's descriptor; queue of 4096 (*SDK*) | *seen*, the webcam |
 | 6 in | Interrupt | 8 | *seen* to carry packets, with the SDK's driver |
-| 7 in | Isochronous, sound | queue of 256 (*SDK*) | as 4 |
+| 7 in | Isochronous, sound | queue of 256 (*SDK*) | is there; only empty packets came out of it so far (*seen*): [sound](#isochronous-sound) |
 
 **The pairs 8, 9 and 10, 11 of the *SDK* are not on this chip**: their registers read 0 and nothing
 passes (*seen*). The stock firmware has code for both, and nothing calls it, but that each bus reset
@@ -196,6 +196,37 @@ of `rEP5FRAMCTL` (+0x148) is 0; set then clear bit 1 of `rEP5CTL` (+0x140); `rEP
 of +0x160 = 1; DMA of the whole JPEG file; then flag 24. The controller cuts it into packets and
 puts the 12-byte header of the video class before each (*inferred* from the names).
 
+## Isochronous sound
+
+Endpoint 7. The stock firmware has the code and nothing calls it; the *SDK*'s compiled library has the
+same instructions for DMA. No program was found that sends sound with it.
+
+| Offset | Name | Meaning |
+|---|---|---|
+| 0x1C0 | `rEP7CTL` | 0 on; 3 valid; 7 empties the queue: write 1, then 0 (*SDK*). 15:12 the setting of interface 3, as in `rEPIFALTIF` (*seen*) |
+| 0x1C4, 0x1C8 | `rEP7RPTR`, `rEP7WPTR` | Read and write pointer: the second is 0x2C after 44 bytes; the first was never seen other than 0 |
+| 0x1CC, 0x1D0 | `rEP7FIFO`, `rEP7VB` | Data, 4 bytes at a time; which of them count |
+
+The orders (*read*, stock firmware):
+
+- **A packet, by the processor** (`0x5E060`): set bits 0 and 3 of `rEP7CTL`; empty the queue; write the
+  data; clear and enable flag 23.
+- **DMA** (`0x5E008`): set bits 0 and 3; address in `rUDC_EP7DA`; length, then bit 31, in
+  `rUDC_EP7DMA`; clear and enable flag 25.
+- **To empty** (`0x5DFBC`): the queue; `rUDC_EP7DMA` = 0, set bit 30, wait until it is 0.
+- **To stop** (`0x5E04C`): clear bits 0 and 3.
+
+On the camera, at full speed, with the settings 1 and 5 of interface 3 (*seen*):
+
+- `rUDC_EP7DA`, `rEP7VB` and `rEP7CTL` hold what is written. Bit 3 stays 1 after a packet.
+- The queue takes nothing while bit 0 is 0.
+- While a computer reads, flag 23 comes once in each frame, but the computer gets no data, with either
+  order. So the controller sends empty packets (*inferred*).
+- DMA of 1024 bytes stops after 288, and flag 25 does not come: the queue is full (*inferred*).
+
+What makes it send the data is an [open question](../open-questions.md). The *SDK*'s descriptors
+have it in setting 5 of interface 3, with 256 bytes and interval 4: 1 ms at high speed.
+
 ## Transceiver
 
 To write a register: `rUDPHYI2CDR` = number << 8 | value, `rUDPHYI2CCR` = 7, wait until bit 0 is 0.
@@ -283,7 +314,8 @@ both first.
 **In the emulator**: control, bulk and interrupt pipes, their DMA, and a computer that enumerates
 the device and does transfers. The disk and the webcam of the stock firmware enumerate, and so
 does the BootROM's disk, with the identifiers, sizes and strings *seen* on the camera, the jumbled
-serial number `eEGENARPLUL-SSMC` included. Isochronous endpoints, suspend by an idle bus and the
+serial number `eEGENARPLUL-SSMC` included. Endpoint 7 sends its
+data there, which the camera has not done yet. Endpoint 5, suspend by an idle bus and the
 transceiver's registers are not modelled.
 
 **Sources.** Stock firmware: `0x5C5E8` (bus reset), `0x5C67C`, `0x5C990`, `0x5CB1C`, `0x5E9A0`

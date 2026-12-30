@@ -9,9 +9,10 @@
 //!
 //! GUESSES: what stops at the reset of bit 18 of +0x80 is everything but the transceiver, and the device is then
 //! disconnected; `rUDC_STALL_CTRL` reads 0; a set-up packet ends endpoint 0's stall and what it was sending; the
-//! program does not see the requests that the controller answers. Endpoint 7, of which only the program's side is read:
-//! a packet is all that its queue holds, or as much as the computer takes; bit 3 of `rEP7CTL` is then 0; it sends whatever
-//! the alternate setting.
+//! program does not see the requests that the controller answers. Endpoint 7 sends:
+//! a packet is all that its queue holds, or as much as the computer takes, whatever the alternate setting. The camera does
+//! not do so: with the stock firmware's order, which works here, it sent an empty packet in each frame (seen). What makes it
+//! send the data is not known.
 use super::usb_host::Host;
 use crate::log::Model;
 use std::collections::VecDeque;
@@ -171,7 +172,6 @@ impl Sound {
         let n = self.queue.len().min(largest);
         let d = self.queue.drain(..n).collect();
         if !self.fetched {
-            self.ctl &= !(1 << 3);
             return Some((d, SOUND_SENT));
         }
         if !self.queue.is_empty() {
@@ -507,7 +507,10 @@ impl Usb {
         let v = match o {
             8 => self.sound.dma,
             0xc => self.sound.dma_addr,
-            0x1c0 => self.sound.ctl,
+            // Interface 3's setting stands in its place of `rEPIFALTIF` here too; the read pointer stays 0 (seen)
+            0x1c0 => self.sound.ctl | self.interfaces & 0xf000,
+            0x1c4 => 0,
+            0x1c8 => self.sound.queue.len() as u32,
             0x1d0 => self.sound.lanes,
             0 => p.dma | EMPTY_DONE,
             4 => p.dma_addr,
@@ -580,14 +583,17 @@ impl Usb {
             }
             0xc => self.sound.dma_addr = v,
             0x1c0 => {
-                self.sound.ctl = v;
+                self.sound.ctl = v & !0xf000;
                 if v & 1 << 7 != 0 {
                     self.sound.queue.clear();
                 }
             }
             0x1cc => {
                 let s = &mut self.sound;
-                s.queue.extend(chosen(v, s.lanes));
+                // While it is off the queue takes nothing (seen)
+                if s.ctl & 1 != 0 {
+                    s.queue.extend(chosen(v, s.lanes));
+                }
                 s.queue.truncate(SOUND_QUEUE);
             }
             0x1d0 => self.sound.lanes = v,
