@@ -42,11 +42,10 @@ The screen and buttons sit in an original drawing of the camera's back ([skin.sv
 
 On narrow windows the buttons are drawn larger than in proportion.
 
-The symbols on the keys are *seen*; which key sends which code is *inferred* from what the firmware
-does with each, not tested on the camera ([keys](../docs/hardware/camera/keys.md)). The shop's names
-are in brackets:
+The symbols on the keys and the code of each are *seen*
+([keys](../docs/hardware/camera/keys.md)). The shop's names are in brackets:
 
-| Key | Code | Why |
+| Key | Code | What it does |
 |---|---|---|
 | Top left, projection screen (Projector) | 2 | Held for 0.9 s, it switches the projector; moves up in a game whose screen shows this button's sign for up (*run*) |
 | Middle left, triangle (Left) | 7 | Moves back in the home menu, and left in the games (*run*) |
@@ -97,7 +96,7 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | | State |
 |---|---|
 | Start-up to the home menu | *run*, with and without a card, 4 s of the camera's time |
-| Buttons | *run*: five on one analogue input, codes 2, 8, 7, 1 and 12, and the power key, code 9. In the home menu 7 goes back, 8 goes forward, 1 opens, 12 opens the camera. Which physical button sends which code is [inferred](#the-cameras-back) |
+| Buttons | *run*: five on one analogue input, codes 2, 8, 7, 1 and 12, and the power key, code 9. In the home menu 7 goes back, 8 goes forward, 1 opens, 12 opens the camera. Each gives the value measured on the camera ([keys](#the-cameras-back)) |
 | Memory card | *run*: FAT16 recognised, folders created |
 | Card update | *run* with the firmware's own updater: see [the tests](#tests) |
 | Sound | *run*: button, game, alarm and music sounds, at their pace and with the volume of Setting; the page plays them |
@@ -298,6 +297,4 @@ described so.
 
 ## Next steps
 
-1. Press each button on the camera and see what it does in the home menu, to check
-   [which code it sends](#the-cameras-back).
-2. Compare a photo and a video of the camera with those made here: size, pictures a second, colours.
+1. Compare a photo and a video of the camera with those made here: size, pictures a second, colours.

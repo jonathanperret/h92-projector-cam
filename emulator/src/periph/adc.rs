@@ -16,6 +16,8 @@ const BUSY: u32 = 0x30;
 
 /// The firmware's codes for the buttons, in the order of its table
 pub const BUTTONS: [u32; 5] = [2, 8, 7, 1, 12];
+/// What the converter gives for each on the camera
+const VALUES: [u32; 5] = [1781, 2126, 2473, 2938, 3701];
 
 pub struct Adc {
     ctrl: u32,
@@ -38,8 +40,7 @@ impl Default for Adc {
 
 impl Adc {
     fn value(&self) -> u32 {
-        self.button
-            .map_or(self.battery, |i| 1400 + 250 + 500 * i as u32)
+        self.button.map_or(self.battery, |i| VALUES[i])
     }
     pub fn read(&self, o: u32) -> Option<(u32, Model)> {
         match o {

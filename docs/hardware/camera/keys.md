@@ -21,22 +21,25 @@ With v the result, 0 to 4095:
 The power button is bit 0 of `0xD0000000+0x68`, code 9. The firmware takes a button after three
 equal readings.
 
-**Which button gives which code is not tested on the camera**, nor the exact value of each. In the
-home menu 7 goes back, 8 forward, 1 opens, 12 opens the camera (*run*). Code 2 held for 0.9 s
+The keys, as the camera is held. Codes and values *seen*: two presses of each, one of the power key,
+0.2 to 1 s long, the values the same within 1 ([adc](../examples.md#adc-buttons-and-battery)).
+Symbols *seen* ([photo](../../../photos/rear-part-clips.jpg)).
+
+| Key | Symbol | Board | Code | Value |
+|---|---|---|---|---|
+| Left, top | A projection screen on its stand | `KEY1` | 2 | 1781 |
+| Left, middle | Triangle to the left | `KEY1` | 7 | 2473 |
+| Left, bottom | Power | `KEY1` | 9 | Bit 0 of `0xD0000000+0x68` is 1 |
+| Right, top | A frame, its content not readable; the shutter | `KEY2` | 12 | 3701 |
+| Right, middle | Triangle to the right | `KEY2` | 8 | 2126 |
+| Right, bottom | Check mark | `KEY2` | 1 | 2938 |
+
+The value is the median of the press. It rises to it over some milliseconds, through the ranges of
+other keys: so wait for equal readings, as the firmware does. Codes 1 and 7 are the closest to a
+limit, 38 and 73 above it.
+
+In the home menu 7 goes back, 8 forward, 1 opens, 12 opens the camera (*run*). Code 2 held for 0.9 s
 switches the [projector](screen.md#the-projector) (*read*, *run*).
-
-The keys, as the camera is held (symbols *seen*,
-[photo](../../../photos/rear-part-clips.jpg)), with their likely codes (*inferred*, from what each
-code does in the firmware):
-
-| Key | Symbol | Board | Likely code |
-|---|---|---|---|
-| Left, top | A projection screen on its stand | `KEY1` | 2 |
-| Left, middle | Triangle to the left | `KEY1` | 7 |
-| Left, bottom | Power | `KEY1` | 9 |
-| Right, top | A frame, its content not readable; the shutter | `KEY2` | 12 |
-| Right, middle | Triangle to the right | `KEY2` | 8 |
-| Right, bottom | Check mark | `KEY2` | 1 |
 
 The games' own start screens agree: they draw the buttons beside what they do, the projector's sign
 for up, the camera's for down, the triangles for left and right; and in the box-pushing game code 2
@@ -54,7 +57,7 @@ measured).
 
 **Example:** [adc](../examples.md#adc-buttons-and-battery).
 
-**In the emulator**: modelled. A button reads the middle of its range; the battery reads 512 unless
+**In the emulator**: modelled. A button reads the value above, at once; the battery reads 512 unless
 told otherwise.
 
 **Sources.** Firmware: `0x203E0`, `0x63CA0`, `0x202E4` (the 1400), tables `0xB1290`, `0xB12A8` and

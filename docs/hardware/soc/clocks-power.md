@@ -133,12 +133,13 @@ two power keys; bit 2 *inferred*):
 
 | Bit | Meaning |
 |---|---|
-| 0 | Power button held |
+| 0 | Power button held (*seen*) |
 | 1 | A second input, tested by the button code but absent from its table on this camera |
 | 2 | Charger or USB present |
 | 5 | Unknown |
 
-It read `0x24`, bits 5 and 2, with USB plugged in and the button not held (*seen*).
+It read `0x24`, bits 5 and 2, with USB plugged in and the button not held, and `0x25` with it held (*seen*).
+A short press with USB plugged in does not switch the camera off (*seen*, in disk mode).
 
 ## Cache
 

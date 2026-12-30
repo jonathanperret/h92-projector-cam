@@ -18,10 +18,10 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [clock](#clock-how-fast-is-the-cpu) | 144 MHz | 144 MHz, against three slow clocks: 32757, 8191 and 4096 Hz found |
 | [timer](#timer-preload-and-count) | The same, corrected after the camera | A start loads the preload; writing the count has no effect; the preload keeps 32 bits |
 | [loop](#loop-with-the-cache-and-without) | 4010 cycles both ways: it has no cache | **4014 cycles with the cache, 68948 without** |
-| [adc](#adc-buttons-and-battery) | 512, a guess | 508 to 518 in twenty readings, no button held |
+| [adc](#adc-buttons-and-battery) | 512, a guess | 508 to 521 with no button held, in forty readings; each key's value is in [keys](camera/keys.md) |
 | [dma](#dma-a-copy-and-the-cache) | Copy right; nothing stale: it has no cache | Copy right; **all 64 words read wrong through the cache**. Channel 4 does not run |
 | [rtc](#rtc-the-time-of-day) | Beside the firmware, switched on at 01:11:41: 01:11:43, then 01:11:48 after 5.0 s | 01:11:41, then 01:11:46 after 5.0 s |
-| [square](#square-draw-on-the-screen) | The same, corrected after the camera | Square drawn and put back; a picture takes 16.0 ms to send. Nobody was watching the screen: the pixels were read back |
+| [square](#square-draw-on-the-screen) | The same, corrected after the camera | The square blinks in the middle of the screen, inverting the USB logo behind it; a picture takes 16.0 ms to send |
 
 ## To run them
 
@@ -120,7 +120,8 @@ over:   str     r1, [r5, #12]
 ```
 
 With no button held the value is the battery's, 510 on average, above the firmware's highest step,
-495. It was then plugged into USB. To learn the code of each button, hold one and run it again.
+495. It was then plugged into USB. Run in a loop while the keys were pressed, it gave the
+values of [each key](camera/keys.md).
 
 ## dma: a copy, and the cache
 
