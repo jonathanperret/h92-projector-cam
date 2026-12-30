@@ -44,9 +44,19 @@ From our firmware in the flash, at `b80b543`. All *seen*:
 The camera is to be a sound device that one can choose on the Mac, beside the display; the Mac's own
 output is not captured. A USB speaker needs no program on the Mac, but an isochronous endpoint that
 receives. The one candidate is [the pipe at +0x580](../hardware/soc/usb.md#pipe-that-receives-sound),
-which [usb_speaker_probe.py](../../tools/usb_speaker_probe.py) looks for on the camera. **Not seen
-on the camera yet**; in the emulator, where the pipe is a guess, app and tool work (*run*). Whether
-macOS takes such a speaker (USB Audio Class 1) at high speed is not verified either.
+which [usb_speaker_probe.py](../../tools/usb_speaker_probe.py) looks for on the camera.
+
+**First run on the camera, 2026-12-31 00:33:52 to 00:34:01** (*seen*):
+
+- The endpoints 8 to 14, on interface 4: the Mac sent, and nothing came, by the processor or by DMA.
+- 1, 3 to 7 and 15 were not tested: they were in the settings 8 to 14, which the camera refused.
+- A third pass, with all interfaces at setting 1, tested nothing: input/output errors.
+- The app led back to our firmware when the tool asked for it.
+
+For a second run, which decides, each number is in a setting from 1 to 7, on interface 3 and on
+interface 4, and the registers are read while the pipe listens. In the emulator, where the pipe is a
+guess, app and tool work (*run*). Whether macOS takes such a speaker (USB Audio Class 1) at high
+speed is not verified either.
 
 ## First run on the camera, 2026-12-30: no picture
 

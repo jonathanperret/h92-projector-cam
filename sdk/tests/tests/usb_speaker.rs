@@ -20,7 +20,7 @@ fn ask(c: &mut Camera, what: u8, value: u8) {
     c.m.control_out([0x40, what, value, 0, 0, 0], &[]).unwrap();
 }
 fn counts(c: &mut Camera) -> Vec<u32> {
-    let d = c.m.control_in([0xC0, 2, 0, 0, 0, 0, 108, 0]).unwrap();
+    let d = c.m.control_in([0xC0, 2, 0, 0, 0, 0, 128, 0]).unwrap();
     d[..44].as_chunks().0.iter().map(|w| u32::from_le_bytes(*w)).collect()
 }
 fn packets(n: u16) -> Vec<u8> {
@@ -38,7 +38,8 @@ fn the_tool_finds_the_number() {
 #[test]
 fn both_ways_then_a_speaker() {
     let mut c = camera();
-    c.m.set_interface(4, 1).unwrap();
+    c.m.set_interface(3, 1).unwrap();
+    assert_eq!(c.m.set_interface(3, 8), Err(h92emu::computer::Failure::Stall));
     for way in [1, 2] {
         ask(&mut c, 5, way);
         c.m.usb_out(SOUND, &packets(20), 1.0).unwrap();
@@ -47,7 +48,7 @@ fn both_ways_then_a_speaker() {
         assert_eq!(counts(&mut c)[..4], [20, 1920, 20, 0], "way {way}");
         ask(&mut c, 5, 0);
     }
-    ask(&mut c, 6, SOUND);
+    c.m.control_out([0x40, 6, SOUND, 4, 0, 0], &[]).unwrap();
     assert!(c.m.usb_until(1.0, |m| m.bus.per.usb.host.device.is_none()).unwrap());
     let d = c.m.enumerated(3.0).unwrap();
     let end = Endpoint {

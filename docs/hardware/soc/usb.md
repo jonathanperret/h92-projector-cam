@@ -52,7 +52,7 @@ them, and tells of some.
 | `GET_DESCRIPTOR`, class and vendor requests | the program | `EP0S` in `rDLCIF_UDLC`, 8 bytes in `rEP0_SETUP_FIFO` |
 | `SET_ADDRESS` | the controller | `rSTANDARD_REQ_IF` bit 8; the address in `rUDC_ADDR`, bits 6:0 |
 | `SET_CONFIGURATION` | the controller | `rDLCIF_UDLC` bit 18: the time to start the bulk pipes |
-| `SET_INTERFACE`, `GET_INTERFACE` | the controller | `rSTANDARD_REQ_IF` bit 9; the setting in `rEPIFALTIF`, 4 bits for each interface |
+| `SET_INTERFACE`, `GET_INTERFACE` | the controller | `rSTANDARD_REQ_IF` bit 9; the setting in `rEPIFALTIF`, 4 bits for each interface. Settings 8 to 14 are refused, 1 to 7 are taken (*seen*), probably by the controller itself (*inferred*) |
 | `CLEAR_FEATURE` | the controller | `rSTANDARD_REQ_IF` bit 0 endpoint 0, bit 1 another |
 | `SET_FEATURE`, `GET_STATUS`, `GET_CONFIGURATION` | the controller | nothing is enabled for them |
 
@@ -127,6 +127,10 @@ something is there, probably the data of a queue (*inferred*).
   reports each as an event of its own, next to that of bit 12 (`0x5CB1C`). Their meaning is not
   known.
 - The number may be 12, since the registers come after those of the pairs 8, 9 and 10, 11 (*guess*).
+- **Nothing came yet** (*seen*): isochronous packets of 96 bytes, one each millisecond at high speed,
+  to the endpoints 8 to 14, in settings 1 to 7 of interface 4, by the processor and
+  by DMA. `rNEWEP_IF` stayed 0. After the DMA had been left waiting, +0x580 read `0x10` and
+  `rUDC_EP12DMA` `0x90000060`.
 
 ### Flags
 

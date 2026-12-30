@@ -306,6 +306,12 @@ impl Usb {
     pub fn take_setup(&mut self, d: [u8; 8]) {
         self.stalled &= !1;
         self.ep0 &= !(IN_VALID | OUT_VALID);
+        if (d[0], d[1]) == (1, 11) && d[2] > 7 {
+            // Refused (seen), by the controller itself (inferred)
+            self.own = None;
+            self.stalled |= 1;
+            return;
+        }
         self.own = self.answers(d);
         if self.own.is_none() {
             let word = |i: usize| u32::from_le_bytes([d[i], d[i + 1], d[i + 2], d[i + 3]]);

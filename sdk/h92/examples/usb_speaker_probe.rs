@@ -1,13 +1,14 @@
 //! Looks for the endpoint of the pipe that receives sound, +0x580 of the USB controller, from the computer
-//! (`tools/usb_speaker_probe.py`). First as a device of no class, whose interface 4 has a setting for each number that the
-//! endpoint may have; then, when asked, as a USB speaker with the one that works. It plays nothing. It leaves when asked,
+//! (`tools/usb_speaker_probe.py`). First as a device of no class, whose interfaces 3 and 4 have a setting for each number that
+//! the endpoint may have, and change places when asked; then, when asked, as a USB speaker with the one that works. It plays nothing. It leaves when asked,
 //! when Power is pressed, or after `QUIET` without a request.
 #![no_std]
 #![no_main]
 use h92::chip::cache;
 use h92::chip::mem::bus_address;
 use h92::chip::regs::usb::{
-    RNEWEP_IE, RNEWEP_IF, RUDC_EP12DA, RUDC_EP12DMA, RUDC_IRQ_ENABLE, RUDC_IRQ_FLAG, USB_580, USB_584, USB_588, USB_590,
+    REPIFALTIF, RNEWEP_IE, RNEWEP_IF, RUDC_EP12DA, RUDC_EP12DMA, RUDC_IRQ_ENABLE, RUDC_IRQ_FLAG, USB_580, USB_584,
+    USB_588, USB_590,
 };
 use h92::prelude::*;
 use h92::usb::usb_device::class_prelude::*;
@@ -20,8 +21,9 @@ h92::about!("USB speaker probe");
 
 const GET_DESCRIPTOR: u8 = 6;
 const QUIET: Micros = Micros::from_secs(20);
-/// Numbers for the endpoint; setting n of interface 4 has the n-th, from 1. Not 2, which is known.
-const CANDIDATES: [u8; 14] = [12, 8, 9, 10, 11, 13, 14, 15, 3, 4, 5, 6, 7, 1];
+/// Numbers for the endpoint, a half for each of two interfaces: setting n has the n-th, from 1. Settings above 7 are refused.
+/// Not 2, which is known.
+const CANDIDATES: [[u8; 7]; 2] = [[12, 8, 9, 10, 11, 13, 14], [15, 3, 4, 5, 6, 7, 1]];
 /// Sound: 48000 samples a second of 16 bits, one channel, a packet each millisecond
 const RATE: u32 = 48_000;
 const PACKET: usize = 96;
@@ -40,6 +42,8 @@ const LENGTH: u32 = 0x1FF;
 const START: u32 = 1 << 31;
 const TO_MEMORY: u32 = 1 << 28;
 const DMA_DONE: u32 = 1 << 25;
+const DMA_EMPTY: u32 = 1 << 29;
+const DMA_IS_EMPTY: u32 = 1 << 30;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Way {
@@ -59,10 +63,11 @@ struct Probe {
     counts: [u32; 8],
     /// +0x580, +0x584, +0x588 at the first packet, before anything is read
     then: [u32; 3],
+    /// +0x580, +0x584, +0x588, RNEWEP_IF and REPIFALTIF right after the pipe was switched on
+    listening: [u32; 5],
     first: [u8; 64],
     number: Option<u16>,
-    /// The endpoint of the speaker; without it the device of no class
-    speaker: Option<u8>,
+    device: Device,
     asked: Instant,
     /// What the main loop does once the computer has its answer
     next: Option<Next>,
@@ -71,7 +76,16 @@ struct Probe {
 #[derive(Clone, Copy)]
 enum Next {
     Leave,
-    Connect(Option<u8>),
+    Connect(Device),
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Device {
+    /// Of no class; whether interface 3 has the second half of the candidates, and 4 the first
+    Candidates(bool),
+    Speaker {
+        interface: u8,
+        endpoint: u8,
+    },
 }
 
 impl Probe {
@@ -101,6 +115,11 @@ impl Probe {
         USB_584.clear(FOR_DMA);
         RNEWEP_IE.write(0);
         RUDC_IRQ_ENABLE.clear(DMA_DONE);
+        // 0 alone does not end a transfer that waits
+        RUDC_EP12DMA.write(1 << 27);
+        RUDC_EP12DMA.set(DMA_EMPTY);
+        // If it never ends, the registers tell
+        let _ = RUDC_EP12DMA.wait_set(DMA_IS_EMPTY, Micros(1000));
         RUDC_EP12DMA.write(0);
         self.way = Way::Off;
     }
@@ -110,6 +129,7 @@ impl Probe {
         self.way = way;
         if way != Way::Off {
             self.listen();
+            self.listening = [USB_580, USB_584, USB_588, RNEWEP_IF, REPIFALTIF].map(|r| r.read());
         }
     }
     fn watch(&mut self) {
@@ -173,7 +193,7 @@ impl Probe {
 }
 
 impl UsbClass<Bus> for Probe {
-    /// 1: a register of the controller, by its offset. 2: the counters, the registers at the first packet, and its bytes
+    /// 1: a register of the controller, by its offset. 2: the counters, the registers at the first packet and at the start, and the first bytes
     fn control_in(&mut self, x: ControlIn<Bus>) {
         let r = *x.request();
         // `usb_device` has one setting for each endpoint, and room for 128 bytes
@@ -191,15 +211,20 @@ impl UsbClass<Bus> for Probe {
                 x.accept_with(&RUDC_EP12DMA.step(r.index as usize / 4, 4).read().to_le_bytes())
             }
             2 => {
-                let words = self.counts.iter().chain(&self.then).flat_map(|w| w.to_le_bytes());
+                let words = self
+                    .counts
+                    .iter()
+                    .chain(&self.then)
+                    .chain(&self.listening)
+                    .flat_map(|w| w.to_le_bytes());
                 let d: Vec<u8> = words.chain(self.first).collect();
                 x.accept_with(&d)
             }
             _ => x.reject(),
         };
     }
-    /// 4: leave. 5: receive: 0 not, 1 by the processor, 2 by DMA. 6: connect again: 0 without a class, else as a speaker with
-    /// this endpoint
+    /// 4: leave. 5: receive: 0 not, 1 by the processor, 2 by DMA. 6: connect again: 0 or 1 without a class, else as a speaker, with
+    /// its interface in the high byte and its endpoint in the low one
     fn control_out(&mut self, x: ControlOut<Bus>) {
         let r = *x.request();
         if r.request_type != RequestType::Vendor || r.recipient != Recipient::Device {
@@ -211,8 +236,11 @@ impl UsbClass<Bus> for Probe {
             (5, 0) => self.stop(),
             (5, 1) => self.start(Way::Processor),
             (5, 2) => self.start(Way::Dma),
-            (6, 0) => self.next = Some(Next::Connect(None)),
-            (6, n @ (1 | 3..=15)) => self.next = Some(Next::Connect(Some(n as u8))),
+            (6, n @ 0..=1) => self.next = Some(Next::Connect(Device::Candidates(n == 1))),
+            (6, 0x301..=0x30F | 0x401..=0x40F) => {
+                let [endpoint, interface] = r.value.to_le_bytes();
+                self.next = Some(Next::Connect(Device::Speaker { interface, endpoint }));
+            }
             _ => {
                 let _ = x.reject();
                 return;
@@ -222,41 +250,42 @@ impl UsbClass<Bus> for Probe {
     }
 }
 
-/// The whole configuration. The interface that receives has number 4 in both: 0 to 3 are, in the stock firmware's webcam,
-/// picture and microphone, whose settings the controller may look at.
-fn descriptors(speaker: Option<u8>) -> &'static [u8] {
+/// The whole configuration. The interfaces that receive have the numbers 3 and 4: 0 to 3 are, in the stock firmware's
+/// webcam, picture and microphone, whose settings the controller may look at.
+fn descriptors(device: Device) -> &'static [u8] {
     let mut d = vec![9, 2, 0, 0, 5, 1, 0, 0xC0, 50];
     let interface = |d: &mut Vec<u8>, n: u8, setting: u8, ends: u8, class: u8, subclass: u8| {
         d.extend([9, 4, n, setting, ends, class, subclass, 0, 0]);
     };
     let [size, high] = (PACKET as u16).to_le_bytes();
-    for n in 0..4 {
-        match speaker {
-            Some(_) if n == 2 => {
+    for n in 0..5 {
+        match device {
+            Device::Speaker { interface: with, .. } if n == 2 => {
                 interface(&mut d, 2, 0, 0, 1, 1);
-                // Header, for interface 4; input from USB, 1 channel; output, a speaker
-                d.extend([9, 0x24, 1, 0, 1, 30, 0, 1, 4]);
+                // Header, for the interface with the endpoint; input from USB, 1 channel; output, a speaker
+                d.extend([9, 0x24, 1, 0, 1, 30, 0, 1, with]);
                 d.extend([12, 0x24, 2, 1, 1, 1, 0, 1, 0, 0, 0, 0]);
                 d.extend([9, 0x24, 3, 2, 1, 3, 0, 1, 0]);
             }
+            Device::Speaker { interface: i, endpoint } if n == i => {
+                interface(&mut d, n, 0, 0, 1, 2);
+                interface(&mut d, n, 1, 1, 1, 2);
+                // From terminal 1, PCM; one channel, 2 bytes, 16 bits, one rate
+                d.extend([7, 0x24, 1, 1, 1, 1, 0]);
+                let rate = RATE.to_le_bytes();
+                d.extend([11, 0x24, 2, 1, 1, 2, 16, 1, rate[0], rate[1], rate[2]]);
+                // Isochronous, adaptive
+                d.extend([9, 5, endpoint, 9, size, high, EACH_MS, 0, 0]);
+                d.extend([7, 0x25, 1, 0, 0, 0, 0]);
+            }
+            Device::Candidates(swapped) if n >= 3 => {
+                interface(&mut d, n, 0, 0, 0xFF, 0);
+                for (e, setting) in CANDIDATES[((n == 4) != swapped) as usize].into_iter().zip(1..) {
+                    interface(&mut d, n, setting, 1, 0xFF, 0);
+                    d.extend([7, 5, e, 9, size, high, EACH_MS]);
+                }
+            }
             _ => interface(&mut d, n, 0, 0, 0xFF, 0),
-        }
-    }
-    if let Some(e) = speaker {
-        interface(&mut d, 4, 0, 0, 1, 2);
-        interface(&mut d, 4, 1, 1, 1, 2);
-        // From terminal 1, PCM; one channel, 2 bytes, 16 bits, one rate
-        d.extend([7, 0x24, 1, 1, 1, 1, 0]);
-        let rate = RATE.to_le_bytes();
-        d.extend([11, 0x24, 2, 1, 1, 2, 16, 1, rate[0], rate[1], rate[2]]);
-        // Isochronous, adaptive
-        d.extend([9, 5, e, 9, size, high, EACH_MS, 0, 0]);
-        d.extend([7, 0x25, 1, 0, 0, 0, 0]);
-    } else {
-        interface(&mut d, 4, 0, 0, 0xFF, 0);
-        for (e, setting) in CANDIDATES.into_iter().zip(1..) {
-            interface(&mut d, 4, setting, 1, 0xFF, 0);
-            d.extend([7, 5, e, 9, size, high, EACH_MS]);
         }
     }
     let length = (d.len() as u16).to_le_bytes();
@@ -266,12 +295,12 @@ fn descriptors(speaker: Option<u8>) -> &'static [u8] {
 
 /// One connection, until the computer asks for something else
 fn serve(h: &mut H92, bus: UsbBusAllocator<Bus>, probe: &mut Probe) -> Next {
-    probe.descriptors = descriptors(probe.speaker);
+    probe.descriptors = descriptors(probe.device);
     let texts = StringDescriptors::default().product("H92 speaker probe");
     let builder = UsbDeviceBuilder::new(&bus, TEST_ID).strings(&[texts]).unwrap();
     let mut device = builder.max_packet_size_0(64).unwrap().self_powered(true).build();
     let mut end = None;
-    if probe.speaker.is_some() {
+    if matches!(probe.device, Device::Speaker { .. }) {
         probe.start(Way::Processor);
     }
     loop {
@@ -300,7 +329,8 @@ fn main(mut h: H92) {
         then: [0; 3],
         first: [0; 64],
         number: None,
-        speaker: None,
+        device: Device::Candidates(false),
+        listening: [0; 5],
         asked: Instant::now(),
         next: None,
         descriptors: &[],
@@ -309,9 +339,9 @@ fn main(mut h: H92) {
     loop {
         let next = serve(&mut h, bus, &mut probe);
         probe.stop();
-        let Next::Connect(speaker) = next else { leave_for_home() };
+        let Next::Connect(device) = next else { leave_for_home() };
         disconnect();
-        (probe.speaker, probe.next, probe.asked) = (speaker, None, Instant::now());
+        (probe.device, probe.next, probe.asked) = (device, None, Instant::now());
         // SAFETY: the bus of before is gone, with the only other user of the controller
         let token = unsafe { h92::chip::Peripherals::steal() }.usb;
         bus = UsbBusAllocator::new(Bus::new(token, Speed::High));
