@@ -46,19 +46,29 @@ def square(c,at):
         r=ask(c); assert r[0]==1 and r[1]&0x7fffff==fb,r
         now=c.read(p,4); print(f'pixels 0x{now[::-1].hex()}; sent in {r[2]*256} cycles; bit 0 of R_TFT2_CTRL down after {r[3]*256}'); assert now==want
         time.sleep(1)
-I2C={0xc00b0000:0x2f,0xc00b0004:0xf0,0xc00b0010:~0,0xc00b0014:~0,0xc00b0018:~0,0xd000000c:~0,0xd0000058:~0,0xd0500244:~0}
+# What the sensor example may change, with the bits compared after it; then what it only reads, with the values of the stock firmware in the emulator
+SENSOR={0xc00b0000:0x2f,0xc00b0004:0xf0,0xc00b0010:~0,0xc00b0014:~0,0xc00b0018:~0,0xd0000008:~0,0xd000000c:~0,0xd0500244:~0,0xd0f00000:~0,0xd0f00004:~0}
+AROUND={0xc0000024:None,0xc0000028:0xf,0xc000002c:0xf,0xc0000064:None,0xc0000068:None,0xc000006c:None,0xc0000108:0x1000200,0xc000010c:0x400000,0xd0000010:0x7fff,0xd0000014:0xefff,0xd000001c:0x8008,0xd0000050:0x1a,0xd0000058:None,0xd00000e0:0x193e}
 def sensor(c,at):
-    regs=lambda:[run_ram.word(c,a)&m for a,m in I2C.items()]
-    before=regs(); print('registers before: '+', '.join(f'{a:#x} = {v:#x}' for a,v in zip(I2C,before)))
-    for clock in(0,1):
-        r=ask(c,clock); v=[r[1]>>s&255 for s in(0,8,16)]; w=r[2]
-        print(f'sensor clock {"on" if clock else "untouched"}: '+{0:'the I2C or IOC4 is not as expected: nothing done',1:'read',2:'NO ANSWER: nothing acknowledges',3:'the I2C does not end a step'}[r[0]])
-        print(f'  registers 0x09, 0x0A, 0x0B: {v[0]:#04x} {v[1]:#04x} {v[2]:#04x}'+(' (only those before the stop)' if r[0]!=1 else ''))
-        print(f'  stopped at step {w&255}, register {w>>8&255:#04x}, R_I2C_ICSR {w>>16&255:#x}, flag left up {w>>31}; IOC4 {r[3]&15:#06b}, R_I2C_MISC {r[3]>>8:#x}, R_SYSTEM_CTRL {r[4]:#x}, R_SYSTEM_CKGEN_CTRL {r[5]:#x}, R_CSI_TG_CTRL1 {r[6]:#x}')
-        now=regs(); assert now==before,'not put back: '+' '.join(map(hex,now))
-        if r[0]!=2: break
-    if r[0]==1: print('  0x0A 0x63 is the number of the JX-H63' if v[1:]==[0x0a,0x63] else '  not the number of the JX-H63, 0x0A 0x63')
-    assert r[0]==1,'the sensor was not read'
+    regs=lambda:[run_ram.word(c,a)&m for a,m in SENSOR.items()]
+    before=regs(); print('before: '+', '.join(f'{a:#x} = {v:#x}' for a,v in zip(SENSOR,before)))
+    w=run_ram.word(c,0xbca18); print(f"  the stock firmware's I2C state, 0xBCA18: {w&255} time-outs, a transfer under way {w>>14&1}, an acknowledge was missing since the start {w>>8&1}")
+    b=dict(zip(SENSOR,before)); after=dict(b); on=b[0xd0000008]&0x19==0x19 and b[0xd000000c]&0x2900==0x2900 and b[0xd0500244]&0x4800==0x4800 and b[0xd0f00000]&1
+    if b[0xc00b0018]&1: after|={0xc00b0000:2,0xc00b0004:0x90,0xc00b0018:b[0xc00b0018]&~0x80}; print('  the I2C is set up: it will be left as the stock firmware leaves it after its own reads, with the queue off')
+    after=list(after.values())
+    for a,want in AROUND.items():
+        v=run_ram.word(c,a); print(f'  {a:#x} = {v:#x}'+('' if want in(None,v) else f', but {want:#x} in the emulator'))
+    for arg,what in((0,'everything already' if on else 'nothing more'),(1,'the clock'),(3,"the clock and the image processor's input"),(7,"the clock, the image processor's input and MIPI")):
+        r=ask(c,arg); v=[r[1]>>s&255 for s in(0,8,16)]; w=r[2]
+        print(f'with {what} on: '+{0:'the I2C or IOC4 is not as expected, nothing done',1:'all acknowledged',2:'an acknowledge is missing',3:'a step did not end, as may happen after a missing acknowledge, or the stock firmware took the I2C'}[r[0]])
+        for i in range(3):
+            f=w>>8*i&255; print(f'  register {9+i:#04x}: {v[i]:#04x}; acknowledged: address {f&1}, number {f>>1&1}, address to read {f>>2&1}; '+('a step did not end; ' if f&8 else '')+f'tries {f>>4}')
+        print(f'  R_I2C_ICSR after the first byte {w>>24:#x}; IOC4 {r[3]&15:#06b}; IOB5, IOB4 before {r[3]>>4&3:#04b}, after {r[3]>>6&3:#04b}; R_SYSTEM_CTRL {r[4]:#x}, R_SYSTEM_MIPI_CTRL {r[5]:#x}, R_CSI_TG_CTRL1 {r[6]:#x}')
+        now=regs(); assert now==(before if r[0]==0 else after),'not put back: '+' '.join(map(hex,now))
+        if v[1:]==[0x08,0x48]: print('  0x08 0x48 is the number of the JX-H63P')
+        if r[0]==1: return
+        if on: break
+    raise AssertionError('the sensor did not acknowledge everything')
 ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square)
 NAMED=dict(sensor=sensor)    # only when asked for: it switches the sensor's clock on for a moment
 def run(c,names,wait=1,look=False):

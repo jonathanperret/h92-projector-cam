@@ -15,7 +15,8 @@ only supplier found for it; whether it makes the camera or only resells it is no
 
 - "H92" is the model name of the listings below.
 - *Inferred*: "260730" is a build date, 2026-07-30. "3030A" is the screen's controller, NV3030A, which the
-  stock firmware names. "H63P" is probably the sensor: its module's cable is marked `HLW-H92-63P`
+  stock firmware names. "H63P" is the sensor, a JX-H63P by its identification number
+  ([board](../hardware/camera/board.md#image-sensor)); its module's cable is marked `HLW-H92-63P`
   ([photo](../../photos/engine-screwed-in-lower-shell.jpg)). The meaning of "U80" is not known.
 
 ## What the box says

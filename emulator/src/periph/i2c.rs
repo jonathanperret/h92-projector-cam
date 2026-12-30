@@ -10,8 +10,10 @@
 //!    +0x28 bit 0 empties the queue
 //!
 //! The sensor. The firmware writes the settings at 0xB1E24 to device 0x80, pairs of a register and a value. It reads
-//! each back, but does nothing with the answer: no identification number is checked. The settings look like those of
-//! the SOI (Silicon Optronics) JX-H series: 1280x720, register 0x12 with the mirror and sleep bits (inferred).
+//! each back, but does nothing with the answer: no identification number is checked. It is a JX-H63P of SOI (Silicon
+//! Optronics), 1280x720: registers 0x09 to 0x0B read 0x01, 0x08, 0x48 on the camera (seen), the last two its number in
+//! the driver of OpenIPC. On the camera it did not answer in disk mode with its clock off before (seen); here it always does.
+//! The other registers start at 0 here (GUESS).
 //!
 //! GUESS: transfers take no time.
 use crate::log::Model;
@@ -54,7 +56,12 @@ impl Default for I2c {
             queue: Vec::new(),
             count: 0,
             sensor: Sensor {
-                regs: [0; 256],
+                regs: std::array::from_fn(|r| match r {
+                    0x09 => 0x01,
+                    0x0a => 0x08,
+                    0x0b => 0x48,
+                    _ => 0,
+                }),
                 register: 0,
             },
         }

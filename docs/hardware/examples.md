@@ -22,6 +22,7 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [dma](#dma-a-copy-and-the-cache) | Copy right; nothing stale: it has no cache | Copy right; **all 64 words read wrong through the cache**. Channel 4 does not run |
 | [rtc](#rtc-the-time-of-day) | Beside the stock firmware, switched on at 01:11:41: 01:11:43, then 01:11:48 after 5.0 s | 01:11:41, then 01:11:46 after 5.0 s |
 | [square](#square-draw-on-the-screen) | The same, corrected after the camera | The square blinks in the middle of the screen, inverting the USB logo behind it; a picture takes 16.0 ms to send |
+| [sensor](#sensor-which-image-sensor-is-it) | The same, corrected after the camera | Registers `0x09` to `0x0B`: `0x01`, `0x08`, `0x48`, a JX-H63P |
 
 ## To run them
 
@@ -35,6 +36,7 @@ On the camera, in disk mode with the USB patch and the broker running
 ```sh
 python3 tools/examples.py --look       # only reads
 python3 tools/examples.py              # all of them; or name some: clock adc
+python3 tools/examples.py sensor       # runs only when named
 python3 tools/ram/build.py             # after a change in a .s file
 ```
 
@@ -197,3 +199,25 @@ pixel:  ldrh    r0, [r1]
 
 The picture is sent when bit 19 of `R_PPU_IRQ_STATUS` rises: 2309120 cycles after the start, 16.04
 ms, twice the same. **Bit 0 of `R_TFT2_CTRL` does not tell**: it was 0 again at the first look.
+
+## sensor: which image sensor is it?
+
+Reads the sensor's registers `0x09` to `0x0B`, byte by byte.
+[sensor.s](../../tools/ram/examples/sensor.s), [I2C](soc/i2c.md),
+[image sensor](camera/board.md#image-sensor)
+
+```asm
+        mov     r1, #MASTER_TX
+        mov     r2, #SENSOR
+        bl      start                   @ address to write, 0x80
+        orreq   r12, r12, #1
+        str     r6, [r4, #IDSR]         @ number of the register
+        bl      go_on
+        bl      ack
+```
+
+After a stop, a second start with address `0x81` reads the value. Nothing else is sent.
+
+Open Camera first, then plug in USB: the sensor should then be on, and answer (*inferred*). The program takes the I2C
+only while the stock firmware is not using it, and leaves it with the queue off, as the stock
+firmware does after a read of its own. Do not run it with a live picture.

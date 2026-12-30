@@ -78,12 +78,17 @@ has a heat sink and a fan, so it is meant to be cooled.
 
 ## Image sensor
 
-Probably a sensor called H63P (*inferred*), by two names that agree: the flat cable of its module is
+A JX-H63P of SOI (Silicon Optronics), 1280 x 720. Its registers `0x0A` and `0x0B` read `0x08` and
+`0x48` (*seen*, [sensor](../examples.md#sensor-which-image-sensor-is-it)), the identification number
+in [OpenIPC's driver](https://github.com/OpenIPC/openingenic/blob/master/kernel/sensors/t23/jxh63p/jxh63p.c)
+for it, which also gives the size. Register `0x09` reads `0x01`. The flat cable of its module is
 marked `HLW-H92-63P` (*seen*, [photo](../../../photos/engine-screwed-in-lower-shell.jpg)), and the
-version string is `U80-H92-H63P-3030A-260730`, where `3030A` is the panel's NV3030A. The sensor's
-own marking has not been seen. It has the [I2C](../soc/i2c.md) address `0x80` (*run*; the role is
-*inferred*). We found no data sheet for it. Its settings look like those of the SOI (Silicon
-Optronics) JX-H series, 1280 x 720 (*inferred*). The stock firmware knows only this one: an event
+version string is `U80-H92-H63P-3030A-260730`, where `3030A` is the panel's NV3030A.
+
+It has the [I2C](../soc/i2c.md) address `0x80` (*seen*). It answers in disk mode when its clock and
+the image processor's input are already on, as when Camera was opened before USB was plugged in
+(*inferred*). When they were off it did not, even with its clock then switched on (*seen*); what it lacks is not known.
+We found no data sheet for it. The stock firmware knows only this one: an event
 "csi flip" (`0xA00000`) only prints a message, and the routine that would mirror the picture,
 `0x2EE40`, has no caller (*read*).
 

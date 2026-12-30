@@ -17,15 +17,21 @@ stock firmware has the same routines, and also a queue which the *SDK* does not 
 
 The clock setting is (CPU clock / (rate * 2000)) - 1, 12 bits at most, for a rate in kHz (*read*).
 
+**From the queue to byte by byte** (*read*, *seen*): with bit 5 of +0x4 at 0 and no transfer under
+way, clear bit 7 of +0x18 and bit 5 of +0x0. The stock firmware sets the queue up again by itself
+when it finds bit 7 clear (`0x1C574`). Its byte `0xBCA19` has bit 6 set while a transfer is under
+way.
+
 **To write, byte by byte** (*read*): address in +0xC, then `0xF0` in +0x4 to start; when bit 4 of
 +0x0 is set, the next byte in +0xC, and clear that bit; at the end, `0xD0` in +0x4 to stop.
 
 The stock firmware sends pairs, a register and its value (`0x12 0x40`, `0x48 0x85`…), to the device
-`0x80`: probably the [image sensor](../camera/board.md#image-sensor).
+`0x80`, the [image sensor](../camera/board.md#image-sensor).
 The pairs are at `0xB1E24`. It reads each register back, but does nothing with the answer: no
 identification number is checked (*read*).
 
-**In the emulator**: a sensor at `0x80` keeps what is written and gives it back. Transfers take no
+**In the emulator**: a sensor at `0x80` keeps what is written and gives it back; it has the camera's
+identification registers, and always answers. Transfers take no
 time, a *guess*. Interrupt line `0x28`.
 
 **Sources.** Stock firmware: `0x1BBCC` to `0x1C6E8`.
