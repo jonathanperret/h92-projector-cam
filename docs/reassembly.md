@@ -7,6 +7,9 @@ Screws: 4 for the board, 4 for the projector unit, 6 for the tray, 2 for the bat
 the fan, 2 for each blue cap, 1 for each button board. Keep each group apart, and do not force a
 screw.
 
+You need a small Phillips screwdriver. To take the camera apart, follow the
+[disassembly guide](disassembly.md).
+
 ## Before you start
 
 - Unplug USB **and the battery**, and take away the wire used on the flash's pin.

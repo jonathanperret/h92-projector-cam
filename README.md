@@ -44,5 +44,6 @@ Sessions that share the camera take turns with
 - [docs/firmware.md](docs/firmware.md): the stock firmware, the card updater, and the one-byte USB unlock patch
 - [emulator/README.md](emulator/README.md): an emulator that runs the stock firmware to its home
   menu, with a web page (`emulator/serve.py`)
+- [docs/disassembly.md](docs/disassembly.md): taking the camera apart, step by step, with photos
 - [docs/reassembly.md](docs/reassembly.md): putting the camera back together, step by step, with photos
 - [docs/next-steps.md](docs/next-steps.md): open questions and what to do next
