@@ -20,7 +20,8 @@ pub fn enable() {
     R_CACHE_CTRL.write(ON | WRITE_BUFFER);
 }
 
-fn forget_all() {
+/// Forgets all that the cache holds. Nothing is lost: what the processor writes goes to the memory too.
+pub(crate) fn forget_all() {
     for way in 0..WAYS {
         R_CACHE_INVALID_BANK.write(FORGET | way << 2);
     }
