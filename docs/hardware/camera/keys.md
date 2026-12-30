@@ -21,9 +21,9 @@ With v the result, 0 to 4095:
 The power button is bit 0 of `0xD0000000+0x68`, code 9. The firmware takes a button after three
 equal readings.
 
-**Which button gives which code is not tested on the camera**, nor the exact value of each. In the home menu 7 goes
-back, 8 forward, 1 opens, 12 opens the camera (*run*). Code 2 held for 0.9 s switches the
-[projector](screen.md#the-projector) (*read*, *run*).
+**Which button gives which code is not tested on the camera**, nor the exact value of each. In the
+home menu 7 goes back, 8 forward, 1 opens, 12 opens the camera (*run*). Code 2 held for 0.9 s
+switches the [projector](screen.md#the-projector) (*read*, *run*).
 
 The keys, as the camera is held (symbols *seen*,
 [photo](../../../photos/rear-part-clips.jpg)), with their likely codes (*inferred*, from what each
