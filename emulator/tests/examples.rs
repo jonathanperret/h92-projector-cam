@@ -727,3 +727,24 @@ fn projector_beside_firmware() {
         );
     }
 }
+
+/// The image converter: the program's sequence, and that it puts the registers back.
+#[test]
+fn turn() {
+    let mut e = Example::new("turn");
+    let regs = [0x00, 0x04, 0x08, 0x0c, 0x10, 0x20].map(|o| 0xc024_0000 + o);
+    for (i, a) in regs.iter().enumerate() {
+        let v = 0x1000 * (i as u32 + 1);
+        e.m.bus.per.write(*a, v, !0, e.m.cpu.steps);
+    }
+    for mode in 0..7 {
+        let r = e.ask(0x1_2800 | mode);
+        assert_eq!((r[0], r[1], r[2]), (1, 0x70_0000, 0x70_4000));
+        assert_eq!((r[4], r[5]), (0x5000, 0x1_2800 | mode));
+        for (i, a) in regs.iter().enumerate() {
+            assert_eq!(e.reg(*a), 0x1000 * (i as u32 + 1));
+        }
+    }
+    // Its interrupt, or an unknown bit
+    assert_eq!([0x200, 0x1_2808].map(|arg| e.ask(arg)[0]), [0x10, 0x10]);
+}

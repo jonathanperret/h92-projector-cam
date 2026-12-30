@@ -1,5 +1,5 @@
 """Runs the examples of docs/hardware/examples.md (ram/examples/) from the camera's RAM and prints what they find. Disk mode, patched firmware, broker running.
-    python3 tools/examples.py [NAME ...]     clock timer loop adc dma rtc square; all of them if none is named
+    python3 tools/examples.py [NAME ...]     clock timer loop adc dma rtc square turn; all of them if none is named
                                              sensor, projector, backlight and alternate run only if named
     python3 tools/examples.py --look         only reads: the state of the camera and where the code would go
 The code and the pointer are put back (see run_ram.py). Does not touch the flash."""
@@ -112,7 +112,18 @@ def alternate(c,at):
             for which in(1,2): light(which); time.sleep(2)
     finally:
         light(before or 1)
-ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square)
+TURNED=('a quarter to the right','half a turn','a quarter to the left','mirrored','flipped','lines and columns exchanged','the same, half a turn on')
+def turn(c,at):
+    W,H=32,16
+    assert any(a+0x10000<=0x700000 and b>=0x7ff000 for a,b in run_ram.gaps(c)),'the memory from 0x700000 on is not free'
+    regs=lambda:[run_ram.word(c,0xc0240000+o) for o in(0,4,8,12,16,0x20)]
+    before=regs()
+    for m,(name,(w,f)) in enumerate(zip(TURNED,((H,lambda x,y:(y,H-1-x)),(W,lambda x,y:(W-1-x,H-1-y)),(H,lambda x,y:(W-1-y,x)),(W,lambda x,y:(W-1-x,y)),(W,lambda x,y:(x,H-1-y)),(H,lambda x,y:(y,x)),(H,lambda x,y:(W-1-y,H-1-x))))):
+        r=ask(c,0x12800|m); assert r[0]==1,'result '+hex(r[0])
+        p=struct.unpack('<576H',c.read(0xa0000000+r[2],1152))
+        want=[0x100+f(i%w,i//w)[1]*W+f(i%w,i//w)[0] for i in range(W*H)]+[0xffff]*64
+        print(f'mode {m}: {r[3]*256} cycles; '+(name if list(p)==want else 'NOT '+name)); assert list(p)==want and regs()==before
+ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square,turn=turn)
 NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment
 def run(c,names,wait=1,look=False):
     failed=[]

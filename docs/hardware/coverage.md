@@ -20,7 +20,7 @@ registers are known from the stock firmware, but our own code has not used them 
 | Run fast | Ready | [cache](soc/clocks-power.md#cache) | Use of the 4 KiB of on-chip RAM for code or data |
 | Copy pictures without the CPU | Ready for plain copies | [dma](soc/dma.md) | Copies of a sprite with a transparent colour, fills (*SDK* only) |
 | Sprites and text layers in hardware | **Not in this chip** | [display](soc/display.md#display-controller) | |
-| Turn a picture by a quarter turn | Described | [display](soc/display.md#image-converter) | Which mode is which turn. The frame buffer is turned, so an app that draws upright needs this, or draws turned |
+| Turn a picture by a quarter turn | Ready: 2.66 ms for a whole screen | [display](soc/display.md#image-converter) | |
 | Enlarge a picture | Described | [scaler](soc/scaler.md) | Use by our own code |
 | Load and save files | Described | [sd](soc/sd.md) | Use of the card by our own code; a file system |
 | Project, darken the screen | Ready | [screen](camera/screen.md#the-projector) | |
@@ -47,7 +47,7 @@ runs may be missing, and a register described may still have unknown bits.
 | ADC | 8 of 14. Missing: those from +0x40 on, set with the microphone | Low |
 | System | About 20 of 24. Missing: +0x48, +0x74, +0x78 | Middle |
 | Scalers | About 20 of 30 | Middle |
-| Image converter | 8 of 10. Missing: +0x1C, +0x24 | Middle |
+| Image converter | 9 of 10. Missing: +0x24 | High |
 | MIPI input | 4 of 9 | Low |
 | USB | About 20 of 80 | Low |
 | Image processor | About 15 of 190, and none of its tables from +0x800 on | Low |

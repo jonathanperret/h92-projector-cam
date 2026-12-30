@@ -78,21 +78,40 @@ tearing-effect output (*inferred*). It has three frame buffers.
 
 ## Image converter
 
-`0xC0240000` (*read*, *run*); the *SDK* has nothing there, so the names are ours. In the stock
-firmware, the last stage before the display.
+`0xC0240000`: the data sheet's rotation engine. It turns or mirrors a picture from one place in RAM
+to another. The *SDK* has nothing there, so the names are ours. In the stock firmware it is the last
+stage before the display. *Seen*: all seven modes, each pixel compared
+([example](../examples.md#turn-a-picture-turned)).
 
-| Offset | Meaning |
-|---|---|
-| 0x0, 0x4 | Source, destination |
-| 0x8, 0xC | Width, height, 12 bits |
-| 0x10 | Mode: 2:0 a number from 0 to 6; 5:4 and 13:12 pixel format; 9 interrupt enable |
-| 0x14 | Bit 0 start, 1 while busy |
-| 0x18 | Bit 0 done; write 1 to clear |
-| 0x20 | Written with the source; role unknown |
+| Offset | Meaning | Known |
+|---|---|---|
+| 0x0, 0x20 | Source; the stock firmware writes it in both. Whether both are needed is not known | *read* |
+| 0x4 | Destination | *seen* |
+| 0x8, 0xC | Width, height of the source, 12 bits | *seen* |
+| 0x10 | 2:0 mode, below; 13:12 = 2 with 5:4 = 0 for RGB565; 9 interrupt enable; **11 must be 1**: without it bit 0 of +0x18 did not come. Bit 16, which the stock firmware sets too, made no difference | *seen*; other formats *read* |
+| 0x14 | Bit 0 start, 1 while busy | *seen*, *read* |
+| 0x18 | Bit 0 done; write 1 to clear. The register reads `0x600E` besides | *seen* |
+| 0x1C | The stock firmware writes 1; role unknown | *read* |
 
-The source, RGB565 (*run*), is the screen upright, 320 x 240, and the frame buffer holds it turned,
-so this is probably the data sheet's rotation engine, and the mode the angle (*inferred*). Interrupt
-`0x40`.
+| Mode | Result | Whole screen, 320 x 240 |
+|---|---|---|
+| 0 | **A quarter turn to the right: the order of the frame buffer** | 2.66 ms |
+| 1 | Half a turn | 1.94 ms |
+| 2 | A quarter turn to the left | |
+| 3 | Mirrored, left and right exchanged | 1.96 ms |
+| 4 | Flipped, top and bottom exchanged | |
+| 5 | Lines and columns exchanged | |
+| 6 | The same, then half a turn | |
+
+So a program can draw upright, 320 x 240, then turn the picture with mode 0 into the frame buffer:
+the pixel (x, y) goes to x * 240 + 239 - y, as [the screen](../camera/screen.md) wants. No mode
+copies without a turn. The times are for a CPU at 144 MHz that waits meanwhile.
+
+**To turn a picture**: write source, destination, width and height; `0x12800` + mode in +0x10; 1 in
++0x14; wait for bit 0 of +0x18; write 1 there. Addresses are those of the SDRAM, from `0x20000000`.
+Mind the [cache](clocks-power.md#cache) when the CPU reads the result.
+
+Interrupt `0x40`.
 
 **In the emulator**: the picture shown is the *source* of the image converter; nothing is written to
 its destination, so a program that draws straight into the frame buffer shows nothing there. A

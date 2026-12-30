@@ -20,7 +20,7 @@ peripherals included: [coverage.md](coverage.md).
 ## For apps
 
 What a game needs first ([coverage](coverage.md#what-an-app-needs)). Of the questions below, those on
-external line 0, on a start during a picture and on the image converter count too.
+external line 0 and on a start during a picture count too.
 
 | Question | What is known | Test |
 |---|---|---|
@@ -51,7 +51,6 @@ external line 0, on a start during a picture and on the image converter count to
 | What is bit 15 of `R_SYSTEM_PLLEN`? | set on the camera, not in the emulator | Code first: who writes it. RAM: write it 0 and read it back, without a change of the other bits |
 | What do `0xC0150000`'s words mean? | [memory-map](soc/memory-map.md#peripherals): two are not 0 | Code first: what the BootROM does with them |
 | How many pictures a second does the sensor give, and what do the image processor's other registers do? | [camera-input](soc/camera-input.md): 30 is a *guess* | A video made by the camera; then RAM, with the sensor on: count bit 4 of `0xD0800164` |
-| Does the image converter turn the picture, and what are its modes? | *inferred* | RAM: a small picture converted in each of the modes 0 to 6 |
 
 ## Camera
 
