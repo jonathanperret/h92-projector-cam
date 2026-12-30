@@ -19,6 +19,9 @@ pub struct SysCtl {
 /// Inputs of `power` that keep the camera supplied by themselves
 const KEY: u32 = 1;
 const CHARGER: u32 = 1 << 2;
+/// Bit 15 of +0x5C is a plain bit, and 1 on the camera with the stock firmware (seen). That it is 1 at reset is inferred:
+/// all the code found keeps it as it is. What it does is not known.
+const PLL_AT_RESET: u32 = 1 << 15;
 const WATCHDOG_ON: u32 = 1 << 15;
 const FEED: u32 = 0xa005;
 
@@ -35,7 +38,7 @@ impl Default for SysCtl {
         // Bit 0, the power key, is held at power-on. When it is not, the stock firmware goes to standby (seen in a
         // run).
         SysCtl {
-            pll: 0,
+            pll: PLL_AT_RESET,
             power: KEY,
             off: false,
             watchdog: 0,
@@ -79,7 +82,6 @@ impl SysCtl {
     pub fn read(&self, o: u32, _old: u32) -> R {
         match o {
             0x3c => Some((self.power_state, Model::Modelled)),
-            // On the camera bit 15 is set too, which nothing here explains.
             0x5c => Some((self.pll, Model::Modelled)),
             0x68 => Some((self.power, Model::Guess)),
             _ => None,

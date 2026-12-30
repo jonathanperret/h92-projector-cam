@@ -31,7 +31,7 @@ that starts the SDRAM controller, a *guess*.
 | `0xC0000000` | `GPIO` | Pins, pin functions, startup straps | part | [gpio](gpio.md) |
 | `0xC0010000` | `SPIFC` | Flash controller | yes | [spi-flash](spi-flash.md) |
 | `0xC0020000` | `TIMER` | Eight timers | yes | [timers](timers.md) |
-| `0xC0030000` | `TIMEBASE` | Three periodic interrupts, *SDK* | no | [timers](timers.md#time-bases) |
+| `0xC0030000` | `TIMEBASE` | Three periodic interrupts, *SDK* | part | [timers](timers.md#time-bases) |
 | `0xC0040000` | `RTC` | Clock in hours, minutes, seconds | part | [clocks-power](clocks-power.md#real-time-clock) |
 | `0xC0050000` | `EXT_RTC` | Window on 8-bit registers that keep their value, and on the clock that runs while the camera is off | yes | [clocks-power](clocks-power.md#power-unit) |
 | `0xC0070000` | `UART1` | Serial port | part | [uart](uart.md) |

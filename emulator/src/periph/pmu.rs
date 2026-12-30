@@ -8,7 +8,8 @@
 //!
 //! The registers behind it, read in the stock firmware; the same facts are in docs/hardware/soc/clocks-power.md:
 //! 0x00 R_EXTRTC_CTRL: bit 4 = busy; the stock firmware waits for 0 after most writes (0x13EFC)
-//! 0x10-0x15 R_EXTRTC_LOAD_TIME0 to 5: new value of the counter, lowest byte first (0x14438)
+//! 0x10-0x15 R_EXTRTC_LOAD_TIME0 to 5: new value of the counter, lowest byte first (0x14438). Read, they give the
+//!      counter as it is (seen)
 //! 0x21-0x25 R_EXTRTC_ALARM0 to 4: bits 47-8 of the counter value that sets status bit 1 (0x140B0). 0x20, taken here as
 //!      bits 7-0, is never written
 //! 0x30-0x35 R_EXTRTC_TIME0 to 5: the counter, 48 bits, 32768 a second (0x13C44)
@@ -82,7 +83,9 @@ impl Pmu {
         self.frac += cycles * HZ;
         let ticks = self.frac / hz;
         self.frac %= hz;
-        // GUESS: the alarm is the moment the counter reaches the value, and is lost if not enabled then.
+        // GUESS: the alarm is the moment the counter reaches the value, and is lost if not enabled then. Known to be too
+        // simple: on the camera an alarm set 0.25 s ahead came after 0.03 to 0.11 s, or not within 0.4 s (seen). The
+        // rule is not known.
         let alarm = self.six_bytes(0x20);
         if self.regs[0x50] & ALARM != 0 && self.counter < alarm && alarm <= self.counter + ticks {
             self.regs[0x40] |= ALARM;
@@ -106,7 +109,10 @@ impl Pmu {
             // GUESS: reading the lowest byte holds the others still. The stock firmware reads it first, and only once.
             self.regs[0x30..0x36].copy_from_slice(&self.counter.to_le_bytes()[..6]);
         }
-        self.rdata = self.regs[n];
+        self.rdata = match n {
+            0x10..=0x15 => self.counter.to_le_bytes()[n - 0x10],
+            _ => self.regs[n],
+        };
     }
     fn put(&mut self) {
         let v = self.wdata;

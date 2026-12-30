@@ -32,7 +32,7 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [lines](#lines-the-external-interrupt-lines) | The same, corrected after the camera | **Line 1 follows `IOC13`**, 13 flags for 13 rises, or 12 for 12 falls; line 0 follows `IOC12`; line 2 stays silent |
 | [handler](#handler-an-interrupt-at-each-projector-refresh) | One interrupt for each rise, 11 or 12, the pin at 1 | **13 interrupts for 13 rises of `IOC13`**, then 12 for 12, each with the pin at 1 |
 | [pace](#pace-the-panels-refresh-rate) | The bytes sent, all shown on the pins, and 47.9 and 45.1 Hz; the rates do not change | **Both panels obey**: 48.8 Hz down to 37.9; see the [warning](camera/screen.md#the-panel) |
-| [timers](#timers-source-b-width-time-bases-which-irq) | Source B is ignored, a count of 16 bits, the lowest IRQ wins: all guesses; the test makes the time base | Not yet run |
+| [timers](#timers-source-b-width-time-bases-which-irq) | The same, corrected after the camera, but for source B 7, which is not modelled | **Source B is a gate**: three square waves, time bases, constant values, an input with 49.2 pulses a second; **the count has 16 bits**; time base B at 8, 16, 32 and 64 Hz; **the highest IRQ wins** |
 | [tear](#tear-a-moving-bar) | The sequence only: tearing is not modelled | **The bar is whole on the panel whose refresh the pictures follow**, screen or projector, and broken otherwise |
 | [tone](#tone-a-sound) | 8000 samples, each as computed, at 16000 a second | 16000.1 samples a second; everything put back. **The tone is heard**, softly |
 | [sprite](#sprite-a-small-picture-into-a-larger-one) | Its sequence only: rectangles are not modelled yet | **Rectangle, transparent colour and fill all right**, each of 864 pixels compared; 10752 to 13568 cycles for 512 pixels |
@@ -436,6 +436,10 @@ Four questions on parts that the stock firmware does not start: timers F, G, H a
 - Whether a preload of `0xFFF0`, `0x1FFF0` or `0xFFFFFFF0` overflows after 16 counts.
 - How often bit 15 of a time base comes, and whether writing 1 clears it.
 - Which number `R_INT_IRQNUM` gives when three timers' interrupts wait, then two, then one.
+
+*Seen*: [the table of source B](soc/timers.md), a count of 16 bits, 7.999 to 63.993 Hz for time base
+B, whose bit 15 a 1 clears at once, and the [highest number first](soc/interrupts.md), in the four
+orders tried. Time base A runs on the camera, so its rate is not measured.
 
 ```asm
         ldr     r0, [r10, #IRQMASK_LOW] @ the CPU's interrupts are off
