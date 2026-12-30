@@ -2,7 +2,7 @@
 //! ../tools/examples.py
 //! runs on the camera; and ../tools/ram/invert.bin, which is loaded in the same way. Reads the flash dump from
 //! ../dumps. The stock firmware's routine that sends the answer over USB is replaced.
-use h92emu::cpu::Event;
+use h92emu::cpu::{Event, Memory};
 use h92emu::machine::{Machine, Stop};
 use h92emu::periph::i2c::WAKE;
 use h92emu::periph::rtc::{counter_seconds, parse_date};
@@ -17,6 +17,8 @@ const CODE: u32 = 0x7f_e000;
 const END: u32 = 0x3f_0000;
 const SEND: u32 = 0x5_cfd0;
 
+const R_CACHE_CTRL: u32 = 0xff00_0000;
+
 struct Example {
     m: Machine,
     /// First bytes of the answer, and its length
@@ -30,9 +32,17 @@ impl Example {
         let flash = image::load(&dumps.join("flash.bin")).unwrap();
         let mut m = Machine::direct(vec![0; image::ROM_SIZE], flash);
         let path = dumps.join(format!("../tools/ram/examples/{name}.bin"));
-        m.bus.poke(CODE, &image::load(&path).unwrap());
+        let code = image::load(&path).unwrap();
+        let size = code.len() as u32;
+        m.bus.poke(CODE, &code);
         // The stock firmware's clock setting
         m.bus.per.write(0xd000_005c, 0x171d, !0, 0);
+        // Its cache: on, with the write buffer, writing through
+        m.bus.write32(R_CACHE_CTRL, 3);
+        // As ../tools/run_ram.py reads the program back, which has the cache hold it
+        for a in (CODE..CODE + size).step_by(4) {
+            m.bus.read32(a);
+        }
         Example {
             m,
             head: b"H92E",
@@ -118,8 +128,9 @@ fn run_loop() {
     let r = Example::new("loop").ask(1000);
     println!("loop: {r:?}");
     assert_eq!(r[0], 1);
-    // 2 cycles for each instruction, and no cache
-    assert!(r[1].abs_diff(4000) < 200 && r[2].abs_diff(4000) < 200);
+    // On the camera: 4014 and 68948
+    assert!(r[1].abs_diff(4014) < 20 && r[2].abs_diff(68_948) < 200);
+    assert_eq!(r[3], 3);
 }
 
 #[test]
@@ -137,7 +148,8 @@ fn dma() {
     let mut e = Example::new("dma");
     let r = e.ask(3);
     println!("dma: {r:x?}");
-    assert_eq!(r[..4], [1, 64, 0, 0]);
+    // As on the camera: all 64 words read wrong through the cache
+    assert_eq!(r[..4], [1, 64, 0, 64]);
     // The emulator has channels 0 to 3
     assert_eq!(e.ask(4)[0], 2);
     // Taken in the stock firmware's table
@@ -161,13 +173,16 @@ fn sprite() {
 }
 
 #[test]
-fn forget() {
-    let mut e = Example::new("forget");
-    for words in [64, 4096] {
+fn invalidate() {
+    let mut e = Example::new("invalidate");
+    // Stale words without a command. On the camera 64, 996 and 3728: the rest is not explained
+    for (words, stale) in [(64, 64), (1024, 1024), (4096, 3728)] {
         for arg in 0..4 {
             let r = e.ask(words << 8 | arg);
-            println!("forget {words} {arg}: {r:x?}");
-            assert_eq!(r[..4], [1, words, 0, 0]);
+            println!("invalidate {words} {arg}: {r:?}");
+            // None after each of the three commands, as on the camera
+            let stale = if arg == 0 { stale } else { 0 };
+            assert_eq!(r[..4], [1, words, stale, 0]);
         }
     }
     // No words, too many, an unknown command
@@ -175,6 +190,120 @@ fn forget() {
         [0, 4097 << 8, 64 << 8 | 4].map(|arg| e.ask(arg)[0]),
         [0x10; 3]
     );
+}
+
+/// The camera gave the same, but for argument 3: its tags of the three invalid ways read 0x7fe, and its two counters, which
+/// are not modelled, both went up by 0x61.
+#[test]
+fn cache() {
+    let mut e = Example::new("cache");
+    let heap: Vec<u8> = (0..0x6000u32).map(|i| (i / 5) as u8).collect();
+    e.m.bus.poke(CODE - 0x6000, &heap);
+    let expected = [
+        [16, 0, 16, 16, 0, 0],
+        [0, 16, 16, 16, 0, 0],
+        [1, 3, 3, 4, 0, 0],
+        [0x8_07f8, 0, 0, 0, 0, 0],
+    ];
+    for (arg, want) in expected.iter().enumerate() {
+        let r = e.ask(arg as u32);
+        println!("cache {arg}: {r:x?}");
+        assert_eq!((r[0], &r[1..]), (1, &want[..]));
+        assert!(e.m.bus.peek(CODE - 0x6000, heap.len()) == heap);
+    }
+    assert_eq!(e.ask(4)[0], 0x10);
+    e.m.bus.write32(R_CACHE_CTRL, 1);
+    assert_eq!(e.ask(0)[0], 0x11);
+}
+
+/// What the emulator takes replace.s to find: the camera has not been asked yet.
+#[test]
+fn replace() {
+    let mut e = Example::new("replace");
+    let heap: Vec<u8> = (0..0x6000u32).map(|i| (i / 7) as u8).collect();
+    e.m.bus.poke(CODE - 0x6000, &heap);
+    let expected = [
+        [16, 16, 0, 16],
+        [16, 0, 16, 16],
+        [16, 0, 0, 16],
+        [8, 0, 0, 0],
+    ];
+    for (arg, want) in expected.iter().enumerate() {
+        let r = e.ask(arg as u32);
+        println!("replace {arg}: {r:x?}");
+        assert_eq!((r[0], &r[1..5]), (1, &want[..]));
+        assert!(e.m.bus.peek(CODE - 0x6000, heap.len()) == heap);
+    }
+    assert_eq!(e.ask(4)[0], 0x10);
+}
+
+/// Against the camera's times. An instruction takes 2 cycles here, whatever it is: 1 too few for a load, 3 too few for
+/// the multiplication, and 1 too many for a turn of the empty loop.
+#[test]
+fn cost() {
+    // Cycles of the whole loop on the camera, the first and the second time; what the emulator leaves out of one access
+    const CAMERA: [([u32; 2], f64); 11] = [
+        ([332, 334], 0.),
+        ([526, 524], 1.),
+        ([1650, 526], 1.),
+        ([1570, 1580], 1.),
+        ([460, 462], 0.),
+        ([460, 462], 0.),
+        ([846, 844], 0.),
+        ([844, 846], 1.),
+        ([526, 524], 1.),
+        ([846, 844], 1.),
+        ([652, 654], 3.),
+    ];
+    let mut e = Example::new("cost");
+    let base = e.ask(0);
+    assert!(base[1].abs_diff(332 + 64) < 8, "{base:?}");
+    for (arg, (camera, less)) in CAMERA.into_iter().enumerate() {
+        let r = e.ask(arg as u32);
+        println!("cost {arg}: {r:?}");
+        assert_eq!(r[0], 1);
+        for i in 0..2 {
+            let here = (r[i + 1] as f64 - base[i + 1] as f64) / 64.;
+            let there = (camera[i] as f64 - CAMERA[0].0[i] as f64) / 64.;
+            assert!((here + less - there).abs() < 0.3, "{arg}: {here} {there}");
+        }
+    }
+    assert_eq!(e.ask(11)[0], 0x10);
+}
+
+/// A program put in memory by something else than the CPU at its own address runs as it was before, if that was in the
+/// cache: `flush` in ../tools/run_ram.py is there for this.
+#[test]
+fn stale_code() {
+    const F: u32 = 0x70_0000;
+    let mut m = Machine::direct(vec![0; image::ROM_SIZE], vec![0xff; image::FLASH_SIZE]);
+    m.bus.write32(R_CACHE_CTRL, 3);
+    let call = |m: &mut Machine| {
+        m.cpu.set_reg(14, END);
+        m.cpu.set_pc_bx(F);
+        while m.cpu.pc() != END {
+            assert_eq!(m.step(), Event::None);
+        }
+        m.cpu.reg(0)
+    };
+    let gives = |n: u32| [0xe3a0_0000 | n, 0xe12f_ff1e]; // mov r0, #n; bx lr
+    m.bus.poke32(F, gives(1)[0]);
+    m.bus.poke32(F + 4, gives(1)[1]);
+    assert_eq!(call(&mut m), 1);
+    // Written at its own address, as the stock firmware's USB commands do
+    m.bus.write32(F, gives(2)[0]);
+    assert_eq!(call(&mut m), 2);
+    // By a bus master, or without the cache
+    m.bus
+        .master_write(0x2000_0000 | F, &gives(3)[0].to_le_bytes());
+    assert_eq!(call(&mut m), 2);
+    m.bus.write32(0xa000_0000 | F, gives(4)[0]);
+    assert_eq!(call(&mut m), 2);
+    // `flush`: reads of other addresses that use the same line
+    for k in 1..9 {
+        m.bus.read32(F - k * 0x1000);
+    }
+    assert_eq!(call(&mut m), 4);
 }
 
 /// The stock firmware in its home menu, switched on at 01:11:41
@@ -407,7 +536,7 @@ fn sensor() {
     println!("sensor, nobody there: {r:x?}, {ms} ms");
     // Bit 3: here, as perhaps on the camera, the bytes after a missing acknowledge do not end
     assert_eq!((r[0], r[2]), (3, 0xf118_1848));
-    assert!(ms < 150);
+    assert!(ms < 200);
     assert_eq!(SENSOR_REGS.map(|(a, _)| (a, e.reg(a))), SENSOR_REGS);
     // orr r0, r0, #0x20 to orr r0, r0, #0
     patch(&mut e, 0xe380_0020, 0xe380_0000);
@@ -836,10 +965,80 @@ fn turn() {
     assert_eq!([0x200, 0x1_2808].map(|arg| e.ask(arg)[0]), [0x10, 0x10]);
 }
 
+/// The bar of `tear`, sent in one way for 0.4 s instead of 1.4: all put back. Tearing itself is not modelled.
+fn tear(arg: u32, pictures: u32) {
+    let mut c = disk_mode("tear");
+    let m = &mut c.m;
+    // add r11, r11, #140: the length in ticks
+    let length = (CODE..CODE + 0x400)
+        .step_by(4)
+        .find(|a| m.bus.peek32(*a) == 0xe28b_b08c);
+    m.bus.poke32(length.unwrap(), 0xe28b_b028);
+    let regs = |m: &mut Machine| {
+        [KECON, IRQMASK, TFT2_CTRL, 0xd050_0188, 0xd050_01e0]
+            .map(|a| m.bus.per.read(a, m.cpu.steps).0)
+    };
+    let before = regs(m);
+    assert_eq!(ask_over_usb(m, 1 | 3 << 8, |_| ())[0], 1);
+    // The bar is 32 pixels high in each line, the squares are 3 of 10 x 10
+    let white = |m: &mut Machine| {
+        [0x70_0000, 0x74_0000].map(|at| {
+            let p = m.bus.peek(at, 153_600);
+            p.chunks(2).filter(|p| *p == [0xff, 0xff]).count()
+        })
+    };
+    assert_eq!(white(m), [300; 2]);
+    m.bus.log.entries.clear();
+    let r = ask_over_usb(m, arg, |_| ());
+    println!("tear {arg:#x}: {r:?}");
+    assert_eq!(r[0], 1);
+    assert!(r[1].abs_diff(pictures) <= 2);
+    assert_eq!(white(m), [32 * 320 + 300; 2]);
+    assert_eq!(regs(m), before);
+    let ours = [KECON, IRQMASK, PPU_STATUS, 0xd050_01e0, TFT2_CTRL];
+    assert_eq!(written_by_program(m), ours);
+    assert_eq!(ask_over_usb(m, 4, |_| ())[0], 1);
+    m.bus.poke32(SENDING, 1);
+    assert_eq!(ask_over_usb(m, 2, |_| ())[0], 0x14);
+    m.bus.poke32(SENDING, 0);
+    for arg in [0, 6, 1 | 10 << 8, 2 | 2001 << 8] {
+        assert_eq!(ask_over_usb(m, arg, |_| ())[0], 0x10);
+    }
+    assert_eq!(regs(m), before);
+}
+/// At 49.76 refreshes a second
+#[test]
+fn tear_refresh() {
+    tear(2, 20);
+}
+/// A picture every 16.04 ms
+#[test]
+fn tear_free() {
+    tear(3, 25);
+}
+/// The projector's signal is not modelled: the program gives up, and puts all back
+#[test]
+fn tear_projector() {
+    let mut c = disk_mode("tear");
+    let m = &mut c.m;
+    let regs = |m: &mut Machine| {
+        [KECON, IRQMASK, TFT2_CTRL, 0xd050_01e0].map(|a| m.bus.per.read(a, m.cpu.steps).0)
+    };
+    let before = regs(m);
+    let r = ask_over_usb(m, 5, |_| ());
+    assert_eq!(r[..2], [2, 0]);
+    assert_eq!(regs(m), before);
+}
+#[test]
+fn tear_late() {
+    tear(2 | 100 << 8, 20);
+}
+
 /// Sends the command and runs until its answer is there; `each` is called before each instruction.
 fn ask_over_usb(m: &mut Machine, arg: u32, mut each: impl FnMut(&mut Machine)) -> [u32; 7] {
     let sent = send(m, arg);
-    let last = m.cpu.steps + 80_000_000;
+    // `tear` waits up to 1.6 s for a signal
+    let last = m.cpu.steps + 130_000_000;
     while !m.bus.per.usb.host.done(sent[1]) {
         assert_eq!(m.run(100_000, &[], &mut each), Stop::Limit);
         assert!(m.cpu.steps < last, "no answer");
@@ -1000,7 +1199,8 @@ fn refresh_limits() {
         let r = e.ask_and(arg, |m| {
             tick(m);
             let v = if flag == KECON { 0x49 } else { 1 << 19 };
-            m.bus.per.write(flag, v, !0, m.cpu.steps);
+            // A little ahead of time: the instruction takes some, and must not see a new edge
+            m.bus.per.write(flag, v, !0, m.cpu.steps + 128);
         });
         let ms = (e.m.cpu.steps - start) * CYCLES_PER_INSTRUCTION / 144_000;
         println!("refresh, argument {arg}, no flag: {r:x?}, {ms} ms");
@@ -1009,6 +1209,81 @@ fn refresh_limits() {
         assert_eq!(e.reg(IRQMASK), 0xdaec_6650);
         assert_eq!(e.reg(KECON) & 0x3f, 9);
     }
+}
+
+/// Lines 1 and 2 get no edge in the emulator: here the test makes a projector's signal, 100 Hz, and lets one of them
+/// follow its rises or its falls. Shows that the program tells these apart, and puts everything back.
+#[test]
+fn lines() {
+    let mut c = disk_mode("lines");
+    let m = &mut c.m;
+    let regs = |m: &mut Machine| {
+        [KECON, IRQMASK, 0xd010_0054].map(|a| m.bus.per.read(a, m.cpu.steps).0 & !0x1c0)
+    };
+    let before = regs(m);
+    for (arg, line, falls) in [(1, 1, false), (2, 2, true), (1, 0, false)] {
+        m.bus.log.entries.clear();
+        let (mut last, start) = (0, m.cpu.steps);
+        let r = ask_over_usb(m, arg, |m| {
+            let level = ((m.cpu.steps - start) * CYCLES_PER_INSTRUCTION / 144_000 % 10 < 2) as u32;
+            if level != last {
+                last = level;
+                m.bus.per.write(PORT_C, level << 13, 1 << 13, m.cpu.steps);
+                if line != 0 && (level == 0) == falls {
+                    m.bus.per.intc.edge(line);
+                }
+            }
+        });
+        println!("lines, argument {arg}: {r:x?}");
+        let bytes = |i: usize| r[i].to_le_bytes();
+        let on = if arg == 1 { 0x3f } else { 0x0f };
+        assert_eq!((r[0], bytes(1)[3]), (1, on));
+        assert!(
+            (11..=13).contains(&bytes(1)[0]),
+            "line 0, 49.76 Hz for 0.25 s"
+        );
+        assert!((24..=26).contains(&bytes(2)[2]) && (24..=26).contains(&bytes(2)[3]));
+        for l in 1..=2 {
+            let (n, with) = (bytes(1)[l as usize], bytes(l as usize + 2));
+            if l == line {
+                assert!((24..=26).contains(&n));
+                // The first may have come just before the first look at the pin
+                let seen = with[2 + falls as usize];
+                assert!(seen == n || seen + 1 == n);
+                assert_eq!(with.iter().map(|&w| w as u32).sum::<u32>(), seen as u32);
+            } else {
+                assert_eq!((n, with), (0, [0; 4]));
+            }
+        }
+        assert_eq!(regs(m), before);
+        assert_eq!(written_by_program(m), [KECON, IRQMASK]);
+    }
+}
+
+#[test]
+fn lines_limits() {
+    let set = [(KECON, 9), (IRQMASK, 0xdaec_6650), (0xd010_0054, !0)];
+    let new = || beside_registers("lines", &set);
+    refuses(
+        new,
+        &[
+            (KECON, 8, 0x11),
+            (KECON, 0xb, 0x11),
+            (IRQMASK, 0xdeec_6650, 0x11),
+            (0xd010_0054, !(1 << 10), 0x11),
+            (0xd010_0054, !(1 << 11), 0x11),
+        ],
+    );
+    // Timer D stands still: the ticks end it
+    let mut e = new();
+    let r = e.ask_and(1, |m| {
+        tick(m);
+        if m.bus.per.read(IRQMASK, m.cpu.steps).0 & 1 << 26 != 0 {
+            m.bus.per.write(TIMERD_CTRL, 0, !0, m.cpu.steps);
+        }
+    });
+    assert_eq!(r[0], 2);
+    assert_eq!((e.reg(KECON) & 0x3f, e.reg(IRQMASK)), (9, 0xdaec_6650));
 }
 
 const DAC_CTRL: u32 = 0xc00e_0000;

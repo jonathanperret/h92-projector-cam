@@ -32,8 +32,9 @@ pub use dma::{Dma, End};
 pub use names::name;
 use std::collections::HashMap;
 
-/// CPU clock cycles per instruction. GUESS: about the average of an ARM7TDMI; wait states and any cache are not
-/// known. It only sets how fast the timers run against the code.
+/// CPU clock cycles per instruction. GUESS: about the average of an ARM7TDMI. The loop of tools/ram/examples/loop.s,
+/// all in the cache, takes this on the camera (seen); what a miss costs is not known, and not counted. It only sets how
+/// fast the timers run against the code. Reads that pass by the cache cost more: `bus::UNCACHED_READ`.
 pub const CYCLES_PER_INSTRUCTION: u64 = 2;
 
 /// The card controller's DMA request and its data register (read, 0x1AB14 to 0x1AB64)
@@ -125,9 +126,8 @@ impl Peripherals {
 
     /// Advance the timers to instruction number `step`.
     pub fn tick(&mut self, step: u64) {
-        let cycles =
-            step.checked_sub(self.last_step).expect("time goes back") * CYCLES_PER_INSTRUCTION;
-        self.last_step = step;
+        let cycles = step.saturating_sub(self.last_step) * CYCLES_PER_INSTRUCTION;
+        self.last_step = step.max(self.last_step);
         self.sys.advance(cycles);
         self.timer.advance(cycles, self.sys.cpu_hz());
         self.rtc

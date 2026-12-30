@@ -1,7 +1,8 @@
 # Examples
 
 Small programs for the camera's chip, in ARM assembly. Each was run in the
-[emulator](../../emulator/README.md) **and on the camera**, from the same file. They run in RAM beside
+[emulator](../../emulator/README.md) **and on the camera**, from the same file, but for the two that
+the table says have not. They run in RAM beside
 the stock firmware, put back what they change, and end by themselves. None touches the flash.
 
 The code below is the part that matters; the whole is in
@@ -17,16 +18,20 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 |---|---|---|
 | [clock](#clock-how-fast-is-the-cpu) | 144 MHz | 144 MHz, against three slow clocks: 32757, 8191 and 4096 Hz found |
 | [timer](#timer-preload-and-count) | The same, corrected after the camera | A start loads the preload; writing the count has no effect; the preload keeps 32 bits |
-| [loop](#loop-with-the-cache-and-without) | 4010 cycles both ways: it has no cache | **4014 cycles with the cache, 68948 without** |
+| [loop](#loop-with-the-cache-and-without) | 4010 cycles with the cache, 68906 without: the second set by the camera | **4014 cycles with the cache, 68948 without** |
 | [adc](#adc-buttons-and-battery) | 512, a guess | 508 to 521 with no button held, in forty readings; each key's value is in [keys](camera/keys.md) |
-| [dma](#dma-a-copy-and-the-cache) | Copy right; nothing stale: it has no cache | Copy right; **all 64 words read wrong through the cache**. Channel 4 does not run |
+| [dma](#dma-a-copy-and-the-cache) | The same | Copy right; **all 64 words stale through the cache**. Channel 4 does not run |
 | [rtc](#rtc-the-time-of-day) | Beside the stock firmware, switched on at 01:11:41: 01:11:43, then 01:11:48 after 5.0 s | 01:11:41, then 01:11:46 after 5.0 s |
 | [square](#square-draw-on-the-screen) | The same, corrected after the camera | The square blinks in the middle of the screen, inverting the USB logo behind it; a picture takes 16.0 ms to send |
 | [turn](#turn-a-picture-turned) | The same, corrected after the camera; 1792 to 2560 cycles | All seven modes right, each pixel compared; 1792 to 2048 cycles for 32 x 16 pixels |
-| [refresh](#refresh-the-panels-pace) | The same, corrected after the camera | **49.76 Hz**, every 20.10 ms; a second start 4.98 ms after the first is ignored, the picture takes 16.03 ms |
-| [tone](#tone-a-sound) | 8000 samples, each as computed, at 16000 a second | 16000.1 samples a second; everything put back. **Not listened to yet** |
+| [refresh](#refresh-the-panels-pace) | 49.76 Hz, corrected after the camera; a second start is ignored | **49.76 Hz** one time, 48.84 Hz another; a second start 4.98 ms after the first is ignored, the picture takes 16.03 ms |
+| [tear](#tear-a-moving-bar) | The sequence only: tearing is not modelled | **The bar is whole on the panel whose refresh the pictures follow**, screen or projector, and broken otherwise |
+| [tone](#tone-a-sound) | 8000 samples, each as computed, at 16000 a second | 16000.1 samples a second; everything put back. **The tone is heard**, softly |
 | [sprite](#sprite-a-small-picture-into-a-larger-one) | Its sequence only: rectangles are not modelled yet | **Rectangle, transparent colour and fill all right**, each of 864 pixels compared; 10752 to 13568 cycles for 512 pixels |
-| [forget](#forget-see-what-dma-wrote) | Nothing stale: it has no cache | With nothing done, 64 words of 64 read wrong, 996 of 1024, 3728 of 4096; **none after each of the three commands** |
+| [invalidate](#invalidate-see-what-dma-wrote) | The same, but 1024 of 1024 | With nothing done, 64 words of 64 are stale, 996 of 1024, 3728 of 4096; **none after each of the three commands** |
+| [cache](#cache-how-it-works) | The same, corrected after the camera, but for the tags of invalid lines and the counters | **No write-allocate; `0x20000000` is apart; code and data shared**; 16 0 16 16: the [way after the last used one](soc/clocks-power.md#cache) is replaced |
+| [replace](#replace-which-way-a-line-fill-replaces) | 16 16 0 16, 16 0 16 16, 16 0 0 16, 8 0: a guess for the first | **Not run yet** |
+| [cost](#cost-of-an-access) | The same less 1 cycle for each load and 3 for the multiplication; 6 a turn for the empty loop | **Read that hits 3 cycles, that misses 20.6, past the cache 19.4; write 2, past the cache 8; internal RAM and timer 8** |
 | [sensor](#sensor-which-image-sensor-is-it) | The same, corrected after the camera | Registers `0x09` to `0x0B`: `0x01`, `0x08`, `0x48`, a JX-H63P |
 | [projector](#projector-lamp-and-fan) | `IOC6` at 1 for 0.2000 s, then 1.0000 s | The same times; **the lamp lights, the fan turns, and the USB logo is projected** |
 | [backlight](#backlight-the-screens-light) | `IOC5` at 0, then at 1 again | The same, the pin reads as it is set; **the screen goes dark and comes back, the projection stays** |
@@ -49,6 +54,9 @@ python3 tools/examples.py projector    # the same; lights the lamp: keep eyes aw
 python3 tools/examples.py backlight    # the same; the screen goes dark for 2 s, three times
 python3 tools/examples.py alternate    # the same; lights the lamp: keep eyes away from the lens
 python3 tools/examples.py tone         # the same; a soft sound for half a second
+python3 tools/examples.py cache cost   # the same; the first opens the cache's tags
+python3 tools/examples.py replace      # the same; not run on the camera yet
+python3 tools/tear.py                  # tear: 3 rounds of 8 s to watch; --projector for its panel
 python3 tools/ram/build.py             # after a change in a .s file
 ```
 
@@ -157,9 +165,9 @@ values of [each key](camera/keys.md).
 What the cache does (`R_CACHE_CTRL` = 3, as the stock firmware sets it):
 
 - **Source**: written through the cache just before, and DMA copied the new values, with no command
-  to the cache. [forget](#forget-see-what-dma-wrote) shows it with a copy that starts at once.
+  to the cache. [invalidate](#invalidate-see-what-dma-wrote) shows it with a copy that starts at once.
 - **Destination**: read before the copy, so it was in the cache, and **a normal read after the copy
-  gave the old contents**, all 64 words. Read what DMA wrote through `0xA0000000`, or invalidate its
+  gave stale data**, all 64 words. Read what DMA wrote through `0xA0000000`, or invalidate its
   cache lines first.
 
 On channel 4 the same program sees no end and nothing copied, as the data sheet's four channels say.
@@ -331,6 +339,25 @@ The stock firmware's handlers clear the flags that the program looks at, so it m
 interrupts meanwhile, in the interrupt controller. The flags still come. At each edge it also reads
 `IOC12` and `IOC13`: the first was at 1 at all 25, the second at none, though it rose 24 times.
 
+## tear: a moving bar
+
+Moves a white bar up and down, sending the pictures at each refresh of the screen or of the
+projector, without waiting, or late.
+[tear.s](../../tools/ram/examples/tear.s), [display](soc/display.md#timing)
+
+```asm
+1:      bl      limit
+        bne     late
+        ldr     r0, [r4]
+        tst     r0, #LINE0
+        beq     1b
+```
+
+[tear.py](../../tools/tear.py) runs it: three rounds in an order that it does not tell, numbered by
+the white squares at the bottom, to look at without knowing. The two pictures are at `0x700000` and
+`0x740000`. A picture takes 0.88 ms to draw, as only the bar changes. The stock firmware's picture
+is sent again at the end.
+
 ## tone: a sound
 
 Plays 440 Hz for half a second, more softly than a key at the lowest volume.
@@ -366,11 +393,11 @@ fills the same rectangle. [sprite.s](../../tools/ram/examples/sprite.s),
         str     r0, [r4, #TRANSPARENT]
 ```
 
-## forget: see what DMA wrote
+## invalidate: see what DMA wrote
 
-Reads a copy made by DMA through the cache, which holds the old contents, after each of the three
-commands that make it forget them, and after none.
-[forget.s](../../tools/ram/examples/forget.s), [cache](soc/clocks-power.md#cache)
+Reads a copy made by DMA through the cache, whose lines are stale, after each of the three commands
+that invalidate them, and after none.
+[invalidate.s](../../tools/ram/examples/invalidate.s), [cache](soc/clocks-power.md#cache)
 
 ```asm
 range:  ldr     r0, words
@@ -382,3 +409,48 @@ range:  ldr     r0, words
 ```
 
 The copy also starts right after the last write of its source, and is right.
+
+## cache: how it works
+
+Which line a new one replaces, whether a write brings its line in,
+whether 0 and `0x20000000` are two addresses to the cache, whether code and data share it, and what
+its tags hold. [cache.s](../../tools/ram/examples/cache.s), [cache](soc/clocks-power.md#cache)
+
+```asm
+        ldr     r1, [r0]                        @ A
+        ldr     r1, [r0, r12]!
+        ldr     r1, [r0, r12]!
+        ldr     r1, [r0, r12]!                  @ D
+        ldr     r1, [r4, r7]                    @ A
+        ldr     r1, [r0, r12]!                  @ the fifth
+```
+
+A line is still in the cache if a normal read gives stale data after a write through `0xA0000000`.
+The program uses 16 sets that its own code is not in, with interrupts off, and puts the memory back.
+
+## replace: which way a line fill replaces
+
+**Not run on the camera yet.** What `cache` leaves open, on the same sets: whether an invalid way is
+filled first, whether a write that hits and a line fill count as a use of the way, and whether the
+CPU's fetches of the two instructions ahead bring lines in.
+[replace.s](../../tools/ram/examples/replace.s), [cache](soc/clocks-power.md#cache)
+
+```asm
+        orr     r1, r3, #GO
+        orr     r1, r1, #1
+        str     r1, [r10, #INVALID_RANGE_ADDR]  @ C
+2:      ldr     r1, [r0, r12]!                  @ E
+```
+
+## cost of an access
+
+64 times the same access, in a loop that runs from the cache: reads
+and writes that hit, that miss, and past the cache; internal RAM; registers.
+[cost.s](../../tools/ram/examples/cost.s), [cache](soc/clocks-power.md#cache)
+
+```asm
+1:      \access
+        add     r3, r3, r8
+        subs    r2, r2, #1
+        bne     1b
+```

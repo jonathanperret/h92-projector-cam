@@ -136,6 +136,41 @@ initialize the "modified" word, which is on the stack, and its callers do not ei
 
 The file is only read as names and flags; nothing in it is run, and the updater does not use it.
 
+## The Frequency setting
+
+Setting, Frequency offers 50 Hz and 60 Hz, but 60 Hz never reaches the image sensor's driver: a
+fault of the stock firmware, which has a 60 Hz mode. Looked into on 2026-12-30, in the dump and in
+the emulator, not on the camera.
+
+What happens to the choice (*read*):
+
+1. The menu's record, at code `0xB1738`, stores it as setting `0x13`, with the number of its label:
+   `0x24` for 50 Hz, `0x25` for 60 Hz (*run*: the first and the second line of the list).
+2. `0x23EF0` turns the label into its place in the list, 0 or 1.
+3. `0x24204` gives that place to `0x647D4`, which compares it with 60 (`cmp r0, #0x3c`). It is never
+   equal, so `0x647D4` passes on 0, which stands for 50 Hz.
+4. `0x129F0` calls the driver's routine, `0x2EABC`, with 50.
+
+`0x647D4` has one other direct caller, `0x647F4`, in the start of the sensor, with a fixed 50; it is
+itself the only direct caller of `0x129F0`. No other code was found that asks for setting `0x13` by
+its number.
+
+The driver's routine knows both values (*read*). For 60 it takes the table at `0xA5F78` instead of
+`0xA5354`, and other limits. They are presumably those of the automatic exposure, against flicker
+under lamps on the mains (*inferred*).
+
+**A fix**, tried in the emulator only: `cmp r0, #1` in `0x647D4`, one byte, `0x3C` to `0x01` at
+`0x649D4` in `flash.bin`. The fixed 50 of the start still gives 50 Hz. With 60 Hz chosen, then
+Camera opened (*run*):
+
+| | Table, at `0xBD268` | Words at `0xBD288` to `0xBD294` |
+|---|---|---|
+| Stock firmware | `0xA5354`, as with 50 Hz | `0x67`, `0xA2`, `0xCA`, `0xCF`, as with 50 Hz |
+| With the fix | `0xA5F78` | `0x64`, `0xA0`, `0xD2`, `0xD7` |
+
+Not tried: whether the fixed setting is applied again after a power-off. The test on the camera is
+in the [open questions](../hardware/open-questions.md#camera).
+
 ## The check of the flash chip
 
 At start, `0x71250` checks that the flash chip was prepared by the manufacturer (*read*). The chip
@@ -233,7 +268,15 @@ right results, and put the pointer and the memory back.
   at `0xB52AC`. In disk mode the largest gap was `0x2B0710` to `0x7FFFF8` (*seen*).
 - Cache control `0xFF000000` reads 3 (*seen*). The tool reads other addresses that
   share the code's cache lines before it runs it, so that the code is in RAM and not only in the
-  [cache](../hardware/soc/clocks-power.md#cache); whether that is needed is not known.
+  [cache](../hardware/soc/clocks-power.md#cache); it should not be needed, as the stock
+  firmware's `FD2A` writes with the CPU at the code's own address, and the cache holds code and data
+  together and writes through (*seen* on 2026-12-30: a routine changed by a normal write gives its
+  new result at once; changed through `0xA0000000`, only once its line is invalidated).
+- **The cache, on 2026-12-30**: `cache` and `cost` of [examples.py](../../tools/examples.py) ran on
+  the camera and put everything back. Which way is replaced was then found by trying rules in the
+  emulator with the same programs, until one also gave the 3728 stale words of 4096 seen before; the
+  results are in [clocks-power](../hardware/soc/clocks-power.md#cache). That rule needs the CPU's
+  fetches of two instructions ahead, which the emulator did not have.
 - The broker passes `FD2A` only for `0x14`, the pointer (two values) and the 4 KiB at `0x7FE000`.
 
 [tools/test_run_ram.py](../../tools/test_run_ram.py) tests the loader, the screen program, the
@@ -305,3 +348,110 @@ three times and came back to normal, so they share them. With the projector on, 
 - The answer gives the levels read on the pins during the write strobe: `0x21` then `0x2C` on the
   camera, `0x121` then `0x12C` in the emulators. Bit 8 is `IOB0`, which reads 0 on the camera though
   it is set to 1; why is not known. The tool says so when the other pins differ.
+
+## What the stock firmware does with the hardware
+
+Choices of its software, not properties of the chip or the board. The words *seen*, *read* and *run*
+are used [as in the hardware reference](../hardware/README.md#how-far-to-trust-it).
+
+### The keys
+
+With v the [value of the ADC](../hardware/camera/keys.md), up to 1400 there is no key. Above, v -
+1400 gives the code, by the tables at `0xB1290` and `0xB12A8` (*read*): up to 500 code 2, 1000 code
+8, 1500 code 7, 2000 code 1, 2500 code 12. The power key is code 9. Codes 1 and 7 are the closest to
+a limit, 38 and 73 above it. A key counts after three equal readings (*read*, `0x203E0`).
+
+A key held for 90 ticks of 10 ms sends its code with `0x4000` added, once (*read*, `0x71544`).
+
+In the home menu 7 goes back, 8 forward, 1 opens, 12 opens the camera (*run*). The games' own start
+screens draw the keys beside what they do: the projector's sign for up, the camera's for down, the
+triangles for left and right; in the box-pushing game code 2 moves up, 12 down, 7 left and 8 right
+(*run*).
+
+The battery icon has steps at 435, 455, 465, 485 and 495. Below 415 the camera shuts down (*read*,
+`0x206E0`), with "No Power" on the screen (*run*).
+
+### The projector
+
+- Code 2 held for 0.9 s turns `IOC6` over (*read*, *run*, *seen*); a short press does not. A third
+  party's manual for the "Usteetic H92" describes the same: hold the projector key for a few seconds
+  (from a search engine's summary; the page did not open).
+- It refuses in its first 5 s (`0x20FE8`), and in Camera and Video (`0x20F50`); entering these
+  switches the projector off. So does the shutdown (`0x239A4`).
+- Connected to a computer, on the USB screen, the key works as usual: the projection shows that
+  screen, the USB logo with "SS" (*seen*, *run*).
+- With a charger (*read* only, `0x2140C`, `0x2AA74`): connecting it while the projector is on, or
+  holding the key later, leads to the charging mode, which starts by writing 0 to the pin.
+- After 120 s without a key (`0x20E68`; *read*, *run*), the screen's light (`IOC5`) goes out and the
+  projector stays on; a key lights the screen again (*seen*, on the USB screen). The time-out that
+  switches the camera off, 5 minutes at first, holds while it projects too (*run*).
+- One table of set-up commands and one stream of pictures serve both panels. Switching the projector
+  writes to no other register, but for lighting the screen (*read*, *run*).
+
+### The blue LED
+
+`IOC7` is 1 from start, 0 while a photo is taken, and blinks during an update and, a second each
+way, while a video is recorded. It is still 1 after switching off on a charger (*run*). On the
+camera it is lit while the camera is on, and goes off for a moment when a photo is taken (*seen*).
+
+### The charger
+
+Without a set-up packet in 2 s after a cable came, the battery icon moves, or when the camera was
+switched on with the cable in, "Charging..." shows until a key is pressed (*run*). A bus reset alone
+does not count as a computer. On the camera (*seen*): plugged into a charger while off, it stays off
+and the red LED lights. Switched on, it shows "Charging..."
+([photo](../../photos/charging-screen-power-led.jpg)); to the eye its background is black, as in the
+emulator: the blue in the photo comes from the photo. Switched off again, the screen goes dark and
+the red LED stays on.
+
+### Switching off and on
+
+To switch off, it clears bit 0 of
+[`R_SYSTEM_POWER_CTRL0`](../hardware/soc/clocks-power.md#switching-off-and-on-again) (`0x98634`),
+slows the CPU to 22.5 MHz, and waits. If it still runs, with a charger in or the power key held, it
+waits for the key for 21 looks of 2.7 ms in a row, sets the watchdog to period 3 and loops until
+that restarts the chip (*read*, *run*). On the camera, plugged into a charger while off, switched on
+and then off again, the power key starts it once more with the charger still in (*seen*). Whether it
+also does when the charger came while the camera was on is
+[open](../hardware/open-questions.md#chip).
+
+At start it goes on only if the power key is held 0.3 s after power-on, or if the alarm is enabled
+in register `0x50` of the power unit (*read*, `0x20298`). **The alarm therefore does not switch the
+camera on**, as far as its code shows: the start of the clocks clears `0x50` and `0x40` first
+(`0x142D4` to `0x14304`), so the camera is off again after 0.4 s (*run*). The maker's driver notes
+the wake-up in a variable before it clears them (*SDK*), which this test does not use. Not checked
+on the camera: [open questions](../hardware/open-questions.md#chip).
+
+The watchdog is fed by the audio task (`0x6531C`, priority 1, the most urgent) at each turn of a
+loop, 50 ms apart at most (*read*, *run*). The task that answers USB commands has priority 11
+(`0x10DB0`).
+
+### Photos and videos
+
+- **Photo** (*run*): the frame, 1152 x 864 after enlargement, or up to 8000 x 6000 from 640 x 480,
+  goes through the JPEG codec in strips of 32 lines. Each strip is compressed on its own; the
+  restart marker is written over the last byte of its end marker (*read*, `0x7BF10`). A thumbnail
+  follows the picture in the file.
+- **Video** (*run*): 960 x 720 at 30 pictures a second, which the codec enlarges to 1440 x 1080 for
+  "1080P". The scaler's second output gives strips of 32 lines, used in turn, and the codec
+  compresses each before its buffer is needed again. The file is an AVI with Motion JPEG and 16-bit
+  sound, 16000 samples a second. Video records only with 400 MiB free on the card (*read*,
+  `0x21A8C`).
+
+### The sound of a video
+
+The recorder (*read*, `0x77F0`) takes buffers of 16000 samples and hands on full ones only. At the
+end of a video its "recording" flag is cleared first (`0x5CCC`); then it waits for the buffer that is
+being filled, and drops it since the flag is off (`0x7914`). So the sound of a video is a whole
+number of seconds, up to 1 s shorter than the picture, and a video under 1 s has none (*run*: 3 s of
+sound for 3.6 s of picture).
+
+The ten volume steps of the Setting menu are 6, 12, 18, 25, 31, 37, 44, 50, 56 and 63 in
+[`R_DAC_PGA`](../hardware/soc/audio.md#output). Its own sounds have 16000 samples a second, music
+the file's rate (*run*).
+
+### Random numbers
+
+The games take their pieces and places from
+[`R_RANDOM0`](../hardware/soc/display.md#display-controller), and the alarm which of three tunes it
+plays (`0x70F7C`). The register is also written, to pass the time (*read*).

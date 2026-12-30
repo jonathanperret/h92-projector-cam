@@ -1,6 +1,7 @@
 """Runs the examples of docs/hardware/examples.md (ram/examples/) from the camera's RAM and prints what they find. Disk mode, patched firmware, broker running.
-    python3 tools/examples.py [NAME ...]     clock timer loop adc dma rtc square turn refresh sprite forget; all of them if none is named
+    python3 tools/examples.py [NAME ...]     clock timer loop adc dma rtc square turn refresh lines sprite invalidate; all of them if none is named
                                              sensor, projector, backlight, alternate and tone run only if named
+                                             cache and cost likewise; replace too, which has not run on the camera yet
     python3 tools/examples.py --look         only reads: the state of the camera and where the code would go
 The code and the pointer are put back (see run_ram.py). Does not touch the flash."""
 import struct,sys,time
@@ -143,6 +144,18 @@ def refresh(c,at):
     print(f'  new bits of it after the second start {q[4]:#x}; R_TFT2_CTRL after each start {q[5]&0xffff:#x}, {q[5]>>16:#x}; the picture after that took {ms(q[6]):.3f} ms'+(' (time ran out)' if q[0]==2 else ''))
     assert n>1 and r[0]==1,'external line 0 is slow or silent'
     assert q[0]==1,'a picture was not sent'
+def lines(c,at):
+    regs=lambda:[run_ram.word(c,a)&m for a,m in {0xd0100020:0x3f,0xd0100030:1<<26,0xd0100054:3<<10}.items()]
+    before=regs(); four=lambda w:struct.unpack('4B',struct.pack('<I',w)); found=[]
+    for arg in(1,2):
+        r=ask(c,arg); now=regs(); assert now==before,'not put back: '+' '.join(map(hex,now))
+        assert r[0] in(1,2),'nothing done: '+(COMMON|{0x11:'the lines or their interrupts are not as expected'}).get(r[0],hex(r[0]))
+        *n,on=four(r[1]); print(f'edge bits {2-arg} for lines 1 and 2, R_INT_KECON {on:#x}, {r[5]*UNIT*1e3:.1f} ms'+(' (time ran out)' if r[0]==2 else ''))
+        print('  rises and falls of IOC12, then of IOC13: '+' '.join(map(str,four(r[2]))))
+        for i,w in enumerate((r[6],r[3],r[4])): print(f'  line {i}: {n[i]} flags, of which with each of those: '+' '.join(map(str,four(w))))
+        assert r[0]==1 and n[0]>5 and on==(before[0]&0xf|6|(0x30 if arg==1 else 0)),'not as expected'
+        found+=n[1:]
+    print('lines 1 and 2 stay silent' if not any(found) else 'a line answers')
 # Compared after tone, without the flags: the sound output, the volume, timer 4, the mask of the DMA's interrupt, the table of DMA channels taken
 SOUND={0xc00e0000:0x7fff,0xc00e0020:0x7fff,0xc00e002c:~0,0xc0020080:0x7fff,0xc0020088:~0,0xd0100030:1<<8,0xbc9b4:~0}
 def tone(c,at):
@@ -171,15 +184,34 @@ def sprite(c,at):
         if bad: print('  rows: '+'; '.join(' '.join(f'{v:04x}' for v in p[y*TW:y*TW+12]) for y in range(4)))
         assert line()==before,'not put back'
         assert arg==3 or (r[0]==1 and not bad)
-def forget(c,at):
+def invalidate(c,at):
     assert any(a+0x10000<=0x700000 and b>=0x7ff000 for a,b in run_ram.gaps(c)),'the memory from 0x700000 on is not free'
     for n in(64,1024,4096):
         for arg,name in enumerate(('nothing','each line, four ways','the range of addresses','the four ways whole')):
             r=ask(c,n<<8|arg); assert r[0]==1,'result '+hex(r[0])
-            print(f'{n*4} bytes, {name}: {r[1]} of {n} words copied as written just before; then {r[2]} read wrong through the cache, {r[3]} without it; R_CACHE_CTRL {r[4]:#x}; {r[5]*256} cycles for the command')
+            print(f'{n*4} bytes, {name}: {r[1]} of {n} words copied as written just before; then {r[2]} stale through the cache, {r[3]} wrong without it; R_CACHE_CTRL {r[4]:#x}; {r[5]*256} cycles for the command')
             assert r[1]==n and r[3]==0 and (arg==0 or r[2]==0)
-ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square,turn=turn,refresh=refresh,sprite=sprite,forget=forget)
-NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate,tone=tone)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment, or make a sound
+def cache(c,at):
+    say=('of 16 sets, those where A, B, C, D are still there after a fifth line (0 0 0 0 in turn, 16 0 0 0 the oldest use, 16 16 0 x a tree, 16 0 16 16 the way after the last used one, as seen)',
+         'of 16 lines: brought in by a write; not found at 0x20000000; stale there after a write from 0; not invalidated there by a command from 0',
+         'code and data shared: 1 if so; after a normal write (3 is new); after one past the cache (3 is stale, 4 new); after its line was invalidated',
+         'tags of the four ways; accesses and hits counted for 16 reads')
+    for arg,name in enumerate(say):
+        r=ask(c,arg); print(f'{name}: '+' '.join(hex(v) for v in r[1:])); assert r[0]==1,'result '+hex(r[0])
+def replace(c,at):
+    say=('of 16 sets, those where A, B, C, D are still there once C is invalidated and E read (16 16 0 16 an invalid way first, 16 0 0 16 the way after the last used one)',
+         'the same after a write to A, then E (16 0 16 16 the write counts as a use, 0 0 0 0 not)',
+         'the same after a read of A, then E and F (16 0 0 16 a line fill counts as a use, 16 0 16 16 not)',
+         'of 8 lines, brought in by running the last instruction of the line before, and the first (8 0 the fetches ahead bring lines in)')
+    for arg,name in enumerate(say):
+        r=ask(c,arg); print(f'{name}: '+' '.join(str(v) for v in r[1:5])); assert r[0]==1,'result '+hex(r[0])
+def cost(c,at):
+    base=None
+    for arg,name in enumerate(('empty','read, in the cache','read, a new line each time','read through 0xA0000000','write, in the cache','write, a new line each time','write through 0xA0000000','read of the internal RAM','read of R_CACHE_CTRL','read of a timer register','multiplication')):
+        r=ask(c,arg); assert r[0]==1,'result '+hex(r[0]); base=base or r
+        print(f'{name}: {r[1]} cycles, then {r[2]}; {(r[1]-base[1])/64:.2f} and {(r[2]-base[2])/64:.2f} each')
+ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square,turn=turn,refresh=refresh,lines=lines,sprite=sprite,invalidate=invalidate)
+NAMED=dict(sensor=sensor,projector=projector,backlight=backlight,alternate=alternate,tone=tone,cache=cache,replace=replace,cost=cost)    # only when asked for: they switch the sensor's clock, the lamp, the screen's light for a moment, or make a sound
 def run(c,names,wait=1,look=False):
     failed=[]
     for n in names:

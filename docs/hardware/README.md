@@ -83,6 +83,13 @@ nothing to the flash without explicit permission.
 - *BootROM*: the 32 KiB program in the chip. *Stock firmware*: what the camera was sold with.
   Code addresses in "Sources" are in the stock firmware in RAM, or `ROM` and an offset.
 
+## The hardware, not the stock firmware
+
+These pages describe what the hardware does, for a program that may run without the stock firmware.
+What that firmware does with it is mentioned only in passing, where it helps to use the hardware,
+and always by name: "the stock firmware does…". The rest is in the
+[research notes](../notes/firmware.md#what-the-stock-firmware-does-with-the-hardware).
+
 ## How far to trust it
 
 | Word | Means |

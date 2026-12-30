@@ -322,7 +322,7 @@ impl Codec {
                 let line: Vec<u8> = (x0..x0 + w)
                     .flat_map(|x| [sample(0, x, y), sample(1 + (x & 1), x & !1, y)])
                     .collect();
-                bus.poke(self.reg(0x2380) + (at * 2 * w) as u32, &line);
+                bus.master_write(self.reg(0x2380) + (at * 2 * w) as u32, &line);
             } else {
                 for c in 0..3 {
                     let (cw, ch) = if c == 0 { s.y } else { s.c };
@@ -332,7 +332,7 @@ impl Codec {
                     let (dx, dy) = (s.y.0 / cw, s.y.1 / ch);
                     let line: Vec<u8> = (x0..x0 + w).step_by(dx).map(|x| sample(c, x, y)).collect();
                     let to = self.reg(0x2380 + 4 * c) + (at / dy * line.len()) as u32;
-                    bus.poke(to, &line);
+                    bus.master_write(to, &line);
                 }
             }
             d.out += 1;
@@ -353,7 +353,7 @@ impl Codec {
             data
         };
         let room = (self.reg(0x23c4) as usize & 0x3ff_ffff).max(1);
-        bus.poke(self.reg(0x23cc), &data[..data.len().min(room)]);
+        bus.master_write(self.reg(0x23cc), &data[..data.len().min(room)]);
         if data.len() > room {
             self.job = Job::Compress(data[room..].to_vec());
             self.status |= OUTPUT_FULL;

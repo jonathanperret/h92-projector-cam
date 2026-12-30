@@ -4,7 +4,7 @@
 
 | Offset | Name | Meaning |
 |---|---|---|
-| 0x0, 0x4 | `R_INT_IRQFLAG`, `R_INT_FIQFLAG` | Not used by our code |
+| 0x0, 0x4 | `R_INT_IRQFLAG`, `R_INT_FIQFLAG` | Not used by the stock firmware |
 | 0x20 | `R_INT_KECON` | Three external lines: bits 2:0 enable, 5:3 which edge, 8:6 flags (write 1 to clear) |
 | 0x28 | `R_INT_IRQNUM` | Number of the IRQ to serve, 0 if none |
 | 0x2C | `R_INT_FIQNUM` | The same for FIQ |
@@ -21,7 +21,7 @@ flag; read +0x28 again, until it is 0. Nothing is written to the controller.
 | IRQ | Source |
 |---|---|
 | `0x11` | Real-time clock |
-| `0x15`, `0x16`, `0x26` | External lines 2, 1, 0. Line 0 is the panel's refresh, 49.76 Hz ([display](display.md#timing)) |
+| `0x15`, `0x16`, `0x26` | External lines 2, 1, 0. Line 0 is the panel's refresh, about 49 Hz ([display](display.md#timing)) |
 | `0x17`, `0x18`, `0x1C`, `0x32`, `0x29`, `0x2A`, `0x31`, `0x39` | Timers 7, 6, 5, 4, 3, 2, 1, 0 |
 | `0x1F`, `0x20` | Scalers 1, 0 ([scaler](scaler.md)) |
 | `0x23` | External real-time clock ([clocks-power](clocks-power.md#power-unit)) |
