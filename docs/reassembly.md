@@ -60,7 +60,8 @@ The microphone's wires are soldered.
 ![Loudspeaker and the underside of the board](../photos/reassembly/1-speaker.jpg)
 
 The loudspeaker stays in the shell. **Plug its cable into the socket 喇叭 on the underside of the
-board**, before the board goes in: it cannot be reached afterwards. The board is shown from below, so its USB socket is on the left.
+board**, before the board goes in: it cannot be reached afterwards.
+The board is shown from below, so its USB socket is on the left.
 
 ## 2. Board
 
