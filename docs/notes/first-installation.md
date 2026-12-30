@@ -144,7 +144,7 @@ not tried on the camera; the needle gives the BootROM no valid header either (*s
 
 | What happened | What to do |
 |---|---|
-| The tool stopped with an error, `1b3f:8006` is still there | The same command again. "The command pointer is not the stock one": switch off and on first |
+| The tool stopped with an error, `1b3f:8006` is still there | The same command again. "The command pointer is not the stock one", or a timeout at the start: switch off and on first |
 | The cable came out, the computer slept, the power went | Cable in, switch off, switch on: `1b3f:8006`, with a dark screen. The same command again |
 | `sector ... could not be written`, twice at the same place | A bad sector. In the header's: nothing else has changed, and the camera still comes to `1b3f:8006`, never to the stock firmware. Stop and think |
 | `the flash does not equal the image` | Do not switch off; the same command again |
