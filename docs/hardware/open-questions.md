@@ -40,6 +40,12 @@ it** (queues, flags): look at its page first.
 | What is bit 15 of `R_SYSTEM_PLLEN`? | set on the camera, not in the emulator | Code first: who writes it. RAM: write it 0 and read it back, without a change of the other bits |
 | What do `0xC0150000`'s words mean? | [memory-map](soc/memory-map.md#peripherals): two are not 0 | Code first: what the BootROM does with them |
 | How many pictures a second does the sensor give, and what do the image processor's other registers do? | [camera-input](soc/camera-input.md): 30 is a *guess* | A video made by the camera; then RAM, with the sensor on: count bit 4 of `0xD0800164` |
+| Do endpoints 8 to 11 work, and do they take data while endpoints 1 and 2 are in use? | [usb](soc/usb.md#endpoints): code that nothing calls; the queues of 8 and 9 answer | RAM: the SDK's `usb_serial` example, which receives on 9 and sends on 1; type into the port and look for the echo |
+| Which requests does the USB controller answer without the program, and does the program see their set-up packets too? | [usb](soc/usb.md#what-the-controller-answers-by-itself): *inferred* from what the two programs leave out | RAM: a program that keeps every set-up packet and every flag of `rSTANDARD_REQ_IF`, read back over the serial port |
+| What tells `SET_CONFIGURATION` 0 from 1? | bit 6 of `rUDC_STATUS` (*SDK*); neither program looks | The same program: select configuration 0 from the computer, read the register |
+| Does a bulk pipe switch itself off after each packet? | *SDK* (name of a bit) | RAM: receive on endpoint 9, leave the packet for 100 ms while the computer sends more, count what is lost |
+| Does the USB stall of endpoint 0 end by itself, and does `rUDC_STALL_CTRL` read back? | *inferred*; the emulator: yes, and it reads 0 (*guess*) | RAM: refuse a request, read the register, then ask for a descriptor |
+| Does the computer see the disconnection when a program takes over from the stock firmware? | [usb](soc/usb.md#start-connect-disconnect): *read* | RAM: start any app of the SDK with the disk mounted; the disk must go, and the computer's log tell of it |
 | Does the image converter turn the picture, and what are its modes? | *inferred* | RAM: a small picture converted in each of the modes 0 to 6 |
 
 ## Camera
