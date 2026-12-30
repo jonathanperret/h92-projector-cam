@@ -14,9 +14,9 @@ it** (queues, flags): look at its page first.
 
 | Question | What is known | Test |
 |---|---|---|
-| Do `IOC5`, `IOC6`, `IOC7` drive the backlight, the projector and an indicator light? | [board](camera/board.md#pins): `lcd`, `power`, `led`; what the firmware does with them fits | Owner: hold each button for 2 s in the home menu; which one starts the projector? Then the meter on `IOC6` (pin 53), projector off and on |
+| Do `IOC5`, `IOC6`, `IOC7` drive the backlight, the projector and an indicator light? | [board](camera/board.md#pins): `lcd`, `power`, `led`; what the firmware does with them fits. The top left key, code 2, starts the projector (*seen*), as the firmware does with `IOC6` | The meter on `IOC6` (pin 53), projector off and on |
 | What turns on the fan? | Perhaps `IOC6`: no other pin changes with the projector | Owner: does the fan start with the projector, or run always? Bench: follow the trace from the connector. Before any test of the lamp |
-| Is the projector's panel on the screen's bus? | *inferred*: the firmware drives one panel ([screen](camera/screen.md#the-projector)) | Owner: does the projection show the screen's picture, does the screen stay lit, and is there text the right way round on the wall? Bench: compare the two connectors contact by contact with a meter; the same signals but one mean a shared bus and two chip selects |
+| Is the projector's panel on the screen's bus? | *inferred*: the firmware drives one panel, and the projection shows the same home menu as the screen (*seen*) ([screen](camera/screen.md#the-projector)) | Owner: does the screen stay lit while the projector is on? Bench: compare the two connectors contact by contact with a meter; the same signals but one mean a shared bus and two chip selects |
 | How long does the watchdog leave, for each period? | [clocks-power](soc/clocks-power.md#watchdog): it is on, period 5 | RAM: with interrupts off, loop without feeding it and time the restart; then again with bit 15 clear |
 
 ## Chip

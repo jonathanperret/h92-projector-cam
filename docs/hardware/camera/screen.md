@@ -41,7 +41,8 @@ lamp, on a heat sink, through a panel and a lens
 own (*inferred*).
 
 **On and off.** The firmware switches the projector with pin `IOC6`, 1 = on, which it calls `power`
-(*read*, *run*; that this is the projector is *inferred* from what follows):
+(*read*, *run*). On the camera, holding the top left key, code 2, in the home menu starts the
+projector (*seen*); that the pin itself is the projector's is *inferred* from this, not measured.
 
 - Button code 2, held for 0.9 s, turns the pin over. A short press does not. A third party's manual
   for the "Usteetic H92" describes the same: hold the projector key for a few seconds (from a search
@@ -56,9 +57,9 @@ own (*inferred*).
 **The picture.** The firmware knows one panel: one table of set-up commands, sent once at start
 with one chip select, and one stream of pictures. Switching the projector writes to no other
 register, but for lighting the screen (*read*, *run*). So the projector's panel is on the same bus
-as the screen, takes the same commands and shows the same picture, 320 x 240 (*inferred*). Its own
-controller is not known; it must accept the NV3030A's commands. Whether its picture is mirrored for
-the lens is not known either.
+as the screen and takes the same commands (*inferred*). It shows the same picture: the home menu
+looks identical in the projection (*seen*). Its own controller is not known; it must accept the
+NV3030A's commands. Whether the screen stays lit beside the projection was not noted.
 
 **The lamp and the fan.** No other pin changes with the projector, so `IOC6` must switch the lamp's
 supply. The fan is either on the same supply or not controlled by the processor (*inferred*).

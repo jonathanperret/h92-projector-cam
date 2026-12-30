@@ -39,7 +39,7 @@ other keys: so wait for equal readings, as the firmware does. Codes 1 and 7 are 
 limit, 38 and 73 above it.
 
 In the home menu 7 goes back, 8 forward, 1 opens, 12 opens the camera (*run*). Code 2 held for 0.9 s
-switches the [projector](screen.md#the-projector) (*read*, *run*).
+switches the [projector](screen.md#the-projector) (*read*, *run*, *seen*).
 
 The games' own start screens agree: they draw the buttons beside what they do, the projector's sign
 for up, the camera's for down, the triangles for left and right; and in the box-pushing game code 2
