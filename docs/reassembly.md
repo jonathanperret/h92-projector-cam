@@ -204,25 +204,30 @@ This is a view from the front, with the lens towards you.
    two holes of the end panel, one in each shell, so they also hold the shells together (*inferred*).
    Check the USB-C plug again, then close the cover.
 
+![The blue cap on the memory card side, with its cover open](../photos/reassembly/9-cap-card.jpg)
+
+6. Put the other blue cap on the memory card side in the same way, with screws C3 and C4. The two caps
+   look alike: this one has a memory card symbol moulded above its lower screw, and a smaller opening.
+   Check that the card goes in, then close the cover.
+
 ![The rear, with the screen in its recess](../photos/reassembly/9-rear.jpg)
 
-6. At the rear, check that the main screen sits flat in its recess, with its cable free in the opening
+7. At the rear, check that the main screen sits flat in its recess, with its cable free in the opening
    on the right.
-7. Place the button boards over their openings, buttons outwards, `KEY1` (red wires) on the left and
+8. Place the button boards over their openings, buttons outwards, `KEY1` (red wires) on the left and
    `KEY2` (black wires) on the right. The notch at the top of each board fits the peg, with the tab
    outwards (*inferred* from their shapes). Fold the wires in behind.
-8. Fit the rear part. The slots along the edge of the shells are probably for its clips (*inferred*).
+9. Fit the rear part. The slots along the edge of the shells are probably for its clips (*inferred*).
 
 ![The front ring, beside the open shells](../photos/reassembly/9-ring.jpg)
 
-9. Put the blue ring back over the lens. The slots in the shells' front edge suggest that it is
-   pushed on and turned (*inferred*).
+10. Put the blue ring back over the lens. The slots in the shells' front edge suggest that it is
+    pushed on and turned (*inferred*).
 
 ## What the photos do not show
 
 - The rear part of the case: how it fits on the shells, and its screws. The holes in the tabs of the
   button boards may be for screws (*inferred*).
-- The end of the grip on the battery side: whether it has a cap and screws too.
 - Any other screws between the two shells. The front corners of the shell have two holes that could
   take some (*inferred*).
 
