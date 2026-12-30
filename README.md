@@ -65,3 +65,16 @@ The project's journal: what was tried and when, and how each fact is known.
 - [dumps](dumps/README.md): the flash and BootROM dumps, and how the BootROM was entered
 - [origin.md](docs/notes/origin.md): what the box and the shops say, and who may make the camera
 - [next-steps.md](docs/notes/next-steps.md): what to do next
+
+## Third-party material
+
+This is an independent project, with no link to the camera's maker, its seller or Generalplus. The
+files below are not ours. They are here for education and reference only, and all rights in them stay
+with their owners:
+
+- [dumps](dumps/README.md): the camera's stock firmware, with its pictures, sounds and games, and
+  the processor's BootROM
+- [datasheets](datasheets): the data sheets of the processor (Generalplus) and of the flash (Puya)
+
+The emulator's web page loads the dumps too. Rights holders who want something removed can open an
+issue. Names and trademarks belong to their owners.
