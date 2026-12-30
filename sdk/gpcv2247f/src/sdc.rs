@@ -100,7 +100,7 @@ const SLOW: u32 = 400_000;
 const NORMAL: u32 = 25_000_000;
 const HIGH: u32 = 50_000_000;
 
-/// For the controller alone, and for an answer
+/// For a command and its answer
 const SHORT: Micros = Micros::from_millis(20);
 /// For a card that is busy; the stock firmware's limit. The specification allows 0.5 s.
 const READY: Micros = Micros::from_millis(2500);
@@ -490,8 +490,9 @@ impl Sdc {
         Ok(())
     }
 
+    /// Until the controller is free. It may still wait for a card that is busy with what it got.
     fn idle(&self) -> Result<(), Error> {
-        Ok(R_SDC_STATUS.wait_clear(BUSY, SHORT)?)
+        Ok(R_SDC_STATUS.wait_clear(BUSY, READY)?)
     }
     /// Forgets data that nobody took.
     fn flush(&self) {
@@ -510,11 +511,10 @@ impl Sdc {
         self.idle()?;
         R_SDC_STATUS.write(ALL);
         R_SDC_CMMAND.write(CLOCKS);
-        // Here bit 2 is not known to come for sure
-        wait_until(SHORT, || {
-            let s = R_SDC_STATUS.read();
-            s & BUSY == 0 || s & (COMMAND_OVER | ERRORS) != 0
-        })?;
+        // Bit 2 comes with a card in the slot; without one that is not known
+        if R_SDC_STATUS.wait_set(COMMAND_OVER | ERRORS, SHORT).is_err() {
+            self.idle()?;
+        }
         fault(R_SDC_STATUS.read())
     }
     /// Waits until the card is not busy.
