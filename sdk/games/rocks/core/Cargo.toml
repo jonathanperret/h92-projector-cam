@@ -1,0 +1,20 @@
+[package]
+name = "rocks-core"
+description = "Rocks: steer a small ship through drifting rocks, without hardware"
+version.workspace = true
+edition = "2024"
+publish.workspace = true
+
+[lib]
+bench = false
+test = false
+
+[[test]]
+name = "play"
+test = false
+
+[dependencies]
+games-kit = { path = "../../kit" }
+
+[lints]
+workspace = true

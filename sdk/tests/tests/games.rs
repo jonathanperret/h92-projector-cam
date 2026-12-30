@@ -25,6 +25,8 @@ struct Play {
 impl Play {
     fn start(name: &'static str) -> Play {
         let mut m = alone(&game(name, false));
+        // The sound of the longest wait, not only of its last two seconds
+        m.bus.per.dac.kept = 16_000 * 60;
         run(&mut m, 1.0);
         Play {
             name,
@@ -109,7 +111,7 @@ fn windup() {
 /// The feature `mute` of each game reaches the SDK, which marks the file.
 #[test]
 fn games_can_be_muted() {
-    for name in ["windup", "pagaille", "drive"] {
+    for name in ["windup", "pagaille", "drive", "rocks"] {
         for (mute, mark) in [(true, "mute"), (false, "sound")] {
             assert_eq!(
                 section(&game(name, mute), ".h92.sound"),
@@ -225,5 +227,26 @@ fn drive() {
     p.shot("brake");
     p.power();
     p.shot("pause");
+    p.ends();
+}
+
+#[test]
+fn rocks() {
+    let mut p = Play::start("rocks");
+    p.wait(0.5);
+    p.shot("title");
+    p.hold(Key::Ok, 0.1);
+    p.hold(Key::Up, 0.5);
+    p.shot("up");
+    p.hold(Key::Down, 0.8);
+    p.shot("down");
+    assert!(p.rate(6.0) > 45.0);
+    p.shot("fire");
+    p.power();
+    p.shot("pause");
+    p.hold(Key::Ok, 0.1);
+    p.wait(0.5);
+    p.shot("on");
+    p.power();
     p.ends();
 }

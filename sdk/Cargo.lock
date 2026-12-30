@@ -165,6 +165,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "rocks"
+version = "0.1.0"
+dependencies = [
+ "games-kit",
+ "games-shell",
+ "h92",
+ "rocks-core",
+]
+
+[[package]]
+name = "rocks-core"
+version = "0.1.0"
+dependencies = [
+ "games-kit",
+]
+
+[[package]]
 name = "windup"
 version = "0.1.0"
 dependencies = [
