@@ -9,6 +9,8 @@ Start with [README.md](README.md), then [docs/notes/next-steps.md](docs/notes/ne
   [k27-print-cam](https://github.com/jonathanperret/k27-print-cam) are similar projects on two
   print cameras, with their own processors: a source of ideas for methods, tools and Rust code.
   Nothing known about those cameras is assumed to hold for this one.
+  Add no other links to those projects: when something there is useful here, copy the information
+  into these notes, and say where it comes from.
 - **Guides and journal are kept apart** ([which file is which](CONTRIBUTING.md#documentation)). The
   guides and the main README never mention the owner, a date of our work, or how a fact was found.
 - Each fact in the research notes and the hardware reference says how it is known: *seen* on the
