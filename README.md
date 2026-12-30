@@ -71,6 +71,7 @@ The project's journal: what was tried and when, and how each fact is known.
   card
 - [usb-composite.md](docs/notes/usb-composite.md): the design of our own webcam, disk and
   link to our tools in one USB device
+- [usb-high-speed.md](docs/notes/usb-high-speed.md): USB at 480 Mbit/s with our own driver
 - [firmware.md](docs/notes/firmware.md): the stock firmware, the card updater, and the one-byte USB
   unlock patch
 - [bootrom.md](docs/notes/bootrom.md): the BootROM, its USB commands, and writing the flash from it

@@ -14,7 +14,8 @@
 //!   [`LARGE`], is received here: the class sees it once all data are there, as a request without data, and finds them
 //!   with [`large_data`].
 //!
-//! No DMA: the processor moves the data.
+//! The processor moves the packets that the classes read and write. Much at once goes by DMA: [`send_long`] and
+//! [`receive_long`].
 use crate::reg::Reg;
 use crate::regs::system::R_SYSTEM_MIPI_CTRL;
 use crate::regs::usb::*;
@@ -26,12 +27,20 @@ use usb_device::bus::{PollResult, UsbBus};
 use usb_device::endpoint::{EndpointAddress, EndpointType};
 use usb_device::{Result, UsbDirection, UsbError};
 
+mod long;
+
+pub use long::{
+    accept_packet, cancel_long, long_active, long_received, one_packet_at_a_time, receive_long, send_long, LONG_UNIT,
+};
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Speed {
     /// 12 Mbit/s: bulk packets of up to 64 bytes, which most classes for `usb_device` use
     #[default]
     Full,
-    /// 480 Mbit/s if the computer has it: bulk packets of 512 bytes. The classes must be made for it.
+    /// 480 Mbit/s if the computer and all hubs on the way have it, 12 if not: see [`speed`]. The classes must be made for
+    /// both: they ask for bulk endpoints of 512 bytes, send packets of [`bulk_packet`], and describe themselves for each
+    /// speed, which `usb_device` does not do for them.
     High,
 }
 
@@ -203,6 +212,7 @@ pub(crate) fn let_go() {
     for dma in [RUDC_EP12DMA, RUDC_EP7DMA] {
         dma.write(0);
     }
+    long::forget();
     // Whatever becomes of the reset, the transceiver goes off
     let _ = reset_controller();
     RUDLC_SET0.set(SOFT_DISCONNECT);
@@ -227,10 +237,24 @@ fn reset_controller() -> core::result::Result<(), TimedOut> {
 /// The transceiver's settings of the stock firmware, for high speed; what they mean is not known
 fn tune_transceiver() {
     for (register, value) in [(1, 0x3B), (0xC, 0x83), (0xE, 0x79), (0x15, 0xC), (0x16, 0), (0x18, 5)] {
-        RUDPHYI2CDR.write(register << 8 | value);
-        RUDPHYI2CCR.write(7);
-        let _ = RUDPHYI2CCR.wait_clear(1, Micros(1000));
+        // Without the settings the link may still work
+        let _ = set_transceiver_register(register, value);
     }
+}
+/// Reads a register of the transceiver, which has its own bus behind the controller. It must be on.
+pub fn transceiver_register(number: u8) -> core::result::Result<u8, TimedOut> {
+    RUDPHYI2CDR.write((number as u32) << 8);
+    transceiver_command(1 << 2)?;
+    Ok(RUDPHYI2CDR.read() as u8)
+}
+pub fn set_transceiver_register(number: u8, value: u8) -> core::result::Result<(), TimedOut> {
+    RUDPHYI2CDR.write((number as u32) << 8 | value as u32);
+    transceiver_command(1 << 2 | 1 << 1)
+}
+fn transceiver_command(what: u32) -> core::result::Result<(), TimedOut> {
+    const GO: u32 = 1;
+    RUDPHYI2CCR.write(what | GO);
+    RUDPHYI2CCR.wait_clear(GO, Micros(1000))
 }
 
 fn stop_bulk() {
@@ -264,6 +288,20 @@ fn listen_bulk() {
     RDLCIF_UDLC.write(BULK_RECEIVED);
     RDLCIE_UDLC.set(BULK_RECEIVED);
     REP12_CTRL.set(OUT_ON);
+}
+/// Stops both bulk endpoints, so that the queue can be used for something else. Not if a packet has come: it stays in the
+/// queue, and `events` will tell of it.
+fn stop_listening() -> Result<()> {
+    stop_bulk();
+    if RDLCIE_UDLC.any(BULK_RECEIVED) {
+        // It listened, and a packet may be on its way
+        sleep(LONGEST_PACKET);
+        if RDLCIF_UDLC.any(BULK_RECEIVED) {
+            return Err(UsbError::WouldBlock);
+        }
+        RDLCIE_UDLC.clear(BULK_RECEIVED);
+    }
+    Ok(())
 }
 fn bulk_received() -> usize {
     // The low byte; the high one is in the next register
@@ -397,10 +435,12 @@ impl State {
             Speed::Full => 64,
             Speed::High => 512,
         };
+        // A smaller one would lose packets at high speed, where the size is fixed
+        let fits = size <= largest && (speed == Speed::Full || size == largest);
         let free = |n: &u8| !self.allocated(*n, d) && wanted.is_none_or(|w| w.index() == *n as usize);
         let number = match kind {
             EndpointType::Control if size as usize <= CONTROL_SIZE => Some(0).filter(free),
-            EndpointType::Bulk if size <= largest => Some([TO_COMPUTER, FROM_COMPUTER][d]).filter(free),
+            EndpointType::Bulk if fits => Some([TO_COMPUTER, FROM_COMPUTER][d]).filter(free),
             EndpointType::Interrupt if direction == UsbDirection::In => {
                 let mut fit = SMALL.iter().filter(|e| e.2 >= size as usize);
                 fit.find(|e| free(&e.0)).map(|e| e.0)
@@ -421,13 +461,18 @@ impl State {
     fn listen(&mut self) {
         self.turned = false;
         let queue = self.busy >> TO_COMPUTER & 1 | self.waiting >> FROM_COMPUTER & 1;
-        if self.configured && queue == 0 && self.allocated(FROM_COMPUTER, 1) {
+        let already = RDLCIE_UDLC.any(BULK_RECEIVED);
+        if self.configured && queue == 0 && !already && self.allocated(FROM_COMPUTER, 1) && long::may_listen() {
             listen_bulk();
         }
     }
     fn configure(&mut self) {
         stop_bulk();
         self.stop_sound();
+        // Those of endpoint 0 are left from the transfer before
+        RDLCIE_UDLC.clear(BULK_SENT | BULK_RECEIVED | EP0_IN | EP0_OUT);
+        RDLCIF_UDLC.write(EP0_IN | EP0_OUT);
+        long::forget();
         (self.configured, self.busy, self.waiting, self.stalled) = (true, 0, 0, [0; 2]);
         self.listen();
         self.setup = Some(SET_CONFIGURATION_1);
@@ -494,7 +539,7 @@ impl State {
         if event(RESET) {
             return PollResult::Reset;
         }
-        if self.turned {
+        if long::look() || self.turned {
             self.listen();
         }
         let (mut ep_setup, mut ep_out, mut ep_in_complete) = (0, 0, 0);
@@ -526,7 +571,10 @@ impl State {
         if event(SOUND_SENT) {
             ep_in_complete |= 1 << SOUND;
         }
+        // After each packet endpoint 0 is off until the driver opens it for the next, as in the stock firmware (`0x10B2C`,
+        // `0x10BB4`): the data of a new request would else come before `listen`, which throws away what is there
         if event(EP0_IN) {
+            REP0_CTRL.clear(EP0_ON);
             self.busy &= !1;
             ep_in_complete |= 1;
             let c = &self.control;
@@ -534,7 +582,11 @@ impl State {
                 Control::listen();
             }
         }
-        if event(EP0_OUT) {
+        // Not with a set-up packet: `usb_device` then looks at nothing else of endpoint 0, and the data of the same request,
+        // which may be there already, would be lost. The flag stays up for the next call. The stock firmware takes one event
+        // at a time too (`0x5C67C`)
+        if ep_setup == 0 && event(EP0_OUT) {
+            REP0_CTRL.clear(EP0_ON);
             if self.control.large {
                 ep_setup |= self.take_large() as u16;
             } else {
@@ -553,9 +605,13 @@ impl State {
         }
         if event(BULK_RECEIVED) {
             ep_out |= 1 << FROM_COMPUTER;
+            long::unread(true);
         }
         self.busy &= !ep_in_complete;
         self.waiting |= ep_out;
+        let (sent, received) = long::events();
+        ep_in_complete |= (sent as u16) << TO_COMPUTER;
+        ep_out |= (received as u16) << FROM_COMPUTER;
         // Without an endpoint: `usb_device` then polls the classes, which look at `alternate_setting`
         if ep_setup | ep_out | ep_in_complete != 0 || answered & INTERFACE_SET != 0 {
             return PollResult::Data {
@@ -611,22 +667,13 @@ impl State {
             }
             send_sound(d);
         } else if n == TO_COMPUTER {
-            if d.len() > largest() {
+            if d.len() > bulk_packet() {
                 return Err(UsbError::BufferOverflow);
             }
-            if self.waiting >> FROM_COMPUTER & 1 != 0 {
+            if self.waiting >> FROM_COMPUTER & 1 != 0 || long_active() {
                 return Err(UsbError::WouldBlock);
             }
-            stop_bulk();
-            if RDLCIE_UDLC.any(BULK_RECEIVED) {
-                // It listened, and a packet may be on its way: it must be read before the queue is emptied. `events` will
-                // tell of it.
-                sleep(LONGEST_PACKET);
-                if RDLCIF_UDLC.any(BULK_RECEIVED) {
-                    return Err(UsbError::WouldBlock);
-                }
-                RDLCIE_UDLC.clear(BULK_RECEIVED);
-            }
+            stop_listening()?;
             send_bulk(d);
         } else {
             return Err(UsbError::InvalidEndpoint);
@@ -668,6 +715,7 @@ impl State {
         drain(REP12_VB, REP12_PIPO, to);
         REP12_CTRL.set(PACKET_TAKEN);
         self.waiting &= !(1 << n);
+        long::unread(false);
         self.listen();
         Ok(len)
     }
@@ -682,8 +730,8 @@ pub fn speed() -> Speed {
         Speed::High
     }
 }
-/// The largest bulk packet at the speed of the bus
-fn largest() -> usize {
+/// The largest bulk packet at the speed of the bus. A shorter one ends a transfer.
+pub fn bulk_packet() -> usize {
     match speed() {
         Speed::Full => 64,
         Speed::High => 512,
@@ -749,6 +797,8 @@ impl UsbBus for Usb {
             stop_bulk();
             empty_dma();
             s.stop_sound();
+            RUDC_IRQ_ENABLE.write(0);
+            long::forget();
             RNEWEP_IE.write(0);
             RDLCIE_UDLC.write(ALWAYS);
             *s = State {

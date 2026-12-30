@@ -507,6 +507,9 @@ after the disk.
 `h.usb.bus(speed)` is the bus for any other class made for the crate
 [usb-device](https://docs.rs/usb-device). The hardware has one bulk endpoint each way, which share
 a queue, and three interrupt endpoints to the computer; isochronous ones are not supported.
+`Speed::High` allows 480 Mbit/s: the class then asks for bulk endpoints of 512 bytes, and sends
+packets of `h92::chip::usb::bulk_packet()`. `send_long` and `receive_long`, in the same place, move
+multiples of 512 bytes by DMA. [usb_speed.rs](h92/examples/usb_speed.rs) uses all of it.
 
 **At the start of every app the camera leaves the USB bus**, so that the computer sees the stock
 firmware's disk go. A quarter of a second later it is back, with the link.

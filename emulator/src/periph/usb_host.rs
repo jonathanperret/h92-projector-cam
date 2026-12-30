@@ -1,8 +1,10 @@
 //! The computer at the other end of the USB cable: it notices the device, resets the bus, enumerates it as an
 //! operating system does, then does the transfers it is asked for. From the USB 2.0 specification, chapters 7 to 9.
 //!
-//! GUESSES: one packet for each pipe every 50 microseconds, about what a real bus does at either speed. Errors on the
-//! cable and data toggles are not modelled, and frames only for isochronous endpoints, one packet in each.
+//! One packet for each pipe every 12 microseconds at high speed: seen on the camera, 512 bytes each time with DMA. GUESSES:
+//! every 50 microseconds at full speed, about what a real bus does; the same pace for all pipes and lengths; but
+//! at high speed those of endpoint 0 come 1 microsecond after each other, and again if refused. Errors on
+//! the cable and data toggles are not modelled, and frames only for isochronous endpoints, one packet in each.
 use super::usb::{Answer, Speed, Usb};
 use std::collections::{BTreeMap, VecDeque};
 
@@ -10,7 +12,10 @@ const NS_PER_MS: u64 = 1_000_000;
 /// The specification's times: a connection is debounced, then the reset, then the device recovers
 const DEBOUNCE: u64 = 100 * NS_PER_MS;
 const RESET: u64 = 20 * NS_PER_MS;
-const ROUND: u64 = 50_000;
+/// Between two packets of a pipe, at full and at high speed
+const ROUNDS: [u64; 2] = [50_000, 12_000];
+/// The same for endpoint 0 at high speed, whose packets are short
+const SHORT: u64 = 1000;
 /// A computer gives up a request after this
 const PATIENCE: u64 = 5000 * NS_PER_MS;
 const CONTROL_PACKET: usize = 64;
@@ -64,6 +69,19 @@ pub struct Endpoint {
     pub kind: u8,
     pub largest: usize,
 }
+impl Endpoint {
+    /// Whether the specification allows its packet size at this speed (5.6.3, 5.7.3, 5.8.3)
+    fn allowed(&self, speed: Speed) -> bool {
+        match (self.kind, speed) {
+            (1, Speed::Full) => self.largest <= 1023,
+            (2, Speed::Full) => [8, 16, 32, 64].contains(&self.largest),
+            (3, Speed::Full) => self.largest <= 64,
+            (2, Speed::High) => self.largest == 512,
+            (_, Speed::High) => self.largest <= 1024,
+            _ => false,
+        }
+    }
+}
 impl Device {
     /// Vendor and product
     pub fn id(&self) -> (u16, u16) {
@@ -114,6 +132,8 @@ pub struct Host {
     /// Nanoseconds
     now: u64,
     round: u64,
+    /// The last packet of a control transfer that goes on, at high speed
+    control: Option<u64>,
     link: Link,
     speed: Option<Speed>,
     pipes: BTreeMap<u8, VecDeque<Job>>,
@@ -256,13 +276,22 @@ impl Host {
                 self.failed = None;
                 self.step(0);
             }
-            Link::Ready if self.now >= self.round + ROUND => {
+            Link::Ready if self.now >= self.round + self.pace() => {
                 self.round = self.now;
-                self.packets(usb);
+                self.packets(usb, u8::MAX);
+                self.enumerate();
+            }
+            // A round for endpoint 0 alone
+            Link::Ready if self.control.is_some_and(|t| self.now >= t + SHORT) => {
+                self.packets(usb, 0);
                 self.enumerate();
             }
             _ => {}
         }
+    }
+
+    fn pace(&self) -> u64 {
+        ROUNDS[(self.speed == Some(Speed::High)) as usize]
     }
 
     fn gone(&mut self) {
@@ -335,16 +364,23 @@ impl Host {
                     .collect(),
             )
         };
-        self.device = Some(Device {
+        let device = Device {
             speed: self.speed.unwrap(),
             strings: [1, 2, 3].map(string),
             descriptor: self.known[DESCRIPTOR].clone(),
             configuration: self.known[CONFIGURATION].clone(),
-        });
+        };
+        let wrong = |e: &Endpoint| !e.allowed(device.speed);
+        if let Some(e) = device.endpoints().into_iter().find(wrong) {
+            self.failed = Some(format!("not allowed at this speed: {e:?}"));
+            return;
+        }
+        self.device = Some(device);
     }
 
-    /// One packet for each pipe
-    fn packets(&mut self, usb: &mut Usb) {
+    /// One packet for each pipe, up to the address `last`
+    fn packets(&mut self, usb: &mut Usb, last: u8) {
+        self.control = None;
         let largest = |address: u8| match (self.device.as_ref(), self.speed) {
             (_, _) if address & 15 == 0 => CONTROL_PACKET,
             (Some(d), _) => {
@@ -353,7 +389,8 @@ impl Host {
             }
             _ => CONTROL_PACKET,
         };
-        let sizes: Vec<_> = self.pipes.keys().map(|a| (*a, largest(*a))).collect();
+        let pipes = self.pipes.keys().filter(|a| **a <= last);
+        let sizes: Vec<_> = pipes.map(|a| (*a, largest(*a))).collect();
         for (address, largest) in sizes {
             let q = self.pipes.get_mut(&address).unwrap();
             let Some(job) = q.front_mut() else { continue };
@@ -363,6 +400,9 @@ impl Host {
                 }
                 _ => job.packet(usb, address, largest),
             };
+            if address == 0 && end.is_none() && self.speed == Some(Speed::High) {
+                self.control = Some(self.now);
+            }
             if let Some(end) = end {
                 let id = q.pop_front().unwrap().id;
                 self.outcomes.insert(id, end);

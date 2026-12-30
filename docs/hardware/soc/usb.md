@@ -71,8 +71,8 @@ controller switches the pipe off then is not known.
 | 0x8, 0xC | `rUDC_EP7DMA`, `rUDC_EP7DA` | The same for endpoint 7 |
 | 0x10 | `rEP89_DMA` | Of a pair that is [not there](#endpoints): 29 and 30 only |
 | 0x20, 0x24 | `rUDPHYI2CCR`, `rUDPHYI2CDR` | [Transceiver's registers](#transceiver) |
-| 0x80 | `rUDCCS_UDC` | 15:0 set at start, meaning not known; 18 reset, 0 when done; 31 disconnect; 17 and 16 cable present (*SDK*) |
-| 0x84, 0x88 | `rUDC_IRQ_ENABLE`, `rUDC_IRQ_FLAG` | DMA to memory done: 25 endpoint 2 |
+| 0x80 | `rUDCCS_UDC` | 15:0 how often the cable is looked at (*SDK*), all set at start; 18 reset, 0 when done; 31 disconnect. *SDK*: 16 and 17 cable present; 26, 27 force a connection, a disconnection; 28, 29 transceiver not suspended; 30 its clock |
+| 0x84, 0x88 | `rUDC_IRQ_ENABLE`, `rUDC_IRQ_FLAG` | DMA to memory done: 25 endpoint 2. *SDK*: 24 cable changed; 26, 27 forced connection, disconnection done; 28 sound. Enabled at start: `0x0F000000` (`0x5E5F0`), BootROM `0x0D000000` (`0x3206`) |
 | 0x174 | `rEPIFALTIF` | Alternate setting of interface n in bits 4n+3:4n |
 | 0x330 | `rEP12_CTRL` | [Bulk pipes](#bulk-pipes) 1 and 2 |
 | 0x334 | `rUDC_AS_CTRL` | 0 the two halves of the queue change over by themselves; 2 which half is current |
@@ -83,9 +83,9 @@ controller switches the pipe off then is not known.
 | 0x368, 0x36C | `rEP12_CNTRL`, `rEP12_CNTRH` | Length received, low and high bytes, if bit 2 of +0x334 is 1 |
 | 0x370, 0x398 | `rEP12_PIPO`, `rEP12_VB` | Data, 4 bytes at a time; which of them count |
 | 0x39C, 0x3A0 | `rEP12_POCNTL`, `rEP12_POCNTH` | Length received if bit 2 of +0x334 is 0 |
-| 0x3B0 | `rUDLC_SET0` | 0 soft disconnect; 2, 4 and 5 are set at start |
-| 0x3B4 | `rUDLC_SET1` | 0 self powered; 2 set with the soft disconnect; 4 full speed only |
-| 0x3B8 | `rUDC_STATUS` | 1 full speed; 6 configured (*SDK*) |
+| 0x3B0 | `rUDLC_SET0` | 0 soft disconnect; 2, 4 and 5 are set at start. *SDK*: 1 resume; 2, 3 not suspended; 4 the processor can wake the bus; 5 disconnect when suspended |
+| 0x3B4 | `rUDLC_SET1` | 0 self powered; 2 set with the soft disconnect; 4 full speed only. *SDK*: 1 remote wake-up; 3 disconnect without a cable; 6 no chirp |
+| 0x3B8 | `rUDC_STATUS` | 1 full speed; 6 configured (*seen*); *SDK*: 0 cable; 5 suspended; 7 connected |
 | 0x3BC | `rUDC_STALL_CTRL` | Stall: 0 endpoint 0, 1, 2, 3 those endpoints; 8 more ends it |
 | 0x3C0 | `rUDLC_SET2` | 0 endpoint 3 is supported; set at start |
 | 0x3F4 | `rUDC_ADDR` | 6:0 the device's address |
@@ -105,7 +105,7 @@ To send on one: write the data, then set bits 0 and 3 of its control register.
 
 | Bit | `rDLCIF_UDLC` |
 |---|---|
-| 0, 19 | Bus reset begins; ends (*SDK*) |
+| 0, 19 | Bus reset begins; ends (*SDK*, *seen*: 50 ms later) |
 | 2 | Set-up packet |
 | 3, 4 | Endpoint 0: packet received; packet sent |
 | 6, 7 | Endpoint 1: packet sent. Endpoint 2: packet received |
@@ -154,6 +154,10 @@ yet; 5 the received packet is taken; 6 a packet was received; 8 on.
   flag 4 comes, bit 4 is 0 and the packet has gone. An empty packet is the same without data.
 - **To receive one**: set bit 5; clear bit 0; clear flag 3 and enable it; set bit 8. When flag 3
   comes with bit 6 set, read `rEP0_CNTR` and the data, then set bit 5.
+- **One packet for each opening**: when flag 3 or 4 comes, the stock firmware clears it and clears
+  bit 8, before anything else (*read*, `0x10B2C`, `0x10BB4`). It takes the set-up packet's flag
+  first, one flag for each interrupt, so data that come right after a set-up packet wait for the
+  next one (*read*, `0x5C67C`).
 - **The status stage is the program's**: after the last data in, receive an empty packet; after the
   data out, or with no data, send one.
 - **To refuse**: set bit 0 of `rUDC_STALL_CTRL`. Nothing in the programs ends it: the next set-up
@@ -188,6 +192,24 @@ only. The length counts down to 0 (*inferred*: the next one is set with an OR).
 
 Endpoint 1 sends with DMA if bit 0 of +0x160 is 0; endpoint 5 has the same channel if it is 1.
 
+- **To send**: stop both pipes; clear bit 0 of +0x160; set 2, then 8, of `rEP12_CTRL`; set bit 0 of
+  `rUDC_AS_CTRL`; address; length; clear 28; clear flag 15 of `rDLCIF_UDLC` and enable it; set 31.
+- **To receive**: stop both; `rUDC_EP12DMA` = `0x08000000`; set 29, wait for 30; set 2 of
+  `rEP12_CTRL`; set bit 0 of `rUDC_AS_CTRL`; address; length; set 28; clear flag 25 of
+  `rUDC_IRQ_FLAG` and enable it; set 31; then set 9 of `rEP12_CTRL`.
+
+## Speed
+
+The controller negotiates the speed by itself in the bus reset: neither program has code for it
+(*read*). A program allows high speed with bit 4 of `rUDLC_SET1`, and reads what came of it in bit 1
+of `rUDC_STATUS`. It needs the speed for its descriptors, which the computer asks for at both speeds
+(types 6 and 7), and for the largest bulk packet. DMA is the same at both.
+
+With the SDK's driver, after a take-over from the stock firmware, high speed is reached too, with
+the six [transceiver](#transceiver) settings or without them (*seen*). DMA moves some 42 MB/s to the
+computer and 43 from it at high speed, 1.15 and 0.96 at full speed, with pieces of 65536 bytes, and
+all data are right (*seen*). The bus has the new speed 2.3 ms after the start of its reset (*seen*).
+
 ## Isochronous video
 
 What the webcam does (*read*, `0x1EB68`, `0x5DEFC`): +0x28 = `0x80030100`, `rEP5EN` (+0x150) = 1,
@@ -201,7 +223,8 @@ puts the 12-byte header of the video class before each (*inferred* from the name
 To write a register: `rUDPHYI2CDR` = number << 8 | value, `rUDPHYI2CCR` = 7, wait until bit 0 is 0.
 To read: number << 8, then 5; the value is in bits 7:0. The stock firmware writes, after each start:
 1 = `0x3B`, `0xC` = `0x83`, `0xE` = `0x79`, `0x15` = `0xC`, `0x16` = 0, `0x18` = 5. Their meaning is
-not known.
+not known. After it was off they are `0x1B`, `0x83`, `0x7A`, `0xE`, 1 and 8, and high speed works
+with those too; while it is off, all registers read `0xFF` (*seen*).
 
 ## Charger or computer
 
@@ -281,8 +304,10 @@ program that has disconnected must clear both first.
 **In the emulator**: control, bulk and interrupt pipes, their DMA, and a computer that enumerates
 the device and does transfers. The disk and the webcam of the stock firmware enumerate, and so
 does the BootROM's disk, with the identifiers, sizes and strings *seen* on the camera, the jumbled
-serial number `eEGENARPLUL-SSMC` included. Isochronous endpoints, suspend by an idle bus and the
-transceiver's registers are not modelled.
+serial number `eEGENARPLUL-SSMC` included. The computer refuses packet sizes that USB does not allow
+at the speed of the bus. It sends 512 bytes each 12 microseconds at high speed, as *seen*; on
+endpoint 0 the next packet, or a refused one, comes after 1 (*guess*). Isochronous endpoints,
+suspend by an idle bus and the transceiver's registers are not modelled.
 
 **Sources.** Stock firmware: `0x5C5E8` (bus reset), `0x5C67C`, `0x5C990`, `0x5CB1C`, `0x5E9A0`
 (flags), `0x5CD5C` to `0x5CF7C` (control pipe), `0x5CFD0` to `0x5D4C0` (endpoints 1 and 2),

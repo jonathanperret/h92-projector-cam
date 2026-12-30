@@ -197,7 +197,7 @@ pub mod jpeg {
 pub mod usb {
     //! `soc/usb.md`
     regs!(0xD110_0000;
-        RUDC_EP12DMA = 0x0, RUDC_EP7DMA = 0x8,
+        RUDC_EP12DMA = 0x0, RUDC_EP12DA = 0x4, RUDC_EP7DMA = 0x8,
         RUDPHYI2CCR = 0x20, RUDPHYI2CDR = 0x24, RUDCCS_UDC = 0x80, RUDC_IRQ_ENABLE = 0x84, RUDC_IRQ_FLAG = 0x88,
         REP4CS = 0x100, REP5CTL = 0x140, REP5EN = 0x150,
         /// Bit 0: the first DMA channel is endpoint 5's, not endpoint 1's
