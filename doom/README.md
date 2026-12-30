@@ -56,9 +56,9 @@ nor anything made from it.
 - [port/i_sound_h92.c](port/i_sound_h92.c) mixes eight effects and the music, played by an imitation of
   the FM sound chip with the instruments of `doom1.wad`, in the SDK's sound interrupt.
 - Drawing calls `plat_poll` on its way: the keys must be looked at every few milliseconds.
-- `python3 doom/test.py doom1.wad` tries every key in the emulator; with `--tour` the game plays all
-  nine maps by itself. `DOOM_WAD=/path/to/doom1.wad cargo test --release --test doom`, in
-  [sdk/tests](../sdk/tests), starts it from the launcher and makes sure that `--mute` leaves the sound
-  output's analogue part alone. `build.py --stats` prints pictures a second and the time to draw one. The
-  emulator counts two clock cycles for each instruction and has no cache, so times on the camera
-  differ.
+- `python3 doom/test.py doom1.wad` tries every key in the emulator, and opens a door; with `--tour` the
+  game plays all nine maps by itself.
+- `DOOM_WAD=/path/to/doom1.wad cargo test --release --test doom`, in [sdk/tests](../sdk/tests), starts
+  it from the launcher and makes sure that `--mute` leaves the sound output's analogue part alone.
+- `build.py --stats` prints pictures a second and the time to draw one. The emulator counts two clock
+  cycles for each instruction and has no cache, so times on the camera differ.

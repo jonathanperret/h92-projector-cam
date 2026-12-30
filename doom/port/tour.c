@@ -2,6 +2,7 @@
  * tour.c - for tests (build.py --tour 8): the game plays itself through the whole episode, TOUR seconds in each map, the secret one included, to the end text.
  * It begins with the first saved game if there is one: several can share the maps.
  * The player cannot die, runs into things, turns, shoots and opens doors.
+ * And build.py --at 1490,-2496,0: the player starts each map at that place, facing that angle in degrees.
  */
 #if DOOM_TOUR
 #include <h92.h>
@@ -56,5 +57,26 @@ uint16_t tour_keys(void)
     default:
         return t > 1500u && (beat & 3) == 0 ? KBIT(KEYD_B) : 0;
     }
+}
+#endif
+
+#ifdef DOOM_AT
+#include "doomstat.h"
+#include "global_data.h"
+#include "p_map.h"
+
+#include "plat.h"
+
+void place_player(void)
+{
+    static const int at[3] = {DOOM_AT};
+    static int map;
+    mobj_t *const me = _g->player.mo;
+    if (_g->gamestate != GS_LEVEL) map = 0;
+    if (_g->gamestate != GS_LEVEL || !me || _g->gamemap == map) return;
+    map = _g->gamemap;
+    P_TeleportMove(me, at[0] * FRACUNIT, at[1] * FRACUNIT, false);
+    me->z = me->floorz;
+    me->angle = ANG90 / 90 * (unsigned)at[2];
 }
 #endif

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Plays DOOM in the emulator and looks at what comes out.
-    python3 doom/test.py doom1.wad [folder]        the keys, one after the other; a minute
+    python3 doom/test.py doom1.wad [folder]        the keys, one after the other, and a door; four minutes
     python3 doom/test.py doom1.wad [folder] --tour  the game plays all nine maps by itself; ten minutes
 Pictures (PPM) and texts go to the folder, build/test if none is given."""
 import os,re,subprocess,sys
@@ -40,6 +40,16 @@ def keys(wad,folder):
     said=run('stats','saved',7.5+4,START+[(7.5+a,k,.1 if k!=POWER else .8) for a,k in ((0,POWER),(1.2,PROJECTOR),(1.5,PROJECTOR),(1.8,OK),(2.2,OK))],wad,folder)
     assert 'doom.sav: written' in said,'save'
 
+DOOR='1490,-2496,0'          # in E1M1, 46 units before a door that begins at x=1536 and ends at 1552
+def door(wad,folder):
+    go=lambda name,seconds,*p:state(run('at-stats',name,7.5+seconds,START+[(7.5+a,k,t) for a,k,t in p],wad,folder))[0]
+    walk=(2,PROJECTOR,.6)
+    before=go('door',1.5); assert before[1:4]==[1490,-2496,0],'place: %s'%before
+    closed=go('door_closed',4,walk); assert closed[1]<1536,'through a closed door: %d'%closed[1]
+    opened=go('door_opened',4,(0,OK,.1),walk); assert opened[1]>1552,'OK opens no door: %d'%opened[1]
+    assert opened[6]==before[6],'a shot at a door: %d'%opened[6]
+    shot=go('door_shot',4,(0,OK,.1),(2,OK,.1)); assert shot[6]==before[6]-1,'no shot through an open door: %d'%shot[6]
+
 def tour(wad,folder):
     said=run('tour','tour',150,[],wad,folder)
     maps=re.findall(r'TOUR: state 0 map (\d+)',said); rate=[int(n)*1000/int(ms) for n,ms in re.findall(r'(\d+) pictures in (\d+) ms',said)]
@@ -48,11 +58,13 @@ def tour(wad,folder):
     print('pictures a second: %.1f, at least %.1f; drawing one: %.1f ms, at most %.1f'%(sum(rate)/len(rate),min(rate),sum(d for d,_ in draw)/len(draw)/1000,max(w for _,w in draw)/1000))
 
 def main(a):
-    long='--tour' in a; a=[os.path.abspath(x) for x in a if x!='--tour']
+    long='--tour' in a; a=[os.path.abspath(x) for x in a if x !='--tour']
     if not a: sys.exit(__doc__)
     folder=a[1] if len(a)>1 else HERE+'/build/test'; os.makedirs(folder,exist_ok=True)
     env={k:v for k,v in os.environ.items() if not k.startswith(('CARGO','RUSTUP_TOOLCHAIN'))}
     subprocess.run(['cargo','build','--release','--quiet'],cwd=TOP+'/emulator',env=env,check=True)
-    subprocess.run([sys.executable,HERE+'/build.py']+(['--tour','8'] if long else ['--stats']),check=True)
-    (tour if long else keys)(a[0],folder); print('all is well')
+    build=lambda *o:subprocess.run([sys.executable,HERE+'/build.py',*o],check=True)
+    if long: build('--tour','8'); tour(a[0],folder)
+    else: build('--stats'); keys(a[0],folder); build('--stats','--at',DOOR); door(a[0],folder)
+    print('all is well')
 if __name__=='__main__': main(sys.argv[1:])

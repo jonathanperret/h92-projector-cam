@@ -47,4 +47,5 @@ bool plat_saved(void);
 
 /* tour.c, in a build that plays by itself */
 uint16_t tour_keys(void);
+void place_player(void);
 #endif
