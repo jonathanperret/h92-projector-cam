@@ -191,6 +191,7 @@ This is a view from the front, with the lens towards you.
    Keep the battery's and the fan's wires out of the seam too. The button boards stay out at the rear.
 3. Press the shells together until the clips meet all round. If a gap stays, open and look for a cable:
    do not force it. Then try the camera's picture and the main screen again.
+
 ![The shells together, from the USB side](../photos/reassembly/9-shells.jpg)
 
 4. Check that a USB-C plug goes into its slot, and that the main screen and both button boards are
