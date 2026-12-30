@@ -24,7 +24,6 @@ What a game needs first ([coverage](coverage.md#what-an-app-needs)).
 | Question | What is known | Test |
 |---|---|---|
 | Which pairs of buttons can be told apart when held together? | [keys](camera/keys.md): five share one ADC input, so a pair gives one value, not known | Word or RAM: record the ADC while the owner holds each of the ten pairs, and each button with the power button |
-| Is the sound of our own code heard? | It is sent at the right pace ([audio](soc/audio.md#output)) | RAM: [tone](examples.md#tone-a-sound), while the owner listens, or with an oscilloscope on the loudspeaker |
 | Is there tearing on the screen, and in the projection, when pictures start on the refresh? | [display](soc/display.md#timing), [screen](camera/screen.md#the-projector) | RAM: a vertical bar that moves sideways, started on each edge of line 0, then without waiting; the owner looks |
 
 ## Chip
