@@ -12,13 +12,6 @@ pub const SECOND: u64 = 72_000_000;
 
 /// Has cargo build an app, and gives its ELF file. `kind` is `--bin` or `--example`.
 pub fn built(package: &str, kind: &str, name: &str) -> PathBuf {
-    build_in("", package, kind, name)
-}
-/// The same with the feature `mute`.
-pub fn built_mute(package: &str, kind: &str, name: &str) -> PathBuf {
-    build_in("mute", package, kind, name)
-}
-fn build_in(folder: &str, package: &str, kind: &str, name: &str) -> PathBuf {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let _guard = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let sdk = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
@@ -31,19 +24,12 @@ fn build_in(folder: &str, package: &str, kind: &str, name: &str) -> PathBuf {
     let status = cargo
         .current_dir(&sdk)
         .args(["build", "--release", "--quiet", "-p", package, kind, name])
-        .args(if folder.is_empty() {
-            &[][..]
-        } else {
-            &["--features", "h92/mute"]
-        })
-        .args(["--target-dir", &format!("target/{folder}")])
+        .args(["--target-dir", "target"])
         .status()
         .expect("cargo does not start");
     assert!(status.success(), "{name} does not build");
     let kind = if kind == "--example" { "examples/" } else { "" };
-    sdk.join("target")
-        .join(folder)
-        .join(format!("armv4t-none-eabi/release/{kind}{name}"))
+    sdk.join(format!("target/armv4t-none-eabi/release/{kind}{name}"))
 }
 
 pub struct Camera {

@@ -2,9 +2,6 @@
 //!
 //! The order of the steps is that of the stock firmware, but for one: the output's last stage stays on between sounds,
 //! as it does there before the first one. Each switch could be heard.
-//!
-//! With the feature `mute` the timer and the DMA run as usual, but the samples are zeros ([`crate::dma`] sees to that)
-//! and the volume is 0. What the last stage, its level, its supply and its reference voltage are at is left as found.
 use crate::dma::{Channel, Request, Token, Unit};
 use crate::regs::{dac::*, system::R_SYSTEM_POWER_CTRL0, timer};
 use crate::time::{sleep, Micros};
@@ -30,8 +27,6 @@ const TIMER: usize = 4;
 const PACE: u32 = 0x2060;
 const RUN: u32 = 0x6000;
 
-/// Whether this build is without sound.
-pub const MUTE: bool = cfg!(feature = "mute");
 pub const VOLUME_MAX: u8 = 63;
 
 /// The timer's preload for `rate` samples a second: it overflows twice for each.
@@ -66,14 +61,6 @@ impl Dac {
             return;
         }
         self.fade_out();
-        if MUTE {
-            if !R_DAC_CHA_CTRL.any(ON) {
-                // The digital side alone, without which the DMA would wait for ever
-                R_DAC_CHA_CTRL.set(ON | SIGNED);
-                empty_queues();
-            }
-            return;
-        }
         critical_section::with(|_| R_SYSTEM_POWER_CTRL0.set(SUPPLY));
         if R_DAC_CHA_CTRL.read() & (ON | REFERENCE) != ON | REFERENCE {
             set_up();
@@ -89,7 +76,7 @@ impl Dac {
     }
     /// 0, silent, to [`VOLUME_MAX`].
     pub fn set_volume(&self, volume: u8) {
-        let volume = if MUTE { 0 } else { volume.min(VOLUME_MAX) as u32 };
+        let volume = volume.min(VOLUME_MAX) as u32;
         if R_DAC_PGA.read() & 0x3F != volume {
             R_DAC_PGA.modify(|v| v & !0x3F | volume);
         }
@@ -116,15 +103,11 @@ impl Dac {
     /// # Safety
     /// The samples must stay as they are until their end.
     pub unsafe fn begin(&mut self, samples: *const i16, count: usize, rate: u32) {
-        if !MUTE {
-            R_DAC_CHB_CTRL.set(1 << 10);
-            R_DAC_CHB_CTRL.set(SIGNED);
-        }
+        R_DAC_CHB_CTRL.set(1 << 10);
+        R_DAC_CHB_CTRL.set(SIGNED);
         self.set_rate(rate);
-        if !MUTE {
-            R_DAC_CHA_CTRL.set(LEVEL);
-            R_DAC_CHA_CTRL.clear(REST);
-        }
+        R_DAC_CHA_CTRL.set(LEVEL);
+        R_DAC_CHA_CTRL.clear(REST);
         self.dma.begin_send(samples.cast(), count, Unit::Halfword, Request::DAC);
     }
     /// The next buffer. The converter's queue holds 16 samples: to be called within that time after the end of the one

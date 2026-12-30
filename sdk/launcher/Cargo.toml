@@ -16,8 +16,8 @@ test = false
 bench = false
 
 [features]
-# No sound for certain, and only apps built the same way: see ../README.md
-mute = ["h92/mute"]
+# Without effect: `firmware` still names it
+mute = []
 
 [dependencies]
 h92 = { path = "../h92" }

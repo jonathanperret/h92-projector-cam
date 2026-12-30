@@ -1,5 +1,5 @@
 //! The example `sound`: what comes out of the converter.
-use h92_app_tests::{App, Silence, amplitude, elf, frequency, heard, run, section};
+use h92_app_tests::{App, amplitude, frequency, heard};
 use h92emu::cpu::Memory;
 
 const RATE: f64 = 16_000.0;
@@ -38,7 +38,7 @@ fn a_tone_and_then_rest() {
 
 #[test]
 fn after_the_stock_firmware() {
-    first_tone(&mut App::after_stock_firmware("sound", false));
+    first_tone(&mut App::after_stock_firmware("sound"));
 }
 
 #[test]
@@ -72,55 +72,19 @@ fn a_stream_has_no_gaps() {
     }
 }
 
-/// With the feature `mute` the samples keep coming, all of them 0, at volume 0, and the analogue part stays as it was.
-#[test]
-fn a_muted_app_is_silent() {
-    for mut app in [App::muted("sound"), App::after_stock_firmware("sound", true)] {
-        let m = &mut app.m;
-        let mut silence = Silence::from_now_on(m);
-        // The volume that the stock firmware has left goes down in steps of 50 microseconds: every one is looked at
-        for _ in 0..10_000 {
-            if silence.volume == 0 {
-                break;
-            }
-            run(m, 0.0001);
-            silence.check(m);
-        }
-        assert_eq!(silence.volume, 0);
-        for step in 0..300 {
-            // The first tone, then the keys: chord, tune, blow, tone, engine
-            let key = [RIGHT, OK, 12, 7, 2][step / 60];
-            m.hold((step % 60 > 40).then_some(key));
-            run(m, 0.02);
-            silence.check(m);
-        }
-        assert!(silence.samples > 60_000, "{}", silence.samples);
-    }
-}
-
-/// The check that the test of DOOM uses does notice a sound.
-#[test]
-#[should_panic]
-fn silence_is_told_from_a_sound() {
-    let mut app = App::cold("sound");
-    let mut silence = Silence::from_now_on(&mut app.m);
-    app.m.run_for(1.0);
-    silence.check(&mut app.m);
-}
-
 /// An app that plays nothing writes nothing to the output, but to end a sound of the stock firmware.
 #[test]
 fn a_quiet_app_leaves_the_output_alone() {
     let mut app = App::cold("hello");
     app.run(1.0);
     assert_eq!(app.output_writes(), []);
-    let mut app = App::after_stock_firmware("hello", false);
+    let mut app = App::after_stock_firmware("hello");
     app.run(1.0);
     assert_eq!(app.output_writes(), []);
     assert_eq!(app.m.bus.per.latched(TIMER) & 0x2000, 0);
 
     // Should the loader leave a sound of the stock firmware unended, the volume goes down one step at a time
-    let mut app = App::after_stock_firmware("hello", false);
+    let mut app = App::after_stock_firmware("hello");
     let volume = 31;
     for (register, value) in [(CONTROL, 0xB80F), (VOLUME, volume), (TIMER, 0x2060)] {
         app.m.bus.write32(register, value);
@@ -133,10 +97,4 @@ fn a_quiet_app_leaves_the_output_alone() {
     let written = entries.filter(|((a, write, ..), _)| *write && (0xC00E_0000..0xC00E_0040).contains(a));
     let written: Vec<_> = written.map(|((a, ..), e)| (*a, e.values[0] & 0x3F, e.count)).collect();
     assert_eq!(written, [(VOLUME, volume - 1, volume as u64)]);
-}
-
-#[test]
-fn the_file_says_whether_it_is_muted() {
-    assert_eq!(section(&elf("hello", true), ".h92.sound"), Some(&b"mute"[..]));
-    assert_eq!(section(&elf("hello", false), ".h92.sound"), Some(&b"sound"[..]));
 }

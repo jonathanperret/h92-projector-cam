@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Builds DOOM for the H92 projector camera.
     python3 doom/build.py                          makes build/doom.elf in this folder
-    python3 doom/build.py --mute                   with a loudspeaker that stays silent: build/mute/doom.elf
     python3 doom/build.py --stats                  prints pictures a second
     python3 doom/build.py --tour 8                 plays by itself, 8 seconds in each map, for tests
     python3 doom/build.py --wide                   draws walls and things in 320 columns, not 160: finer and slower
@@ -23,17 +22,17 @@ HOT=['-O3']
 def main(a):
     run=None
     if '--run' in a: run=a[a.index('--run')+1:]; a=a[:a.index('--run')]
-    mute,stats,wide,tour,at='--mute' in a,'--stats' in a,'--wide' in a,0,None
-    a=[x for x in a if x not in ('--mute','--stats','--wide')]
+    stats,wide,tour,at='--stats' in a,'--wide' in a,0,None
+    a=[x for x in a if x not in ('--stats','--wide')]
     if '--tour' in a: i=a.index('--tour'); tour=int(a[i+1]); del a[i:i+2]
     if '--at' in a: i=a.index('--at'); at=','.join(str(int(x)) for x in a[i+1].split(',')); del a[i:i+2]
     if a: sys.exit(__doc__)
-    name='-'.join(['tour']*bool(tour)+['at']*bool(at)+['stats']*stats+['wide']*wide+['mute']*mute)
+    name='-'.join(['tour']*bool(tour)+['at']*bool(at)+['stats']*stats+['wide']*wide)
     out=os.path.join(HERE,'build',name,'doom.elf')
     flags=FLAGS+['-DDOOM_TOUR=%d'%tour,'-DDOOM_STATS=%d'%(stats or tour>0),'-DDOOM_WIDE=%d'%wide]+['-DDOOM_AT=%s'%at]*bool(at)
     sources=[(p,ENGINE+(HOT if 'hotpath' in p else [])+(['-Dmain=doom_main'] if p.endswith('i_main.c') else [])) for p in sorted(glob.glob(HERE+'/engine/source/*.c'))]
     sources+=[(p,['-Wall','-Wextra','-Wno-unused-parameter','-Wno-sign-compare']) for p in sorted(glob.glob(HERE+'/port/*.c'))]
-    if not c.build(sources,out,flags,['mute'] if mute else ()): return 1
+    if not c.build(sources,out,flags): return 1
     print(os.path.relpath(out),'%d KiB'%(size(out)//1024))
     return 0 if run is None else subprocess.call([sys.executable,SDK+'/run.py',out,*run])
 

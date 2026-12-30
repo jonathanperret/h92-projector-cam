@@ -1,6 +1,6 @@
 //! The launcher: what it shows, how it starts apps, and how they come back.
 use fatfs::FatType;
-use h92_app_tests::{Camera, SECOND, built, built_mute, empty_card, fill};
+use h92_app_tests::{Camera, SECOND, built, empty_card, fill};
 use h92emu::machine::Stop;
 use h92emu::periph::sdc::Card;
 use std::path::{Path, PathBuf};
@@ -211,37 +211,6 @@ fn cards_without_apps() {
     c.m.power_key(false);
     let restart = (0..100).find_map(|_| Some(c.m.run(SECOND / 100, &[], |_| {})).filter(|s| *s != Stop::Limit));
     assert_eq!(restart, Some(Stop::Reset));
-}
-
-/// Without sound, the launcher starts only what is without sound too.
-#[test]
-fn mute() {
-    let elf = std::fs::read(built_mute("launcher", "--bin", "launcher")).unwrap();
-    let silent = installed("mute", &[built_mute("test-apps", "--bin", "ends")]);
-    let mut card = full_card("loud");
-    h92_app_tests::files(&mut card)
-        .root_dir()
-        .remove("APPS/ENDS.ELF")
-        .unwrap();
-    // `fill` would make the folder again
-    let on_it = h92_app_tests::files(&mut card);
-    let mut file = on_it.root_dir().create_file("APPS/ZZ.ELF").unwrap();
-    std::io::Write::write_all(&mut file, &silent[0].1).unwrap();
-    drop(file);
-    drop(on_it);
-    let mut c = Camera::with_app(Some(card), &elf);
-    c.next("6 apps in APPS, 0 is selected\n");
-    for _ in 0..3 {
-        c.press(SHUTTER);
-    }
-    c.press(OK);
-    c.next("HELLO.ELF does not start: not built to be silent");
-    c.press(OK);
-    for _ in 0..2 {
-        c.press(SHUTTER);
-    }
-    c.press(OK);
-    c.next("app: true, home true");
 }
 
 /// `icon.py`, with a picture of every kind of line that a PNG file can have.
