@@ -270,7 +270,7 @@ fn settings_on_the_card() {
     let mut f = Firmware::with(Some(card(&[])), false, 0);
     f.run(700);
     f.picture("home-card");
-    f.press(&[LEFT, LEFT, OK, LEFT, LEFT, LEFT, LEFT, OK, RIGHT, OK]);
+    f.press(&[LEFT, LEFT, OK, LEFT, LEFT, LEFT, LEFT, LEFT, OK, RIGHT, OK]);
     f.picture("settings-saved");
     let mut after = f.0.card().to_vec();
     let content = read(&files(&mut after), "SYSTEM/H92.CFG");
@@ -329,7 +329,7 @@ fn apps() {
 fn date_and_calendar() {
     let mut f = Firmware::app();
     // From 1 January 2026, the emulator's date: to 3 July 2027, 1:00
-    f.press(&[LEFT, LEFT, OK, LEFT, LEFT, LEFT, OK]);
+    f.press(&[LEFT, LEFT, OK, LEFT, LEFT, LEFT, LEFT, OK]);
     f.picture("date");
     f.press(&[PROJECTOR, PROJECTOR, RIGHT]);
     f.press(&[PROJECTOR; 6]);
@@ -479,8 +479,11 @@ fn photos() {
 
 /// The stock firmware with this card, after these keys
 fn stock_with(card: Vec<u8>, keys: &[u32]) -> h92emu::machine::Machine {
+    stock_with_card(h92emu::periph::sdc::Card::new(card), keys)
+}
+fn stock_with_card(card: h92emu::periph::sdc::Card, keys: &[u32]) -> h92emu::machine::Machine {
     let mut m = h92_app_tests::stock_firmware();
-    m.bus.per.sdc.card = Some(h92emu::periph::sdc::Card::new(card));
+    m.bus.per.sdc.card = Some(card);
     m.power_key(true);
     m.run_for(1.2);
     m.power_key(false);
@@ -959,6 +962,112 @@ fn music() {
     f.press(&[RIGHT, RIGHT, RIGHT, OK]);
     f.run(300);
     f.picture("music-none");
+}
+
+/// What the system's own checker says of the card's partition, where there is one (macOS): all is well.
+fn sound(card: &[u8], name: &str) {
+    use std::io::{Seek, SeekFrom, Write};
+    let tool = "/sbin/fsck_msdos";
+    if !std::path::Path::new(tool).exists() {
+        return;
+    }
+    let word = |at: usize| u32::from_le_bytes(card[at..at + 4].try_into().unwrap()) as u64 * 512;
+    let path = std::env::temp_dir().join(format!("sdk-tests-{}-{name}", std::process::id()));
+    let mut file = std::fs::File::create(&path).unwrap();
+    // The rest is zeros, which take no room
+    file.set_len(word(458)).unwrap();
+    for (i, part) in card[word(454) as usize..].chunks(1 << 16).enumerate() {
+        if part.iter().any(|b| *b != 0) {
+            file.seek(SeekFrom::Start((i as u64) << 16)).unwrap();
+            file.write_all(part).unwrap();
+        }
+    }
+    drop(file);
+    let out = std::process::Command::new(tool).arg("-n").arg(&path).output().unwrap();
+    std::fs::remove_file(&path).unwrap();
+    let text = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+    println!("{name}: {text}");
+    assert!(out.status.success() && text.contains("Phase 3") && !text.contains("? no"));
+}
+/// Cards of 2 GiB (FAT16, with files on it), 8 GiB (nothing that can be read) and 32 GiB: made empty by our firmware, used by
+/// it and by the stock firmware, and checked after each
+#[test]
+fn formatting_a_card() {
+    use h92emu::periph::sdc::Card;
+    const TO_FORMAT: [u32; 7] = [LEFT, LEFT, OK, LEFT, LEFT, LEFT, OK];
+    let full = h92emu::cardimage::with_files(&[("MP3/A.MP3".into(), song(1))]).unwrap();
+    for (gib, before) in [
+        (2, full),
+        (8, h92_app_tests::noise(3 << 20, 1)),
+        (32, h92_app_tests::noise(40 << 20, 2)),
+    ] {
+        let sized = |data: Vec<u8>| {
+            let mut card = Card::new(data);
+            card.size = gib << 30;
+            card
+        };
+        let mut f = Firmware::with(Some(before.clone()), false, 0);
+        f.0.m.bus.per.sdc.card = Some(sized(before.clone()));
+        f.run(700);
+        f.press(&TO_FORMAT);
+        f.picture("format-question");
+        f.press(&[OK]);
+        f.press(&[OK, LEFT, RIGHT, OK]);
+        assert!(f.0.card() == before, "{gib} GiB: written without a yes");
+        f.press(&[OK, LEFT]);
+        f.picture("format-yes");
+        let shown = f.0.m.bus.screen.count;
+        f.0.m.hold(Some(OK));
+        while f.0.m.bus.screen.count == shown {
+            f.run(1);
+        }
+        f.picture("format-goes-on");
+        let mut ms = 0;
+        // The settings are written last
+        while !f.0.card().windows(11).any(|w| w == b"H92     CFG") {
+            f.run(50);
+            ms += 50;
+            assert!(ms < 20_000, "{gib} GiB: {}", f.0.said());
+        }
+        f.0.m.hold(None);
+        f.run(300);
+        f.picture("format-done");
+        sound(f.0.card(), &format!("{gib}-empty"));
+        f.power(200);
+        f.press(&[SHUTTER]);
+        f.run(1500);
+        f.press(&[SHUTTER]);
+        f.run(1500);
+        let used = f.0.card().to_vec();
+        sound(&used, &format!("{gib}-ours"));
+
+        // Our photo in the stock firmware's album, then one of its own
+        let mut m = stock_with_card(sized(used), &[]);
+        m.run_for(2.0);
+        stock_keys(&mut m, &[RIGHT, RIGHT, OK, OK]);
+        m.run_for(1.0);
+        let stock = Firmware(Camera { m });
+        stock.picture(&format!("format-stock-{gib}"));
+        let mut m = stock.0.m;
+        stock_home(&mut m);
+        stock_home(&mut m);
+        stock_home(&mut m);
+        stock_keys(&mut m, &[LEFT, LEFT, OK]);
+        m.run_for(2.0);
+        stock_keys(&mut m, &[SHUTTER]);
+        m.run_for(3.0);
+        let stock = Firmware(Camera { m });
+        stock.picture(&format!("format-stock-camera-{gib}"));
+        let after = stock.0.card().to_vec();
+        sound(&after, &format!("{gib}-stock"));
+        let mut f = Firmware::with(Some(after.clone()), false, 0);
+        f.0.m.bus.per.sdc.card = Some(sized(after));
+        f.run(700);
+        f.press(&[RIGHT, RIGHT, OK, OK]);
+        f.run(1000);
+        f.picture(&format!("format-ours-{gib}"));
+        shows_the_scene(&f, (0, 0), (320, 240));
+    }
 }
 
 #[test]

@@ -112,6 +112,8 @@ pub trait Files {
     fn free(&mut self) -> Result<u64, FileError>;
     /// The names of the files in a folder, hidden ones left out.
     fn list(&mut self, folder: &str) -> Result<Vec<String>, FileError>;
+    /// Makes the card empty: all that it holds is lost.
+    fn format(&mut self) -> Result<(), FileError>;
     /// Whether there is a card. Looks for a new one if there was none.
     fn present(&mut self) -> bool;
     fn apps(&mut self) -> Result<Vec<AppFile>, FileError>;

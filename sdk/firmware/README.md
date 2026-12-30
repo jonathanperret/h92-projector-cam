@@ -97,6 +97,11 @@ Favourites are the photos with a star. A photo that is deleted leaves them too. 
 slide show that began by itself lets the camera switch off as usual; one started with the key does
 not.
 
+In Settings, "Format the card" erases the whole card, after a question that begins on No. It also
+makes a card usable that has another file system, or none. The card gets FAT32, or FAT16 up to 2 GB,
+which the stock firmware reads too, and on it only our settings. If the card is taken out before the
+end, format it once more.
+
 ## Features
 
 What the stock firmware does was tried in the [emulator](../../emulator/README.md) and read in its
@@ -113,7 +118,7 @@ code ([notes](../../docs/notes/firmware.md)). *Waits for*: the driver that must 
 | Screen time-out | Off, 1, 2 or 3 minutes. With the projector on, the screen goes dark after 2 minutes and the projection stays | Done | |
 | Switching off | Power key, time-out (off, 1, 3 or 5 minutes), empty battery. The projector always goes out first | Done | |
 | Battery, charger screen | Battery steps of the stock firmware; "Charging" when switched on with the charger in | Done | USB, to tell a charger from a computer |
-| Settings | Date and time, volume, photo size, video size, loop recording, time-outs, language, defaults, version, format | Done, but for formatting | Formatting a card in the SDK's interface |
+| Settings | Date and time, volume, photo size, video size, loop recording, time-outs, language, defaults, version, format | Done, but for the sizes, which have no effect yet | |
 | Photos | `PHOTO/PHOnnnnn.JPG`, burst of 3 and 5, self-timer of 3, 5 and 10 s, zoom, colour effects of our own. The stock firmware's Album shows them | Done, but for the sizes: the setting 1M to 48M has no effect yet | An encoder in the SDK that takes a photo in parts: one of 48M does not fit in the memory |
 | Video | `VIDEO/MOVnnnnn.AVI`, Motion JPEG with sound, loop recording. The stock firmware's Album plays them | Done, but for the sizes: the setting 720P or 1080P has no effect yet | A trial on the camera, for the pictures in a second; the same encoder |
 | Album | Photos, videos with sound, the stock firmware's creations among them, favourites (`SYSTEM/forva.bat`, same format), deletion, slide show after 20 s | Done | A trial on the camera, for the pictures in a second of a video |
