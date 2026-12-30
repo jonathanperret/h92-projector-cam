@@ -27,6 +27,15 @@ built:
 - Run them with a timeout. If they take longer, stop them, then cut a test or make it faster. If
   something still seems to justify more time, ask the owner before you extend the budget.
 
+**A bug that was hard to reproduce does not get a large end-to-end test.** Once its cause is known,
+test the cause, in the smallest place that shows it:
+
+- First put the bug back and run the tests that exist. If they fail, add nothing.
+- If they pass because the emulator lets the mistake through, make the emulator report it: every test
+  that is there then looks for it.
+- Otherwise add one small test of the cause alone, without the circumstances in which the bug was
+  found.
+
 Commit, then run the short check before each push. It takes less than a minute once the builds are
 warm:
 

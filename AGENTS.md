@@ -43,6 +43,8 @@ Start with [README.md](README.md), then [docs/notes/next-steps.md](docs/notes/ne
 - While you work on an app, run only its own tests, **15 seconds in all**. Over that, stop them and
   cut or speed up; only then ask the owner for more ([rule](CONTRIBUTING.md#tests)). Tell your
   subagents.
+- No large end-to-end test for a bug that was hard to reproduce: put the bug back, see whether the
+  tests that exist find it, and only then add a small one of its cause ([rule](CONTRIBUTING.md#tests)).
 - Before a push run `tools/check.py`, not the whole suites:
   [they run on GitHub afterwards](CONTRIBUTING.md#tests), and hold nothing up.
 - Write "the stock firmware", never only "the firmware", for the one the camera is sold with.
