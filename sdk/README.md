@@ -60,12 +60,18 @@ A picture held in rows (`screen::Rows`) goes to the screen with `h.screen.show_r
 chip in 2.7 ms ([example](h92/examples/rows.rs)). `h.images` reads and makes JPEG files with the
 chip's codec, and changes the size of pictures ([example](h92/examples/jpeg.rs)).
 
+`h.sensor` gives live pictures of 320 x 240 for the screen ([example](h92/examples/viewfinder.rs))
+and photos of 960 x 720 or 1280 x 720 as JPEG files ([example](h92/examples/photo.rs)). Exposure and
+white balance follow the pictures, or are set by hand.
+
 The drivers fit the usual crates: the screen is a `DrawTarget` of
 [embedded-graphics](https://docs.rs/embedded-graphics), pins and delays are those of
 [embedded-hal](https://docs.rs/embedded-hal). There is a heap: `alloc` works.
 
 ## For those who change the SDK
 
+- [stock.rs](h92/src/sensor/stock.rs), what the stock firmware writes to start the image sensor, is
+  made by [camera_writes.py](../tools/camera_writes.py): change the script, not the file.
 - A driver takes its peripheral's token from `Peripherals`, so that nothing is used twice. Register
   addresses go in [regs.rs](gpcv2247f/src/regs.rs), with the names of the hardware reference.
 - **Every wait has a limit** (`Reg::wait_set`, `time::wait_until`) and returns `TimedOut` or the

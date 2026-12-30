@@ -27,6 +27,7 @@ mod panel;
 #[cfg(target_os = "none")]
 mod rt;
 pub mod screen;
+pub mod sensor;
 pub mod serial;
 pub mod sound;
 
@@ -73,6 +74,7 @@ pub struct H92 {
     pub projector: lamp::Projector,
     /// JPEG files, and pictures in other sizes
     pub images: image::Images,
+    pub sensor: sensor::Sensor,
     /// The blue LED below the power button
     pub led: lamp::Led,
     pub sound: sound::Sound,
@@ -82,11 +84,12 @@ impl H92 {
     /// Sets the board up. The runtime calls it once, with the clock, the interrupts and the time running.
     pub fn new(p: Peripherals) -> H92 {
         // SAFETY: these pins are the board's, each taken once: docs/hardware/camera/board.md
-        let (light, lamp, led) = unsafe {
+        let (light, lamp, led, sensor) = unsafe {
             (
                 p.pins.output(gpio::number('C', 5), false),
                 p.pins.output(gpio::number('C', 6), false),
                 p.pins.output(gpio::number('C', 7), true),
+                p.pins.output(gpio::number('C', 4), true),
             )
         };
         serial::start(p.uart1);
@@ -95,6 +98,7 @@ impl H92 {
             keys: keys::Keys::new(p.adc),
             projector: lamp::Projector::new(lamp),
             images: image::Images::new(p.codec1, p.scaler0),
+            sensor: sensor::Sensor::new(p.i2c, p.scaler1, p.codec0, (p.cdsp, p.mipi), sensor),
             led: lamp::Led::new(led),
             sound: sound::Sound::new(p.dac, p.timer4, p.dma1),
         }

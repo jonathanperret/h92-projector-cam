@@ -29,6 +29,10 @@ image processor's flags, below.
 
 | Offset | Meaning | Known |
 |---|---|---|
+| 0xDC, 0xE4, 0xE0, 0xE8 | Part of the picture to use: first column, first line, width, height | *read* (`0x5223C`); *run* |
+| 0xD8 | Bit 0 that part starts right of the first column, 1 below the first line; 0 all is used | *read* (`0x521F8`); *run* |
+| 0x178, 0x304, 0x30C | Width of that part; height and width that come out, bits 27:16 and 11:0, twice. Before an app is open they have those of the whole picture | *run* |
+| 0x208 | Width that comes out; bit 12 too when an app is open | *run* |
 | 0x11C to 0x12C | Colour matrix, 3 x 3, by rows; two numbers in each word, bits 9:0 and 21:12, signed, 64 stands for 1 | *read* (`0x52014`); *run* |
 | 0x158 | Interrupt enable, bits of +0x164 | *read* |
 | 0x164 | Flags, write 1 to clear: 4 counts pictures; 1, 2 and 7 measurements of the picture are ready; 3 an error | *read* (`0x50898`, `0x31EA0`, `0x34840`) |

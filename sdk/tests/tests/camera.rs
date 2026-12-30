@@ -55,3 +55,67 @@ fn jpeg_files() {
         24,
     );
 }
+
+const RIGHT: u32 = 8;
+const LEFT: u32 = 7;
+const OK: u32 = 1;
+
+/// The scene of the emulator, in an area of the screen.
+fn check_scene(app: &App, (left, top): (i32, i32), (width, height): (i32, i32)) {
+    let scene = [
+        (60, 90, [255, 255, 0]),
+        (100, 90, [0, 255, 255]),
+        (140, 90, [0, 255, 0]),
+        (180, 90, [255, 0, 255]),
+        (220, 90, [255, 0, 0]),
+        (260, 90, [0, 0, 255]),
+        (160, 135, [40, 70, 110]),
+        (160, 195, [128, 128, 128]),
+    ]
+    .map(|(x, y, c)| (left + x * width / 320, top + y * height / 240, c));
+    check(app, &scene, 24);
+}
+fn press(app: &mut App, key: u32) {
+    app.press(key, 0.5);
+}
+
+/// On a chip just switched on, and after the stock firmware, which has the sensor on.
+#[test]
+fn live_pictures() {
+    for mut app in [App::cold("viewfinder"), App::after_stock_firmware("viewfinder", false)] {
+        app.run(2.5);
+        check_scene(&app, (0, 0), (320, 240));
+        let said = app.m.serial();
+        // The emulator's sensor gives 30 pictures a second
+        assert!(
+            said.contains("30 pictures in 10") || said.contains("31 pictures in 10"),
+            "{said}"
+        );
+        // The whole of the sensor's picture, 16 to 9, between black bars
+        press(&mut app, RIGHT);
+        app.run(1.0);
+        assert!(app.m.serial().contains("started: Whole"), "{}", app.m.serial());
+        check_scene(&app, (0, 30), (320, 180));
+        check(&app, &[(100, 10, [0; 3]), (100, 230, [0; 3])], 0);
+        // By hand: a quarter of the longest exposure, without gain. The registers hold them until 0x1F has bit 7
+        press(&mut app, LEFT);
+        app.run(1.0);
+        assert!(app.m.serial().contains("lines: 188, gain: 16"), "{}", app.m.serial());
+        assert_eq!(app.m.bus.refused, None);
+    }
+}
+
+#[test]
+fn a_photo() {
+    let mut app = App::cold("photo");
+    app.run(1.0);
+    app.press(OK, 1.2);
+    let said = app.m.serial();
+    assert!(said.contains("photo: "), "{said}");
+    check(&app, &[(20, 120, [0; 3]), (300, 120, [0; 3])], 0);
+    check_scene(&app, (40, 30), (240, 180));
+    // The live pictures go on after it
+    app.run(3.0);
+    check_scene(&app, (0, 0), (320, 240));
+    assert!(!app.m.serial().contains("error"), "{}", app.m.serial());
+}

@@ -29,11 +29,19 @@ name = "jpeg"
 test = false
 
 [[example]]
+name = "photo"
+test = false
+
+[[example]]
 name = "rows"
 test = false
 
 [[example]]
 name = "sound"
+test = false
+
+[[example]]
+name = "viewfinder"
 test = false
 
 [lints]

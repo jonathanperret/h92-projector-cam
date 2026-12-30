@@ -1,0 +1,539 @@
+//! The image sensor: live pictures and photos.
+//!
+//! ```ignore
+//! h.sensor.start(Size::Middle)?;
+//! while h.keys.poll() != Some(Key::Ok) {
+//!     h.screen.show_rows(h.sensor.next_frame()?)?;
+//! }
+//! let file = h.sensor.take_photo(90)?;
+//! ```
+//!
+//! The sensor, the MIPI input and the image processor are set as the stock firmware sets them, from a table
+//! ([`stock`]): what most of those registers do is not known (`soc/camera-input.md`).
+mod auto;
+mod bus;
+mod stock;
+
+pub use auto::{Balance, Exposure, Mains};
+
+use crate::image::{self, Pixels};
+use crate::screen::{Rows, HEIGHT, WIDTH};
+use crate::{sleep, Micros, TimedOut};
+use alloc::boxed::Box;
+use alloc::vec::Vec;
+use bus::Bus;
+use core::cell::RefCell;
+use critical_section::Mutex;
+use gpcv2247f::gpio::Output;
+use gpcv2247f::interrupt::{self, Irq};
+use gpcv2247f::jpeg::Codec;
+use gpcv2247f::reg::Reg;
+use gpcv2247f::scaler::{Format, Live};
+use gpcv2247f::time::wait_until;
+use gpcv2247f::{cache, mem, peripherals};
+
+/// A write of the stock firmware.
+enum Step {
+    Write(u32, u32),
+    /// Address, bits to change, their new values
+    Bits(u32, u32, u32),
+    /// Words from an address on
+    Table(u32, &'static [u32]),
+}
+
+fn play(steps: &[Step]) {
+    // SAFETY: registers of the image processor, of MIPI and of the sensor's clock, which this module owns
+    let reg = |a: u32| unsafe { Reg::at(a) };
+    for s in steps {
+        match *s {
+            // Those of the system are shared with the other drivers
+            Step::Bits(a, mask, v) => critical_section::with(|_| reg(a).modify(|old| old & !mask | v)),
+            Step::Write(a, v) => reg(a).write(v),
+            Step::Table(a, words) => {
+                for (i, v) in words.iter().enumerate() {
+                    reg(a).step(i, 4).write(*v);
+                }
+            }
+        }
+    }
+}
+
+const fn cdsp(offset: u32) -> Reg {
+    // SAFETY: the image processor (`soc/camera-input.md`)
+    unsafe { Reg::at(0xD080_0000 + offset) }
+}
+const RED_GAIN: Reg = cdsp(0xC0);
+const BLUE_GAIN: Reg = cdsp(0xC8);
+const FLAGS: Reg = cdsp(0x164);
+const INPUT_CTRL: Reg = cdsp(0x228);
+const MEASURED_A: Reg = cdsp(0x418);
+const MEASURED_B: Reg = cdsp(0x41C);
+const FLAGS2: Reg = cdsp(0x67C);
+/// In `FLAGS`
+const PICTURE: u32 = 1 << 4;
+// SAFETY: the MIPI input, the same page
+const MIPI_CTRL: Reg = unsafe { Reg::at(0xD0F0_0000) };
+
+/// The whole of the sensor's picture, instead of [`stock::CROP`]: what those registers hold before an app of the stock
+/// firmware is open.
+const WHOLE: &[Step] = &[
+    Step::Write(0xD080_00DC, 0),
+    Step::Write(0xD080_00E4, 0),
+    Step::Write(0xD080_00E0, 0x500),
+    Step::Write(0xD080_00E8, 0x2D0),
+    Step::Write(0xD080_00D8, 0),
+    Step::Bits(0xD080_00B8, 0x990, 0),
+    Step::Write(0xD080_0230, 0x8A0),
+    Step::Write(0xD080_0178, 0x500),
+    Step::Write(0xD080_0170, 0xA0),
+    Step::Write(0xD080_0208, 0x500),
+    Step::Bits(0xD080_028C, 0xFFF_0000, 0x500_0000),
+    Step::Write(0xD080_0304, 0x2D0_0500),
+    Step::Write(0xD080_030C, 0x2D0_0500),
+    Step::Bits(0xD080_028C, 0x8000_0003, 0x8000_0003),
+    Step::Bits(0xD080_0228, 0xB0, 0xA0),
+];
+
+/// Why the sensor gives no pictures.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Error {
+    /// It does not answer on its bus: not awake, or its cable is out
+    NoSensor,
+    /// It answers, and no picture arrives
+    NoPictures,
+    NoMemory,
+}
+
+/// The part of the sensor's 1280 x 720 pixels that is used, for the live pictures and for photos.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Size {
+    /// The middle, 960 x 720: it fills the screen. As the stock firmware's Video takes it
+    Middle,
+    /// All, 1280 x 720: the live pictures have black bars above and below. **Not used by the stock firmware**
+    Whole,
+}
+impl Size {
+    /// Width and height of a photo.
+    pub const fn photo(self) -> (usize, usize) {
+        match self {
+            Size::Middle => (960, 720),
+            Size::Whole => (1280, 720),
+        }
+    }
+    /// Lines of a live picture, in the middle of the screen's.
+    const fn lines(self) -> usize {
+        match self {
+            Size::Middle => HEIGHT,
+            Size::Whole => WIDTH * 720 / 1280,
+        }
+    }
+    /// The pixels before them.
+    const fn above(self) -> usize {
+        (HEIGHT - self.lines()) / 2 * WIDTH
+    }
+}
+
+const PIXELS: usize = WIDTH * HEIGHT;
+const BUFFERS: usize = 3;
+/// The longest that a picture is waited for
+const LIMIT: Micros = Micros::from_millis(500);
+
+/// Who has each buffer: one is being filled, one may be ready, and the app may hold one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Turns {
+    filling: usize,
+    ready: Option<usize>,
+    held: Option<usize>,
+}
+impl Turns {
+    /// A picture is complete: gives the buffer for the next one.
+    fn filled(&mut self) -> usize {
+        self.ready = Some(self.filling);
+        let taken = [self.ready, self.held];
+        self.filling = (0..BUFFERS).find(|b| !taken.contains(&Some(*b))).unwrap_or(0);
+        self.filling
+    }
+    /// The app takes the last picture and gives the one before back.
+    fn take(&mut self) -> Option<usize> {
+        let b = self.ready.take()?;
+        self.held = Some(b);
+        Some(b)
+    }
+}
+
+/// A photo on its way from the scaler to the memory.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Photo {
+    None,
+    /// Wanted, at this address
+    Asked(usize),
+    /// The picture that is coming goes there
+    Coming,
+    Done,
+}
+
+/// What the interrupt handlers share with the app.
+struct Shared {
+    live: Live,
+    turns: Turns,
+    /// Addresses of the first pixel of a live picture in each buffer
+    buffers: [usize; BUFFERS],
+    photo: Photo,
+    /// Pictures that the image processor has seen, and that the scaler has finished
+    seen: u32,
+    finished: u32,
+}
+static SHARED: Mutex<RefCell<Option<Shared>>> = Mutex::new(RefCell::new(None));
+
+fn shared<R>(f: impl FnOnce(&mut Shared) -> R) -> R {
+    critical_section::with(|cs| f(SHARED.borrow_ref_mut(cs).as_mut().expect("set by Sensor::new")))
+}
+
+/// The image processor's interrupt.
+fn seen() {
+    let flags = FLAGS.read();
+    FLAGS.write(flags);
+    FLAGS2.write(FLAGS2.read());
+    if flags & PICTURE != 0 {
+        shared(|s| s.seen = s.seen.wrapping_add(1));
+    }
+}
+
+/// The scaler's interrupt. After the end of a picture there is time to set the addresses for the next.
+fn finished() {
+    shared(|s| {
+        if !s.live.flags().end_of_picture() {
+            return;
+        }
+        s.finished = s.finished.wrapping_add(1);
+        let next = s.turns.filled();
+        // SAFETY: the buffers live until the scaler has stopped (`Sensor::stop`), and the app does not hold this one;
+        // the photo's memory is kept until `Done` (`Sensor::take_photo`)
+        unsafe {
+            s.live.set_target(Some(s.buffers[next] as *mut u16));
+            match s.photo {
+                Photo::Asked(to) => {
+                    s.live.set_whole_target(Some(to as *mut u16));
+                    s.photo = Photo::Coming;
+                }
+                Photo::Coming => {
+                    s.live.set_whole_target(None);
+                    s.photo = Photo::Done;
+                }
+                Photo::None | Photo::Done => {}
+            }
+        }
+    })
+}
+
+/// Memory for the image processor's measurements, which nobody reads: it has 0x400 bytes for each in the stock firmware.
+#[repr(C, align(64))]
+struct Measurements([u32; 512]);
+static mut MEASUREMENTS: Measurements = Measurements([0; 512]);
+
+/// The image sensor. In `h.sensor`. It uses the heap from [`Sensor::start`] to [`Sensor::stop`]: 450 KiB.
+pub struct Sensor {
+    bus: Bus,
+    codec: Codec,
+    /// High, as the stock firmware sets it at start: its device `cmos-sensor`
+    _pin: Output,
+    on: Option<On>,
+    mains: Mains,
+    exposure: Option<Exposure>,
+    balance: Option<Balance>,
+}
+
+/// While pictures come.
+struct On {
+    size: Size,
+    buffers: [Box<Rows>; BUFFERS],
+    /// The exposure's product, and the balance, as they are now
+    product: u32,
+    balance: Balance,
+    /// Pictures taken by the app
+    taken: u32,
+}
+
+/// The pictures between two corrections: the sensor needs two to follow
+const PACE: u32 = 4;
+
+impl Sensor {
+    pub(crate) fn new(
+        bus: peripherals::I2c,
+        scaler: peripherals::Scaler1,
+        codec: peripherals::Codec0,
+        // The tokens of what the table sets
+        _: (peripherals::Cdsp, peripherals::Mipi),
+        pin: Output,
+    ) -> Sensor {
+        // The stock firmware may have left pictures coming, into memory that is now ours
+        let live = Live::new(scaler);
+        MIPI_CTRL.clear(1);
+        let s = Shared {
+            live,
+            turns: Turns::default(),
+            buffers: [0; BUFFERS],
+            photo: Photo::None,
+            seen: 0,
+            finished: 0,
+        };
+        critical_section::with(|cs| SHARED.borrow(cs).replace(Some(s)));
+        Sensor {
+            bus: Bus::new(bus),
+            codec: Codec::new(codec),
+            _pin: pin,
+            on: None,
+            mains: Mains::Hz50,
+            exposure: None,
+            balance: None,
+        }
+    }
+
+    /// Switches the sensor on and waits for its first pictures: about 0.2 s. If it is on already, starts again.
+    pub fn start(&mut self, size: Size) -> Result<(), Error> {
+        self.stop();
+        let mut buffers = Vec::new();
+        buffers.try_reserve_exact(BUFFERS).map_err(|_| Error::NoMemory)?;
+        // `Rows::new` cannot fail, so ask first
+        image::Pixels::new(BUFFERS * PIXELS + 1024).map_err(|_| Error::NoMemory)?;
+        (0..BUFFERS).for_each(|_| buffers.push(Rows::new()));
+        let Ok(mut buffers) = <[Box<Rows>; BUFFERS]>::try_from(buffers) else {
+            return Err(Error::NoMemory);
+        };
+        let first = buffers.each_mut().map(|b| b.0[size.above()..].as_mut_ptr() as usize);
+        // The bars must be in the memory, and nothing of the buffers in the cache
+        cache::drain();
+        let started = self.switch_on(size).and_then(|()| {
+            shared(|s| {
+                (s.turns, s.buffers, s.photo) = (Turns::default(), first, Photo::None);
+                let (width, height) = size.photo();
+                s.live.start(width, height, WIDTH, size.lines());
+                // SAFETY: as in `finished`
+                unsafe { s.live.set_target(Some(first[0] as *mut u16)) };
+            });
+            interrupt::listen(Irq::Scaler1, finished);
+            // The first may have begun before the address was set
+            let from = shared(|s| s.finished);
+            wait_until(LIMIT, || shared(|s| s.finished.wrapping_sub(from)) >= 2).map_err(|_| Error::NoPictures)?;
+            shared(|s| s.turns.ready = None);
+            Ok(())
+        });
+        let balance = self.balance.unwrap_or(auto::DAYLIGHT);
+        self.on = Some(On {
+            size,
+            buffers,
+            product: self.exposure.map_or(auto::FIRST, product),
+            balance,
+            taken: 0,
+        });
+        if started.is_err() {
+            self.stop();
+        }
+        started
+    }
+
+    /// The sensor, MIPI and the image processor, in the stock firmware's order.
+    fn switch_on(&mut self, size: Size) -> Result<(), Error> {
+        play(stock::START);
+        let to = core::ptr::addr_of!(MEASUREMENTS) as *const u8;
+        MEASURED_A.write(mem::low_address(to));
+        MEASURED_B.write(mem::low_address(to.wrapping_add(0x400)));
+        interrupt::listen(Irq::Cdsp, seen);
+        play(stock::LET_IN);
+        sleep(Micros::from_millis(20));
+        self.bus.set_up();
+        for (register, value) in stock::SENSOR {
+            if self.bus.write(*register, *value) != Ok(true) {
+                return Err(Error::NoSensor);
+            }
+        }
+        let exposure = self.exposure.unwrap_or(Exposure::of(auto::FIRST, self.mains));
+        self.expose(exposure).map_err(|_| Error::NoSensor)?;
+        const INPUT_ON: u32 = 2 << 4;
+        INPUT_CTRL.modify(|v| v & !(3 << 4) | INPUT_ON);
+        let from = shared(|s| s.seen);
+        wait_until(LIMIT, || shared(|s| s.seen.wrapping_sub(from)) >= 2).map_err(|_| Error::NoPictures)?;
+        play(stock::ADJUST);
+        play(match size {
+            Size::Middle => stock::CROP,
+            Size::Whole => WHOLE,
+        });
+        balance_gains(self.balance.unwrap_or(auto::DAYLIGHT));
+        Ok(())
+    }
+
+    /// The next live picture, 320 x 240, for [`crate::screen::Screen::show_rows`]. Waits for it if there is no new one
+    /// since the last call; pictures that come while the app does something else are dropped.
+    ///
+    /// The exposure and the white balance follow the pictures here, but for those set by hand.
+    pub fn next_frame(&mut self) -> Result<&Rows, TimedOut> {
+        let on = self.on.as_mut().ok_or(TimedOut)?;
+        let mut taken = None;
+        wait_until(LIMIT, || {
+            taken = shared(|s| s.turns.take());
+            taken.is_some()
+        })?;
+        let buffer = taken.ok_or(TimedOut)?;
+        let on_size = on.size;
+        cache::invalidate(&*on.buffers[buffer], core::mem::size_of::<Rows>());
+        on.taken += 1;
+        if on.taken.is_multiple_of(PACE) {
+            self.follow(buffer, on_size)?;
+        }
+        let on = self.on.as_ref().ok_or(TimedOut)?;
+        Ok(&on.buffers[buffer])
+    }
+
+    /// Corrects the exposure and the white balance after a picture.
+    fn follow(&mut self, buffer: usize, size: Size) -> Result<(), TimedOut> {
+        let Some(on) = self.on.as_mut() else { return Ok(()) };
+        let picture = &on.buffers[buffer].0[size.above()..][..size.lines() * WIDTH];
+        let m = auto::measure(picture);
+        if self.balance.is_none() {
+            let next = auto::next_balance(on.balance, &m);
+            if next != on.balance {
+                on.balance = next;
+                balance_gains(next);
+            }
+        }
+        if self.exposure.is_none() {
+            let next = auto::next_product(on.product, &m);
+            if next != on.product {
+                on.product = next;
+                self.expose(Exposure::of(next, self.mains))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The registers of the sensor that hold others until it is told to take them, all for one picture.
+    fn expose(&mut self, e: Exposure) -> Result<(), TimedOut> {
+        let [high, low] = e.lines.to_be_bytes();
+        let settings = [(0x01, low), (0x02, high), (0x00, e.gain_register())];
+        for (i, (register, value)) in settings.into_iter().enumerate() {
+            self.bus.write(0xC0 + 2 * i as u8, register)?;
+            self.bus.write(0xC1 + 2 * i as u8, value)?;
+        }
+        self.bus.write(0x1F, 0x80)?;
+        Ok(())
+    }
+
+    /// Takes a photo in the size given to [`Sensor::start`], and gives it as a JPEG file. `quality` goes from 1 to 100.
+    /// The live pictures go on. While it works it needs 1.5 bytes of the heap for each pixel, and the same again in the
+    /// worst case.
+    pub fn take_photo(&mut self, quality: u8) -> Result<Vec<u8>, image::Error> {
+        let size = self.on.as_ref().ok_or(TimedOut)?.size.photo();
+        let mut pixels = Pixels::new(Format::Gp420.len(size.0, size.1))?;
+        cache::drain();
+        let to = pixels.as_mut_slice().as_mut_ptr() as usize;
+        shared(|s| s.photo = Photo::Asked(to));
+        let done = wait_until(LIMIT, || shared(|s| s.photo == Photo::Done));
+        if done.is_err() {
+            // The scaler may still be about to write there
+            self.stop();
+            return Err(image::Error::TimedOut);
+        }
+        shared(|s| s.photo = Photo::None);
+        image::compress(&mut self.codec, &pixels, size, quality)
+    }
+
+    /// Sets the exposure by hand; `None`: by the pictures again.
+    pub fn set_exposure(&mut self, exposure: Option<Exposure>) -> Result<(), TimedOut> {
+        self.exposure = exposure;
+        if let (Some(e), Some(on)) = (exposure, self.on.as_mut()) {
+            on.product = product(e);
+            self.expose(e)?;
+        }
+        Ok(())
+    }
+    /// Sets the gains of red and blue by hand; `None`: by the pictures again.
+    pub fn set_balance(&mut self, balance: Option<Balance>) {
+        self.balance = balance;
+        if let (Some(b), Some(on)) = (balance, self.on.as_mut()) {
+            on.balance = b;
+            balance_gains(b);
+        }
+    }
+    /// Which lamps the exposure must fit; 50 Hz at first.
+    pub fn set_mains(&mut self, mains: Mains) {
+        self.mains = mains;
+    }
+    /// The exposure and the white balance as they are now, if the sensor is on.
+    pub fn settings(&self) -> Option<(Exposure, Balance)> {
+        let on = self.on.as_ref()?;
+        let e = self.exposure.unwrap_or(Exposure::of(on.product, self.mains));
+        Some((e, on.balance))
+    }
+
+    /// Switches the sensor off, and frees its memory.
+    pub fn stop(&mut self) {
+        if self.on.is_none() {
+            return;
+        }
+        // Nothing more is written once a picture has ended with these
+        let from = shared(|s| {
+            interrupt::ignore(Irq::Scaler1);
+            // SAFETY: nowhere
+            unsafe {
+                s.live.set_target(None);
+                s.live.set_whole_target(None);
+            }
+            s.live.flags();
+            s.seen
+        });
+        let end = || shared(|s| s.live.flags().end_of_picture() || s.seen.wrapping_sub(from) > 2);
+        let _ = wait_until(Micros::from_millis(150), end);
+        shared(|s| {
+            s.live.stop();
+            s.photo = Photo::None;
+        });
+        interrupt::ignore(Irq::Cdsp);
+        MIPI_CTRL.clear(1);
+        // Asleep, as at the beginning of its table
+        let _ = self.bus.write(0x12, 0x44);
+        self.on = None;
+    }
+}
+
+impl Drop for Sensor {
+    /// Its buffers go back to the heap, and the scaler must no longer write there.
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+fn product(e: Exposure) -> u32 {
+    e.lines as u32 * e.gain as u32
+}
+
+fn balance_gains(b: Balance) {
+    const GAIN: u32 = 0x1FF;
+    for (reg, gain) in [(RED_GAIN, b.red), (BLUE_GAIN, b.blue)] {
+        reg.modify(|v| v & !GAIN | gain as u32 & GAIN);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whatever the order of pictures and of the app, no buffer has two owners.
+    #[test]
+    fn buffers_take_turns() {
+        let mut t = Turns::default();
+        assert_eq!(t.take(), None);
+        let mut last = None;
+        for i in 0..200u32 {
+            if i.wrapping_mul(2_654_435_761) >> 30 != 0 {
+                let was = t.filling;
+                let next = t.filled();
+                assert_eq!((t.ready, next != was), (Some(was), true));
+                last = Some(was);
+            } else if let Some(b) = t.take() {
+                assert_eq!((Some(b), t.ready), (last, None));
+            }
+            assert!(t.ready != Some(t.filling) && t.held != Some(t.filling));
+            assert!(t.ready.is_none() || t.ready != t.held);
+        }
+    }
+}
