@@ -29,6 +29,7 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [lines](#lines-the-external-interrupt-lines) | Line 0 only; the test makes the edges of the others itself | **Line 1 follows `IOC13`**, 13 flags for 13 rises, or 12 for 12 falls; line 0 follows `IOC12`; line 2 stays silent |
 | [handler](#handler-an-interrupt-at-each-projector-refresh) | 25 interrupts for the 25 rises that the test makes | **13 interrupts for 13 rises of `IOC13`**, then 12 for 12, each with the pin at 1 |
 | [pace](#pace-the-panels-refresh-rate) | The bytes sent, and the times of two signals that the test makes | **Both panels obey**: 48.8 Hz down to 37.9; see the [warning](camera/screen.md#the-panel) |
+| [timers](#timers-source-b-width-time-bases-which-irq) | Source B is ignored, a count of 16 bits, the lowest IRQ wins: all guesses; the test makes the time base | Not yet run |
 | [tear](#tear-a-moving-bar) | The sequence only: tearing is not modelled | **The bar is whole on the panel whose refresh the pictures follow**, screen or projector, and broken otherwise |
 | [tone](#tone-a-sound) | 8000 samples, each as computed, at 16000 a second | 16000.1 samples a second; everything put back. **The tone is heard**, softly |
 | [sprite](#sprite-a-small-picture-into-a-larger-one) | Its sequence only: rectangles are not modelled yet | **Rectangle, transparent colour and fill all right**, each of 864 pixels compared; 10752 to 13568 cycles for 512 pixels |
@@ -61,6 +62,8 @@ python3 tools/examples.py tone         # the same; a soft sound for half a secon
 python3 tools/examples.py handler      # the same; an interrupt routine for a quarter of a second
 python3 tools/examples.py pace         # the same; slows both panels for some seconds
 python3 tools/examples.py rtcbits      # the same; stops the clock for some seconds, corrects it
+python3 tools/examples.py timers       # the same; free timers and time bases, some seconds
+python3 tools/examples.py irqs         # its last part, apart: stay beside the camera, it could hang
 python3 tools/examples.py cache cost   # the same; the first opens the cache's tags
 python3 tools/examples.py replace      # the same
 python3 tools/tear.py                  # tear: 3 rounds of 8 s to watch; --projector for its panel
@@ -413,6 +416,27 @@ h:      .byte   0x0f, DATA, 0x02, DATA, 0x04, DATA
 
 All of it goes with interrupts off and between two pictures. The program reads the pins back during
 each write strobe, and counts the bytes that they did not show.
+
+## timers: source B, width, time bases, which IRQ
+
+Four questions on parts that the stock firmware does not start: timers F, G, H and time bases A, B.
+[timers.s](../../tools/ram/examples/timers.s), [timers](soc/timers.md),
+[interrupts](soc/interrupts.md)
+
+- What each value of source B does, with source A 1, then 5: the counts against timer D.
+- Whether a preload of `0xFFF0`, `0x1FFF0` or `0xFFFFFFF0` overflows after 16 counts.
+- How often bit 15 of a time base comes, and whether writing 1 clears it.
+- Which number `R_INT_IRQNUM` gives when three timers' interrupts wait, then two, then one.
+
+```asm
+        ldr     r0, [r10, #IRQMASK_LOW] @ the CPU's interrupts are off
+        bic     r0, r0, r11
+        str     r0, [r10, #IRQMASK_LOW]
+```
+
+For the last, the three are unmasked in the controller only while the CPU's interrupts are off; they
+are stopped, cleared and masked again before that ends. `examples.py irqs` runs this part alone, and
+`timers` the others: if reading the number did more than it seems, the camera could hang.
 
 ## tear: a moving bar
 

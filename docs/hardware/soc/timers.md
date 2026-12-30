@@ -18,13 +18,17 @@ Eight timers, `0x20` apart from `0xC0020000` (*read*, *run*). Timers 0 to 7 are 
 | 2 | 32768 Hz | *SDK*, *seen*: 32757 Hz |
 | 3 | 8192 Hz | *SDK*, *seen*: 8191 Hz |
 | 4 | 4096 Hz | *read*, *SDK*, *seen*: 4096 Hz |
+| 5 | Constantly 1: source B is then what is counted (*inferred*) | *SDK*, *read* |
 | 6 | Overflow of another timer | *SDK* |
+| 7, 8 | External input A; constantly 0 | *SDK* |
 
 The *seen* rates were measured against a CPU clock taken as 144 MHz. **Starting a timer loads its
 preload into the count** (*seen*).
 
-Source B gates source A (*inferred*): the stock firmware always gives it 6, which the *SDK* calls
-"1", always on. Other values are slow clocks: 0 is 2048 Hz, 1 is 1024 Hz, 2 is 256 Hz (*SDK*). The
+Source B gates source A (*inferred*): the stock firmware gives it 6 in all that we have run, which
+the *SDK* calls "1", always on. Other values are slow clocks: 0 is 2048 Hz, 1 is 1024 Hz, 2 is
+256 Hz; 3 and 4 are time bases B and A, 5 is constantly 0, 7 external input B (*SDK*). A routine
+that the stock firmware never calls sets source A 5 with source B 2, 1 or 0 (*read*, `0x17168`). The
 preload for a frequency f is 65536 − rate / f. The data sheet says that the timers have 32 bits; the
 stock firmware uses 16. Whether the count goes beyond 16 is not known.
 
@@ -42,7 +46,14 @@ time for short waits, and timer 4 sets the pace of the [sound](audio.md), at twi
 `0xC0030000`: three periodic interrupts, control words at +0x0, +0x4 and +0x8 with the same bits 13,
 14 and 15 as a timer (`R_TIMEBASEA_CTRL`, `R_TIMEBASEB_CTRL`, `R_TIMEBASEC_CTRL`); +0x20 takes
 `0x5555` to reset them (`R_TIMEBASE_RESET`) (*read*, *SDK*). The stock firmware does not start them
-in what we have run.
+in what we have run; its code starts C only (*read*, `0xD93C`, `0xD9D0`, `0xDAB4`).
+
+The lowest bits choose the rate (*SDK*): for A, 1 to 3 are 1, 2 and 4 Hz; for B, 0 to 3 are 8, 16,
+32 and 64 Hz; for C, 0 to 3 are 128, 256, 512 and 1024 Hz. Interrupt lines, A to C: `0x22`, `0x14`,
+`0x13` (*read*, `0x17AA4`).
+
+**Example:** [timers](../examples.md#timers-source-b-width-time-bases-which-irq), not yet run on the
+camera.
 
 **In the emulator**: the timers are modelled, without source B or source A 6, and with a count
 of 16 bits. The time bases are not modelled.
