@@ -41,7 +41,10 @@ and lamp unplugged). Most printed names are in Chinese; the translations are our
 | `KEY2` | Buttons, 3 contacts |
 | `MIC` | Microphone, on two pads, + at the right |
 
-There are also a USB-C socket, a card socket and a push button beside the USB socket.
+There are also a USB-C socket, a card socket and a push button beside the USB socket. The case has a
+small hole marked `Reset` beside a narrow slot, at the end of one grip (*seen*,
+[photo](../../../photos/shells-together-side.jpg)): probably that button and the USB socket
+(*inferred*). What the button is wired to is not known.
 
 ## Pins
 
