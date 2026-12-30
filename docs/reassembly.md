@@ -1,9 +1,9 @@
 # Putting the camera back together
 
 The [teardown photos](../photos/teardown-01-shells-split.jpg) in reverse, replaced by photos of the
-reassembly where there is one (pictures 2 to 7). Yellow marks are screws,
+reassembly where there is one (from picture 2 on). Yellow marks are screws,
 blue marks are parts and plugs. The positions are *seen* in the photos; what is *inferred* says so.
-Pictures 1 to 7 are all turned the same way: lens up, battery socket on the left, USB socket on the
+Pictures 1 to 8 are all turned the same way: lens up, battery socket on the left, USB socket on the
 right. No photo shows the rear part of the case, or the camera before its shells were split:
 [what is missing](#what-the-photos-do-not-show).
 
@@ -161,6 +161,8 @@ B1 and B2 are the posts for the battery's strap, in the next step.
 
 ## 8. Outer lens, and a try before closing
 
+![The outer lens on the projector unit](../photos/reassembly/8-lens.jpg)
+
 If the outer lens was taken off, as in [this photo](../photos/engine-in-lower-shell.jpg), put it back
 now, before the shells close around it. It **screws in**: wipe off dust and fingerprints, set it
 straight in the front ring of the projector unit, and turn it by hand, without force. If it binds at
@@ -172,17 +174,26 @@ off and look at its plug: the lamp is meant to be cooled. Switch the camera off 
 
 ## 9. Closing the case
 
-![The two shells and the front ring](../photos/reassembly/8-close.jpg)
+![The camera in the upper shell](../photos/reassembly/9-camera.jpg)
 
-1. Fit the button boards and the rear part, around the screen.
-2. Seat the camera in its holder at the front of the other shell, facing forward.
-3. Bring the shells together, with no wire in the seam, until their clips meet.
-4. Put the blue ring back over the lens. The slots in the shells' front edge suggest that it is
+This is a view from the front, with the lens towards you.
+
+1. Push the camera into its slot at the front of the upper shell, lens forward and cable inwards. It
+   must not turn or lean.
+2. Lower the upper shell onto the other. Fold the camera's cable inside without a sharp crease, and
+   keep every wire out of the seam and clear of the fan. The two button boards stay out at the rear.
+3. Press the shells together until the clips meet all round. If a gap stays, open and look for a wire:
+   do not force it.
+4. Fit the button boards and the rear part, around the screen.
+
+![The front ring, beside the open shells](../photos/reassembly/9-ring.jpg)
+
+5. Put the blue ring back over the lens. The slots in the shells' front edge suggest that it is
    pushed on and turned (*inferred*).
 
 ## What the photos do not show
 
-- The rear part of the case: how the screen and the two button boards are held in it, how it fits on
+- The rear part of the case: how the two button boards are held in it, how it fits on
   the shells, and its screws.
 - The screws that hold the two shells together, if any. The front corners of the shell have two
   holes that could take some (*inferred*).
