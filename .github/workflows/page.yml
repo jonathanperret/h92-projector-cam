@@ -1,9 +1,10 @@
-# Publishes the emulator's page with the dumps it needs: https://code.jonathanperret.net/h92-projector-cam/
+# Publishes the emulator's page with the dumps it needs, https://code.jonathanperret.net/h92-projector-cam/,
+# and the hardware reference beside it, in reference/
 name: Emulator page
 on:
   push:
     branches: [main]
-    paths: [emulator/**, dumps/**, .github/workflows/page.yml]
+    paths: [emulator/**, dumps/**, docs/hardware/**, docs/site/**, .github/workflows/page.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,6 +23,11 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup update stable && rustup default stable && rustup target add wasm32-unknown-unknown
       - run: emulator/build-web.sh
+      - name: Install mdBook
+        run: |
+          curl -sSfLo mdbook.tar.gz https://github.com/rust-lang/mdBook/releases/download/v0.5.4/mdbook-v0.5.4-x86_64-unknown-linux-musl.tar.gz
+          echo "5222beabd3e37dc5be0d18ff99b79058469354db5c220153a1b92db5ba12be89  mdbook.tar.gz" | sha256sum --check
+          tar -xzf mdbook.tar.gz -C ~/.cargo/bin mdbook
       - run: emulator/site.sh site
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5

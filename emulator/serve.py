@@ -12,6 +12,7 @@ from pathlib import Path
 
 WEB = Path(__file__).resolve().parent / "web"
 DUMPS = WEB.parent.parent / "dumps"
+REFERENCE = WEB.parent.parent / "docs" / "site" / "book"
 SERVED_DUMPS = ("bootrom.bin", "flash.bin", "flash-identity.bin")
 POLL_SECONDS = 0.3
 
@@ -38,6 +39,9 @@ class Handler(SimpleHTTPRequestHandler):
         for name in SERVED_DUMPS:
             if path == "/dumps/" + name:
                 return str(DUMPS / name)
+        if path.startswith("/reference/"):   # as `mdbook build docs/site` left it
+            self.directory = str(REFERENCE)
+            path = path.removeprefix("/reference")
         return super().translate_path(path)
 
     def end_headers(self):

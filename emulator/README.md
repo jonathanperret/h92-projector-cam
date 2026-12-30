@@ -30,9 +30,12 @@ as on the camera, and press it to switch on again. The page reloads itself when 
 changes. The server listens on this computer only.
 
 The same page is at <https://code.jonathanperret.net/h92-projector-cam/>. A push to `main` that
-changes the emulator or the dumps publishes it again ([page.yml](../.github/workflows/page.yml)),
-with the dumps ([whose they are](../README.md#third-party-material)); [site.sh](site.sh) puts its
-files together.
+changes the emulator, the dumps or the hardware reference publishes it again
+([page.yml](../.github/workflows/page.yml)),
+with the dumps ([whose they are](../README.md#third-party-material)) and the
+[hardware reference](https://code.jonathanperret.net/h92-projector-cam/reference/);
+[site.sh](site.sh) puts the files together. On this computer the link to the reference works after
+`mdbook build docs/site`.
 
 ### The camera's back
 

@@ -24,6 +24,12 @@ warning when they are off.
 | Reference, for programmers | [docs/hardware/](docs/hardware/README.md), [emulator/README.md](emulator/README.md) | What is known now, each fact marked with how it is known |
 | Research notes, the journal | [docs/notes/](docs/notes/), [dumps/README.md](dumps/README.md) | What was tried and when, by whom, with what result |
 
+[mdBook](https://rust-lang.github.io/mdBook/) turns the hardware reference into
+[web pages](https://code.jonathanperret.net/h92-projector-cam/reference/), published again at each
+push that changes it. `mdbook serve docs/site` shows them on your computer. List each page in
+[SUMMARY.md](docs/hardware/SUMMARY.md): a page that is not there, or a link to a missing file, is an
+error and stops the publication.
+
 - A guide does not mention the owner, a date of our work, past events or how a fact was found, and
   has no *seen*, *read* or *inferred* marks. If something is uncertain and matters to the reader,
   say so in plain words ("most likely").
