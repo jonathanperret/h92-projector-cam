@@ -31,6 +31,22 @@ pub mod timer {
     );
     pub const STRIDE: u32 = 0x20;
 }
+pub mod rtc {
+    //! `soc/clocks-power.md`, Real-time clock
+    regs!(0xC004_0000;
+        R_RTC_SEC = 0x0, R_RTC_MIN = 0x4, R_RTC_HOUR = 0x8, R_RTC_CTRL = 0x50, R_RTC_INT_STATUS = 0x54,
+        R_RTC_INT_CTRL = 0x58, R_RTC_BUSY = 0x5C,
+    );
+}
+pub mod ext_rtc {
+    //! `soc/clocks-power.md`, Power unit: the window. The registers behind it: `crate::ext_rtc`
+    regs!(0xC005_0000;
+        R_EXT_RTC_CTRL = 0x0, R_EXT_RTC_ADDR = 0x4, R_EXT_RTC_WR_DATA = 0x8, R_EXT_RTC_REQ = 0xC,
+        R_EXT_RTC_READY = 0x10, R_EXT_RTC_RD_DATA = 0x14,
+        /// The stock firmware sets it to 0x20
+        EXT_RTC_2C = 0x2C,
+    );
+}
 pub mod uart {
     //! `soc/uart.md`
     regs!(0xC007_0000; DATA = 0x0, RX_STATUS = 0x4, CTRL = 0x8, BAUD_RATE = 0xC, STATUS = 0x10, FIFO = 0x14);

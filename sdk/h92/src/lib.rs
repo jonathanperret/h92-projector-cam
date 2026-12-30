@@ -20,6 +20,7 @@
 #![cfg_attr(target_os = "none", no_std)]
 extern crate alloc;
 
+pub mod clock;
 pub mod keys;
 pub mod lamp;
 pub mod microphone;
@@ -55,6 +56,7 @@ macro_rules! entry {
 
 /// The usual names.
 pub mod prelude {
+    pub use crate::clock::DateTime;
     pub use crate::keys::{Event, Key, Keys};
     pub use crate::screen::Screen;
     pub use crate::sound::{Play, Voice};
@@ -75,6 +77,8 @@ pub struct H92 {
     pub led: lamp::Led,
     pub sound: sound::Sound,
     pub microphone: microphone::Microphone,
+    /// Date and time
+    pub clock: clock::Clock,
 }
 
 impl H92 {
@@ -96,6 +100,7 @@ impl H92 {
             led: lamp::Led::new(led),
             sound: sound::Sound::new(p.dac, p.timer4, p.dma1),
             microphone: microphone::Microphone::new(p.mic, p.dma2),
+            clock: clock::Clock::new(p.rtc, p.ext_rtc),
         }
     }
 }

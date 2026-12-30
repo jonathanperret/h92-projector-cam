@@ -32,5 +32,9 @@ test = false
 name = "microphone"
 test = false
 
+[[example]]
+name = "clock"
+test = false
+
 [lints]
 workspace = true
