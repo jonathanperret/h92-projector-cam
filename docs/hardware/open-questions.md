@@ -52,5 +52,6 @@ it** (queues, flags): look at its page first.
 | Is the pad `TX` the chip's serial output, at 115200 bauds? | [uart](soc/uart.md) | Bench: oscilloscope on the pad at power-up |
 | Which sensor is it? | probably H63P, by its cable and the version string, of the JX-H series, I2C `0x80` | RAM: read its registers over I2C; then compare with a data sheet |
 | Which voltage does each battery step stand for? | [keys](camera/keys.md#battery) | Bench: meter on the battery while the ADC is read, at several charges |
+| Are there LEDs on the left button board, and what lights each? | [board](camera/board.md#connectors): two parts that look like it; `IOC7` is the firmware's `led` | Bench: look at them with the camera off, on, taking a photo (`IOC7` goes to 0), charging, and charged |
 | What does the button behind the `Reset` hole do? | [board](camera/board.md#connectors): a push button beside the USB socket | Bench: press it with the camera on, and look for a restart; then press it again with USB plugged in, and look for `1b3f:8006` |
 | Which circuit is each converter on the board? | markings only | Bench: follow the traces, measure the outputs |
