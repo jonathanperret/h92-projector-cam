@@ -668,7 +668,7 @@ impl Game {
         self.cam_y = self.cam_y.clamp(120 * PX, (2048 - 102) * PX);
     }
 
-    /// The postman, on foot or at the wheel. One key at a time is seen, so each arrow says where to go on the screen, and
+    /// The postman, on foot or at the wheel. Each arrow says where to go on the screen, and
     /// the car's steering, accelerator and brake follow from it. Nothing moves by itself.
     fn controls(&mut self, held: Held, pressed: Held) {
         let arrows = [

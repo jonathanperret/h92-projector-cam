@@ -1,4 +1,5 @@
-//! From keys going down and up to what a screen wants to know. One key at a time: the camera cannot tell more.
+//! From keys going down and up to what a screen wants to know. Of two keys at once,
+//! only the last to go down counts.
 use h92::keys::{Event, Key};
 use h92::Micros;
 
@@ -51,8 +52,8 @@ impl Inputs {
             Some(Event::Pressed(_)) => None,
             Some(Event::Released(key, _)) => {
                 self.ready = true;
-                let down = self.down.take()?;
-                (!down.held && down.key == key).then_some(Input::Click(key))
+                let down = self.down.take_if(|d| d.key == key)?;
+                (!down.held).then_some(Input::Click(key))
             }
             None => self.still_down(now),
         }
@@ -115,6 +116,26 @@ mod tests {
             Some(Input::Press(Key::Power))
         );
         assert_eq!(i.step(None, MS(7000)), Some(Input::Hold(Key::Power)));
+    }
+    #[test]
+    fn switched_on_with_another_key_held() {
+        let mut i = Inputs::default();
+        assert_eq!(i.step(Some(Event::Pressed(Key::Power)), MS(300)), None);
+        i.step(Some(Event::Pressed(Key::Ok)), MS(300));
+        assert_eq!(i.step(None, MS(1250)), Some(Input::Hold(Key::Ok)));
+        assert_eq!(i.step(None, MS(5000)), None);
+        assert_eq!(i.step(Some(Event::Released(Key::Power, MS(5000))), MS(5300)), None);
+    }
+    #[test]
+    fn of_two_keys_the_last_counts() {
+        let mut i = Inputs::default();
+        i.step(Some(Event::Pressed(Key::Left)), MS(0));
+        i.step(Some(Event::Pressed(Key::Ok)), MS(100));
+        assert_eq!(i.step(Some(Event::Released(Key::Left, MS(200))), MS(200)), None);
+        assert_eq!(
+            i.step(Some(Event::Released(Key::Ok, MS(200))), MS(300)),
+            Some(Input::Click(Key::Ok))
+        );
     }
     #[test]
     fn moves_on_while_held() {

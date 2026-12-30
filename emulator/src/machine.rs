@@ -155,6 +155,14 @@ impl Machine {
             let i = BUTTONS.iter().position(|b| *b == c);
             i.unwrap_or_else(|| panic!("no button {c}"))
         });
+        self.bus.per.adc.second = None;
+    }
+    /// Holds two of them at once.
+    pub fn hold_two(&mut self, codes: [u32; 2]) {
+        self.hold(Some(codes[1]));
+        let second = self.bus.per.adc.button;
+        self.hold(Some(codes[0]));
+        self.bus.per.adc.second = second;
     }
     pub fn power_key(&mut self, down: bool) {
         self.bus.per.sys.power = self.bus.per.sys.power & !1 | down as u32;
@@ -192,7 +200,7 @@ impl Machine {
         std::mem::swap(&mut per.pmu, &mut old.pmu);
         per.sdc.card = old.sdc.card.take().map(|c| Card::new(c.data));
         per.sys.power = old.sys.power;
-        per.adc.button = old.adc.button;
+        (per.adc.button, per.adc.second) = (old.adc.button, old.adc.second);
         per.adc.battery = old.adc.battery;
         per.usb.computer = old.usb.computer;
         per.usb.host = std::mem::take(&mut old.usb.host);
