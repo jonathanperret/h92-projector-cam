@@ -1,7 +1,7 @@
 //! Microphone (`soc/audio.md`): signed 16-bit samples, taken by DMA, two in each word.
 //!
 //! The order of the steps is that of the stock firmware.
-use crate::dac::{MUTE, SUPPLY};
+use crate::dac::SUPPLY;
 use crate::dma::{Channel, Request, Token, Unit};
 use crate::regs::{adc, mic::*, system};
 use crate::time::Micros;
@@ -52,10 +52,8 @@ impl Mic {
     /// # Safety
     /// Nothing else may use a buffer until it is full, or [`Mic::stop`].
     pub unsafe fn begin(&mut self, buffers: [*mut u32; 2], words: usize, rate: u32) -> Result<(), TimedOut> {
-        // The sound output has the same supply. The stock firmware leaves it on; a muted app does not switch it on.
-        if !MUTE {
-            critical_section::with(|_| system::R_SYSTEM_POWER_CTRL0.set(SUPPLY));
-        }
+        // The sound output has the same supply. The stock firmware leaves it on.
+        critical_section::with(|_| system::R_SYSTEM_POWER_CTRL0.set(SUPPLY));
         adc::R_MIC_SETUP.modify(|v| v & !0x1F | INPUT);
         adc::MIC_GAIN.modify(|v| v & !0x1F | GAIN_ON | self.gain as u32);
         self.dma

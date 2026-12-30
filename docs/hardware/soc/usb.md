@@ -249,8 +249,8 @@ Two more changes in the copy, both tried in the emulator (*run*):
   that. With no card in, the webcam still comes.
 - **No start-up sound**: `0xE3A00000`, `0xEA000021` from `0x65B0C` on. The player of
   sounds (`0x65AF0`) then returns 0 without playing, as it does by itself for a sound left out.
-  Music does not play either; [four more changes](audio.md#output), which the SDK
-  makes too for a muted app, are for what does not use this player.
+  Music does not play either; [four more changes](audio.md#output) are for what does not use this
+  player. The SDK makes none of these six.
 
 Without the stock firmware in the flash there is nothing to copy: the
 [SDK](../../../sdk/README.md) then brings a loader of its own.

@@ -6,7 +6,6 @@ SECTIONS
 {
   .text : { KEEP(*(.start)) *(.text .text.*) } > RAM
   .rodata : ALIGN(4) { *(.rodata .rodata.*) } > RAM
-  .h92.sound : { KEEP(*(.h92.sound)) } > RAM
   .config : ALIGN(4) { KEEP(*(.config)) . = ALIGN(4); } > RAM
   .bss (NOLOAD) : { *(.data .data.*) *(.bss .bss.* COMMON) } > RAM
   __stack = 0x310000;

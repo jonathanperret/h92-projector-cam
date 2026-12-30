@@ -1,6 +1,6 @@
 //! The SDK's own loader over USB, with `tools/run_app.py` itself at the other end: a flash without the stock firmware, one app after
 //! the other, and what can go wrong on the way.
-use h92_app_tests::{Camera, SECOND, built_mute, dump, elf, stock_firmware};
+use h92_app_tests::{Camera, SECOND, built, dump, elf, stock_firmware};
 use h92emu::cardimage;
 use h92emu::computer::{Device, Failure};
 use h92emu::image::patch_usb_unlock;
@@ -44,7 +44,7 @@ fn alone() -> Vec<u8> {
                 python.env_remove(key);
             }
         }
-        let elf = built_mute("test-apps", "--bin", "reachable");
+        let elf = built("test-apps", "--bin", "reachable");
         let done = python
             .arg(top().join("sdk/image.py"))
             .arg("image")
@@ -164,8 +164,8 @@ fn load(c: &mut Camera, app: PathBuf) {
     assert!(good && text.contains("CRC right"), "{text}");
 }
 fn example(name: &str) -> PathBuf {
-    elf(name, true);
-    top().join(format!("sdk/target/mute/armv4t-none-eabi/release/examples/{name}"))
+    elf(name);
+    top().join(format!("sdk/target/armv4t-none-eabi/release/examples/{name}"))
 }
 
 /// A question of `loader.rs`
@@ -218,7 +218,7 @@ fn one_app_after_the_other() {
 
     // One that shows pictures of the sensor, by DMA into its heap, when the touch comes
     c.m.bus.per.uart.out.clear();
-    load(&mut c, built_mute("test-apps", "--bin", "sensor_on"));
+    load(&mut c, built("test-apps", "--bin", "sensor_on"));
     assert_eq!(product(&next(&mut c)), APP);
     c.run(SECOND);
     assert!(c.said().contains("sensor: on"), "{}", c.said());
@@ -226,7 +226,7 @@ fn one_app_after_the_other() {
 
     // One that ends: the program of the flash comes back, without the flash
     c.m.bus.per.uart.out.clear();
-    load(&mut c, built_mute("test-apps", "--bin", "ends"));
+    load(&mut c, built("test-apps", "--bin", "ends"));
     c.run(2 * SECOND);
     assert!(c.said().contains("app: true, home true"), "{}", c.said());
     press(&mut c, OK);
@@ -282,23 +282,6 @@ fn a_wrong_crc_starts_nothing() {
     assert_eq!(ask(&mut c, &question(b'B', 0x50_0001, 0, None)), Some((3, 0x50_0000)));
     assert!(c.m.bus.per.usb.host.device.is_some(), "the loader has gone");
     load(&mut c, example("usb_serial"));
-    assert_eq!(product(&next(&mut c)), APP);
-}
-
-/// `run_app.py` sends nothing of an app that is not muted, unless told so; `--look` only looks.
-#[test]
-fn only_muted_apps() {
-    let mut c = in_loader();
-    elf("usb_serial", false);
-    let loud = top().join("sdk/target/armv4t-none-eabi/release/examples/usb_serial");
-    let loud = loud.to_str().unwrap();
-    let (good, text) = run_app(&mut c, &[loud], usize::MAX);
-    assert!(!good && text.contains("may make a sound"), "{text}");
-    let (good, text) = run_app(&mut c, &[loud, "--sound", "--look"], usize::MAX);
-    assert!(good && text.contains("nothing sent"), "{text}");
-    assert_eq!(product(c.m.bus.per.usb.host.device.as_ref().unwrap()), LOADER);
-    let (good, text) = run_app(&mut c, &[loud, "--sound"], usize::MAX);
-    assert!(good, "{text}");
     assert_eq!(product(&next(&mut c)), APP);
 }
 
@@ -432,7 +415,7 @@ fn asked_for_by_name() {
 #[test]
 fn after_a_panic() {
     let mut c = in_loader();
-    load(&mut c, built_mute("test-apps", "--bin", "panics"));
+    load(&mut c, built("test-apps", "--bin", "panics"));
     assert_eq!(product(&next(&mut c)), APP);
     c.run(SECOND);
     let text = String::from_utf8_lossy(&c.m.usb_in(IN, 4096, 0.5).unwrap()).into_owned();

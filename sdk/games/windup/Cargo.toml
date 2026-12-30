@@ -10,10 +10,6 @@ name = "windup"
 test = false
 bench = false
 
-[features]
-# Plays without a sound
-mute = ["games-shell/mute"]
-
 [dependencies]
 games-kit = { path = "../kit" }
 games-shell = { path = "../shell" }
