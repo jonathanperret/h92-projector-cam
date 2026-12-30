@@ -182,7 +182,8 @@ off and look at its plug: the lamp needs cooling. Switch the camera off before g
 This is a view from the front, with the lens towards you.
 
 1. Push the camera into its slot at the front of the upper shell, lens forward and cable inwards. It
-   must not turn or lean.
+   must not turn or lean. A weak adhesive holds it: press it gently into place by its body, not by
+   its lens.
 2. Lower the upper shell onto the other, watching the **two flat cables**. A pinch or a sharp crease
    can break them:
    - **Camera sensor**: it runs from the camera, over the battery, and down between the tray and the

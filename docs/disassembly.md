@@ -100,8 +100,9 @@ The camera module, the projector panel and the main screen have flat cables in Z
 
 - Open the shells a little, and **stop**: the camera module sits in the upper shell, and its flat
   cable goes to the board in the lower one.
-- Push the camera module out of its slot, then lift the upper shell off. The button boards stay with
-  the lower shell, on their wires.
+- A weak adhesive holds the camera module in its slot. Push the module out slowly by its body,
+  without pulling on its flat cable.
+- Lift the upper shell off. The button boards stay with the lower shell, on their wires.
 
 ⚠️ Two flat cables can tear here: the camera module's at the front, and the main screen's at the
 rear, on the USB side.
