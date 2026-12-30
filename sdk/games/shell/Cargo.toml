@@ -1,0 +1,22 @@
+[package]
+name = "games-shell"
+description = "The games' way to the camera: screen, keys, time and sound"
+version.workspace = true
+edition = "2024"
+publish.workspace = true
+
+[lib]
+bench = false
+test = false
+
+[features]
+# The loudspeaker stays silent, whatever the game plays
+mute = ["h92/mute"]
+
+[dependencies]
+critical-section.workspace = true
+games-kit = { path = "../kit" }
+h92 = { path = "../../h92" }
+
+[lints]
+workspace = true

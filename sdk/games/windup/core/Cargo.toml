@@ -1,0 +1,20 @@
+[package]
+name = "windup-core"
+description = "Windup Post: a clockwork postman in a toy town. World, rules and pictures, without hardware"
+version.workspace = true
+edition = "2024"
+publish.workspace = true
+
+[lib]
+bench = false
+test = false
+
+[[test]]
+name = "play"
+test = false
+
+[dependencies]
+games-kit = { path = "../../kit" }
+
+[lints]
+workspace = true

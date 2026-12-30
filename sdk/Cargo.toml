@@ -1,5 +1,21 @@
 [workspace]
-members = ["fat", "gpcv2247f", "h92", "launcher", "test-apps"]
+members = [
+    "fat",
+    "gpcv2247f",
+    "h92",
+    "launcher",
+    "test-apps",
+    "games/kit",
+    "games/shell",
+    "games/windup",
+    "games/windup/core",
+    "games/pagaille",
+    "games/pagaille/core",
+    "games/drive",
+    "games/drive/core",
+    "games/rocks",
+    "games/rocks/core",
+]
 exclude = ["tests"]
 resolver = "2"
 

@@ -1,0 +1,24 @@
+[package]
+name = "rocks"
+description = "Rocks: steer a small ship through drifting rocks, for the H92 projector camera"
+version.workspace = true
+edition = "2024"
+publish.workspace = true
+
+[[bin]]
+name = "rocks"
+test = false
+bench = false
+
+[features]
+# Plays without a sound
+mute = ["games-shell/mute"]
+
+[dependencies]
+games-kit = { path = "../kit" }
+games-shell = { path = "../shell" }
+h92 = { path = "../../h92" }
+rocks-core = { path = "core" }
+
+[lints]
+workspace = true

@@ -1,7 +1,8 @@
-//! Runs an example app in the emulator, for the tests in `tests/`.
+//! Runs an example app or a game in the emulator, for the tests in `tests/`.
 mod camera;
 pub use camera::*;
 
+use h92emu::image;
 use h92emu::machine::{Machine, Stop};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -11,12 +12,10 @@ fn sdk() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
 }
 
-/// Builds the examples, with `options`, in a folder of `sdk/target`.
-fn build(folder: &str, options: &[&str]) {
+/// Builds what `options` say, in a folder of `sdk/target`.
+fn cargo_build(folder: &str, options: &[&str]) {
     let mut cargo = Command::new("cargo");
-    cargo
-        .current_dir(sdk())
-        .args(["build", "--release", "--examples", "--quiet"]);
+    cargo.current_dir(sdk()).args(["build", "--release", "--quiet"]);
     cargo
         .arg("--target-dir")
         .arg(Path::new("target").join(folder))
@@ -38,10 +37,10 @@ fn build(folder: &str, options: &[&str]) {
 pub fn elf(example: &str, mute: bool) -> Vec<u8> {
     static BUILT: [Once; 2] = [const { Once::new() }; 2];
     let (folder, options): (_, &[&str]) = match mute {
-        true => ("mute", &["--features", "h92/mute"]),
-        false => ("", &[]),
+        true => ("mute", &["--examples", "--features", "h92/mute"]),
+        false => ("", &["--examples"]),
     };
-    BUILT[mute as usize].call_once(|| build(folder, options));
+    BUILT[mute as usize].call_once(|| cargo_build(folder, options));
     let examples = Path::new("target")
         .join(folder)
         .join("armv4t-none-eabi/release/examples");
@@ -121,6 +120,35 @@ impl App {
     }
 }
 
+/// The ELF file of a game, a crate of ../games with an app of the same name.
+pub fn game(name: &str, mute: bool) -> Vec<u8> {
+    let (folder, options): (_, &[&str]) = match mute {
+        true => ("mute", &["-p", name, "--features", "mute"]),
+        false => ("", &["-p", name]),
+    };
+    cargo_build(folder, options);
+    let release = Path::new("target").join(folder).join("armv4t-none-eabi/release");
+    std::fs::read(sdk().join(release).join(name)).unwrap()
+}
+
+/// Starts any ELF file alone in the camera, whose ROM and flash are empty: no dumps are needed.
+pub fn alone(app: &[u8]) -> Machine {
+    let flash = vec![0xff; image::FLASH_SIZE];
+    let mut m = Machine::app(vec![0; image::ROM_SIZE], flash, app).unwrap();
+    m.power_key(false);
+    m
+}
+
+/// Lets the app run; it must still be running after.
+pub fn run(m: &mut Machine, seconds: f64) {
+    assert_eq!(m.run_for(seconds), Stop::Limit, "{}", m.serial());
+}
+
+/// Whether two colours differ by no more than `by` in red, green and blue.
+pub fn close(a: [u8; 3], b: [u8; 3], by: u8) -> bool {
+    a.iter().zip(&b).all(|(a, b)| a.abs_diff(*b) <= by)
+}
+
 /// The content of a section of an ELF file.
 pub fn section<'a>(elf: &'a [u8], name: &str) -> Option<&'a [u8]> {
     let word = |at: usize| u32::from_le_bytes(elf[at..at + 4].try_into().unwrap()) as usize;
@@ -157,9 +185,4 @@ pub fn amplitude(samples: &[i16], hz: f64, rate: f64) -> f64 {
         im += *s as f64 * a.sin();
     }
     2.0 * f64::hypot(re, im) / samples.len() as f64
-}
-
-/// Whether two colours differ by no more than `by` in red, green and blue.
-pub fn close(a: [u8; 3], b: [u8; 3], by: u8) -> bool {
-    a.iter().zip(&b).all(|(a, b)| a.abs_diff(*b) <= by)
 }

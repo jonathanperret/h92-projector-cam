@@ -27,6 +27,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "790eea4361631c5e7d22598ecd5723ff611904e3344ce8720784c93e3d83d40b"
 
 [[package]]
+name = "drive"
+version = "0.1.0"
+dependencies = [
+ "drive-core",
+ "games-kit",
+ "games-shell",
+ "h92",
+]
+
+[[package]]
+name = "drive-core"
+version = "0.1.0"
+dependencies = [
+ "games-kit",
+]
+
+[[package]]
 name = "embedded-alloc"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -92,6 +109,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4"
 dependencies = [
  "num-traits",
+]
+
+[[package]]
+name = "games-kit"
+version = "0.1.0"
+dependencies = [
+ "embedded-graphics",
+]
+
+[[package]]
+name = "games-shell"
+version = "0.1.0"
+dependencies = [
+ "critical-section",
+ "games-kit",
+ "h92",
 ]
 
 [[package]]
@@ -182,12 +215,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "pagaille"
+version = "0.1.0"
+dependencies = [
+ "games-kit",
+ "games-shell",
+ "h92",
+ "pagaille-core",
+]
+
+[[package]]
+name = "pagaille-core"
+version = "0.1.0"
+dependencies = [
+ "games-kit",
+]
+
+[[package]]
 name = "portable-atomic"
 version = "1.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "05c8b63e8d9609db387f0324918f81d68fe27748f084ef092fb35954d0539a85"
 dependencies = [
  "critical-section",
+]
+
+[[package]]
+name = "rocks"
+version = "0.1.0"
+dependencies = [
+ "games-kit",
+ "games-shell",
+ "h92",
+ "rocks-core",
+]
+
+[[package]]
+name = "rocks-core"
+version = "0.1.0"
+dependencies = [
+ "games-kit",
 ]
 
 [[package]]
@@ -230,3 +297,20 @@ name = "void"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6a02e4885ed3bc0f2de90ea6dd45ebcbb66dacffe03547fadbb0eeae2770887d"
+
+[[package]]
+name = "windup"
+version = "0.1.0"
+dependencies = [
+ "games-kit",
+ "games-shell",
+ "h92",
+ "windup-core",
+]
+
+[[package]]
+name = "windup-core"
+version = "0.1.0"
+dependencies = [
+ "games-kit",
+]

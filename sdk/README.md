@@ -225,6 +225,31 @@ interrupt endpoints to the computer; isochronous ones are not supported.
 **At the start of every app the camera leaves the USB bus**, so that the computer sees the stock
 firmware's disk go.
 
+## Games
+
+One folder each in [games](games). Start one in the emulator, or on the camera, by its name:
+
+```sh
+cargo run --release -p windup
+cargo run --release -p windup -- --camera
+cargo run --release -p windup --features mute -- --camera    # without sound
+```
+
+| Game | What it is |
+|---|---|
+| [windup](games/windup) | Windup Post: carry parcels through a town of toys, on foot or in any car. In French and English |
+| [pagaille](games/pagaille) | La Grande Pagaille: races in odd vehicles over land, water, snow and other planets, with two commentators. In French |
+| [drive](games/drive) | Sunday Drive: a quiet drive through a small town, by day or night, with parcels to deliver or without. In French |
+| [rocks](games/rocks) | Rocks: a small ship among drifting rocks. In English |
+
+The keys are shown on each game's first screen. A short press on the power key is a pause; pressed again, it leaves
+the race or the game.
+
+A game is a crate `core` with its rules and pictures, which knows no hardware, and a small app around it. They share
+[games/kit](games/kit) (fixed point, polygons, letters, the keys' icons) and [games/shell](games/shell) (screen, keys and
+time). The games come from vision-print-cam, a similar project for another camera, under the MIT licence
+([its notice](games/LICENSE)); the controls are new.
+
 ## For those who change the SDK
 
 - [stock.rs](h92/src/sensor/stock.rs), what the stock firmware writes to start the image sensor, is
@@ -241,6 +266,7 @@ firmware's disk go.
 - What does not touch registers has unit tests. They run on the computer, from the repository's main
   folder, where this folder's cargo settings do not apply:
   `cargo test --manifest-path sdk/Cargo.toml --target-dir sdk/target/host --lib`
+  (with `-p windup-core --test play` for a game's rules)
 - Apps are tested in the emulator by [tests](tests), a crate for the computer:
-  `cd sdk/tests && cargo test`. It needs the dumps. It runs the examples, and apps made only for
-  tests, in [test-apps](test-apps).
+  `cd sdk/tests && cargo test`. It needs the dumps. It runs the examples, the games, and apps made
+  only for tests, in [test-apps](test-apps).
