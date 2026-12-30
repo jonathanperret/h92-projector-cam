@@ -4,6 +4,9 @@ The first episode of DOOM on the camera and its projector: 320 x 240 pixels, up 
 second (the game's own pace), with sound effects and music. It is
 [GBADoom](https://github.com/doomhack/GBADoom) on the camera's [SDK for C](../sdk/h92-c).
 
+⚠️ **Saving a game to a card on the camera can damage the card's file system**, and files can be lost: seen
+once, the cause is not found yet. Until it is, use a card that holds nothing you want to keep.
+
 ## To play
 
 In the browser, without a camera: choose DOOM on the
@@ -39,11 +42,12 @@ python3 doom/build.py --run --card-file doom/shareware/doom1.wad --screen a.ppm 
 | Key | In the game | In a menu |
 |---|---|---|
 | Projector | Forward, while turning or firing too. A tap goes on by itself | Up |
-| Shutter | Back; stops going forward | Down |
-| Left, Right | Turn, while going forward or firing too | Less or back, more or choose |
+| Left | Back; stops going forward | Down |
+| Shutter, Right | Turn left, right, while going forward, back or firing too | Less or back, more or choose |
 | OK | Fire; in front of a door or a switch, use it | Choose |
 | Power, a tap | Next weapon | Back |
 | Power, 0.6 s | Menu | Close the menu |
+| Power and Projector together | Projector on or off | The same |
 | Power, 3 s | Ends the game: back to the launcher, or the camera restarts | The same |
 
 With `--wide`, `build.py` makes a version with finer walls and creatures, in 320 columns instead of
@@ -51,8 +55,8 @@ With `--wide`, `build.py` makes a version with finer walls and creatures, in 320
 instead of 11.1, and 25.6 instead of 20.3 at most: still 35 pictures a second nearly all the time.
 The detail setting in the options then changes nothing.
 
-The camera sees two keys at a time, and Shutter only alone. The tap that keeps the player going
-leaves both for turning and firing. He always runs, unless the options say otherwise. The map is in
+The camera sees two keys at a time. The tap that keeps the player going leaves both for turning and
+firing. He always runs, unless the options say otherwise. The map is in
 the menu. A saved game, in `APPS/doom.sav`, holds the map, the weapons and the ammunition, not the
 place on the map: it starts at the map's beginning.
 

@@ -594,19 +594,19 @@ impl Game {
         self.before = held;
         match self.screen {
             Screen::Camera => {
-                if pressed.has(Held::LEFT | Held::POWER) {
+                if pressed.has(Held::POWER) {
                     self.no_picture(false);
-                } else if pressed.has(Held::DOWN | Held::OK) {
+                } else if pressed.has(Held::LEFT | Held::OK) {
                     self.snap = true;
                 }
                 return;
             }
             Screen::Title | Screen::Over => {
                 let title = self.screen == Screen::Title;
-                if title && pressed.has(Held::LEFT | Held::RIGHT) {
+                if title && pressed.has(Held::RIGHT) {
                     self.french = !self.french;
                 }
-                if title && self.camera && pressed.has(Held::DOWN) {
+                if title && self.camera && pressed.has(Held::LEFT) {
                     (self.screen, self.portrait, self.snap) = (Screen::Camera, true, false);
                     return;
                 }

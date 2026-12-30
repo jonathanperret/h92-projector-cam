@@ -7,8 +7,8 @@ use crate::Micros;
 const UNSEEN: Micros = Micros::from_secs(5);
 const POWER: u8 = 1 << Key::Power as u8;
 const SHUTTER: u8 = 1 << Key::Shutter as u8;
-/// Those that can be told apart in pairs ([`crate::keys`])
-const PAIRED: u8 = 0x3F & !(POWER | SHUTTER);
+const RIGHT: u8 = 1 << Key::Right as u8;
+const ALL: u8 = 0x3F;
 
 #[derive(Default)]
 pub struct Fingers {
@@ -23,10 +23,10 @@ pub struct Fingers {
 
 impl Fingers {
     /// Holds `keys` for `time`, in the place of those of before. The same keys again: `time` more from now on. `false` for
-    /// what the app would never see from a hand: the shutter with another key, or three; the power key goes with all.
+    /// what the app would never see from a hand: the shutter with [`Key::Right`], or three; the power key goes with all.
     pub fn press(&mut self, keys: u8, time: Micros, now: Micros) -> bool {
         let others = keys & !POWER;
-        if others != SHUTTER && (others & !PAIRED != 0 || others.count_ones() > 2) {
+        if others & !ALL != 0 || others == SHUTTER | RIGHT || others.count_ones() > 2 {
             return false;
         }
         let known = self.held(now) & self.known & keys;
@@ -101,10 +101,11 @@ mod tests {
     #[test]
     fn what_no_hand_can_do() {
         let mut f = Fingers::default();
-        for keys in [OK | SHUTTER, OK | LEFT | 1, 0x40] {
+        for keys in [RIGHT | SHUTTER, OK | LEFT | 1, OK | SHUTTER | LEFT, 0x40] {
             assert!(!f.press(keys, MS(80), MS(0)));
         }
         assert_eq!(f.held(MS(1)), 0);
+        assert!(f.press(OK | SHUTTER, MS(80), MS(0)) && f.press(LEFT | SHUTTER | POWER, MS(80), MS(0)));
         assert!(f.press(SHUTTER | POWER, MS(80), MS(0)) && f.press(OK | LEFT | POWER, MS(80), MS(0)));
     }
 }

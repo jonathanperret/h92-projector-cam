@@ -130,6 +130,10 @@ pub extern "C" fn h92_projector_is_on() -> bool {
     camera().projector.is_on()
 }
 #[no_mangle]
+pub extern "C" fn h92_projector_keys(on: bool) {
+    camera().keys.set_projector_keys(on)
+}
+#[no_mangle]
 pub extern "C" fn h92_led(on: bool) {
     camera().led.set(on)
 }

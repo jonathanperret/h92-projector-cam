@@ -161,19 +161,20 @@ void plat_post_keys(uint16_t keys) {
 void plat_status(const char *title, const char *line) {
     static const char *const controls[][2] = {
         {"Projector", "Forward. Tap: keep going"},
-        {"Shutter", "Back, stop"},
-        {"Left, Right", "Turn, also while going"},
+        {"Left", "Back, stop"},
+        {"Shutter, Right", "Turn left, right"},
         {"OK", "Fire. Open doors, use switches"},
         {"Power, tap", "Next weapon"},
         {"Power, 1 s", "Menu"},
         {"Power, 3 s", "End the game"},
+        {"Power+Projector", "Projector on, off"},
     };
     h92_clear(0);
     h92_text(20, 14, title, H92_RGB(255, 40, 20), true);
     h92_text(20, 42, line, 0xFFFF, false);
-    for (int i = 0; i < 7; i++) {
-        h92_text(20, 92 + 18 * i, controls[i][0], H92_RGB(255, 200, 60), false);
-        h92_text(110, 92 + 18 * i, controls[i][1], H92_RGB(200, 200, 200), false);
+    for (int i = 0; i < 8; i++) {
+        h92_text(20, 82 + 18 * i, controls[i][0], H92_RGB(255, 200, 60), false);
+        h92_text(125, 82 + 18 * i, controls[i][1], H92_RGB(200, 200, 200), false);
     }
     shown = h92_frame();
     h92_swap();

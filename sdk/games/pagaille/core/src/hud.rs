@@ -73,9 +73,9 @@ fn title(g: &Game, buf: &mut Pixels) {
     // the keys of the race
     rect(buf, 0, 184, 320, 56, PANEL);
     let keys = [
-        ("◁▷ tourner", 8, 188),
-        ("△ turbo", 124, 188),
-        ("▽ freiner, reculer", 192, 188),
+        ("▣▷ tourner", 8, 188),
+        ("⏏ turbo", 124, 188),
+        ("◁ freiner, reculer", 192, 188),
         ("✓ klaxon", 24, 206),
         ("⏻ pause", 124, 206),
     ];
@@ -175,7 +175,7 @@ fn menu(g: &Game, buf: &mut Pixels) {
         } else {
             f.put(buf, value.str(), 90, y, Bold, c);
             if on {
-                f.put(buf, "◁▷", 276, y, Bold, WHITE);
+                f.put(buf, "▣▷", 276, y, Bold, WHITE);
             }
         }
     }

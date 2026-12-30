@@ -26,7 +26,8 @@ mod runs;
 
 use crate::clock::{Clock, ClockError, DateTime};
 use crate::image::{self, jpeg_size, Images, Pixels};
-use crate::keys::Event;
+use crate::keys::{Event, Key};
+use crate::lamp;
 use crate::screen::{Frame, HEIGHT, PIXELS, WIDTH};
 use crate::{Instant, Micros};
 use alloc::boxed::Box;
@@ -280,7 +281,7 @@ impl State {
             (SHOW, []) if value == 0 => self.uncover(),
             (LAMP, []) if value <= 1 => {
                 self.lamp = value == 1;
-                set_lamp(self.lamp);
+                lamp::set(self.lamp);
             }
             (SET_TIME, data) if free => {
                 let Ok(time) = data.try_into().map(u64::from_le_bytes) else {
@@ -304,7 +305,7 @@ impl State {
         (self.file, self.length) = (Vec::new(), 0);
         self.uncover();
         if core::mem::take(&mut self.lamp) {
-            set_lamp(false);
+            lamp::set(false);
         }
     }
     /// The app's screen comes back, and a picture that waits is not shown.
@@ -480,8 +481,24 @@ pub(crate) fn key_event(event: Event) {
         }
     });
 }
+/// A key has done its work without the app, which gets no event of it. For the computer both have come, down and up.
+pub(crate) fn seen_without_app(key: Key) {
+    let now = Micros(Instant::now().as_micros());
+    with(|s| {
+        s.events = s.events.wrapping_add(2);
+        s.fingers.seen(key, now);
+    });
+}
 pub(crate) fn battery(value: u16) {
     with(|s| s.battery = value);
+}
+
+/// Before another program, which does not know that the computer has switched the lamp on.
+#[cfg(target_os = "none")]
+pub(crate) fn lamp_off_if_ours() {
+    if with(|s| s.lamp) == Some(true) {
+        lamp::set(false);
+    }
 }
 
 /// Before the loader, which begins with an empty heap: nothing is freed, since the heap of before is no more.
@@ -499,33 +516,26 @@ const CABLE: u8 = 1;
 const LAMP_ON: u8 = 2;
 const LIGHT: u8 = 4;
 
-#[cfg(target_os = "none")]
-mod pins {
-    use super::*;
-    use gpcv2247f::reg::Reg;
-    use gpcv2247f::regs::gpio::{PORT_STRIDE, R_IOA_O_DATA};
-    const PORT_C: Reg = R_IOA_O_DATA.step(2, PORT_STRIDE);
-    const LIGHT_PIN: u32 = 1 << 5;
-    const LAMP_PIN: u32 = 1 << 6;
-
-    pub fn board() -> u8 {
-        let flag = |on, flag| if on { flag } else { 0 };
-        let (lamp, light) = (PORT_C.any(LAMP_PIN), PORT_C.any(LIGHT_PIN));
-        flag(crate::external_power(), CABLE) | flag(lamp, LAMP_ON) | flag(light, LIGHT)
-    }
-    pub fn set_lamp(on: bool) {
-        critical_section::with(|_| PORT_C.modify(|v| if on { v | LAMP_PIN } else { v & !LAMP_PIN }))
-    }
+fn board() -> u8 {
+    let flag = |on, flag| if on { flag } else { 0 };
+    flag(cable(), CABLE) | flag(lamp::is_on(), LAMP_ON) | flag(light(), LIGHT)
 }
+#[cfg(target_os = "none")]
+fn light() -> bool {
+    use gpcv2247f::regs::gpio::{PORT_STRIDE, R_IOA_O_DATA};
+    R_IOA_O_DATA.step(2, PORT_STRIDE).any(1 << 5)
+}
+#[cfg(target_os = "none")]
+use crate::external_power as cable;
 /// On the computer, for the tests.
 #[cfg(not(target_os = "none"))]
-mod pins {
-    pub fn board() -> u8 {
-        super::CABLE | super::LIGHT
-    }
-    pub fn set_lamp(_: bool) {}
+fn light() -> bool {
+    true
 }
-use pins::{board, set_lamp};
+#[cfg(not(target_os = "none"))]
+fn cable() -> bool {
+    true
+}
 
 #[cfg(test)]
 mod tests;
