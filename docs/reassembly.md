@@ -135,8 +135,8 @@ B1 and B2 are the posts for the battery's strap, in the next step.
    over the socket. The screen stands across the rear, face outwards, behind the fan and the tray.
    Its adhesive sticks to the bottom of the blue case: plug in and check the
    cable first, then place the screen and press on its frame, not on the glass.
-5. **Button boards**: plug them on the red wires (`KEY1`, the board with three buttons) and the black
-   wires (`KEY2`), if they are not there yet.
+5. **Button boards**: plug them on the red wires (`KEY1`) and the black wires
+   (`KEY2`), if they are not there yet.
 
 ## 7. Battery
 
@@ -185,8 +185,9 @@ This is a view from the front, with the lens towards you.
    - **Camera sensor**: it runs from the camera, over the battery, and down between the tray and the
      shell on the battery side. Its slack folds in a loose loop above the battery, not across the edge
      of the shell.
-   - **Main screen**: it stands up beside the fan on the USB side, close to the seam. Tuck it inwards,
-     clear of the fan's blades.
+   - **Main screen**: at the rear, it wraps round the edge of the screen on the USB side and goes in
+     through the opening beside it (picture below). The two shells meet around the screen: keep the
+     cable inside the opening, not between the shells or under the screen's frame.
 
    Keep the battery's and the fan's wires out of the seam too. The button boards stay out at the rear.
 3. Press the shells together until the clips meet all round. If a gap stays, open and look for a cable:
@@ -194,19 +195,26 @@ This is a view from the front, with the lens towards you.
 
 ![The shells together, from the USB side](../photos/reassembly/9-shells.jpg)
 
-4. Check that a USB-C plug goes into its slot, and that the main screen and both button boards are
-   free at the rear.
-5. Fit the button boards and the rear part, around the screen.
+4. Check that a USB-C plug goes into its slot.
+
+![The rear, with the screen in its recess](../photos/reassembly/9-rear.jpg)
+
+5. At the rear, check that the main screen sits flat in its recess, with its cable free in the opening
+   on the right.
+6. Place the button boards over their openings, buttons outwards, `KEY1` (red wires) on the left and
+   `KEY2` (black wires) on the right. The notch at the top of each board fits the peg, with the tab
+   outwards (*inferred* from their shapes). Fold the wires in behind.
+7. Fit the rear part. The slots along the edge of the shells are probably for its clips (*inferred*).
 
 ![The front ring, beside the open shells](../photos/reassembly/9-ring.jpg)
 
-6. Put the blue ring back over the lens. The slots in the shells' front edge suggest that it is
+8. Put the blue ring back over the lens. The slots in the shells' front edge suggest that it is
    pushed on and turned (*inferred*).
 
 ## What the photos do not show
 
-- The rear part of the case: how the two button boards are held in it, how it fits on
-  the shells, and its screws.
+- The rear part of the case: how it fits on the shells, and its screws. The holes in the tabs of the
+  button boards may be for screws (*inferred*).
 - The screws that hold the two shells together, if any. The front corners of the shell have two
   holes that could take some (*inferred*).
 
