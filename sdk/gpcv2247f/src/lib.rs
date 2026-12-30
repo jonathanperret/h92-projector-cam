@@ -7,6 +7,8 @@
 #![cfg_attr(target_os = "none", no_std)]
 
 pub mod adc;
+#[cfg(target_os = "none")]
+pub mod bootrom;
 pub mod cache;
 pub mod clock;
 pub mod dac;
