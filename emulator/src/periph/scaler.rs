@@ -75,6 +75,8 @@ pub struct Scaler {
     wait: u64,
     /// The picture that comes from the image processor
     frame: Option<Frame>,
+    /// The last line of the image processor's pictures that went to the memory: the step, and the address
+    pub last_camera_line: Option<(u64, u32)>,
 }
 
 struct Frame {
@@ -99,6 +101,7 @@ impl Default for Scaler {
             paused: false,
             wait: 0,
             frame: None,
+            last_camera_line: None,
         }
     }
 }
@@ -383,6 +386,9 @@ impl Scaler {
         let (which, at) = self.buffers[k];
         let to = self.reg(addresses + 4 * which);
         if to != NOWHERE {
+            if self.frame.is_some() {
+                self.last_camera_line = Some((bus.step, to));
+            }
             for (o, d) in format.write_line(line, at) {
                 bus.poke(to.wrapping_add(o as u32), &d);
             }

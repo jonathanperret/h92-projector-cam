@@ -179,8 +179,10 @@ few.
    `--flash`: its settings, photos and patches stay.
 2. Rehearse from RAM, which writes nothing: `image.py rehearse` makes the first stage as an app for
    [run_app.py](../../tools/run_app.py), which starts the stock firmware from the flash. It shows
-   that the key input, the check and the start work on the camera. The stock firmware plays its
-   sound.
+   that the key input, the check and the start work on the camera. This first stage is built apart:
+   after its check it takes the sound out of the copy in RAM, so that the stock firmware is silent
+   until the camera is switched off, music included. The first stage for the flash changes nothing
+   in what it starts.
 3. Check the entry into the USB mode, and that `write_flash.py` finds no difference.
 
 [Tests](../tests/tests/boot.rs) run all of the table's cases but the last from the chip's reset:

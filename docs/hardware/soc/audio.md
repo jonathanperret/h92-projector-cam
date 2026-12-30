@@ -43,6 +43,22 @@ ran to the end on the camera, but **nobody has listened yet**):
 
 No pin changes for a sound (*run*), so the amplifier needs none.
 
+**To silence the stock firmware**, in a copy of its program in RAM (*run*; the volume and the last
+stage are for a sound that would come another way):
+
+| Place | Word | New | Effect |
+|---|---|---|---|
+| `0x65B0C` | `0xE59F0328` | `0xE3A00000` | The player of files, `0x65AF0`, returns 0 and plays nothing: keys, start, music. Nothing was sent for a photo and the voices of the alphabet either |
+| `0x65B10` | `0xEB000745` | `0xEA000021` | The same |
+| `0x19320` | `0xE3A01010` | `0xE3A01000` | Volume 0 at the set-up, instead of 16 |
+| `0x197DC` | `0xE1820000` | `0xE1A00002` | Volume 0 whatever is asked for: `0x197C8` is the only other writer (*read*) |
+| `0x19494` | `0xE52DE004` | `0xE1A0F00E` | No rise of bits 3:0 of `R_DAC_CHA_CTRL` at the set-up |
+| `0x19474` | `0x1381100F` | `0xE1A00000` | Nor for a sound |
+
+Two callers send samples from the memory to the output themselves, not through that player:
+`0x2137C` and `0x21F48` (*read*). Which sounds they are for is not known. My music, opened with
+these changes, shows its player and stays at 00:00 (*run*).
+
 **Example:** [tone](../examples.md#tone-a-sound).
 
 ## Microphone
