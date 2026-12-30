@@ -15,7 +15,8 @@
 //! needs clocks to change.
 //!
 //! Commands and transfers take no time, but for a command that nothing answers, see `UNANSWERED`, and the card's own
-//! start after its reset, if a test asks for it: `Sdc::wake_up`. The card is an SDHC
+//! start after its reset, if a test asks for it: `Sdc::wake_up`; and the command of a write, see `WRITE_COMMAND`. The card is
+//! an SDHC
 //! card: its answers follow the SD specification, for the commands that this firmware sends.
 use crate::log::Model;
 use std::collections::VecDeque;
@@ -31,6 +32,13 @@ const TRANSFER_OVER: u32 = 1 << 8;
 /// Card clocks until a command without an answer is over: the command's 48 bits, then the 64 clocks that the SD
 /// specification gives a card to begin its answer
 const UNANSWERED: u64 = 48 + 64;
+/// Card clocks from the command of a write until bit 2 of the status, "command over", comes. GUESS, both the time and
+/// that bit 0 reads 0 all along: the SD specification allows 160 clocks, but a driver of ours that went on when it saw
+/// either that 0 or bit 2 always wrote wrong blocks on the camera after a read, see `Sdc::give`, and here it needs up
+/// to 1000 CPU cycles until its DMA starts. The stock firmware takes some 2400 (run).
+const WRITE_COMMAND: u64 = 300;
+/// Bytes that the DMA moves at once, and that are lost but for the last word when it starts too early
+const BURST: usize = 32;
 
 pub const BLOCK: usize = 512;
 /// The largest card made up from an image that is cut short
@@ -211,6 +219,12 @@ pub struct Sdc {
     transfer: Transfer,
     /// CPU clock cycles until the command that has no answer is over
     wait: u64,
+    /// The same until the command of a write is over
+    asking: u64,
+    /// The last blocks moved were read
+    has_read: bool,
+    /// This write comes right after a read
+    turned: bool,
     /// The stock firmware read the status during that time
     polled: bool,
     /// CPU clock cycles after CMD0 during which the card answers ACMD41 with "not ready yet". The SD specification allows a
@@ -226,6 +240,12 @@ pub struct Sdc {
 impl Sdc {
     pub fn advance(&mut self, cycles: u64) {
         self.waking = self.waking.saturating_sub(cycles);
+        if self.asking > 0 {
+            self.asking = self.asking.saturating_sub(cycles);
+            if self.asking == 0 {
+                self.status |= COMMAND_OVER;
+            }
+        }
         if self.wait > 0 {
             self.wait = self.wait.saturating_sub(cycles);
             if self.wait == 0 {
@@ -323,8 +343,17 @@ impl Sdc {
         out
     }
 
-    /// Bytes to the card.
+    /// Bytes to the card, all that a DMA moves at once. If it starts before the command is over, and the card was read
+    /// before, the card gets 8 zero words, then the data from the eighth word on: all of the transfer is one word late,
+    /// the last word is missing, and there is no error. After another write nothing is wrong (all seen on the camera;
+    /// that the early start is the cause is inferred).
     pub fn give(&mut self, d: &[u8]) {
+        if self.turned && self.asking > 0 && d.len() > BURST {
+            self.turned = false;
+            let mut late = vec![0; BURST];
+            late.extend(&d[BURST - 4..d.len() - 4]);
+            return self.give(&late);
+        }
         if let (Transfer::Write(at), Some(card)) = (&mut self.transfer, &mut self.card) {
             card.write(*at, d);
             *at += d.len();
@@ -335,7 +364,7 @@ impl Sdc {
     fn run(&mut self, v: u32) {
         self.response.clear();
         self.transfer = Transfer::None;
-        self.wait = 0;
+        (self.wait, self.asking) = (0, 0);
         let (n, kind) = (v & 0x3f, v >> 12 & 7);
         match self.answer(n) {
             None if kind != 0 => {
@@ -343,6 +372,15 @@ impl Sdc {
                 return;
             }
             Some(words) if kind != 0 => self.response.extend(words),
+            _ => {}
+        }
+        match self.transfer {
+            Transfer::Read(_) => self.has_read = true,
+            Transfer::Write(_) => {
+                self.turned = std::mem::take(&mut self.has_read);
+                self.asking = WRITE_COMMAND * self.divisor();
+                return;
+            }
             _ => {}
         }
         self.status |= COMMAND_OVER;
@@ -442,6 +480,42 @@ mod tests {
     fn send(s: &mut Sdc, n: u32, arg: u32) {
         s.write(0xc, arg);
         s.write(8, 1 << 12 | 0x80 | n);
+    }
+
+    /// Two blocks are written after a read or a write, with the DMA so many card clocks after the command.
+    fn written(before: u32, clocks: u64) -> (Vec<u32>, Vec<u32>) {
+        let mut s = Sdc {
+            card: Some(Card::new(vec![0xff; 0x8_0000])),
+            ..Default::default()
+        };
+        send(&mut s, before, 9);
+        s.advance(10_000);
+        s.write(0x14, 0xffff);
+        send(&mut s, 25, 3);
+        s.advance(clocks * s.divisor());
+        let over = s.read(0x14).unwrap().0 & COMMAND_OVER != 0;
+        assert_eq!(over, clocks >= WRITE_COMMAND);
+        let words: Vec<u32> = (1..=256).collect();
+        let d: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+        s.give(&d);
+        let on_card = &s.card.unwrap().data[3 * BLOCK..5 * BLOCK];
+        let got = on_card
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| u32::from_le_bytes(*b));
+        (words, got.collect())
+    }
+    #[test]
+    fn early_data_after_a_read() {
+        for (before, clocks) in [(17, WRITE_COMMAND), (24, 0), (25, WRITE_COMMAND - 1)] {
+            let (sent, got) = written(before, clocks);
+            assert!(sent == got, "{before} {clocks}");
+        }
+        for before in [17, 18] {
+            let (sent, got) = written(before, WRITE_COMMAND - 1);
+            assert!(got[..8] == [0; 8] && got[8..] == sent[7..255], "{before}");
+        }
     }
 
     #[test]

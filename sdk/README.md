@@ -222,8 +222,8 @@ The drivers fit the usual crates: the screen is a `DrawTarget` of
 
 ## The memory card
 
-⚠️ **Writing to a card on the camera can damage the card's file system**, and files can be lost: seen
-once, the cause is not found yet. Until it is, use a card that holds nothing you want to keep.
+⚠️ **Programs built with an SDK older than commit `05d5df1` damage the card when they write to it**,
+and files can be lost. Build them again, and replace the apps on your card.
 
 ```rust
 let fs = h.card.mount()?;                         // call it again at any time: it notices another card

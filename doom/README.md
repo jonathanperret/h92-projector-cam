@@ -4,8 +4,8 @@ The first episode of DOOM on the camera and its projector: 320 x 240 pixels, up 
 second (the game's own pace), with sound effects and music. It is
 [GBADoom](https://github.com/doomhack/GBADoom) on the camera's [SDK for C](../sdk/h92-c).
 
-⚠️ **Saving a game to a card on the camera can damage the card's file system**, and files can be lost: seen
-once, the cause is not found yet. Until it is, use a card that holds nothing you want to keep.
+⚠️ **A build older than commit `05d5df1` damages the card when it saves a game**, and files can be
+lost. Build again, and replace the app on your card.
 
 ## To play
 

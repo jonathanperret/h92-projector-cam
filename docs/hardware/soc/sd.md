@@ -66,20 +66,29 @@ write `0x40` and wait until the bit falls, then `0x100C`, then clocks until bit 
 `0x2654D`. The stock firmware waits for the card to finish before its next command, not after the
 transfer.
 
-**A block written wrong** (*seen* once in a folder, after a program of ours had saved a file): the
-block on the card began with 8 zero words, then came word 7 of the data and all that follow it. So
-everything was one word late and the last word was missing. Eight words are one burst of the DMA.
-The program was told of no error. The file's data, written in the same way, and the block of the FAT
-before it were right. Which wait or which interrupt leads to it is
-[open](../open-questions.md#chip). Until that is known our driver
+**A write whose DMA starts too early** goes wrong without any error. *Seen* with an earlier driver
+of ours, one data wire, 36 MHz: every write that came right after a read put 8 zero words on the card
+first, then the data from word 7 on. So the whole transfer, over all its blocks, was one word late,
+and its last word was missing. Eight words are one burst of the DMA. Every write of one block that
+came after a write was right. Interrupts, 8000 a second, changed nothing.
 
-- waits for bit 2 before it starts the DMA, never only for bit 0 to be 0, and lets no interrupt come
-  between the command and the start of the DMA;
+That driver started the DMA as soon as bit 2 of the status was 1 **or bit 0 was 0**. Bit 0 can still
+be 0 just after the command, before the controller has begun it, so the DMA started before the
+command was over (*inferred*). The code did the same after a write; why only the turn from reading
+to writing suffers is not known. The stock firmware goes on in the same two cases, but starts its DMA
+some 2400 CPU cycles after the command, that driver after 340 to 1000 (*run*).
+
+Our driver now
+
+- waits for bit 2 itself, and lets no interrupt come between the command and the start of the DMA;
 - goes on 128 clocks of the card after bit 8: "room for data" does not say that the last two words,
   the check code and the card's answer to it (89 clocks) are over (*inferred*);
 - asks the card with command 13 until it is in its state 4 and ready for data.
 
-The file system reads back each block of its own that it writes, and writes it again if it is wrong.
+With these three together, 1334 writes of 1 to 1024 blocks and 20 files, twice, were right (*seen*).
+They were not tried one by one. The first is the likely cure: the others change nothing between a
+read of one block and the write after it (*inferred*). The file system also reads back each block of
+its own that it writes, and writes it again if it is wrong.
 
 **Without a card** the stock firmware looks for one every 1.5 s, and for 1.4 s of them repeats
 command 1, until 0.4 s and then 1 s are over (*read*, `0xCF1C`, `0xC5C8`; *run*). It polls the
@@ -88,5 +97,7 @@ status meanwhile, so the camera's processor is busy too (*inferred*).
 **In the emulator**: modelled, with an SDHC card; commands take no time, but for one that nothing
 answers: 48 clocks of the card for the command, and the 64 that the SD specification gives a card to
 begin its answer. The emulator lets that time pass without running the polling loop.
+The command of a write takes 300 clocks (a *guess*), with bit 0 at 0: data that the DMA gives
+before that, after a read, come to the card as described above.
 
 **Sources.** Stock firmware: `0x10FA4` to `0x11870`, `0xBB38` to `0xD54C`, pins `0x11D14`.

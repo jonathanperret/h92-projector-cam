@@ -5,8 +5,8 @@ games. It is [gpSP](https://github.com/libretro/gpsp) on the camera's [SDK for C
 
 **It has run in the [emulator](../emulator) only, not on a camera yet.**
 
-⚠️ **Saving a game to a card on the camera can damage the card's file system**, and files can be lost: seen
-once, the cause is not found yet. Until it is, use a card that holds nothing you want to keep.
+⚠️ **A build older than commit `05d5df1` damages the card when it saves a game**, and files can be
+lost. Build again, and replace the app on your card.
 
 ## To play
 
