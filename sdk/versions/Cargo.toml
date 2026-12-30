@@ -1,0 +1,21 @@
+[package]
+name = "versions"
+description = "How our firmware lies in the flash, the format of its updates, and the writing of a version"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+bench = false
+# Not with --all-targets, which builds for the camera; `cargo test --lib` on the computer runs them all the same
+test = false
+
+[features]
+# A flash for tests, which can lose its power; needs an allocator
+chip = []
+
+[dev-dependencies]
+versions = { path = ".", features = ["chip"] }
+
+[lints]
+workspace = true
