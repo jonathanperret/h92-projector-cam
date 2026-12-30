@@ -419,8 +419,9 @@ u32 arm_disect_imm_32bit(u32 imm, u32 *stores, u32 *rotations)
 
 /* Calls functions that might be far, via the function table at reg_base */
 #define generate_function_far_call(function_number)                           \
-  generate_load_memreg(ARMREG_LR, function_number + (u32)REG_USERDEF);        \
-  ARM_BLX(0, ARMREG_LR)                                                       \
+  /* Changed for the H92 port: ARMv4T has no BLX, so LR is set first */        \
+  ARM_MOV_REG_REG(0, ARMREG_LR, ARMREG_PC);                                   \
+  generate_load_memreg(ARMREG_PC, function_number + (u32)REG_USERDEF)         \
 
 /* The branch target is to be filled in later (thus a 0 for now) */
 
@@ -1482,23 +1483,24 @@ static void trace_instruction(u32 pc, u32 mode)
     ARM_ORR_REG_IMMSHIFT(0, reg_a2, reg_a2, ARMREG_LR, ARMSHIFT_ASR, 31);
 #endif
 
+/* Changed for the H92 port, in the three below: no BLX on ARMv4T */
 #define generate_load_call_byte(tblnum)                                       \
   mem_calc_region(0);                                                         \
   generate_add_imm(reg_a2, (STORE_TBL_OFF + 68*tblnum + 4) >> 2, 0);          \
-  ARM_LDR_REG_REG_SHIFT(0, reg_a2, reg_base, reg_a2, 0, 2);                   \
-  ARM_BLX(0, reg_a2);                                                         \
+  ARM_MOV_REG_REG(0, ARMREG_LR, ARMREG_PC);                                   \
+  ARM_LDR_REG_REG_SHIFT(0, ARMREG_PC, reg_base, reg_a2, 0, 2);                \
 
 #define generate_load_call_mbyte(tblnum, abits)                               \
   mem_calc_region(abits);                                                     \
   generate_add_imm(reg_a2, (STORE_TBL_OFF + 68*tblnum + 4) >> 2, 0);          \
-  ARM_LDR_REG_REG_SHIFT(0, reg_a2, reg_base, reg_a2, 0, 2);                   \
-  ARM_BLX(0, reg_a2);                                                         \
+  ARM_MOV_REG_REG(0, ARMREG_LR, ARMREG_PC);                                   \
+  ARM_LDR_REG_REG_SHIFT(0, ARMREG_PC, reg_base, reg_a2, 0, 2);                \
 
 #define generate_store_call(tblnum)                                           \
   mem_calc_region(0);                                                         \
   generate_add_imm(reg_a2, (STORE_TBL_OFF + 68*tblnum + 4) >> 2, 0);          \
-  ARM_LDR_REG_REG_SHIFT(0, reg_a2, reg_base, reg_a2, 0, 2);                   \
-  ARM_BLX(0, reg_a2);                                                         \
+  ARM_MOV_REG_REG(0, ARMREG_LR, ARMREG_PC);                                   \
+  ARM_LDR_REG_REG_SHIFT(0, ARMREG_PC, reg_base, reg_a2, 0, 2);                \
 
 
 #define generate_store_call_u8()        generate_store_call(0)
@@ -1518,9 +1520,14 @@ static void trace_instruction(u32 pc, u32 mode)
   write32(pc);                                                                \
   arm_generate_store_reg_pc_no_flags(reg_rv, rd)                              \
 
+/* Changed for the H92 port: a store of the base register with write-back
+   stores what it was before; the write-back has left that in reg_a1 */
 #define arm_access_memory_store(mem_type)                                     \
   cycle_count++;                                                              \
-  arm_generate_load_reg_pc(reg_a1, rd, 12);                                   \
+  if((rd != rn) || ((opcode & 0x1200000) == 0x1000000))                       \
+  {                                                                           \
+    arm_generate_load_reg_pc(reg_a1, rd, 12);                                 \
+  }                                                                           \
   generate_store_call_##mem_type();                                           \
   write32((pc + 4))                                                           \
 
@@ -1569,6 +1576,10 @@ static void trace_instruction(u32 pc, u32 mode)
 
 #define arm_access_memory_pre_wb(type, direction)                             \
   arm_access_memory_adjust_##type##_##direction(reg_a0);                      \
+  if(rd == rn)                                                                \
+  {                                                                           \
+    arm_generate_load_reg(reg_a1, rn);                                        \
+  }                                                                           \
   arm_generate_store_reg(reg_a0, rn)                                          \
 
 #define arm_access_memory_post(type, direction)                               \
@@ -1578,7 +1589,11 @@ static void trace_instruction(u32 pc, u32 mode)
     arm_generate_load_reg(reg_a0, rn);                                        \
   }                                                                           \
   arm_access_memory_adjust_##type##_##direction(_rn_dest);                    \
-  arm_complete_store_reg(_rn_dest, rn)                                        \
+  arm_complete_store_reg(_rn_dest, rn);                                       \
+  if(rd == rn)                                                                \
+  {                                                                           \
+    ARM_MOV_REG_REG(0, reg_a1, reg_a0);                                       \
+  }                                                                           \
 
 
 #define arm_data_trans_reg(adjust_op, direction)                              \
@@ -1623,8 +1638,24 @@ static void trace_instruction(u32 pc, u32 mode)
   write32(pc);                                                                \
   arm_generate_store_reg(reg_rv, i)                                           \
 
+/* Changed for the H92 port: the base register is stored as the write-back
+   makes it, unless it is the first of the list */
+#define arm_block_memory_moved_base()                                         \
+  if((i == rn) && (opcode & 0x200000) && (reg_list & ((1 << rn) - 1)))        \
+  {                                                                           \
+    if(opcode & 0x800000)                                                     \
+    {                                                                         \
+      generate_add_imm(reg_a1, (word_bit_count(reg_list) * 4), 0);            \
+    }                                                                         \
+    else                                                                      \
+    {                                                                         \
+      generate_sub_imm(reg_a1, (word_bit_count(reg_list) * 4), 0);            \
+    }                                                                         \
+  }                                                                           \
+
 #define arm_block_memory_store()                                              \
   arm_generate_load_reg_pc(reg_a1, i, 8);                                     \
+  arm_block_memory_moved_base();                                              \
   generate_store_call_u32_safe()                                              \
 
 /* (see arm_block_memory_s) */
@@ -1638,6 +1669,7 @@ static void trace_instruction(u32 pc, u32 mode)
 
 #define arm_block_memory_final_store(writeback_type)                          \
   arm_generate_load_reg_pc(reg_a1, i, 12);                                    \
+  arm_block_memory_moved_base();                                              \
   arm_block_memory_writeback_post_store(writeback_type);                      \
   generate_store_call_u32();                                                  \
   write32((pc + 4))                                                           \
@@ -1716,12 +1748,55 @@ static void trace_instruction(u32 pc, u32 mode)
   generate_block_body_store(arm_register_allocation, reg_list);               \
   generate_block_call_end()                                                   \
 
+/* Changed for the H92 port: a transfer with an empty list moves the PC alone,
+   and the base register as far as for all 16 */
+#define arm_block_memory_empty_load()                                         \
+  generate_load_call_u32();                                                   \
+  write32(pc);                                                                \
+  arm_generate_store_reg_pc_no_flags(reg_rv, 15)                              \
+
+#define arm_block_memory_empty_store()                                        \
+  generate_load_pc(reg_a1, (pc + 12));                                        \
+  generate_store_call_u32();                                                  \
+  write32((pc + 4))                                                           \
+
+#define arm_block_memory_empty(access_type)                                   \
+{                                                                             \
+  cycle_count++;                                                              \
+  arm_generate_load_reg(reg_a0, rn);                                          \
+  if(!(opcode & 0x800000))                                                    \
+  {                                                                           \
+    generate_sub_imm(reg_a0, 0x40, 0);                                        \
+  }                                                                           \
+  if(opcode & 0x200000)                                                       \
+  {                                                                           \
+    generate_mov(reg_a2, reg_a0);                                             \
+    if(opcode & 0x800000)                                                     \
+    {                                                                         \
+      generate_add_imm(reg_a2, 0x40, 0);                                      \
+    }                                                                         \
+    arm_generate_store_reg(reg_a2, rn);                                       \
+  }                                                                           \
+  if(((opcode >> 23) & 0x03) == 0 || ((opcode >> 23) & 0x03) == 3)            \
+  {                                                                           \
+    generate_add_imm(reg_a0, 4, 0);                                           \
+  }                                                                           \
+  ARM_BIC_REG_IMM(0, reg_a0, reg_a0, 0x03, 0);                                \
+  arm_block_memory_empty_##access_type();                                     \
+}                                                                             \
+
 #define arm_block_memory(access_type, offset_type, writeback_type, s_bit)     \
 {                                                                             \
   arm_decode_block_trans();                                                   \
   u32 offset = 0;                                                             \
   u32 i;                                                                      \
   u8 *block_skip;                                                             \
+                                                                              \
+  if(!reg_list)                                                               \
+  {                                                                           \
+    arm_block_memory_empty(access_type);                                      \
+    break;                                                                    \
+  }                                                                           \
                                                                               \
   arm_generate_load_reg(reg_s0, rn);                                          \
   arm_block_memory_offset_##offset_type();                                    \
@@ -2018,15 +2093,27 @@ static void trace_instruction(u32 pc, u32 mode)
   write32(pc);                                                                \
   thumb_generate_store_reg(reg_rv, i)                                         \
 
+/* Changed for the H92 port: a base register that is the first of the list is
+   stored as it was before the write-back, which is the address in reg_s0 */
+#define thumb_block_memory_stored_reg()                                       \
+  if(i == base_first)                                                         \
+  {                                                                           \
+    generate_mov(reg_a1, reg_s0);                                             \
+  }                                                                           \
+  else                                                                        \
+  {                                                                           \
+    thumb_generate_load_reg(reg_a1, i);                                       \
+  }                                                                           \
+
 #define thumb_block_memory_store()                                            \
-  thumb_generate_load_reg(reg_a1, i);                                         \
+  thumb_block_memory_stored_reg();                                            \
   generate_store_call_u32_safe()
 
 #define thumb_block_memory_final_load()                                       \
   thumb_block_memory_load()                                                   \
 
 #define thumb_block_memory_final_store()                                      \
-  thumb_generate_load_reg(reg_a1, i);                                         \
+  thumb_block_memory_stored_reg();                                            \
   generate_store_call_u32();                                                  \
   write32((pc + 2))                                                           \
 
@@ -2085,6 +2172,39 @@ static void trace_instruction(u32 pc, u32 mode)
   }                                                                           \
   generate_block_call_end()                                                   \
 
+#define thumb_block_memory_first_matters_load   0
+#define thumb_block_memory_first_matters_store  1
+
+/* Changed for the H92 port: see arm_block_memory_empty */
+#define thumb_block_memory_empty_load()                                       \
+  generate_load_call_u32();                                                   \
+  write32(pc);                                                                \
+  generate_indirect_branch_cycle_update(thumb)                                \
+
+#define thumb_block_memory_empty_store()                                      \
+  generate_load_pc(reg_a1, (pc + 6));                                         \
+  generate_store_call_u32();                                                  \
+  write32((pc + 2))                                                           \
+
+#define thumb_block_memory_empty(access_type, base_reg)                       \
+{                                                                             \
+  cycle_count++;                                                              \
+  thumb_generate_load_reg(reg_a0, base_reg);                                  \
+  if((opcode >> 8) == 0xB4)                                                   \
+  {                                                                           \
+    generate_sub_imm(reg_a0, 0x40, 0);                                        \
+    thumb_generate_store_reg(reg_a0, base_reg);                               \
+  }                                                                           \
+  else                                                                        \
+  {                                                                           \
+    generate_mov(reg_a2, reg_a0);                                             \
+    generate_add_imm(reg_a2, 0x40, 0);                                        \
+    thumb_generate_store_reg(reg_a2, base_reg);                               \
+  }                                                                           \
+  ARM_BIC_REG_IMM(0, reg_a0, reg_a0, 0x03, 0);                                \
+  thumb_block_memory_empty_##access_type();                                   \
+}                                                                             \
+
 #define thumb_block_memory(access_type, pre_op, post_op, base_reg)            \
 {                                                                             \
   thumb_decode_rlist();                                                       \
@@ -2092,13 +2212,22 @@ static void trace_instruction(u32 pc, u32 mode)
   u32 offset = 0;                                                             \
   u32 block_words = bit_count[reg_list] +                                     \
    thumb_block_memory_extra_words_##post_op;                                  \
+  u32 base_first =                                                            \
+   (thumb_block_memory_first_matters_##access_type &&                         \
+    ((reg_list & ((2 << base_reg) - 1)) == (1u << base_reg))) ? base_reg : 16;\
   u8 *block_skip;                                                             \
+                                                                              \
+  if(!block_words)                                                            \
+  {                                                                           \
+    thumb_block_memory_empty(access_type, base_reg);                          \
+    break;                                                                    \
+  }                                                                           \
                                                                               \
   thumb_generate_load_reg(reg_s0, base_reg);                                  \
   thumb_block_address_preadjust_##pre_op();                                   \
   thumb_block_address_postadjust_##post_op(base_reg);                         \
   ARM_BIC_REG_IMM(0, reg_s0, reg_s0, 0x03, 0);                                \
-  if(block_words >= 2)                                                        \
+  if((block_words >= 2) && (base_first == 16))                                \
   {                                                                           \
     cycle_count += bit_count[reg_list];                                       \
     generate_mov(reg_a0, reg_s0);                                             \
@@ -2254,8 +2383,7 @@ void init_emitter(bool must_swap) {
   rom_cache_watermark = INITIAL_ROM_WATERMARK;
   u8 *translation_ptr = (u8*)&rom_translation_cache[0];
 
-  // Generate ARMv5+ division code, uses a mix of libgcc and some open bioses.
-  // This is meant for ARMv5 or higher, uses CLZ
+  // Generate division code, uses a mix of libgcc and some open bioses.
 
   // Invert operands for SWI 7 (divarm)
   divarm7 = translation_ptr;
@@ -2276,11 +2404,15 @@ void init_emitter(bool must_swap) {
   ARM_RSB_REG_IMM_COND(0, reg_x0, reg_x0, 0, 0, ARMCOND_MI);
 
   // Calculates the number of iterations to division, and jumps to unrolled code
-  ARM_CLZ(0, reg_a0, reg_x0);
-  ARM_CLZ(0, reg_a1, reg_x1);
-  ARM_SUBS_REG_REG(0, reg_a0, reg_a1, reg_a0);          // Align and check if a<b
-  ARM_RSB_REG_IMM(0, reg_a0, reg_a0, 31, 0);
-  ARM_MOV_REG_IMM_COND(0, reg_a0, 32, 0, ARMCOND_MI);   // Cap to 32 (skip division)
+  // Changed for the H92 port: ARMv4T has no CLZ. Finds the largest shift for
+  // which the divisor is not above the dividend, bit by bit; a0 = 31 - shift
+  ARM_MOV_REG_REG(0, reg_a1, reg_x0);
+  ARM_MOV_REG_IMM(0, reg_a0, 31, 0);
+  for (i = 16; i; i >>= 1) {
+    ARM_CMP_REG_IMMSHIFT(0, reg_x1, reg_a1, ARMSHIFT_LSR, i);
+    ARM_SUB_REG_IMM_COND(0, reg_a0, reg_a0, i, 0, ARMCOND_LS);
+    ARM_MOV_REG_IMMSHIFT_COND(0, reg_a1, reg_a1, ARMSHIFT_LSR, i, ARMCOND_LS);
+  }
   ARM_ADD_REG_IMMSHIFT(0, reg_a0, reg_a0, reg_a0, ARMSHIFT_LSL, 1);
   ARM_MOV_REG_IMM(0, reg_a1, 0, 0);
   ARM_ADD_REG_IMMSHIFT(0, ARMREG_PC, ARMREG_PC, reg_a0, ARMSHIFT_LSL, 2);

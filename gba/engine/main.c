@@ -18,6 +18,9 @@
  */
 
 #include "common.h"
+#ifdef H92
+void plat_poll(void);
+#endif
 #include <ctype.h>
 
 timer_type timer[4];
@@ -195,6 +198,13 @@ u32 function_cc update_gba(int remaining_cycles)
         video_count += 960;
         dispstat &= ~0x02;
         vcount++;
+
+#ifdef H92
+        /* Changed for the H92 port: the camera's keys want a look every few
+         * milliseconds, that is four times a picture */
+        if (vcount % 57 == 0)
+          plat_poll();
+#endif
 
         if(vcount == 160)
         {

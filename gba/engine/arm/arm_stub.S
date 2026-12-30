@@ -1333,9 +1333,8 @@ defsymbl(ibtc_table)
 @ platform-speficic mechanisms.
 #if !defined(MMAP_JIT_CACHE) && !defined(VITA) && !defined(_3DS)
 
-@ Make this section executable!
-.text
-.section .jit,"awx",%nobits
+@ Changed for the H92 port: all memory can be executed, so these go with the variables
+.bss
 .align 4
 defsymbl(rom_translation_cache)
   .space ROM_TRANSLATION_CACHE_SIZE

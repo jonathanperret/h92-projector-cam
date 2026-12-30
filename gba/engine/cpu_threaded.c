@@ -296,9 +296,8 @@ static u32 block_words[16];
     ctr_flush_invalidate_cache();
   }
 #elif defined(ARM_ARCH) || defined(ARM64_ARCH)
-  void platform_cache_sync(void *baseaddr, void *endptr) {
-    __clear_cache(baseaddr, endptr);
-  }
+  /* Changed for the H92 port: code and data share one cache, so there is nothing to do */
+  void platform_cache_sync(void *baseaddr, void *endptr) {}
 #elif defined(MIPS_ARCH)
   void platform_cache_sync(void *baseaddr, void *endptr) {
     __builtin___clear_cache(baseaddr, endptr);
@@ -2845,7 +2844,6 @@ u8 function_cc *block_lookup_address_arm(u32 pc)
   jit_exec_enable();
 
   printf("bad jump %x (%x)\n", pc, reg[REG_PC]);
-  fflush(stdout);
   return NULL;
 }
 
@@ -2864,7 +2862,6 @@ u8 function_cc *block_lookup_address_thumb(u32 pc)
   }
   jit_exec_enable();
   printf("bad jump %x (%x)\n", pc, reg[REG_PC]);
-  fflush(stdout);
   return NULL;
 }
 

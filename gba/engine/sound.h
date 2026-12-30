@@ -20,7 +20,9 @@
 #ifndef SOUND_H
 #define SOUND_H
 
-#define BUFFER_SIZE        (1 << 16)
+/* Changed for the H92 port: the sound is taken after each picture, some 550
+ * values; it was 1 << 16, 256 KiB */
+#define BUFFER_SIZE        (1 << 13)
 #define BUFFER_SIZE_MASK   (BUFFER_SIZE - 1)
 
 /* Runtime output rate, restricted to powers of two so that all fixed point

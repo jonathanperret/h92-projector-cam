@@ -325,6 +325,7 @@ extern u32 flash_bank_cnt;
 extern u32 eeprom_size;
 
 extern u8 gamepak_backup[1024 * 128];
+extern u32 gamepak_backup_changes;
 
 // Page sticky bit routines
 extern u32 gamepak_sticky_bit[1024/32];

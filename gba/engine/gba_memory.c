@@ -368,6 +368,7 @@ u8 bios_rom[1024 * 32];
 
 // Up to 128kb, store SRAM, flash ROM, or EEPROM here.
 u8 gamepak_backup[1024 * 128];
+u32 gamepak_backup_changes;   /* Changed for the H92 port: counts, so that the port knows when to save */
 
 u32 dma_bus_val;
 dma_transfer_type dma[4];
@@ -383,8 +384,8 @@ u32 gamepak_file_blocks;    /* Physical payload size in 32KB blocks */
 bool gamepak_mirror_1m;     /* 1MiB Classic NES/Famicom Mini mirror mode */
 bool gamepak_mini_materialized;
 bool gamepak_header_nonstandard;
-// We allocate in 1MB chunks.
-const unsigned gamepak_buffer_blocksize = 1024*1024;
+// Changed for the H92 port: one block, as large as the memory allows, a multiple of 32 KiB.
+unsigned gamepak_buffer_blocksize;
 
 // LRU queue with the loaded blocks and what they map to
 struct {
@@ -595,6 +596,7 @@ void function_cc write_eeprom(u32 unused_address, u32 value)
     case EEPROM_WRITE_MODE:
       gamepak_backup[eeprom_address + (eeprom_counter / 8)] |=
        (value & 0x01) << (7 - (eeprom_counter % 8));
+      gamepak_backup_changes++;
       eeprom_counter++;
       if(eeprom_counter == 64)
       {
@@ -1387,6 +1389,7 @@ void function_cc write_backup(u32 address, u32 value)
           if(flash_mode == FLASH_ERASE_MODE)
           {
             memset(gamepak_backup, 0xFF, 1024 * 128);
+            gamepak_backup_changes++;
             flash_mode = FLASH_BASE_MODE;
           }
           break;
@@ -1397,7 +1400,10 @@ void function_cc write_backup(u32 address, u32 value)
       flash_command_position = 0;
     }
     if(backup_type == BACKUP_SRAM)
+    {
       gamepak_backup[0x5555] = value;
+      gamepak_backup_changes++;
+    }
   }
   else
 
@@ -1412,6 +1418,7 @@ void function_cc write_backup(u32 address, u32 value)
       // Erase sector
       u32 fulladdr = (address & 0xF000) + 64*1024*flash_bank_num;
       memset(&gamepak_backup[fulladdr], 0xFF, 1024 * 4);
+      gamepak_backup_changes++;
       flash_mode = FLASH_BASE_MODE;
       flash_command_position = 0;
     }
@@ -1431,6 +1438,7 @@ void function_cc write_backup(u32 address, u32 value)
       // Write value to flash ROM
       u32 fulladdr = address + 64*1024*flash_bank_num;
       gamepak_backup[fulladdr] = value;
+      gamepak_backup_changes++;
       flash_mode = FLASH_BASE_MODE;
     }
     else
@@ -1439,6 +1447,7 @@ void function_cc write_backup(u32 address, u32 value)
     {
       // Write value to SRAM
       gamepak_backup[address] = value;
+      gamepak_backup_changes++;
     }
   }
 }
@@ -2687,8 +2696,8 @@ u8 *load_gamepak_page(u32 physical_index)
     return memory_map_read[(0x8000000 / (32 * 1024)) + physical_index];
 
   u32 entry = evict_gamepak_page();
-  u32 block_idx = entry / 32;
-  u32 block_off = entry % 32;
+  u32 block_idx = 0;
+  u32 block_off = entry;
   u8 *swap_location = &gamepak_buffers[block_idx][32 * 1024 * block_off];
 
   // Fill in the entry
@@ -2718,15 +2727,10 @@ u8 *load_gamepak_page(u32 physical_index)
 void init_gamepak_buffer(void)
 {
   unsigned i;
-  // Try to allocate up to 32 blocks of 1MB each
-  gamepak_buffer_count = 0;
-  while (gamepak_buffer_count < ROM_BUFFER_SIZE)
-  {
-    void *ptr = malloc(gamepak_buffer_blocksize);
-    if (!ptr)
-      break;
-    gamepak_buffers[gamepak_buffer_count++] = (u8*)ptr;
-  }
+  // Changed for the H92 port: the port says how large the only block is
+  extern u8 *plat_rom_buffer(unsigned *size);
+  gamepak_buffers[0] = plat_rom_buffer(&gamepak_buffer_blocksize);
+  gamepak_buffer_count = gamepak_buffers[0] != NULL;
 
   // Initialize the memory map structure
   for (i = 0; i < 1024; i++)
@@ -2736,7 +2740,7 @@ void init_gamepak_buffer(void)
   }
 
   gamepak_lru_head = 0;
-  gamepak_lru_tail = 32 * gamepak_buffer_count - 1;
+  gamepak_lru_tail = gamepak_buffer_blocksize / (32 * 1024) - 1;
 }
 
 bool gamepak_must_swap(void)
@@ -3163,9 +3167,9 @@ static s32 load_gamepak_raw(const char *name)
         if (read_len < gamepak_buffer_blocksize)
           memset(gamepak_buffers[i] + read_len, 0xFF, gamepak_buffer_blocksize - read_len);
       }
-      for (j = 0; j < 32 && i*32 + j < gamepak_file_blocks; j++)
+      for (j = 0; j < gamepak_buffer_blocksize / (32 * 1024) && j < gamepak_file_blocks; j++)
       {
-        u32 phyn = i*32 + j;
+        u32 phyn = j;
         u8* blkptr = &gamepak_buffers[i][32 * 1024 * j];
         u32 entry = evict_gamepak_page();
         gamepak_blk_queue[entry].phy_rom = phyn;
@@ -3189,7 +3193,7 @@ static bool rom_has_signature(const u8 *rom, u32 rom_size, const char *sig)
 
   for (i = 0; i + sig_len <= rom_size; i++)
   {
-    if (memcmp(&rom[i], sig, sig_len) == 0)
+    if (rom[i] == (u8)sig[0] && memcmp(&rom[i], sig, sig_len) == 0)
       return true;
   }
 
