@@ -21,7 +21,7 @@ switch hides them is unlikely (*inferred*).
 | Offset | Name | Meaning | Known |
 |---|---|---|---|
 | 0x188 | `R_PPU_IRQ_EN` | Enables the interrupts, one bit for each. Bit 19: end of frame, raised when the whole frame has been sent to the panel | *read* |
-| 0x18C | `R_PPU_IRQ_STATUS` | Interrupt flags, at the same bits; write 1 to a flag to clear it. **Bit 19: end of frame** | *read*, bit 19 *seen* |
+| 0x18C | `R_PPU_IRQ_STATUS` | Interrupt flags, at the same bits; write 1 to a flag to clear it. Bit 19: end of frame | *read*, bit 19 *seen* |
 | 0x1E0 | `R_TV_FBI_ADDR` | Address of the frame buffer. The *Generalplus SDK* gives this register to the TV output, and `R_TFT_FBI_ADDR`, +0x33C, to the TFT controller; here it serves the TFT controller | *seen* |
 | 0x1FC | `R_PPU_ENABLE` | Enables the controller. The stock firmware has `0x1000080` here; with 0 the controller sends zeros in place of the pixels (*seen*). Which bit matters is not known | *Generalplus SDK*; 0 and that value *seen* |
 | 0x2C0 | `R_TFT2_CTRL` | Control. Bit 0: write 1 to start a transfer; **it reads 0 again at once, not at the end of the frame** (*seen*). Bits 3:1: clock speed. Bits 7:4: mode, in the next table. Bits 8 and 9: polarity of the sync signals (*Generalplus SDK*) | bit 0 *seen*; the rest *read* |
