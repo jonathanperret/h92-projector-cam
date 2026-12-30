@@ -1,11 +1,8 @@
-# Runs the SDK's example apps in the emulator, on the computer. Apart from the SDK's workspace, whose crates are for the
-# camera's processor.
-[workspace]
-
 [package]
-name = "sdk-tests"
+name = "h92-app-tests"
 version = "0.1.0"
 edition = "2021"
+description = "Runs the example apps in the emulator"
 publish = false
 
 [dependencies]
@@ -14,9 +11,8 @@ h92emu = { path = "../../emulator" }
 [lints.clippy]
 all = "deny"
 
-# The tests run whole apps: an unoptimised interpreter makes them slow.
+# Unoptimised, the emulator is too slow.
 [profile.test]
 opt-level = 2
 
-[profile.dev]
-opt-level = 2
+[workspace]

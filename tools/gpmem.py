@@ -25,6 +25,12 @@ class Cam:
                 return data
             data+=r
         raise OSError('no status')
+    def data(s,cdb,n):
+        """For a command that the camera may not survive: its data only, one packet. If it goes on, `status` reads the rest."""
+        s.tag+=1
+        s.c.out.write(struct.pack('<4sIIBBB',b'USBC',s.tag,n,0x80,0,16)+cdb)
+        return s.c.inp.read(512)
+    def status(s): return s.c.inp.read(512)
     def sense(s): return s.xfer(b'\x03\x00\x00\x00\x12\x00',18)
     def word(s,a):
         d=s.xfer(b'\xfd\x28'+struct.pack('>I',a).ljust(12,b'\0')+b'GP',4)

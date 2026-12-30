@@ -1,10 +1,11 @@
 //! Apps that work on pictures.
-use sdk_tests::{close, run, start};
+use h92_app_tests::{close, App};
 
 #[test]
 fn a_picture_in_rows_is_turned_for_the_screen() {
-    let mut m = start("rows");
-    run(&mut m, 2.0);
+    let mut app = App::cold("rows");
+    app.run(2.0);
+    let m = app.m;
     assert!(m.serial().contains("same picture: true"), "{}", m.serial());
     assert_eq!(m.bus.refused, None);
     for (x, y, colour) in [
