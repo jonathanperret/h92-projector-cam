@@ -1,21 +1,38 @@
-@ Parts of the cache that the stock firmware never uses, each under its own argument: write back, the flash through the cache, the lockdown
-@ command. Each ran three times on the camera, which went on working.
-@ Argument 0, write back (bit 2 of R_CACHE_CTRL), on two lines, A in the cache and B not, that hold 1; between the two changes of the mode
-@   the program writes nothing but these. Values: R_CACHE_CTRL in the mode, 7 expected; A in the memory after a write of 2: 1 it stayed in the
-@   cache, 2 it did not; A in the memory after the command 2 on its range: 2 the command writes the line back; B in the memory after a write
-@   of 2: 1 a write that misses brings the line in, 2 it goes to the memory; A read after a write of 3 and the command 1 alone: 2 the write
-@   is lost; R_CACHE_CTRL at the end in bits 7:0, 3 expected, and B in the memory then, 2 expected, in bits 15:8.
-@ Argument 1, the flash at 0x30000000: cycles of a read of a word, a multiple of 2; of the same again, much less if it is cached; of the next
-@   word; of 16 reads, each of a new line; the four tags of the set: how many are that line, valid; of its 4 words, those equal to 0xB0000000's.
-@ Argument 2, lockdown, on way 0 of a set: the tag after the command, 0xC0000 + page if locked; 1 if the line is still there after ten
-@   others of its set were read, twice each; what unlocks it: 1 the command 1 on its range, 2 on the line, 3 on the way, 4 the stock firmware's
-@   start of the cache (0x18158), 5 nothing did; the tag then; the ways of the set that four lines fill after that, 4 expected; the first of
-@   these lines, 2 expected: it is what the memory holds.
-@ The camera gives 7 1 2 2 2 0x203; 466 560 12 13870 1 4; 0xC07F1 1 1 0x7FE 4 2.
-@ Result: 1 when done, 2 when R_CACHE_CTRL is not 3 at the end or the line is still locked, 0 when timer F is in use, 0x10 unknown argument,
-@ 0x11 the cache is not as the stock firmware sets it (R_CACHE_CTRL = 3, R_CACHE_CFG = 0), 0x12 the flash is in use; then the values.
-@ Uses a line in each of 12 pages from 0xC400 below the program's page, in the free part of the heap that tools/run_ram.py checks, and puts
-@ them back.
+@ Parts of the cache that the stock firmware never uses: write back, the flash through the cache,
+@ the lockdown command. The argument, 0 to 2, selects which. Each ran three times on the camera,
+@ which went on working.
+@ Results: first the status: 1 done, 2 R_CACHE_CTRL is not 3 at the end or the line is still locked,
+@ 0 timer F is in use, 0x10 unknown argument, 0x11 the cache is not as the stock firmware sets it
+@ (R_CACHE_CTRL = 3, R_CACHE_CFG = 0), 0x12 the flash is in use. Then six numbers:
+@
+@ - Argument 0: does write back (bit 2 of R_CACHE_CTRL) work? On two lines that hold 1 in the
+@   memory: A is in the cache, B is not. Between the two changes of the mode the program writes
+@   nothing but these. The camera gives 7 1 2 2 2 0x203.
+@   1. R_CACHE_CTRL in the mode: 7 expected.
+@   2. A in the memory after a write of 2: 1, the write stayed in the cache; 2, it did not.
+@   3. A in the memory after the command 2 on its range: 2, the command writes the line back.
+@   4. B in the memory after a write of 2: 1, a write that misses brings the line in; 2, it goes to
+@      the memory.
+@   5. A read after a write of 3 and the command 1 alone: 2, the write is lost.
+@   6. At the end, R_CACHE_CTRL in bits 7:0, 3 expected, and B in the memory in 15:8, 2 expected.
+@ - Argument 1: is the flash at 0x30000000 cached, and what does a read cost? In CPU cycles,
+@   multiples of 2. The camera gives 466 560 12 13870 1 4.
+@   1. A read of a word. 2. The same word again: much less if it is cached. 3. The next word.
+@   4. 16 reads, each of a new line.
+@   5. Of the four tags of the set, those that are that line, valid.
+@   6. Of its 4 words, those equal to the ones at 0xB0000000.
+@ - Argument 2: what does the lockdown command do, on way 0 of a set, and what undoes it? The camera
+@   gives 0xC07F1 1 1 0x7FE 4 2.
+@   1. The tag after the command: 0xC0000 + page if the line is locked.
+@   2. 1 if the line is still there after ten others of its set were read, twice each.
+@   3. What unlocks it, tried in this order: 1 the command 1 on its range, 2 on the line, 3 on the
+@      way, 4 the stock firmware's start of the cache (0x18158), 5 nothing did.
+@   4. The tag then.
+@   5. The ways of the set that four lines fill after that: 4 expected.
+@   6. The first of these lines: 2 expected, which is what the memory holds.
+@
+@ Uses a line in each of 12 pages from 0xC400 below the program's page, in the free part of the heap
+@ that tools/run_ram.py checks, and puts them back.
         .include "example.inc"
         .equ    R_CACHE_CTRL, 0xff000000
         .equ    CFG, 0x04

@@ -1,22 +1,45 @@
-@ Which way does a line fill replace? What cache.s leaves open, on the same 16 sets.
-@ In each set, lines A, B, C, D are read with the cache invalidated before. Result of arguments 0 to 2: of 16 sets, those where A, B, C, D
-@   are still there at the end, asked in this order.
-@ Argument 0: A is read again, C invalidated by its address, then E is read. 16 16 0 16 an invalid way is filled first; 16 0 0 16 the way
-@   after the last used one, valid or not.
-@ Argument 1: A is written, then E is read. 16 0 16 16 a write that hits is a use of the way; 0 0 0 0 it is not.
-@ Argument 2: A is read again, then E and F. 16 0 0 16 a line fill is a use of the way; 16 0 16 16 only a hit is.
-@ Argument 3: of 8 lines, those that come into the cache when the last instruction of the line before, a return, is run; the same when the
-@   return is the first instruction of the line before. 8 0: the CPU's fetches of the two instructions ahead bring lines in.
-@ The camera gives 16 16 0 16; 16 0 16 16; 16 0 16 16; 8 0.
-@ Argument 4: is the line fill of a fetch a use of the way? As argument 2 on 8 of the sets, but E is brought in by running a return at +0x8
-@   of the line before it: one word of E is fetched, and no more. Of 8 sets, those where A, B, C, D are still there: 8 0 0 8 it is a use,
-@   8 0 8 8 it is not. The fifth value: the sets where E is there when F is not read; if it is not 8, E did not come in, and the first four
-@   say nothing.
-@ Argument 5: the same with the return at +0xC: two words of E are fetched, and the second hits. 8 0 0 8 8 if a fetch that hits is a use,
-@   whatever argument 4 gives. The emulator lets the CPU fetch only one of the two.
-@ The camera gives 8 0 8 8 8 for argument 4 and 8 0 0 8 8 for argument 5.
-@ Result: 1 when done, 0x10 unknown argument, 0x11 the cache is not as the stock firmware sets it (R_CACHE_CTRL = 3); then the values.
-@ Uses 6 x 256 bytes from 0x5400 below the program's page, in the free part of the heap that tools/run_ram.py checks, and puts them back.
+@ Which way does a line fill replace? Answers what cache.s leaves open, on the same 16 sets. The
+@ argument, 0 to 5, selects one of six tests. Each works on lines A, B, C, D, E and F of the same
+@ set, 0x1000 bytes apart, and does the same in several sets. The set has four ways: once A, B, C
+@ and D are read, it is full, and E can come in only by replacing one of them.
+@
+@ Results: first the status: 1 done, 0x10 unknown argument, 0x11 the cache is not as the stock
+@ firmware sets it (R_CACHE_CTRL = 3). Then, for arguments 0, 1, 2, 4 and 5, four numbers: in how
+@ many of the sets A was still in the cache at the end, in how many B, C, D. All sets behave alike,
+@ so each is 0, the line was replaced, or the number of sets. "The way after the last used one" is
+@ the rule that cache.s found.
+@
+@ - Argument 0: is an invalid way filled first? Reads A, B, C, D, then A again, so that B is in the
+@   way after the last used one; invalidates C; reads E. Of 16 sets:
+@   16 16 0 16: E took the free way of C, and B stayed: yes. This is what the camera gives.
+@   16 0 0 16: E replaced B although C's way was free: no.
+@ - Argument 1: is a write that hits a use of the way? Reads A, B, C, D, writes A, reads E. Of 16
+@   sets:
+@   16 0 16 16: E replaced B, the line after A: yes. This is what the camera gives.
+@   0 as the first number: E replaced A, the line after D, which was read last: no.
+@ - Argument 2: is a line fill a use of the way? Reads A, B, C, D, A again, then E, which replaces
+@   B, then F. Of 16 sets:
+@   16 0 0 16: F replaced C, the line after E: yes.
+@   16 0 16 16: F replaced E, as if only A had been used: no. This is what the camera gives.
+@ - Argument 3: do the CPU's fetches of the two instructions ahead bring lines in? Runs a return,
+@   the only instruction executed in its line, then looks whether the next line is in the cache. Two
+@   numbers, each of 8 lines: with the return as the last word of its line, and as the first.
+@   8 0: yes; two words after the first one are still in the same line. This is what the camera
+@     gives.
+@   0 0: no.
+@ - Argument 4: is the line fill of a fetch a use of the way? As argument 2, on 8 sets, but E is
+@   brought in by running a return at +0x8 of the line before it: the CPU then fetches one word of
+@   E.
+@   8 0 0 8: yes. 8 0 8 8: no. This is what the camera gives. A fifth number: the sets where E is in
+@   the cache when F is not read. It must be 8; if not, E did not come in, and the first four say
+@   nothing. The camera gives 8.
+@ - Argument 5: the same with the return at +0xC: the CPU fetches two words of E, and the second
+@   hits.
+@   8 0 0 8: a fetch that hits is a use, whatever argument 4 gives. This is what the camera gives,
+@   with 8 as the fifth number. The emulator lets the CPU fetch only one of the two.
+@
+@ Uses 6 x 256 bytes from 0x5400 below the program's page, in the free part of the heap that
+@ tools/run_ram.py checks, and puts them back.
         .include "example.inc"
         .equ    R_CACHE_CTRL, 0xff000000
         .equ    DRAIN_WRITE_BUFFER, 0x10
@@ -112,23 +135,23 @@ ways:   mov     r2, #1
         mov     r7, #0
 1:      add     r0, r4, r7
         ldr     r1, [r0]                        @ A
-        ldr     r1, [r0, r12]!
-        ldr     r1, [r0, r12]!
-        mov     r3, r0
+        ldr     r1, [r0, r12]!                  @ B
+        ldr     r1, [r0, r12]!                  @ C
+        mov     r3, r0                          @ its address
         ldr     r1, [r0, r12]!                  @ D
-        cmp     r6, #1
-        ldrne   r1, [r4, r7]                    @ A
+        cmp     r6, #1                          @ the argument
+        ldrne   r1, [r4, r7]                    @ 0 and 2: read A again
         moveq   r1, #1
-        streq   r1, [r4, r7]
-        bhs     2f
+        streq   r1, [r4, r7]                    @ 1: write A
+        bhs     2f                              @ 1 and 2: C stays valid
         mov     r1, #16
         str     r1, [r10, #INVALID_RANGE_SIZE]
         orr     r1, r3, #GO
         orr     r1, r1, #1
-        str     r1, [r10, #INVALID_RANGE_ADDR]  @ C
+        str     r1, [r10, #INVALID_RANGE_ADDR]  @ 0: invalidate C
 2:      ldr     r1, [r0, r12]!                  @ E
         cmp     r6, #2
-        ldreq   r1, [r0, r12]                   @ F
+        ldreq   r1, [r0, r12]                   @ 2: F
         add     r7, r7, #16
         cmp     r7, #SETS * 16
         blo     1b

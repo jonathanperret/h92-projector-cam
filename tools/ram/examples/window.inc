@@ -86,13 +86,13 @@ busy:   mov     r0, #0x12
         .macro  timed_pair
         start
         ldr     r0, [r4, #UPCOUNT]
-        ldr     r1, [r7]
-        ldr     r1, [r4, #UPCOUNT]
-1:      subs    r12, r12, #1
+        ldr     r1, [r7]                @ the first read
+        ldr     r1, [r4, #UPCOUNT]      @ its end
+1:      subs    r12, r12, #1            @ the wait, 4 cycles per iteration
         bpl     1b
-        ldr     r2, [r4, #UPCOUNT]
-        ldr     r3, [r9]
-        ldr     r3, [r4, #UPCOUNT]
+        ldr     r2, [r4, #UPCOUNT]      @ the end of the wait
+        ldr     r3, [r9]                @ the second read
+        ldr     r3, [r4, #UPCOUNT]      @ its end
         sub     r3, r3, r2
         sub     r2, r2, r1
         sub     r0, r1, r0

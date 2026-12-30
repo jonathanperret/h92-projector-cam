@@ -1,17 +1,31 @@
-@ What an access to memory costs: 64 times the same one, in a loop that runs from the cache.
-@ Argument, and what the loop does each time: 0 nothing more; 1 a read that the cache has; 2 a read of a line that it has not; 3 a read
-@ through 0xA0000000; 4 a write to a line that it has; 5 a write to a line that it has not; 6 a write through 0xA0000000; 7 a read of the
-@ internal RAM; 8 a read of R_CACHE_CTRL; 9 a read of a peripheral, R_TIMERF_PRELOAD; 10 a multiplication by 0x12345678.
-@ Argument 11: a write to the internal RAM, 0xF8000400, of the word that it holds; 12 a write to a peripheral, R_TIMERG_PRELOAD, of its own
-@ value, with timer G stopped; 13 a write to R_CACHE_CFG of its own value; 14 a read of R_SYSTEM_PLLEN; 15 a read of the flash through
-@ 0xB0000000, 16 bytes further each time, with CTRL of the flash controller as third value; other orders take less, see readahead.s.
-@ Argument 16: 64 instructions without effect, run from the internal RAM; the third value: the same from the cache. A fetch from the
-@ internal RAM takes 1 + (second - third) / 67 cycles: 64, the return, and the two after it. First and second 0: the internal RAM did not keep the code, and nothing was run.
-@ Argument 0x100 + n, n up to 64: n writes with nothing between, each to a new line, then some 200 cycles without any. While the write buffer
-@ takes them, one more costs 2 cycles; from the n on where it costs more, the buffer is full. 0x200 + n: the same through 0xA0000000.
-@ Result: 1 when done, 0 when timer F is in use, 0x12 when timer G or the flash is, 0x10 unknown argument, 0x11 the cache is not as the stock firmware sets it
-@ (R_CACHE_CTRL = 3); CPU cycles of the whole loop, a multiple of 2; the same a second time, with what the first one left in the cache.
-@ Up to 15, subtract argument 0 and divide by 64. The camera's values are in docs/hardware/soc/clocks-power.md.
+@ What an access costs: the time of 64 accesses of one kind, in a loop that runs from the cache. The
+@ argument selects the kind of access. Results: first the status: 1 done, 0 timer F is in use, 0x10
+@ unknown argument, 0x11 the cache is not as the stock firmware sets it (R_CACHE_CTRL = 3), 0x12
+@ timer G or the flash is in use. Then the CPU cycles of the whole loop, a multiple of 2, and those
+@ of the same loop run a second time, with what the first left in the cache.
+@
+@ Arguments 0 to 15. The cost of one access is (cycles - cycles of argument 0) / 64.
+@ - 0: no access, the loop alone.
+@ - 1: a read of a line that the cache has. 2: a read of a new line each time; the second loop finds
+@   them all in the cache. 3: a read through 0xA0000000.
+@ - 4: a write to a line that the cache has. 5: a write to a line that it has not, a new one each
+@   time. 6: a write through 0xA0000000.
+@ - 7: a read of the internal RAM. 8: a read of R_CACHE_CTRL. 9: a read of a peripheral,
+@   R_TIMERF_PRELOAD. 10: no access, but a multiplication by 0x12345678.
+@ - 11: a write to the internal RAM, 0xF8000400. 12: a write to a peripheral, R_TIMERG_PRELOAD, with
+@   timer G stopped. 13: a write to R_CACHE_CFG. All three write the value that is there.
+@ - 14: a read of R_SYSTEM_PLLEN.
+@ - 15: a read of the flash through 0xB0000000, 16 bytes further each time. A third number: CTRL of
+@   the flash controller. For other distances see readahead.s and readahead2.s.
+@ Argument 16: what does a fetch from the internal RAM cost? Runs 64 instructions without effect
+@   there, twice, then from the cache: three numbers. A fetch takes 1 + (second - third) / 67
+@   cycles: 64, the return, and the two after it. First and second 0: the internal RAM did not keep
+@   the code, and nothing was run.
+@ Arguments 0x100 + n, n from 0 to 64: how many writes does the write buffer take? n writes with
+@   nothing between, each to a new line, then some 200 cycles without any. While the buffer takes
+@   them, one more write costs 2 cycles; from the n on where it costs more, the buffer is full.
+@ Arguments 0x200 + n: the same through 0xA0000000. The camera's values are in
+@ docs/hardware/soc/clocks-power.md.
         .include "example.inc"
         .equ    R_CACHE_CTRL, 0xff000000
         .equ    DRAIN_WRITE_BUFFER, 0x10
@@ -231,9 +245,9 @@ operand:
         .ltorg
         .macro  turns access:vararg
         .balign 32
-1:      \access
-        add     r3, r3, r8
-        subs    r2, r2, #1
+1:      \access                                 @ the access under test
+        add     r3, r3, r8                      @ its address, and the step
+        subs    r2, r2, #1                      @ 64 iterations
         bne     1b
         bx      lr
         .endm
