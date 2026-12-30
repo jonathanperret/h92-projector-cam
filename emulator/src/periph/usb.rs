@@ -1,15 +1,17 @@
 //! 0xD1100000: the USB device controller. Read in the BootROM and the stock firmware, with the names of the maker's
 //! kit: ../../../docs/hardware/soc/usb.md. The computer at the other end is `usb_host`.
 //!
-//! Not modelled: the isochronous endpoints 5 and 7, the pipe at +0x580 that receives sound, DMA of endpoint 7, suspend
-//! by an idle bus, the bits of the video header, and the meaning of the transceiver's registers.
+//! Not modelled: the isochronous endpoint 5, the pipe at +0x580 that receives sound, suspend by an idle bus, the bits of
+//! the video header, and the meaning of the transceiver's registers.
 //!
 //! The pairs 8, 9 and 10, 11, which the maker's kit has, are not on this chip: their registers read 0, and they pass
 //! nothing.
 //!
 //! GUESSES: what stops at the reset of bit 18 of +0x80 is everything but the transceiver, and the device is then
 //! disconnected; `rUDC_STALL_CTRL` reads 0; a set-up packet ends endpoint 0's stall and what it was sending; the
-//! program does not see the requests that the controller answers.
+//! program does not see the requests that the controller answers. Endpoint 7, of which only the program's side is read:
+//! a packet is all that its queue holds, or as much as the computer takes; bit 3 of `rEP7CTL` is then 0; it sends whatever
+//! the alternate setting.
 use super::usb_host::Host;
 use crate::log::Model;
 use std::collections::VecDeque;
@@ -63,6 +65,8 @@ pub enum Answer {
 
 /// Memory that the bus must move for the DMA
 pub enum Copy {
+    /// Length bytes from this address are wanted by endpoint 7
+    Sound(u32, usize),
     /// So many bytes from this address go to the computer
     FromMemory(u32, usize),
     ToMemory(u32, Vec<u8>),
@@ -139,6 +143,45 @@ struct Small {
     tx: Vec<u8>,
     ready: bool,
 }
+/// Endpoint 7, isochronous, for sound
+#[derive(Default)]
+struct Sound {
+    ctl: u32,
+    lanes: u32,
+    queue: VecDeque<u8>,
+    dma: u32,
+    dma_addr: u32,
+    /// The DMA has fetched its data
+    fetched: bool,
+}
+const SOUND: u8 = 7;
+/// Flags in +0x400
+const SOUND_SENT: u32 = 1 << 23;
+const SOUND_DMA_SENT: u32 = 1 << 25;
+/// `rEP7CTL`: on, and valid
+const SOUND_ON: u32 = 9;
+const SOUND_QUEUE: usize = 256;
+
+impl Sound {
+    /// The packet for one frame, and the flags that come with it
+    fn give(&mut self, largest: usize) -> Option<(Vec<u8>, u32)> {
+        if self.ctl & SOUND_ON != SOUND_ON || self.queue.is_empty() {
+            return None;
+        }
+        let n = self.queue.len().min(largest);
+        let d = self.queue.drain(..n).collect();
+        if !self.fetched {
+            self.ctl &= !(1 << 3);
+            return Some((d, SOUND_SENT));
+        }
+        if !self.queue.is_empty() {
+            return Some((d, SOUND_SENT));
+        }
+        (self.fetched, self.dma) = (false, 0);
+        Some((d, SOUND_SENT | SOUND_DMA_SENT))
+    }
+}
+
 /// Number, control register, length of its queue, its flag. Data are at +8, the bytes that count at +0xC
 const SMALL: [(u8, u32, usize, u32); 3] = [
     (3, 0x374, 64, 1 << 14),
@@ -154,6 +197,7 @@ pub struct Usb {
     /// The DMA register of the pair 8, 9: it tells that the queue is empty, for which the stock firmware waits
     dma_89: u32,
     small: [Small; 3],
+    sound: Sound,
     /// A bit for each endpoint
     stalled: u32,
     // Control pipe
@@ -340,6 +384,14 @@ impl Usb {
         self.flags[LINK] |= BULK_SENT;
         Answer::Data(std::mem::take(&mut pair.tx))
     }
+    /// The computer asks for a packet of an isochronous endpoint, once in each frame. None may come.
+    pub fn give_isochronous(&mut self, endpoint: u8, largest: usize) -> Option<Vec<u8>> {
+        let (d, flags) = (endpoint == SOUND)
+            .then_some(&mut self.sound)?
+            .give(largest)?;
+        self.flags[LINK] |= flags;
+        Some(d)
+    }
     /// The computer sends a packet.
     pub fn take(&mut self, endpoint: u8, d: &[u8]) -> Answer {
         if self.stalled >> endpoint & 1 != 0 {
@@ -390,6 +442,10 @@ impl Usb {
     }
     /// What the DMA has to do now
     pub fn transfer(&mut self) -> Option<Copy> {
+        let s = &self.sound;
+        if s.dma & START != 0 && !s.fetched {
+            return Some(Copy::Sound(s.dma_addr, (s.dma & LENGTH) as usize));
+        }
         let p = &mut self.pair;
         if p.dma & START == 0 {
             return None;
@@ -419,6 +475,12 @@ impl Usb {
         self.pair.fetched = Some(d.into());
     }
 
+    /// The answer to `Copy::Sound`
+    pub fn sound_fetched(&mut self, d: Vec<u8>) {
+        self.sound.queue.extend(d);
+        self.sound.fetched = true;
+    }
+
     fn reset(&mut self) {
         let (computer, off) = (self.computer, self.transceiver_off);
         let host = std::mem::take(&mut self.host);
@@ -443,6 +505,10 @@ impl Usb {
         }
         let p = &mut self.pair;
         let v = match o {
+            8 => self.sound.dma,
+            0xc => self.sound.dma_addr,
+            0x1c0 => self.sound.ctl,
+            0x1d0 => self.sound.lanes,
             0 => p.dma | EMPTY_DONE,
             4 => p.dma_addr,
             0x10 => self.dma_89,
@@ -505,6 +571,26 @@ impl Usb {
         }
         let p = &mut self.pair;
         match o {
+            8 => {
+                // Bit 30 empties it, and is 0 again when that is done
+                if v & EMPTY_DONE != 0 {
+                    self.sound.fetched = false;
+                }
+                self.sound.dma = v & !EMPTY_DONE;
+            }
+            0xc => self.sound.dma_addr = v,
+            0x1c0 => {
+                self.sound.ctl = v;
+                if v & 1 << 7 != 0 {
+                    self.sound.queue.clear();
+                }
+            }
+            0x1cc => {
+                let s = &mut self.sound;
+                s.queue.extend(chosen(v, s.lanes));
+                s.queue.truncate(SOUND_QUEUE);
+            }
+            0x1d0 => self.sound.lanes = v,
             0 => p.write_dma(v),
             4 => p.dma_addr = v,
             0x10 => self.dma_89 = (v & 1 << 29) << 1,
