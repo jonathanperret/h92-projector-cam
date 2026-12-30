@@ -87,57 +87,56 @@ PAGE = r'''<!DOCTYPE html>
 /* the whole page changes colour when the owner is needed, to be noticed from across the room */
 :root.call { color-scheme: light; --paper: #ffcf3f; --card: #ffdd76; --ink: #221a00; --soft: #5c4a00; --line: #22190040; --on: #1c6b38 }
 * { box-sizing: border-box; margin: 0 }
-body { background: var(--paper); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; padding: 20px 24px 48px; max-width: 1080px; margin: auto; overflow-wrap: anywhere; font-variant-numeric: tabular-nums }
-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; margin-bottom: 16px; font-size: 14px }
+body { background: var(--paper); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; padding: 10px 14px 16px; max-width: 1080px; margin: auto; overflow-wrap: anywhere; font-variant-numeric: tabular-nums }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 20px; margin-bottom: 8px; font-size: 13px }
 header b { font-weight: 600 }
-header b, #usb, h2, .meta { display: flex; align-items: center; gap: 8px }
-.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
-.meta .i { width: 15px; height: 15px }
+header b, #usb, h2, .meta { display: flex; align-items: center; gap: 6px }
+.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+.meta .i { width: 13px; height: 13px }
 #usb { color: var(--soft) }
 #usb.on .i { color: var(--on) }
-h1 { font-size: 24px; line-height: 1.25; font-weight: 650; text-wrap: balance }
-h2 { font-size: 14px; font-weight: 600; color: var(--soft); margin-bottom: 10px }
+h1 { font-size: 18px; line-height: 1.25; font-weight: 650; text-wrap: balance }
+h2 { font-size: 12.5px; font-weight: 600; color: var(--soft); margin-bottom: 5px }
 ol { list-style: none; padding: 0 }
-.soft { color: var(--soft); font-size: 14px }
+.soft { color: var(--soft); font-size: 12.5px }
 .who { font-weight: 600 }
-#you, .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 22px }
-#you { margin-bottom: 20px }
-#top { display: flex; align-items: center; gap: 16px }
-#badge { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--paper); color: var(--on) }
-#badge .i { width: 24px; height: 24px }
+#you, .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 9px 13px }
+#you { margin-bottom: 10px }
+#top { display: flex; align-items: center; gap: 10px }
+#badge { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--paper); color: var(--on) }
+#badge .i { width: 18px; height: 18px }
 .stopped #badge { color: var(--soft) }
-.call #badge { width: 60px; height: 60px; background: var(--call-ink); color: var(--call) }
-.call #badge .i { width: 34px; height: 34px }
-.call #you { background: #fff3c4; border: 3px solid var(--call-ink); padding: 22px 26px }
-.call h1 { font-size: 32px }
-.ask { margin-top: 16px }
-.ask + .ask { border-top: 1px solid var(--line); padding-top: 16px }
+.call #badge { width: 36px; height: 36px; background: var(--call-ink); color: var(--call) }
+.call #badge .i { width: 22px; height: 22px }
+.call #you { background: #fff3c4; border: 3px solid var(--call-ink); padding: 10px 14px }
+.call h1 { font-size: 22px }
+.ask { margin-top: 8px }
+.ask + .ask { border-top: 1px solid var(--line); padding-top: 8px }
 .steps { padding-left: 1.4em; list-style: decimal }
 .steps.one { padding: 0; list-style: none }
-#asks .steps { font-size: 20px; line-height: 1.4 }
-#asks .steps li + li { margin-top: 10px }
+#asks .steps { font-size: 16px }
+#asks .steps li + li { margin-top: 5px }
 #asks .steps:not(.one) { padding: 0; list-style: none; counter-reset: step }
-#asks .steps:not(.one) li { counter-increment: step; display: flex; gap: 12px }
-#asks .steps:not(.one) li::before { content: counter(step); flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--call-ink); color: #fff3c4; font-size: 15px; font-weight: 600; line-height: 28px; text-align: center }
-#asks .soft { margin-top: 12px }
-main { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); gap: 20px; align-items: start }
-#left { display: grid; gap: 20px }
-#turn .who { font-size: 22px; line-height: 1.3 }
-#turn .soft { margin-top: 8px }
-.rows > li + li { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px }
-.head { display: flex; justify-content: space-between; gap: 16px }
-.head .soft { flex: none; line-height: 24px }
-.later { margin-top: 8px; padding: 8px 12px; border-radius: 6px; background: var(--paper); font-size: 15px }
+#asks .steps:not(.one) li { counter-increment: step; display: flex; gap: 9px }
+#asks .steps:not(.one) li::before { content: counter(step); flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--call-ink); color: #fff3c4; font-size: 13px; font-weight: 600; line-height: 22px; text-align: center }
+#asks .soft { margin-top: 6px }
+main { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); gap: 10px; align-items: start }
+#left { display: grid; gap: 10px }
+#turn .who { font-size: 16px }
+#turn .soft { margin-top: 2px }
+.rows > li + li { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px }
+.head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 12px }
+.later { margin-top: 4px; padding: 4px 9px; border-radius: 6px; background: var(--paper) }
 .call .later { background: none; border: 1px solid var(--line) }
-.job { display: flex; gap: 10px } .job > div { min-width: 0 } .job > .i { margin-top: 2px; color: var(--soft) } .job.run > .i { color: var(--on) }
-#bar { height: 6px; margin-top: 8px; border-radius: 3px; background: var(--line); overflow: hidden }
+.job { display: flex; gap: 7px } .job > div { min-width: 0 } .job > .i { margin-top: 1px; color: var(--soft) } .job.run > .i { color: var(--on) }
+#bar { height: 4px; margin-top: 4px; border-radius: 3px; background: var(--line); overflow: hidden }
 #bar i { display: block; height: 100%; border-radius: 3px; background: var(--on) } #bar.full i { background: #d9822b }
-#load { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line) }
-code { font: 13px/1.5 ui-monospace, monospace }
-#more { margin-bottom: 20px }
+#load { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line) }
+code { font: 12px/1.4 ui-monospace, monospace }
+#more { margin-bottom: 10px }
 .stopped main, .stopped #more, .stopped #usb { opacity: .45 }
 [hidden] { display: none !important }
-@media (max-width: 760px) { body { padding: 16px 16px 40px } main { grid-template-columns: minmax(0, 1fr) } }
+@media (max-width: 520px) { main { grid-template-columns: minmax(0, 1fr) } }
 </style></head><body>
 <svg hidden>
 <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l1.6-2.5h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.4"/></symbol>
@@ -214,7 +213,7 @@ function draw(s) {
   $('waiting').hidden = !s.queue.length;
   $('queue').replaceChildren(...s.queue.map(q => {
     const l = el('li');
-    l.append(head(q.who, `about ${minutes(q.minutes * 60)}`), el('div', q.what), meta('wait', `Waiting for ${minutes(s.now - q.since)}`));
+    l.append(head(q.who, `needs about ${minutes(q.minutes * 60)}, waiting for ${minutes(s.now - q.since)}`), el('div', q.what));
     for (const a of later.filter(a => a.who === q.who)) {
       const d = el('div', '', 'later'); d.append(meta('hand', 'Will ask you, when it has the camera:'), steps(a)); l.append(d);
     }
