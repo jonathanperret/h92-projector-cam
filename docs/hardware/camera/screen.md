@@ -17,15 +17,16 @@ The set-up is a table of 31 commands at `0xB1FB2`, from `0xFD` to `0x2C` (*read*
 - **Colour inversion**: neither `0x20` (off) nor `0x21` (on) is in the table, nor the reset `0x01`
   (*read*). That data sheet gives off as the state after power-on, so the normal state is `0x20`
   (*inferred*). The table gives `0xB6` the first parameter `0x44`, where that data sheet has the
-  start value `0x04` and a bit `rev` that inverts too; that it is this bit is *inferred*.
+  start value `0x04` and a bit `rev` that inverts too; that it is this bit is *inferred*. On the
+  camera `0x21` inverts the colours and `0x20` brings the normal ones back (*seen*).
 - `0x35` with 0 switches the tearing effect output on, `0x3A` with `0x55` chooses 16 bits a pixel,
   `0x36` is 0 (*read*; meanings from the same data sheet).
 
 **To send a command** between two pictures, as the stock firmware does at start (*read*, `0x77118`),
 with `R_TFT2_CTRL` at 0: chip select `IOB2` low, `IOB1` low, `IOB0` high, the command on `IOA0` to
 `IOA7`, `IOB3` low then high, `IOB2` high. For the command's data, `IOB1` is high (`0x770BC`).
-[invert.s](../../../tools/ram/invert.s) does this beside the running stock firmware (*run*); not
-tried on the camera.
+[invert.s](../../../tools/ram/invert.s) does this beside the running stock firmware (*seen*). `IOB0`
+then reads 0 though it is set to 1; the other pins read as they are set (*seen*).
 
 ## Frame buffer
 
@@ -79,10 +80,11 @@ measured.
 
 **The picture.** The stock firmware knows one panel: one table of set-up commands, sent once at
 start with one chip select, and one stream of pictures. Switching the projector writes to no other
-register, but for lighting the screen (*read*, *run*). So the projector's panel is on the same bus
-as the screen and takes the same commands (*inferred*). It shows the same picture: the home menu
-looks identical in the projection (*seen*). Its own controller is not known; it must accept the
-NV3030A's commands. The screen stays lit beside the projection (*seen*).
+register, but for lighting the screen (*read*, *run*). The projector's panel is on the same bus as
+the screen and takes the same commands: one `0x21` inverts the colours of both (*seen*). It shows
+the same picture: the home menu looks identical in the projection (*seen*). Its own controller is
+not known; it must accept the NV3030A's commands. The screen stays lit beside the projection
+(*seen*).
 
 **One bus, one chip select.** On the board, each data line (package pins 31 to 38) forks near the
 chip: one branch runs on under the projector's connector, the other goes through a via
@@ -91,14 +93,15 @@ vias, where the traces of the main connector start ([back](../../../photos/board
 this is *seen*; the traces pass under a diode, so which is which is *inferred*. Pins 13, 14 and 15
 (command or data, chip select, write strobe) fork too (*seen*). One branch reaches the projector's
 connector, near contacts 16 to 18; that the other reaches the main one is *inferred* from its place
-and the number of traces. With a shared select, the two panels cannot be sent different pictures
-(*inferred*). Package pin 19 (`IOC13`) goes to the projector's connector only (*seen*), and pin 18
-(`IOC12`), it seems, to the main one only. The stock firmware leaves both as inputs (*run*): perhaps
-they are the panels' tearing effect outputs, not selects (*inferred*). Do not drive them.
+and the number of traces. Both panels took a command sent with `IOB2` low (*seen*). So the two
+cannot be sent different pictures (*inferred*). Package pin 19 (`IOC13`) goes to the projector's
+connector only (*seen*), and pin 18 (`IOC12`), it seems, to the main one only. The stock firmware
+leaves both as inputs (*run*): perhaps they are the panels' tearing effect outputs, not selects
+(*inferred*). Do not drive them.
 
 **The lamp and the fan.** No other pin changes with the projector, so `IOC6` must switch the lamp's
-supply. The fan runs while the projector is on (*seen*). It is either on the same supply, or not
-controlled by the processor and always on (*inferred*).
+supply. The fan runs while the projector is on, and stops at once when it is switched off (*seen*):
+so `IOC6` switches the fan too, probably with the same supply (*inferred*).
 
 **In the emulator**: the projector shows the screen's picture while `IOC6` is 1. The picture is not
 taken from the frame buffer ([display](../soc/display.md)). The panel's commands, inversion

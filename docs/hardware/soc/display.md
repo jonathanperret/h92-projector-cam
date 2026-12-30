@@ -40,7 +40,8 @@ at +0x14; here there is 1, and the set-up goes [through the pins](../camera/scre
 
 Who has the pins: during that set-up +0x2C0 is 0 and the pins are plain outputs. Then it is set to
 `0x20D4` and pictures go out, though the pins' registers stay the same (*read*, *run*). So the
-controller takes the pins while it has a mode, and lets go of them at 0 (*inferred*).
+controller takes the pins while it has a mode (*inferred*), and lets go of them at 0: written to
+then, they send the panel a command that it obeys (*seen*).
 
 **To send a picture**: write the address to +0x1E0; write 1 to bit 19 of +0x18C to clear it; set
 bit 0 of +0x2C0; wait until bit 19 of +0x18C is 1. *Seen* to work with the panel set up by the stock

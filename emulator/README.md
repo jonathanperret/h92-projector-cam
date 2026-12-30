@@ -116,7 +116,7 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | Compressing pictures | *run*: photos and videos |
 | USB in the BootROM | *run*: its disk mode and vendor commands, through [usbhost](src/bin/usbhost.rs). Bulk pipes only: the enumeration is skipped |
 | Projector | *run*: button 2 held for 0.9 s switches it on and off, by pin `IOC6`. It shows the same pictures as the screen: the stock firmware drives one panel only ([screen.md](../docs/hardware/camera/screen.md#the-projector)). The page darkens the panel that is not lit |
-| The projector's fan | Not modelled |
+| The projector's fan | Not modelled: on the camera it runs while the projector is on (*seen*) |
 
 **The flash chip's numbers.** At start, `0x71250` derives a value from the chip's unique number
 (command `0x4B`) and compares it with its security registers (command `0x48`) (*read*). When they do
@@ -280,7 +280,7 @@ described so.
 | One sound sample is taken every second time timer 4 overflows | Speed of the sound |
 | Card controller: status bit 9 is "no answer", as in the SDK of related chips | Little: the stock firmware treats the three error bits alike |
 | The panel gives a pulse on external interrupt line 0 at each refresh, 60 times a second | How often the screen can change |
-| `IOC6` switches the projector, lamp included; its panel hangs on the screen's bus. That it shows the screen's picture, with both lit, is *seen* | When the projector is on |
+| `IOC6` switches the projector, lamp included. That its panel is on the screen's bus and shows the same picture, with both lit, is *seen* | When the projector is on |
 | The stock firmware leaves `IOC7` at 1 when it switches off on a charger (*run*), but only red is lit then on the camera (*seen*): the blue LED is out once `0xD0000064` bit 0 is cleared | Power light |
 | The red LED is lit as long as a charger or a computer is in: the emulated battery never gets full. No pin follows the charger (*run*), so its chip, marked `4056E`, should drive the LED (*inferred*). The [data sheet of the TP4056](https://dlnmh9ip6v2uc.cloudfront.net/datasheets/Prototyping/TP4056.pdf) has a red LED on its output CHRG, lit while it charges and out when it has finished | Power light |
 | `IOC5` is the screen's backlight | When the screen is dark |

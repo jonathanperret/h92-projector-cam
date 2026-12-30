@@ -2,6 +2,7 @@
 //! runs on the camera; and ../tools/ram/invert.bin, which is loaded in the same way. Reads the flash dump from ../dumps. The firmware's routine that sends the answer over USB is replaced.
 use h92emu::cpu::Event;
 use h92emu::machine::{Machine, Stop};
+use h92emu::periph::i2c::WAKE;
 use h92emu::periph::rtc::{counter_seconds, parse_date};
 use h92emu::periph::CYCLES_PER_INSTRUCTION;
 use h92emu::{debug, image};
@@ -297,7 +298,13 @@ fn sensor() {
         e.m.bus.log.entries.clear();
         let r = e.ask(arg);
         println!("sensor, argument {arg}: {r:x?}");
-        assert_eq!(r[..3], [1, 0x51_5053, 0xf017_1717]);
+        // Asleep until its clock and the image processor's input are on together; both answers as on the camera
+        let want = if arg < 3 {
+            [3, 0x81_8181, 0xf118_1848]
+        } else {
+            [1, 0x51_5053, 0xf017_1717]
+        };
+        assert_eq!(r[..3], want);
         let [clock, input, mipi] = [1, 2, 4].map(|bit| arg & bit != 0);
         let ctrl = if clock { 0x2902 } else { 0x0802 };
         let source = if input { 0x8119 } else { 0x8102 };
@@ -402,6 +409,10 @@ fn sensor_beside_queue() {
     e.m.cpu.set_cpsr(cpsr | 0xc0);
     for a in [0xc000_0044, 0xc000_0048, 0xc000_004c] {
         e.m.bus.per.write(a, 1 << 4, !0, e.m.cpu.steps);
+    }
+    // Camera has been open
+    for (a, v) in WAKE {
+        e.m.bus.per.write(a, v, !0, e.m.cpu.steps);
     }
     // The CPU clock, for the speed
     e.m.bus.poke32(0xb_c89c, 144_000_000);

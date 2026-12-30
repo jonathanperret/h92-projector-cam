@@ -188,6 +188,10 @@ impl Peripherals {
         self.tick(step);
         let old = self.latched(a);
         self.latch.insert(a, v);
+        if i2c::WAKE.iter().any(|(r, _)| *r == a) {
+            let on = i2c::WAKE.iter().all(|(r, b)| self.latched(*r) & b == *b);
+            self.i2c.wake(on);
+        }
         let o = a & 0xffff;
         match a >> 16 {
             0xd000 => self.sys.write(o, v),

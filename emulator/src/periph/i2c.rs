@@ -12,8 +12,8 @@
 //! The sensor. The firmware writes the settings at 0xB1E24 to device 0x80, pairs of a register and a value. It reads
 //! each back, but does nothing with the answer: no identification number is checked. It is a JX-H63P of SOI (Silicon
 //! Optronics), 1280x720: registers 0x09 to 0x0B read 0x01, 0x08, 0x48 on the camera (seen), the last two its number in
-//! the driver of OpenIPC. On the camera it must be awakened first, by its clock
-//! and the image processor's input (seen); here it always answers.
+//! the driver of OpenIPC. It answers only once its clock and the image
+//! processor's input have been on together, then also with both off (seen).
 //! The other registers start at 0 here (GUESS).
 //!
 //! GUESS: transfers take no time.
@@ -29,6 +29,15 @@ const QUEUED: u32 = 1 << 7;
 /// Address of the sensor, with the read bit 0
 const SENSOR: u32 = 0x80;
 
+/// What awakens the sensor, as the stock firmware sets it (0x50634, 0x18F48, 0x18F74): the image processor's input in
+/// R_SYSTEM_MIPI_CTRL, the sensor's clock in R_SYSTEM_CTRL and R_CSI_TG_CTRL1. Seen on the camera with exactly these
+/// bits; which of them count is not known.
+pub const WAKE: [(u32, u32); 3] = [
+    (0xd000_0008, 0x19),
+    (0xd000_000c, 0x2900),
+    (0xd050_0244, 0x4800),
+];
+
 pub struct I2c {
     ctrl: u32,
     status: u32,
@@ -42,6 +51,8 @@ pub struct I2c {
 }
 
 pub struct Sensor {
+    /// Whether it answers: `wake` has seen its clock and the image processor's input on together
+    pub awake: bool,
     pub regs: [u8; 256],
     register: u8,
 }
@@ -57,6 +68,7 @@ impl Default for I2c {
             queue: Vec::new(),
             count: 0,
             sensor: Sensor {
+                awake: false,
                 regs: std::array::from_fn(|r| match r {
                     0x09 => 0x01,
                     0x0a => 0x08,
@@ -70,6 +82,11 @@ impl Default for I2c {
 }
 
 impl I2c {
+    /// The registers of `WAKE` have changed: `on` when they all have their bits.
+    pub fn wake(&mut self, on: bool) {
+        self.sensor.awake |= on;
+    }
+
     pub fn read(&self, o: u32) -> Option<(u32, Model)> {
         let v = match o {
             0x00 => self.ctrl,
@@ -114,7 +131,7 @@ impl I2c {
     }
 
     fn answers(&self) -> bool {
-        self.device & 0xfe == SENSOR
+        self.device & 0xfe == SENSOR && self.sensor.awake
     }
 
     /// One byte without the queue: the address, a register's number, then values.
@@ -167,6 +184,7 @@ mod tests {
     #[test]
     fn queue_then_read_back() {
         let mut i = I2c::default();
+        i.wake(true);
         for (o, v) in [(0x18, 0x81), (0x20, 0x80), (0, 0xa2), (0x28, 1)] {
             i.write(o, v);
         }

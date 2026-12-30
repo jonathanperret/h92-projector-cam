@@ -37,7 +37,7 @@ and lamp unplugged). Most printed names are in Chinese; the translations are our
 | 摄像头 | Image sensor, flat cable, 20 contacts |
 | 电池 | Battery |
 | 喇叭 | Loudspeaker |
-| `KEY1` | Board with three buttons, left of the screen as the camera is held ([photo](../../../photos/button-boards-screwed-in.jpg)), 7 contacts. The two small parts at its lower end are LEDs, one blue and one red, which shine through the same pinhole below the power button (*seen*, [photo](../../../photos/charging-screen-power-led.jpg)). [`IOC7`](#pins) drives the blue one. The charger drives the red one, without the processor: it is lit with the camera off and a charger in (*seen*; its driver *inferred*) |
+| `KEY1` | Board with three buttons, left of the screen as the camera is held ([photo](../../../photos/button-boards-screwed-in.jpg)), 7 contacts. The two small parts at its lower end are LEDs, one blue and one red, which shine through the same pinhole below the power button (*seen*, [photo](../../../photos/charging-screen-power-led.jpg)). [`IOC7`](#pins) drives the blue one. The charger drives the red one, without the processor: it is lit with the camera off and a charger in and goes out when the battery is full (*seen*; its driver *inferred*) |
 | `KEY2` | Board with three buttons, right of the screen, 3 contacts |
 | `MIC` | Microphone, on two pads, + at the right |
 
@@ -73,9 +73,10 @@ The package's pin numbers are the data sheet's. How to drive a pin: [gpio](../so
 
 `IOD10` and `IOD13` are also driven at start; for what is not known (*run*).
 
-**What drives the fan is not known**; perhaps the supply that `IOC6` switches: it runs while the
-projector is on (*seen*). Do not turn the lamp on from our own code before that is settled: the lamp
-has a heat sink and a fan, so it is meant to be cooled.
+**The fan runs with the lamp**: it runs while the projector is on, and stops at once when it is
+switched off (*seen*), so `IOC6` probably switches both ([more](screen.md#the-projector)). The first
+time our own code turns the lamp on, check that the fan turns, and switch off at once if it does
+not: the lamp has a heat sink and a fan, so it is meant to be cooled.
 
 ## Image sensor
 
@@ -86,12 +87,15 @@ for it, which also gives the size. Register `0x09` reads `0x01`. The flat cable 
 marked `HLW-H92-63P` (*seen*, [photo](../../../photos/engine-screwed-in-lower-shell.jpg)), and the
 version string is `U80-H92-H63P-3030A-260730`, where `3030A` is the panel's NV3030A.
 
-It has the [I2C](../soc/i2c.md) address `0x80` (*seen*). **It must be awakened before it answers**
-(*seen*, in disk mode, Camera not opened since power-on): no acknowledge with nothing on, nor with
-its clock alone, `0x2900` in `R_SYSTEM_CTRL` and `0x4800` in `R_CSI_TG_CTRL1`. It answers as soon as
-the image processor's input is on too, `0x19` in bits 4:0 of `R_SYSTEM_MIPI_CTRL`, `0xD0000008`;
-MIPI is not needed. From then on it answers with all of these off again. The stock firmware sets
-them when Camera opens (*read*, `0x18F48`, `0x18F74`, `0x50634`).
+It has the [I2C](../soc/i2c.md) address `0x80` (*seen*). **It must be awakened before it answers.**
+After power-on it does not acknowledge its address until two things have been on together:
+
+- its clock: `0x2900` in `R_SYSTEM_CTRL` and `0x4800` in `R_CSI_TG_CTRL1`, `0xD0500244`;
+- the image processor's input: `0x19` in bits 4:0 of `R_SYSTEM_MIPI_CTRL`, `0xD0000008`.
+
+Neither alone is enough, and MIPI is not needed. From then on it answers with both off again. All
+this is *seen*, in disk mode, Camera not opened since power-on. The stock firmware sets them when
+Camera opens (*read*, `0x18F48`, `0x18F74`, `0x50634`).
 
 We found no data sheet for it. The stock firmware knows only this one: an event
 "csi flip" (`0xA00000`) only prints a message, and the routine that would mirror the picture,

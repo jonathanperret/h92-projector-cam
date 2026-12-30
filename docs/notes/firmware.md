@@ -238,8 +238,8 @@ emulator, without the cache.
 
 **Inverting the colours**, to show whether the screen and the projector's panel share the bus and
 the chip select: [tools/invert.py](../../tools/invert.py) with
-[invert.s](../../tools/ram/invert.s), written on 2026-12-30, tested in emulators only, not yet run
-on the camera. With the projector on, `python3 tools/invert.py [SECONDS [TIMES]]` sends the panel
+[invert.s](../../tools/ram/invert.s). *Seen* on the camera on 2026-12-30: both pictures inverted
+three times and came back to normal, so they share them. With the projector on, `python3 tools/invert.py [SECONDS [TIMES]]` sends the panel
 `0x21`, waits (2 s by default) and sends `0x20`, also after an error or Ctrl-C.
 
 - The code writes to the pins as the stock firmware does at start, with `R_TFT2_CTRL` at 0
@@ -249,5 +249,6 @@ on the camera. With the projector on, `python3 tools/invert.py [SECONDS [TIMES]]
   leaves the controller in command mode ([display](../hardware/soc/display.md#display-controller)).
 - After each command it sends `0x2C`, or the panel would ignore the next pictures
   ([the panel](../hardware/camera/screen.md#the-panel)).
-- The answer gives the levels read on the pins during the write strobe. `0x121` then `0x12C` mean
-  that the controller had let go of them; the tool says so when they differ.
+- The answer gives the levels read on the pins during the write strobe: `0x21` then `0x2C` on the
+  camera, `0x121` then `0x12C` in the emulators. Bit 8 is `IOB0`, which reads 0 on the camera though
+  it is set to 1; why is not known. The tool says so when the other pins differ.

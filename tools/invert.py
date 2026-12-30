@@ -14,7 +14,8 @@ def send(c,command):
     r,a,b,before,after=struct.unpack('<5I',d[4:])
     print(f'command {command:#x}: '+('sent' if r==1 else WHY.get(r,f'result {r}'))+f'; pins {a:#x} then {b:#x}; R_TFT2_CTRL {before:#x} before, {after:#x} after')
     if r!=1: raise RuntimeError(WHY.get(r,'unknown result'))
-    if (a,b)!=(0x100|command,0x12c): print(f'  but {0x100|command:#x} then 0x12c expected on the pins: the panel may not have got the command')
+    # bit 8, IOB0 (the read strobe), reads 0 on the camera though it is set to 1
+    if (a&~0x100,b&~0x100)!=(command,0x2c): print(f'  but {command:#x} then 0x2c expected on the pins: the panel may not have got the command')
 def normal(c):
     for i in range(5):
         try: return send(c,NORMAL)
