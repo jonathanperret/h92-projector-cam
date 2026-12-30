@@ -166,10 +166,10 @@ B1 and B2 are the posts for the battery's strap, in the next step.
 ![The outer lens on the projector unit](../photos/reassembly/8-lens.jpg)
 
 If the outer lens was taken off, as in [this photo](../photos/engine-in-lower-shell.jpg), put it
-back now, before the shells close around it. It **screws in**: wipe off dust and fingerprints, set
-it straight in the front ring of the projector unit, and turn it by hand, without force. If it binds
-at once, back it out and start again. It is also the focus: turning it makes the projected picture
-sharp.
+back now, to try the projector. It can also come off and go back with the shells closed, as long
+as the blue ring is off. It **screws in**: wipe off dust and fingerprints, set it straight in the
+front ring of the projector unit, and turn it by hand, without force. If it binds at once, back it
+out and start again. It is also the focus: turning it makes the projected picture sharp.
 
 Start the camera, and check the screen, the buttons, the sound and the camera's picture. Then switch
 the projector on for a few seconds only, and **check that the fan turns**. If it does not, switch
@@ -235,14 +235,25 @@ This is a view from the front, with the lens towards you.
    with their slots, then press along the edges until no gap is left. Do not press on the window.
 10. Press each of the six keys: it must click and come back up.
 
-![The front ring, beside the open shells](../photos/reassembly/9-ring.jpg)
+![The inside of the blue ring, beside the outer lens](../photos/reassembly/9-ring.jpg)
 
-11. Put the blue ring back over the lens. The slots in the shells' front edge suggest that it is
-    pushed on and turned (*inferred*).
+The blue ring is in two parts: the outer part, and an inner sleeve that turns in it and has three
+forks. The outer lens has three small pins on its edge. The pins probably sit in the forks, so that
+turning the sleeve turns the lens and sets the focus (*inferred*).
+
+11. Check that the outer lens and the camera are clean, and that the lens is back in the projector
+    unit ([step 8](#8-outer-lens-and-a-try-before-closing)).
+12. Turn the sleeve until its three forks line up with the three pins of the lens (*inferred*).
+13. Put the ring on the front. It fits only one way round: the camera window, at its narrow end,
+    goes over the camera. The outer part is probably pushed straight on until it clicks, not
+    turned (*inferred*). Do not press on the camera.
+14. Turn the sleeve gently both ways: the lens must turn with it. If it does not, take the ring
+    off and line up the forks again.
 
 ## What the photos do not show
 
 - The inside of the rear part, and its bottom edge.
+- How the lens's pins, the ring's forks and the projector unit work together.
 - Any other screws between the two shells. The front corners of the shell have two holes that could
   take some (*inferred*).
 
