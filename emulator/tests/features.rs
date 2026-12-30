@@ -165,6 +165,33 @@ fn random_numbers() {
     assert!(n.len() > 90 && n.iter().all(|v| *v < 1 << 15));
 }
 
+/// Without a card the firmware looks for one all the time: the emulator must not run every turn of that wait.
+#[test]
+fn waits_for_a_card_without_work() {
+    let mut c = Camera::new(DATE, None);
+    c.switch_on();
+    let start = c.m.cpu.steps;
+    let mut run = 0u64;
+    assert_eq!(c.m.run(300_000_000, &[], |_| run += 1), Stop::Limit);
+    let share = run as f64 / (c.m.cpu.steps - start) as f64;
+    assert!(share < 0.2, "{share}");
+}
+
+/// The sound of a button, 3286 samples in the firmware, is played once and whole.
+#[test]
+fn button_sound() {
+    let mut c = Camera::new(DATE, Some(&[]));
+    c.switch_on();
+    c.samples.clear();
+    c.press(&[RIGHT]);
+    c.run(0.5);
+    assert_eq!(c.m.bus.per.sound_rate(), Some(16000));
+    let end = c.samples.iter().rposition(|s| *s != 0).unwrap();
+    let start = c.samples.iter().position(|s| *s != 0).unwrap();
+    println!("{} samples, {start} to {end}", c.samples.len());
+    assert!((2800..=3286).contains(&(end - start + 1)));
+}
+
 #[test]
 fn watchdog() {
     let mut s = sysctl::SysCtl::default();

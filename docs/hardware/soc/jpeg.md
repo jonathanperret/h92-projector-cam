@@ -19,6 +19,7 @@ firmware's driver; decompression is also *run*, with pictures that come out righ
 | 0x23C0 | `R_JPG_CTRL` | Control, below |
 | 0x23C4 | `R_JPG_VLC_TOTAL_LEN` | Greatest length of the compressed data, 26 bits |
 | 0x23CC | `R_JPG_VLC_ADDR` | Address of the compressed data |
+| 0x23D0 | | Bit 18: the pixels to compress, packed 4:2:0, are enlarged 1.5 times each way, to the size at +0x12C4; 15:0 their width before (*read*, `0x55D18`; *run*: 1080P videos, 960x32 to 1440x48 at a time) |
 | 0x23D4 | `R_JPG_RING_FIFO` | 0, or 9, 1, 3, 5, 7: decoded pixels go to a ring of two halves of 16, 32, 64, 128 or 256 lines |
 | 0x23D8 | `R_JPG_IMAGE_SIZE` | Written with the size of the pixels in bytes |
 | 0x23DC | `R_JPG_RESET` | Bit 4 stop: the driver sets it and waits until it is 0; then it writes 3, reset (*SDK*), and 0 |
@@ -59,7 +60,8 @@ The Huffman tables, one word for each entry. By code length less one, 16 words e
 
 **In the emulator**: both directions are modelled; the stock firmware takes photos and videos with
 it. Not modelled: compressing pixels given in parts, and bits 1:0 of
-`R_JPG_RESET`. *Guesses*: one pixel per CPU clock cycle; a stop is immediate; the block adds the end
+`R_JPG_RESET`. *Guesses*: one pixel per CPU clock cycle; a stop is immediate; a picture is
+enlarged by taking the nearest pixel; the block adds the end
 marker, `0xFFD9`, and counts it: the firmware adds none (*read*, `0x6728`), and its photos come out
 right (*run*).
 

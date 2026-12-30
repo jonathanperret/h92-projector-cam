@@ -99,6 +99,9 @@ impl Machine {
                     Some(End::Reset) => return Stop::Reset,
                     None => {}
                 }
+                if self.bus.per.sdc.awaited() {
+                    self.wait_until(end, |m| !m.bus.per.sdc.waiting());
+                }
             }
             if !self.executable(pc) {
                 return Stop::Lost(pc);
@@ -124,8 +127,13 @@ impl Machine {
 
     /// `b .` with interrupts on, the idle task: let the time pass without running it.
     fn wait_for_interrupt(&mut self, end: u64) {
+        self.wait_until(end, |_| false);
+    }
+
+    /// Let the time pass until `done`, or an interrupt: for a loop that does nothing but wait.
+    fn wait_until(&mut self, end: u64, done: impl Fn(&Machine) -> bool) {
         const HOP: u64 = 1024;
-        while self.cpu.steps + HOP < end && !self.bus.per.irq() {
+        while self.cpu.steps + HOP < end && !self.bus.per.irq() && !done(self) {
             self.cpu.steps += HOP;
             self.bus.tick(self.cpu.steps);
         }

@@ -184,7 +184,13 @@ impl Scaler {
         if !self.is_direct() {
             let (w, h) = (self.size(8), self.size(0xc));
             let part = h * self.part_lines() / self.size(0x24);
-            self.wait = (w * part) as u64 / SPEED + 1;
+            // It stops where a buffer is full: large photos are made in 32 lines at a time
+            let mut lines = part.min(h - self.y);
+            let buffer = self.reg(0x30) as usize & 0x1fff;
+            if self.reg(0x30) & IN_TURN != 0 && buffer > 0 {
+                lines = lines.min(buffer - self.buffers[0].1.min(buffer));
+            }
+            self.wait = (w * lines) as u64 / SPEED + 1;
         }
     }
 

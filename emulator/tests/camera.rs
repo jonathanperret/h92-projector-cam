@@ -8,6 +8,7 @@ use h92emu::periph::CYCLES_PER_INSTRUCTION;
 
 const NEXT: u32 = 8;
 const OK: u32 = 1;
+const BACK: u32 = 9;
 const SHUTTER: u32 = 12;
 
 struct Camera(Machine);
@@ -87,11 +88,7 @@ fn takes_a_photo() {
     c.shows_the_test_picture();
     c.press(&[SHUTTER]);
     c.wait(4.0);
-    // The size is in the frame header
-    let photo = c.on_card(&[0xff, 0xd8, 0xff]);
-    let frame = photo.windows(4).position(|w| w == [0xff, 0xc0, 0, 17]);
-    let size = &photo[frame.expect("no frame header") + 5..][..4];
-    assert_eq!(size, [864u16.to_be_bytes(), 1152u16.to_be_bytes()].concat());
+    assert_eq!(size(c.on_card(&[0xff, 0xd8, 0xff])), (1152, 864));
     c.home();
     // Album, My photos, the photo
     c.press(&[NEXT, NEXT, OK, OK, OK]);
@@ -140,6 +137,56 @@ fn records_a_video() {
     c.shows_the_test_picture();
     let heard: Vec<i16> = c.0.bus.per.dac.samples.iter().copied().collect();
     assert!(longest_tone(&heard) > 16000);
+}
+
+/// 48M, the largest: the firmware enlarges a picture of 640x480, 32 lines at a time.
+#[test]
+fn takes_the_largest_photo() {
+    let mut c = Camera::on();
+    c.press(&[NEXT; 5]);
+    c.press(&[OK]);
+    c.press(&[NEXT; 5]);
+    c.press(&[OK]);
+    c.press(&[NEXT; 8]);
+    c.press(&[OK]);
+    c.home();
+    // The home menu is still at Setting, its last entry
+    c.press(&[NEXT, OK]);
+    c.wait(2.0);
+    c.press(&[SHUTTER]);
+    c.wait(3.0);
+    let photo = c.on_card(&[0xff, 0xd8, 0xff]);
+    assert_eq!(size(photo), (8000, 6000));
+}
+
+/// 1080P, which the codec enlarges from 960x720; and Cyclic Record of 10 minutes, which wants 2000 MiB free
+#[test]
+fn records_in_1080p_and_cyclic() {
+    let mut c = Camera::on();
+    c.press(&[NEXT; 5]);
+    c.press(&[OK]);
+    c.press(&[NEXT; 4]);
+    c.press(&[OK, NEXT, OK, BACK]);
+    c.press(&[NEXT; 5]);
+    c.press(&[OK, NEXT, NEXT, NEXT, OK]);
+    c.home();
+    c.press(&[NEXT, NEXT, OK]);
+    c.wait(2.0);
+    c.press(&[SHUTTER, SHUTTER]);
+    c.wait(2.0);
+    let video = c.on_card(b"RIFF");
+    let picture = video.windows(3).position(|w| w == [0xff, 0xd8, 0xff]);
+    assert_eq!(size(&video[picture.unwrap()..]), (1440, 1080));
+}
+
+/// Width and height in the frame header of a JPEG picture
+fn size(jpeg: &[u8]) -> (u16, u16) {
+    let at = jpeg.windows(4).position(|w| w == [0xff, 0xc0, 0, 17]);
+    let d = &jpeg[at.expect("no frame header") + 5..];
+    (
+        u16::from_be_bytes([d[2], d[3]]),
+        u16::from_be_bytes([d[0], d[1]]),
+    )
 }
 
 /// How many samples the microphone's tone goes on without a break, at its longest: it comes back every 16 samples

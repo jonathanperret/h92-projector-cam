@@ -45,17 +45,20 @@ the CPU (*run*).
   makes it smaller. In Camera the frame is packed 4:2:0, 480 pixels wide, and `SCALER0`'s second
   pass from memory gives the RGB565 picture on the screen. In Video it is RGB565, 320 x 240, at
   once.
-- **Photo** (*run*): the frame, 1152 x 864 after enlargement, goes through the JPEG codec in strips
-  of 32 lines. Each strip is compressed on its own; the firmware writes a restart marker over the
-  last byte of its end marker (*read*, `0x7BF10`). A thumbnail follows the picture in the file.
-- **Video** (*run*): 960 x 720 at 30 pictures a second. The scaler's second output gives strips of
-  32 lines, used in turn, and the codec compresses each before its buffer is needed again. The
-  file is an AVI with Motion JPEG and 16-bit sound, 16000 samples a second. Video records only with
-  400 MiB free on the card (*read*, `0x21A8C`).
+- **Photo** (*run*): the frame, 1152 x 864 after enlargement, or up to 8000 x 6000 from 640 x 480,
+  goes through the JPEG codec in strips of 32 lines. Each strip is compressed on its own; the
+  firmware writes a restart marker over the last byte of its end marker (*read*, `0x7BF10`). A
+  thumbnail follows the picture in the file.
+- **Video** (*run*): 960 x 720 at 30 pictures a second, which the codec enlarges to 1440 x 1080 for
+  "1080P". The scaler's second output gives strips of 32 lines, used in turn, and the codec
+  compresses each before its buffer is needed again. The file is an AVI with Motion JPEG and 16-bit
+  sound, 16000 samples a second. Video records only with 400 MiB free on the card (*read*,
+  `0x21A8C`).
 
 **In the emulator**: pictures of a test scene, a file or the computer's camera, 30 a second, a
 *guess*. All flags of a picture come together at its end, a *guess*. Of the image processor's work
-only the colour matrix is modelled, and MIPI raises no interrupt; the pictures are taken to be right with the normal one.
+only the colour matrix is modelled, and MIPI raises no interrupt; the pictures are taken to be right
+with the normal one.
 
 **Sources.** Firmware: `0x1CBE4` to `0x1CEE0`, `0x50898`, `0x52014`, `0x31EA0` to `0x32384`,
 `0x34840`, `0x34890`, `0x79124`, `0x7A348`, `0x7BC80`.

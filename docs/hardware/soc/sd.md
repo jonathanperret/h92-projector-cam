@@ -23,6 +23,14 @@ A second controller is at `0xC0250000`; the firmware only writes its +0x18 at st
 
 The camera's card works with FAT32, 32 GB (*seen*): [usb-and-card.md](../../usb-and-card.md).
 
-**In the emulator**: modelled, with an SDHC card; commands take no time.
+The card's clock is the CPU's divided by 2 x (divisor + 1) (*read*, `0x11268`).
+
+**Without a card** the firmware looks for one every 1.5 s, and for 1.4 s of them repeats command 1,
+until 0.4 s and then 1 s are over (*read*, `0xCF1C`, `0xC5C8`; *run*). It polls the status
+meanwhile, so the camera's processor is busy too (*inferred*).
+
+**In the emulator**: modelled, with an SDHC card; commands take no time, but for one that nothing
+answers: 48 clocks of the card for the command, and the 64 that the SD specification gives a card to
+begin its answer. The emulator lets that time pass without running the polling loop.
 
 **Sources.** Firmware: `0x10FA4` to `0x11870`, `0xC5C8`, `0xD27C`, `0xD354`.

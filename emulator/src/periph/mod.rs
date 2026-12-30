@@ -128,6 +128,7 @@ impl Peripherals {
         self.rtc
             .advance(self.pmu.advance(cycles, self.sys.cpu_hz()));
         self.usb.advance(cycles, self.sys.cpu_hz());
+        self.sdc.advance(cycles);
         if self.display.advance(cycles, self.sys.cpu_hz()) {
             self.intc.edge(0);
         }

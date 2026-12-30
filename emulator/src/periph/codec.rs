@@ -17,6 +17,8 @@
 //!    compress as YUYV. The start bits stay set when the work is over: the driver takes the interrupt flags only while
 //!    one of them is set
 //! +0x23C4 R_JPG_VLC_TOTAL_LEN: longest compressed data, +0x23CC R_JPG_VLC_ADDR: their address
+//! +0x23D0 bit 18: the pixels to compress are enlarged 1.5 times each way, to the size above; bits 15-0 their width
+//!    before (read, 0x55D18 to 0x55DA4). Videos of 1080P are made so, from 960x720
 //! +0x23D4 R_JPG_RING_FIFO: 0, or 9, 1, 3, 5, 7: decoded pixels go to a ring of two halves of 16, 32, 64, 128 or 256 lines
 //! +0x23DC R_JPG_RESET: bit 4 stop, falls at once (GUESS)
 //! +0x23E0 R_JPG_INT_CTRL: interrupt enable, +0x23E4 R_JPG_INT_FLAG: status, write 1 to clear: 0 compressed, 1
@@ -28,6 +30,9 @@ use crate::bus::Bus;
 use crate::jpeg::{Decoder, Encoder, Huffman, Mcu, NeedInput, Sampling, Tables};
 use crate::log::Model;
 use crate::pixels::Format;
+
+/// In +0x23D0
+const ENLARGE: u32 = 1 << 18;
 
 const COMPRESS: u32 = 1 << 0;
 const DECOMPRESS: u32 = 1 << 1;
@@ -106,7 +111,7 @@ impl Codec {
             0x23dc => return Some((self.reg(0x23dc) & !0x10, Model::Guess)),
             0x23e4 => self.status,
             0..0x4800 => {
-                let known = matches!(o, 0x238c | 0x23c0 | 0x23d4 | 0x23e0 | 0x23f4);
+                let known = matches!(o, 0x238c | 0x23c0 | 0x23d0 | 0x23d4 | 0x23e0 | 0x23f4);
                 let m = if known {
                     Model::Modelled
                 } else {
@@ -153,7 +158,7 @@ impl Codec {
             }
             0x23c0 if v & (COMPRESS | DECOMPRESS) == 0 => self.job = Job::None,
             0..=0x1fc | 0x1220 | 0x1238 | 0x12c4 | 0x12cc | 0x2380..=0x2388 | 0x2390..=0x239c => {}
-            0x23c0..=0x23cc | 0x23d4 | 0x23e0 | 0x3000..=0x47fc => {}
+            0x23c0..=0x23d4 | 0x23e0 | 0x3000..=0x47fc => {}
             _ => return Model::Unmodelled,
         }
         Model::Modelled
@@ -364,8 +369,14 @@ impl Codec {
         } else {
             Format::Yuyv
         };
-        let picture = bus.peek(self.reg(0x2380), format.bytes(w, h));
-        let lines = format.read(&picture, w, h);
+        let (mut from_w, mut from_h) = (w, h);
+        if self.reg(0x23d0) & ENLARGE != 0 {
+            (from_w, from_h) = ((self.reg(0x23d0) & 0x1fff).max(2) as usize, h * 2 / 3);
+        }
+        let picture = bus.peek(self.reg(0x2380), format.bytes(from_w, from_h));
+        let lines = format.read(&picture, from_w, from_h);
+        // GUESS: the nearest pixel, without interpolation
+        let pixel = |x: usize, y: usize, c: usize| lines[y * from_h / h].pixels[x * from_w / w][c];
         let restart = if self.reg(0x1238) == 7 {
             self.reg(0x1220)
         } else {
@@ -378,8 +389,10 @@ impl Codec {
                     let (cw, ch) = if c == 0 { s.y } else { s.c };
                     let mut p = Vec::with_capacity(64 * cw * ch);
                     for y in 0..8 * ch {
-                        let l = &lines[(y0 + y * s.y.1 / ch).min(h - 1)].pixels;
-                        p.extend((0..8 * cw).map(|x| l[(x0 + x * s.y.0 / cw).min(w - 1)][c]));
+                        let y = (y0 + y * s.y.1 / ch).min(h - 1);
+                        p.extend(
+                            (0..8 * cw).map(|x| pixel((x0 + x * s.y.0 / cw).min(w - 1), y, c)),
+                        );
                     }
                     p
                 };

@@ -10,17 +10,22 @@
 //! +0x18 control: bits 7-0 clock divisor, 8 four data wires, 11 clock on, 27-16 block length
 //! +0x1C interrupt enable: the firmware never sets it
 //!
-//! Commands and transfers take no time. The card is an SDHC card: its answers follow the SD specification, for the
-//! commands that this firmware sends.
+//! Commands and transfers take no time, but for a command that nothing answers: see `UNANSWERED`. The card is an SDHC
+//! card: its answers follow the SD specification, for the commands that this firmware sends.
 use crate::log::Model;
 use std::collections::VecDeque;
 
+const BUSY: u32 = 1;
 const COMMAND_OVER: u32 = 1 << 2;
 /// The timeout bit of the SDK of related chips. The firmware treats the three error bits alike.
 const NO_ANSWER: u32 = 1 << 9;
 const RESPONSE: u32 = 1 << 6;
 const DATA: u32 = 1 << 7;
 const TRANSFER_OVER: u32 = 1 << 8;
+
+/// Card clocks until a command without an answer is over: the command's 48 bits, then the 64 clocks that the SD
+/// specification gives a card to begin its answer
+const UNANSWERED: u64 = 48 + 64;
 
 pub const BLOCK: usize = 512;
 /// The largest card made up from an image that is cut short
@@ -99,6 +104,10 @@ pub struct Sdc {
     status: u32,
     response: VecDeque<u32>,
     transfer: Transfer,
+    /// CPU clock cycles until the command that has no answer is over
+    wait: u64,
+    /// The firmware read the status during that time
+    polled: bool,
     /// Commands that the card does not know: (number, after CMD55)
     pub unknown: Vec<(u32, bool)>,
     pub bytes_read: u64,
@@ -106,6 +115,26 @@ pub struct Sdc {
 }
 
 impl Sdc {
+    pub fn advance(&mut self, cycles: u64) {
+        if self.wait > 0 {
+            self.wait = self.wait.saturating_sub(cycles);
+            if self.wait == 0 {
+                self.status |= COMMAND_OVER | NO_ANSWER;
+            }
+        }
+    }
+    /// The firmware polls the status for the end of a command.
+    pub fn awaited(&mut self) -> bool {
+        std::mem::take(&mut self.polled) && self.waiting()
+    }
+    pub fn waiting(&self) -> bool {
+        self.wait > 0
+    }
+    /// The card's clock is the CPU's divided by this (read, 0x11268)
+    fn divisor(&self) -> u64 {
+        2 * (self.ctrl as u64 & 0xff) + 2
+    }
+
     pub fn read(&mut self, o: u32) -> Option<(u32, Model)> {
         let v = match o {
             4 => u32::from_le_bytes(self.take(4).try_into().unwrap()),
@@ -114,6 +143,10 @@ impl Sdc {
             0x10 => self.response.pop_front().unwrap_or(0),
             0x14 => {
                 let mut s = self.status | TRANSFER_OVER;
+                if self.wait > 0 {
+                    self.polled = true;
+                    s |= BUSY;
+                }
                 if !self.response.is_empty() {
                     s |= RESPONSE;
                 }
@@ -199,14 +232,17 @@ impl Sdc {
     fn run(&mut self, v: u32) {
         self.response.clear();
         self.transfer = Transfer::None;
-        self.status |= COMMAND_OVER;
+        self.wait = 0;
         let (n, kind) = (v & 0x3f, v >> 12 & 7);
-        let answer = self.answer(n);
-        match answer {
+        match self.answer(n) {
+            None if kind != 0 => {
+                self.wait = UNANSWERED * self.divisor();
+                return;
+            }
             Some(words) if kind != 0 => self.response.extend(words),
-            None if kind != 0 => self.status |= NO_ANSWER,
             _ => {}
         }
+        self.status |= COMMAND_OVER;
     }
 
     /// What the card answers to command `n`, high word first; `None` if it stays silent.

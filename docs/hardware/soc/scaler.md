@@ -39,7 +39,8 @@ The numbers differ between input and output:
 
 **In the emulator**: modelled. *Guesses*: linear interpolation; one output pixel per CPU clock
 cycle; colours use the full range, as in JPEG files; a buffer filled in part at the end of a
-picture counts as full. From memory the scaler waits at each full buffer; from the image processor
+picture counts as full. From memory the scaler waits at each full buffer, and is charged only the
+time of the lines up to there; from the image processor
 it does not.
 
 **Sources.** Firmware: `0x6247C` to `0x62E60`, handler `0x97DD4`, address by number `0x982C0`,
