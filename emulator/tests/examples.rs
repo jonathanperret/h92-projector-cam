@@ -1311,6 +1311,96 @@ fn handler_limits() {
     assert_eq!(new().ask(2)[0], 0x10);
 }
 
+/// The bytes on the panel's bus for a change of rate, and the times of two signals that the test makes. The panel's
+/// commands are not modelled, nor the levels read on the pins.
+#[test]
+fn pace() {
+    let pins = [
+        (0xc000_0004, 0xff),
+        (0xc000_0008, 0xff),
+        (0xc000_000c, 0xff),
+        (0xc000_0024, 0xd),
+        (0xc000_0028, 0xf),
+        (0xc000_002c, 0xf),
+        (TFT2_CTRL, 0x20d4),
+    ];
+    let new = || beside_registers("pace", &pins);
+    let mut e = new();
+    let (mut sent, mut strobe) = (vec![], true);
+    let r = e.ask_and(0x1_3f1f, |m| {
+        let b = m.bus.per.read(0xc000_0024, m.cpu.steps).0;
+        let write = b & 8 != 0;
+        if strobe && !write {
+            assert_eq!(b & 5, 1, "selected, and not reading");
+            assert_eq!(m.bus.per.read(TFT2_CTRL, m.cpu.steps).0, 0);
+            assert_eq!(m.cpu.cpsr() & 0xc0, 0xc0);
+            sent.push((b >> 1 & 1, m.bus.per.read(0xc000_0004, m.cpu.steps).0));
+        }
+        strobe = write;
+    });
+    let want = [
+        (0, 0xfd),
+        (1, 0x06),
+        (1, 0x08),
+        (0, 0xb1),
+        (1, 0x3f),
+        (1, 0x1f),
+        (1, 0x04),
+        (0, 0xfd),
+        (1, 0xfa),
+        (1, 0xfc),
+        (0, 0x2c),
+    ];
+    assert_eq!(sent, want);
+    assert_eq!((r[0], r[1]), (1, 11));
+    assert_eq!(e.m.cpu.cpsr() & 0xc0, 0);
+    for (a, v) in pins {
+        assert_eq!(e.reg(a), v, "{a:#x}");
+    }
+
+    // 50 and 40 Hz
+    let mut e = new();
+    let mut last = 0;
+    let r = e.ask_and(0, |m| {
+        tick(m);
+        let t = m.cpu.steps * CYCLES_PER_INSTRUCTION;
+        let level = |period: u64| (t % period < period / 10) as u32;
+        let now = level(2_880_000) << 12 | level(3_600_000) << 13;
+        if now != last {
+            last = now;
+            m.bus.per.write(PORT_C, now, 3 << 12, m.cpu.steps);
+        }
+    });
+    println!("pace: {r:x?}");
+    assert_eq!(r[0], 1);
+    for (n, t, hz) in [(r[1], r[2], 50.0), (r[3], r[4], 40.0)] {
+        assert!(((n - 1) as f64 * UNITS / t as f64 - hz).abs() < 0.05);
+    }
+
+    for arg in [1, 0xffff, 0x2_0f02, 0x1_4002, 0x1_0f20] {
+        let mut e = new();
+        assert_eq!(e.ask(arg)[0], 0x10, "{arg:#x}");
+        assert_eq!(written(&e.m), []);
+    }
+    for (a, v) in [
+        (0xc000_0008, 0x7f),
+        (0xc000_002c, 7),
+        (0xc000_0024, 9),
+        (TFT2_CTRL, 0x2084),
+    ] {
+        let mut e = new();
+        e.m.bus.per.write(a, v, !0, e.m.cpu.steps);
+        e.m.bus.log.entries.clear();
+        let r = e.ask(0x1_0f02);
+        assert_eq!((r[0], r[1]), (0x11, 0), "{a:#x}");
+        assert_eq!(written(&e.m), []);
+        assert_eq!(e.m.cpu.cpsr() & 0xc0, 0);
+    }
+    let mut e = new();
+    e.m.bus.poke32(SENDING, 1);
+    assert_eq!(e.ask(0x1_0f02)[..2], [2, 0]);
+}
+
 const DAC_CTRL: u32 = 0xc00e_0000;
 const DAC_CHB_CTRL: u32 = 0xc00e_0020;
 const DAC_PGA: u32 = 0xc00e_002c;
