@@ -1,5 +1,5 @@
 [workspace]
-members = ["firmware", "gpcv2247f", "h92", "test-apps"]
+members = ["fat", "firmware", "gpcv2247f", "h92", "test-apps"]
 resolver = "2"
 
 [workspace.package]

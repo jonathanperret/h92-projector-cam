@@ -9,7 +9,17 @@ publish.workspace = true
 h92 = { path = "../h92" }
 
 [[bin]]
+name = "flash"
+test = false
+bench = false
+
+[[bin]]
 name = "blocks"
+test = false
+bench = false
+
+[[bin]]
+name = "files"
 test = false
 bench = false
 

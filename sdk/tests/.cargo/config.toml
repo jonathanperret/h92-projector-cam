@@ -1,3 +1,6 @@
-# For the computer, not for the camera as the folder above
+# These tests run on the computer. The lists of ../../.cargo/config.toml stay in force, so `std` joins them.
 [build]
 target = "host-tuple"
+
+[unstable]
+build-std = ["std"]

@@ -21,6 +21,7 @@
 extern crate alloc;
 
 pub mod card;
+pub mod flash;
 pub mod keys;
 pub mod lamp;
 mod panel;
@@ -74,6 +75,8 @@ pub struct H92 {
     /// The blue LED below the power button
     pub led: lamp::Led,
     pub card: card::Card,
+    /// For reading only
+    pub flash: flash::Flash,
     pub sound: sound::Sound,
 }
 
@@ -96,6 +99,7 @@ impl H92 {
             projector: lamp::Projector::new(lamp),
             led: lamp::Led::new(led),
             card,
+            flash: flash::Flash::new(p.spifc),
             sound: sound::Sound::new(p.dac, p.timer4, p.dma1),
         }
     }

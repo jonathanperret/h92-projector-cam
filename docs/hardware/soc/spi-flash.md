@@ -25,6 +25,11 @@ than `0xAA`.
 +0x1C, +0x20, +0x8, then +0x0, then +0x4. While bytes are due, wait until bit 14 of +0x0 is 0 and
 read +0x18. At the end, the stock firmware puts the registers back as they were, for the window.
 
+**The answer**, 32 bits at a time: wait until `CTRL` bit 0 is 1 and bit 14 is 0, write 0 to `RX_RD`,
+read it. For a command without an address, `PARA` bits 12 and 14 are 1. Putting back: `CTRL`, `PARA`,
+0 in `TX_BC`, `0x20` in `RX_BC`, `EXT_CTRL`, and `CMD` last (*read*; the
+[SDK's driver](../../../sdk/gpcv2247f/src/spifc.rs) does the same, *run* only).
+
 **To write the bytes one by one**, after +0x4: write a byte to `TX_WD`, wait until bits 0 and 15 of
 `CTRL` are 1, set bit 15 to clear it, then the next byte. The stock firmware has this code but we
 found no use of it (*read*); our own did it on the camera (*seen*): [Writing the
@@ -52,5 +57,5 @@ chip select is then `IOD0`, and `R_FUNPOS0` bits 15:14 choose the pins. The Boot
 **In the emulator**: both are modelled; transactions take no time. With +0x30 in the on-chip RAM it
 writes zeros, as the camera does.
 
-**Sources.** Stock firmware: `0x152F8`, `0x15DAC`, `0x8AA34`, `0x8AAB0`. BootROM: `0x20C4`,
+**Sources.** Stock firmware: `0x152F8`, `0x15588`, `0x155B0`, `0x15DAC`, `0x8AA34`, `0x8AAB0`. BootROM: `0x20C4`,
 `0x28E4`, `0x29AA`.

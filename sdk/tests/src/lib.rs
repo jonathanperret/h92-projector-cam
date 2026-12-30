@@ -1,106 +1,150 @@
-//! Runs an app of the SDK in the emulator, for the tests.
-mod apps;
-pub use apps::*;
+//! Runs an example app in the emulator, for the tests in `tests/`.
+mod camera;
+pub use camera::*;
 
-use h92emu::image::dumps_dir;
 use h92emu::machine::{Machine, Stop};
-use h92emu::periph::sdc::Card;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
+use std::sync::Once;
 
-/// Instructions in a second of the camera's time (the emulator's guess: 2 clock cycles each)
-pub const SECOND: u64 = 72_000_000;
+fn sdk() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
+}
 
-/// Has cargo build an app, and gives its ELF file. `kind` is `--bin` or `--example`.
-pub fn build(package: &str, kind: &str, name: &str) -> PathBuf {
-    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-    let _guard = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    let sdk = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+/// Builds the examples, with `options`, in a folder of `sdk/target`.
+fn build(folder: &str, options: &[&str]) {
     let mut cargo = Command::new("cargo");
-    for (key, _) in std::env::vars() {
-        if key.starts_with("CARGO") || key.starts_with("RUSTUP_TOOLCHAIN") || key.starts_with("RUSTC") {
-            cargo.env_remove(key);
-        }
+    cargo
+        .current_dir(sdk())
+        .args(["build", "--release", "--examples", "--quiet"]);
+    cargo
+        .arg("--target-dir")
+        .arg(Path::new("target").join(folder))
+        .args(options);
+    // The settings of the tests' own build are not for the apps; `rust-toolchain.toml` chooses for both
+    for name in [
+        "CARGO_BUILD_TARGET",
+        "CARGO_TARGET_DIR",
+        "RUSTFLAGS",
+        "RUSTC",
+        "RUSTDOC",
+    ] {
+        cargo.env_remove(name);
     }
-    let status = cargo
-        .current_dir(&sdk)
-        .args(["build", "--release", "--quiet", "-p", package, kind, name])
-        .status()
-        .expect("cargo does not start");
-    assert!(status.success(), "{name} does not build");
-    let folder = if kind == "--example" { "examples/" } else { "" };
-    sdk.join(format!("target/armv4t-none-eabi/release/{folder}{name}"))
+    assert!(cargo.status().expect("cargo runs").success());
 }
 
-/// The loadable segments of an ELF file for ARM: address, contents.
-pub fn segments(elf: &[u8]) -> Vec<(u32, &[u8])> {
-    let half = |at: usize| u16::from_le_bytes(elf[at..at + 2].try_into().unwrap()) as usize;
-    let word = |at: usize| u32::from_le_bytes(elf[at..at + 4].try_into().unwrap());
-    assert_eq!(&elf[..4], b"\x7fELF");
-    (0..half(44))
-        .map(|i| word(28) as usize + i * half(42))
-        .filter(|&h| word(h) == 1 && word(h + 16) > 0)
-        .map(|h| (word(h + 8), &elf[word(h + 4) as usize..][..word(h + 16) as usize]))
-        .collect()
+/// The ELF file of an example, with sound or without.
+pub fn elf(example: &str, mute: bool) -> Vec<u8> {
+    static BUILT: [Once; 2] = [const { Once::new() }; 2];
+    let (folder, options): (_, &[&str]) = match mute {
+        true => ("mute", &["--features", "h92/mute"]),
+        false => ("", &[]),
+    };
+    BUILT[mute as usize].call_once(|| build(folder, options));
+    let examples = Path::new("target")
+        .join(folder)
+        .join("armv4t-none-eabi/release/examples");
+    std::fs::read(sdk().join(examples).join(example)).unwrap()
+}
+pub fn dump(name: &str) -> Vec<u8> {
+    std::fs::read(sdk().join("../dumps").join(name)).unwrap()
 }
 
-fn dump(name: &str) -> Vec<u8> {
-    std::fs::read(dumps_dir().join(name)).expect("the dumps are needed")
-}
-
-pub struct Camera {
+pub struct App {
     pub m: Machine,
+    /// Sound samples since the app started
+    pub sound: Vec<i16>,
 }
 
-impl Camera {
-    /// The stock firmware as far as `steps` instructions bring it, with this card, the power key released.
-    pub fn stock(card: Option<Vec<u8>>, steps: u64) -> Camera {
+impl App {
+    /// The example on a chip just switched on.
+    pub fn cold(example: &str) -> App {
+        App::on_chip(&elf(example, false))
+    }
+    /// The same, built with the feature `mute`.
+    pub fn muted(example: &str) -> App {
+        App::on_chip(&elf(example, true))
+    }
+    fn on_chip(elf: &[u8]) -> App {
+        let mut m = Machine::app(dump("bootrom.bin"), dump("flash.bin"), elf).unwrap();
+        m.power_key(false);
+        App { m, sound: vec![] }
+    }
+    /// The example in the place of the stock firmware, once that has started and played its first sound.
+    pub fn after_stock_firmware(example: &str, mute: bool) -> App {
+        let elf = elf(example, mute);
         let mut m = Machine::from_reset(dump("bootrom.bin"), dump("flash.bin"));
-        m.bus.per.sdc.card = card.map(Card::new);
-        m.bus.per.uart.echo = false;
-        let mut c = Camera { m };
-        if steps > 0 {
-            c.m.run(steps.min(100_000_000), &[], |_| {});
-            c.m.bus.per.sys.power = 0;
-            c.m.run(steps.saturating_sub(100_000_000), &[], |_| {});
-        }
-        c.m.bus.per.sys.power = 0;
-        c
+        m.power_key(true);
+        assert_eq!(m.run_for(1.5), Stop::Limit);
+        m.power_key(false);
+        assert_eq!(m.run_for(4.0), Stop::Limit);
+        m.take_over(&elf).unwrap();
+        m.take_sound();
+        m.bus.log.entries.clear();
+        App { m, sound: vec![] }
     }
-    /// Puts the app in the place of what runs, and starts it.
-    pub fn start(&mut self, elf: &[u8]) {
-        self.m.bus.sdram_at_0 = true;
-        for (address, data) in segments(elf) {
-            self.m.bus.poke(address, data);
-        }
-        self.m.cpu.set_cpsr(0xD3);
-        self.m.cpu.set_pc_bx(0);
-        self.m.bus.per.uart.out.clear();
-    }
-    /// Runs until `done`, asked every 100000 instructions; panics after `limit` of them.
-    pub fn until(&mut self, limit: u64, mut done: impl FnMut(&mut Camera) -> bool) {
-        let end = self.m.cpu.steps + limit;
-        while !done(self) {
-            let stop = self.m.run(100_000, &[], |_| {});
-            assert!(stop == Stop::Limit, "{stop:?} after:\n{}", self.said());
-            assert!(self.m.cpu.steps < end, "nothing more after:\n{}", self.said());
+    /// Lets the camera's time pass.
+    pub fn run(&mut self, seconds: f64) {
+        for _ in 0..(seconds * 100.0).round() as u32 {
+            assert_eq!(self.m.run_for(0.01), Stop::Limit, "{}", self.m.serial());
+            self.sound.extend(self.m.take_sound());
         }
     }
-    pub fn run(&mut self, steps: u64) {
-        let end = self.m.cpu.steps + steps;
-        self.until(2 * steps, |c| c.m.cpu.steps >= end);
+    /// What was written to the sound output's registers since the app started: address and value.
+    pub fn output_writes(&self) -> Vec<(u32, u32)> {
+        let entries = self.m.bus.log.entries.iter();
+        let writes = entries.filter(|((a, write, ..), _)| *write && (0xC00E_0000..0xC00E_0040).contains(a));
+        let writes = writes.inspect(|(_, e)| assert!(!e.more_values, "values were left out: {e:?}"));
+        writes
+            .flat_map(|((a, ..), e)| e.values.iter().map(|v| (*a, *v)))
+            .collect()
     }
-    /// What the app printed on the serial port.
-    pub fn said(&self) -> String {
-        String::from_utf8_lossy(&self.m.bus.per.uart.out).into_owned()
+    /// Holds a key, by its code in the stock firmware, for 0.1 s, and gives the sound from then on for `seconds`.
+    pub fn press(&mut self, key: u32, seconds: f64) -> Vec<i16> {
+        self.sound.clear();
+        self.m.hold(Some(key));
+        self.run(0.1);
+        self.m.hold(None);
+        self.run(seconds - 0.1);
+        std::mem::take(&mut self.sound)
     }
-    /// Runs until the app has printed `text`, and gives all that it printed.
-    pub fn until_said(&mut self, limit: u64, text: &str) -> String {
-        self.until(limit, |c| c.said().contains(text));
-        self.said()
+}
+
+/// The content of a section of an ELF file.
+pub fn section<'a>(elf: &'a [u8], name: &str) -> Option<&'a [u8]> {
+    let word = |at: usize| u32::from_le_bytes(elf[at..at + 4].try_into().unwrap()) as usize;
+    let half = |at: usize| u16::from_le_bytes(elf[at..at + 2].try_into().unwrap()) as usize;
+    let header = |n: usize| word(0x20) + n * half(0x2E);
+    let content = |n: usize| &elf[word(header(n) + 0x10)..][..word(header(n) + 0x14)];
+    let names = content(half(0x32));
+    let named = |n: &usize| names[word(header(*n))..].split(|b| *b == 0).next() == Some(name.as_bytes());
+    (0..half(0x30)).find(named).map(content)
+}
+
+/// The part of a sound between its first and last sample that is not 0.
+pub fn heard(samples: &[i16]) -> &[i16] {
+    let from = samples.iter().position(|s| *s != 0).expect("no sound");
+    let to = samples.iter().rposition(|s| *s != 0).unwrap();
+    &samples[from..=to]
+}
+
+/// Frequency of a tone by its upward zero crossings.
+pub fn frequency(samples: &[i16], rate: f64) -> f64 {
+    let ups: Vec<usize> = (1..samples.len())
+        .filter(|&i| samples[i - 1] < 0 && samples[i] >= 0)
+        .collect();
+    assert!(ups.len() > 2, "no tone");
+    (ups.len() - 1) as f64 * rate / (ups[ups.len() - 1] - ups[0]) as f64
+}
+
+/// How much of `hz` there is: about the amplitude of a sine of that frequency.
+pub fn amplitude(samples: &[i16], hz: f64, rate: f64) -> f64 {
+    let (mut re, mut im) = (0.0, 0.0);
+    for (i, s) in samples.iter().enumerate() {
+        let a = std::f64::consts::TAU * hz * i as f64 / rate;
+        re += *s as f64 * a.cos();
+        im += *s as f64 * a.sin();
     }
-    pub fn card(&self) -> &[u8] {
-        &self.m.bus.per.sdc.card.as_ref().expect("no card").data
-    }
+    2.0 * f64::hypot(re, im) / samples.len() as f64
 }

@@ -42,6 +42,13 @@ pub mod adc {
         R_ADC_ASADC_DATA = 0x10, R_ADC_TP_CTRL = 0x14, R_ADC_USELINEIN = 0x18, R_ADC_SH_WAIT = 0x1C,
     );
 }
+pub mod spifc {
+    //! `soc/spi-flash.md`
+    regs!(0xC001_0000;
+        R_SPIFC_CTRL = 0x0, R_SPIFC_CMD = 0x4, R_SPIFC_PARA = 0x8, R_SPIFC_ADDRL = 0xC, R_SPIFC_ADDRH = 0x10,
+        R_SPIFC_RX_RD = 0x18, R_SPIFC_TX_BC = 0x1C, R_SPIFC_RX_BC = 0x20, R_SPIFC_EXT_CTRL = 0x2C,
+    );
+}
 pub mod sdc {
     //! `soc/sd.md`
     regs!(0xC026_0000;

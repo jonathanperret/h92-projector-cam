@@ -1,6 +1,6 @@
 //! Our firmware in the emulator. Each test leaves its pictures in `sdk/target/pictures`, to be looked at.
+use h92_app_tests::{Camera, SECOND, built};
 use h92emu::machine::Stop;
-use sdk_tests::{build, segments, Camera, SECOND};
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -15,7 +15,7 @@ const MS: u64 = SECOND / 1000;
 
 fn elf() -> &'static [u8] {
     static ELF: OnceLock<Vec<u8>> = OnceLock::new();
-    ELF.get_or_init(|| std::fs::read(build("firmware", "--bin", "firmware")).unwrap())
+    ELF.get_or_init(|| std::fs::read(built("firmware", "--bin", "firmware")).unwrap())
 }
 
 /// The address of a symbol, from the ELF file's table.
@@ -41,9 +41,7 @@ struct Firmware(Camera);
 impl Firmware {
     /// `flash`: as the image for the flash starts, and not as an app does. `power`: the power inputs.
     fn start(flash: bool, power: u32) -> Firmware {
-        let mut c = Camera::stock(None, 0);
-        c.start(elf());
-        assert!(segments(elf()).iter().all(|(at, _)| *at < 0x10_0000));
+        let mut c = Camera::with_app(None, elf());
         if flash {
             c.m.bus.poke32(symbol(elf(), "FROM_FLASH"), 1);
         }
@@ -260,9 +258,7 @@ fn mute() {
     let done = cargo.current_dir(&sdk).args(options).args(folder).status().unwrap();
     assert!(done.success());
     let elf = std::fs::read(sdk.join("target/mute/armv4t-none-eabi/release/firmware")).unwrap();
-    let mut c = Camera::stock(None, 0);
-    c.start(&elf);
-    let mut f = Firmware(c);
+    let mut f = Firmware(Camera::with_app(None, &elf));
     f.run(700);
     // To the count down, which rings
     f.press(&[LEFT, LEFT, LEFT, OK, RIGHT, RIGHT, OK, SHUTTER, SHUTTER, SHUTTER]);

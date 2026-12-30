@@ -6,7 +6,7 @@ use core::fmt::Write;
 use core::panic::PanicInfo;
 use critical_section::Mutex;
 use embedded_alloc::LlffHeap;
-use gpcv2247f::{cache, clock, dma, interrupt, mem, regs, system, time, Peripherals};
+use gpcv2247f::{cache, clock, dac, dma, interrupt, mem, regs, system, time, Peripherals};
 
 // The image starts here: from the BootROM, or from the loader with the stock firmware's settings still in the chip.
 global_asm!(
@@ -88,6 +88,19 @@ _data:
     irq = sym irq,
     fault = sym fault,
 );
+
+/// How the app was built, for programs that read the ELF file: `mute`, or `sound`.
+#[used]
+#[link_section = ".h92.sound"]
+static SOUND: [u8; if dac::MUTE { 4 } else { 5 }] = {
+    let (name, mut bytes) = (if dac::MUTE { "mute" } else { "sound" }, [0; _]);
+    let mut i = 0;
+    while i < bytes.len() {
+        bytes[i] = name.as_bytes()[i];
+        i += 1;
+    }
+    bytes
+};
 
 /// The interrupt's part in Rust.
 extern "C" fn irq() {
@@ -210,6 +223,8 @@ fn panic(info: &PanicInfo) -> ! {
     let style = MonoTextStyle::new(&FONT_6X13, Rgb565::WHITE);
     let text = core::str::from_utf8(&text.bytes[..text.len]).unwrap_or("?");
     let _ = Text::new(text, Point::new(10, 20), style).draw(&mut h.screen);
+    // The panel's refresh comes as an interrupt, and those are off
+    h.screen.set_in_step(false);
     let _ = h.screen.show();
     loop {
         system::feed_watchdog();
