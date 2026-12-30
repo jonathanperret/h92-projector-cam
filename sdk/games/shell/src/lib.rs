@@ -6,7 +6,7 @@ extern crate alloc;
 pub mod sound;
 
 use alloc::boxed::Box;
-use games_kit::{HEIGHT, Held, Picture, Pixels, STEPS, WIDTH};
+use games_kit::{HEIGHT, Held, Picture, STEPS, WIDTH};
 use h92::keys::Key;
 use h92::screen::Frame;
 use h92::{H92, Instant, Micros, println};
@@ -33,19 +33,31 @@ impl Palette {
 }
 
 /// Puts a picture of palette indices into the frame buffer, turned.
-fn turn(from: &Pixels, palette: &Palette, to: &mut Frame) {
-    // A column at a time, from the bottom up, two pixels a word. Neighbouring columns share the lines of the cache.
+fn turn(from: &Picture, palette: &Palette, to: &mut Frame) {
+    // Four columns at a time, from the bottom up: a word read is four indices, a word written two pixels
+    let from = from.0.as_ptr().cast::<u32>();
     let to = to.0.as_mut_ptr().cast::<u32>();
-    for x in 0..WIDTH {
-        // SAFETY: x < WIDTH and the rows go from HEIGHT - 1 down to 0, so all reads are in `from`. The writes are the
-        // HEIGHT / 2 words of column x; the frame has WIDTH columns and is aligned to 16 bytes.
+    const ROW: usize = WIDTH / 4;
+    const COLUMN: usize = HEIGHT / 2;
+    for four in 0..ROW {
+        // SAFETY: the rows go from HEIGHT - 1 down to 0 and four < ROW, so all reads are in `from`, whose type is aligned
+        // to 16 bytes. The writes are the COLUMN words of columns 4 * four to 4 * four + 3; the frame has WIDTH columns and
+        // is aligned to 16 bytes.
         unsafe {
-            let bottom = from.as_ptr().add((HEIGHT - 1) * WIDTH + x);
-            let column = to.add(x * HEIGHT / 2);
-            for pair in 0..HEIGHT / 2 {
-                let low = bottom.sub(2 * pair * WIDTH);
-                let (a, b) = (*low, *low.sub(WIDTH));
-                *column.add(pair) = palette.0[a as usize] | palette.0[b as usize] << 16;
+            let bottom = from.add((HEIGHT - 1) * ROW + four);
+            let columns = to.add(4 * four * COLUMN);
+            for pair in 0..COLUMN {
+                let low = bottom.sub(2 * pair * ROW);
+                let (a, b) = (*low, *low.sub(ROW));
+                let word = |shift: u32| {
+                    let colour = |w: u32| palette.0[(w >> shift & 0xff) as usize];
+                    colour(a) | colour(b) << 16
+                };
+                let out = columns.add(pair);
+                *out = word(0);
+                *out.add(COLUMN) = word(8);
+                *out.add(2 * COLUMN) = word(16);
+                *out.add(3 * COLUMN) = word(24);
             }
         }
     }
@@ -110,7 +122,7 @@ impl Shell {
     }
     /// Shows the picture.
     pub fn show(&mut self, palette: &Palette) {
-        turn(&self.picture.0, palette, self.h.screen.frame());
+        turn(&self.picture, palette, self.h.screen.frame());
         let r = &mut self.report;
         r.work += self.last.elapsed().0;
         r.pictures += 1;

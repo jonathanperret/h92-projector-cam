@@ -65,9 +65,10 @@ cargo run --release -p windup --features mute -- --camera    # without sound
 | Game | What it is |
 |---|---|
 | [windup](games/windup) | Windup Post: carry parcels through a town of toys, on foot or in any car. In French and English |
+| [pagaille](games/pagaille) | La Grande Pagaille: races in odd vehicles over land, water, snow and other planets, with two commentators. In French |
 
-The keys are shown on each game's first screen. A short press on the power key is a pause; pressed again, it leaves the
-game.
+The keys are shown on each game's first screen. A short press on the power key is a pause; pressed again, it leaves
+the race or the game.
 
 A game is a crate `core` with its rules and pictures, which knows no hardware, and a small app around it. They share
 [games/kit](games/kit) (fixed point, polygons, letters, the keys' icons) and [games/shell](games/shell) (screen, keys and

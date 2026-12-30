@@ -1,5 +1,5 @@
 [workspace]
-members = ["gpcv2247f", "h92", "games/kit", "games/shell", "games/windup", "games/windup/core"]
+members = ["gpcv2247f", "h92", "games/kit", "games/shell", "games/windup", "games/windup/core", "games/pagaille", "games/pagaille/core"]
 exclude = ["tests"]
 resolver = "2"
 

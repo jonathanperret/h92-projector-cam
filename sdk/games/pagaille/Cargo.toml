@@ -1,0 +1,24 @@
+[package]
+name = "pagaille"
+description = "La Grande Pagaille: silly races in odd vehicles, for the H92 projector camera"
+version.workspace = true
+edition = "2024"
+publish.workspace = true
+
+[[bin]]
+name = "pagaille"
+test = false
+bench = false
+
+[features]
+# Plays without a sound
+mute = ["games-shell/mute"]
+
+[dependencies]
+games-kit = { path = "../kit" }
+games-shell = { path = "../shell" }
+h92 = { path = "../../h92" }
+pagaille-core = { path = "core" }
+
+[lints]
+workspace = true

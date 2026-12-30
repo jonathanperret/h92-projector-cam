@@ -85,18 +85,22 @@ impl Letters {
         read(&mut self.bold, &FONT_7X13_BOLD);
         read(&mut self.big, &FONT_10X20);
     }
+    /// The rows of a letter from the top, its first column in the highest bit.
+    #[inline]
+    pub fn rows(&self, c: char, size: Size) -> &[u16] {
+        let i = Some((c as usize).wrapping_sub(32)).filter(|&i| i < CHARS).unwrap_or(0);
+        match size {
+            Size::Small => &self.small[i],
+            Size::Bold => &self.bold[i],
+            Size::Big => &self.big[i],
+        }
+    }
     /// Calls `dot` for each dot of the text. Keys' markers are letters like others here: see [`crate::icons::layout`].
     #[inline]
     pub fn dots(&self, s: &str, x: i32, y: i32, size: Size, dot: &mut impl FnMut(i32, i32)) {
         let mut x = x;
         for c in s.chars() {
-            let i = Some((c as usize).wrapping_sub(32)).filter(|&i| i < CHARS).unwrap_or(0);
-            let rows: &[u16] = match size {
-                Size::Small => &self.small[i],
-                Size::Bold => &self.bold[i],
-                Size::Big => &self.big[i],
-            };
-            for (r, &bits) in rows.iter().enumerate() {
+            for (r, &bits) in self.rows(c, size).iter().enumerate() {
                 let (yy, mut bits, mut xx) = (y + r as i32, bits, x);
                 while bits != 0 {
                     if bits & 0x8000 != 0 {
@@ -116,6 +120,38 @@ impl Letters {
                 b[y as usize * WIDTH + x as usize] = colour;
             }
         });
+    }
+}
+
+/// A short line of text, made in place with `write!`. What does not fit is left out.
+#[derive(Clone, Copy)]
+pub struct Line {
+    bytes: [u8; 64],
+    len: usize,
+}
+impl Line {
+    pub const fn new() -> Self {
+        Line { bytes: [0; 64], len: 0 }
+    }
+    pub fn str(&self) -> &str {
+        core::str::from_utf8(&self.bytes[..self.len]).unwrap_or("")
+    }
+}
+impl Default for Line {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+impl core::fmt::Write for Line {
+    fn write_str(&mut self, s: &str) -> core::fmt::Result {
+        for c in s.chars() {
+            let n = c.len_utf8();
+            if self.len + n <= self.bytes.len() {
+                c.encode_utf8(&mut self.bytes[self.len..]);
+                self.len += n;
+            }
+        }
+        Ok(())
     }
 }
 

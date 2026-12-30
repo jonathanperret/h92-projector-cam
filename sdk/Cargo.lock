@@ -130,6 +130,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "pagaille"
+version = "0.1.0"
+dependencies = [
+ "games-kit",
+ "games-shell",
+ "h92",
+ "pagaille-core",
+]
+
+[[package]]
+name = "pagaille-core"
+version = "0.1.0"
+dependencies = [
+ "games-kit",
+]
+
+[[package]]
 name = "windup"
 version = "0.1.0"
 dependencies = [

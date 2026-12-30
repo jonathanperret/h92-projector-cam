@@ -15,6 +15,38 @@ pub fn mul(a: i32, b: i32) -> i32 {
 pub fn div(a: i32, b: i32) -> i32 {
     (((a as i64) << 16) / b as i64) as i32
 }
+/// 2^30 / i.
+static INVERSE: [u32; 513] = {
+    let mut t = [1 << 30; 513];
+    let mut i = 1;
+    while i < 513 {
+        t[i] = (1 << 30) / i as u32;
+        i += 1;
+    }
+    t
+};
+/// 2^30 / z for a z of 1 or more, from a table: the processor takes a hundred cycles and more for a division. Right within
+/// 1/50 000 of the value, or 2.
+#[inline]
+pub fn inverse(z: i32) -> u32 {
+    let z = z as u32;
+    let shift = match z {
+        0..0x200 => return INVERSE[z as usize],
+        0x200..0x800 => 2,
+        0x800..0x2000 => 4,
+        0x2000..0x8000 => 6,
+        0x8000..0x2_0000 => 8,
+        _ => return (1 << 30) / z,
+    };
+    let (i, rest) = ((z >> shift) as usize, z & ((1 << shift) - 1));
+    let (a, b) = (INVERSE[i & 0x1ff], INVERSE[(i & 0x1ff) + 1]);
+    (a - (((a - b) * rest) >> shift)) >> shift
+}
+/// n / z for a z of 1 or more, by [`inverse`]: rounded down, and up to 1 less than that where it would come out even.
+#[inline]
+pub fn over(n: i32, z: i32) -> i32 {
+    ((n as i64 * inverse(z) as i64) >> 30) as i32
+}
 pub fn sin(a: i32) -> i32 {
     let a = a & 0xffff;
     let (quarter, rest) = (a >> 14, a & 0x3fff);
@@ -87,5 +119,19 @@ impl Rng {
     }
     pub fn below(&mut self, n: u32) -> u32 {
         ((self.number() >> 16) * n) >> 16
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_table_divides() {
+        for z in (1..0x2_0100).chain([1 << 20, i32::MAX]) {
+            let right = (1u32 << 30) as f64 / z as f64;
+            let off = (inverse(z) as f64 - right).abs();
+            assert!(off <= (right / 50_000.0).max(2.0), "{z}: {off}");
+        }
+        assert_eq!((over(3200 * 100 + 1, 320), over(-3200, 3200)), (1000, -1));
     }
 }

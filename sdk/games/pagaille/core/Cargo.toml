@@ -1,0 +1,20 @@
+[package]
+name = "pagaille-core"
+description = "La Grande Pagaille: circuits, vehicles, races and pictures, without hardware"
+version.workspace = true
+edition = "2024"
+publish.workspace = true
+
+[lib]
+bench = false
+test = false
+
+[[test]]
+name = "races"
+test = false
+
+[dependencies]
+games-kit = { path = "../../kit" }
+
+[lints]
+workspace = true

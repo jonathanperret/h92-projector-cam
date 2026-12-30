@@ -96,6 +96,7 @@ fn main(h: H92) {
     let colours = Palette::new(palette::colour);
     let mut game = Box::new(Game::new(random() << 15 | random(), false));
     let mut sounding = SoundState::default();
+    let mut riding = None;
     while !game.quit {
         let held = shell.keys();
         for _ in 0..shell.steps() {
@@ -103,6 +104,13 @@ fn main(h: H92) {
             game.cues.into_iter().flatten().for_each(|c| cue(&mut sound, c));
         }
         follow(&mut sound, game.sound(), &mut sounding);
+        if riding != game.riding {
+            riding = game.riding;
+            match riding {
+                Some(car) => println!("in car {car} at {} {}", game.x >> 16, game.y >> 16),
+                None => println!("on foot at {} {}", game.x >> 16, game.y >> 16),
+            }
+        }
         game.draw(&mut shell.picture.0);
         shell.show(&colours);
     }

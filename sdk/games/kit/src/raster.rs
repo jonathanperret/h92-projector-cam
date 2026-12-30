@@ -1,4 +1,5 @@
 //! Filling convex polygons in one colour.
+use crate::fixed::inverse;
 use crate::{HEIGHT, Pixels, WIDTH};
 
 /// Rows of the 3D view.
@@ -60,7 +61,8 @@ pub fn rect(buf: &mut Pixels, x: i32, y: i32, w: i32, h: i32, colour: u8) {
 pub fn line(buf: &mut Pixels, x0: i32, y0: i32, x1: i32, y1: i32, colour: u8) {
     let (dx, dy) = (x1 - x0, y1 - y0);
     let n = dx.abs().max(dy.abs()).max(1);
-    let (sx, sy) = ((dx << 16) / n, (dy << 16) / n);
+    let by = inverse(n) as i64;
+    let (sx, sy) = (((dx as i64 * by) >> 14) as i32, ((dy as i64 * by) >> 14) as i32);
     let (mut x, mut y) = ((x0 << 16) + 0x8000, (y0 << 16) + 0x8000);
     for _ in 0..=n {
         let (px, py) = (x >> 16, y >> 16);
@@ -161,7 +163,7 @@ fn edge(side: &mut [i16; HEIGHT], a: P2, b: P2, top: i32, bottom: i32) {
     let rows = &mut side[y0 as usize..y1 as usize];
     if a.0.abs() < 0x4000 && b.0.abs() < 0x4000 && dx.abs() < 0x7fff && dy >= 16 {
         // position and slope in 1/65536 pixel, slope per row
-        let slope = (dx << 16) / dy;
+        let slope = ((dx as i64 * inverse(dy) as i64) >> 14) as i32;
         let mut x = ((a.0 << 12) + 0x7fff) + (((slope >> 4) * down) + (((slope & 15) * down) >> 4));
         for p in rows {
             *p = (x >> 16) as i16;

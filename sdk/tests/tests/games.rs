@@ -94,3 +94,80 @@ fn windup() {
     p.power();
     p.ends();
 }
+
+/// Walks about until a car is near enough to get in, drives it and gets out.
+#[test]
+fn windup_driving() {
+    let mut p = Play::start("windup");
+    p.hold(Key::Ok, 0.1);
+    let ways = [Key::Right, Key::Up, Key::Left, Key::Down];
+    // The last place the game told, and whether that was in a car
+    let told = |p: &Play| -> Option<(bool, Vec<i32>)> {
+        let text = p.m.serial();
+        let line = text
+            .lines()
+            .rfind(|l| l.contains(" at ") && l.ends_with(char::is_numeric))?;
+        let (what, place) = line.split_once(" at ")?;
+        let place = place.split(' ').map(|n| n.parse().unwrap()).collect();
+        Some((what.starts_with("in car"), place))
+    };
+    let mut tries = 0;
+    while told(&p).is_none() {
+        assert!(tries < 60, "no car to be found");
+        // A little further each time round
+        p.hold(ways[tries % 4], 0.5 + tries as f64 * 0.05);
+        p.hold(Key::Ok, 0.1);
+        tries += 1;
+    }
+    let (_, from) = told(&p).unwrap();
+    p.shot("in-car");
+    for way in ways {
+        p.hold(way, 1.5);
+    }
+    p.shot("driving");
+    while told(&p).unwrap().0 {
+        p.wait(1.0);
+        p.hold(Key::Ok, 0.1);
+    }
+    let (_, to) = told(&p).unwrap();
+    let way = (to[0] - from[0]).abs() + (to[1] - from[1]).abs();
+    println!("a car after {tries} tries, driven {way} pixels");
+    assert!(way > 60);
+    p.shot("out-of-car");
+}
+
+#[test]
+fn pagaille() {
+    let mut p = Play::start("pagaille");
+    p.wait(1.0);
+    p.shot("title");
+    p.hold(Key::Ok, 0.1);
+    p.wait(1.0);
+    p.shot("menu");
+    p.hold(Key::Down, 0.1);
+    p.hold(Key::Right, 0.1);
+    p.shot("menu-cup");
+    p.hold(Key::Left, 0.1);
+    p.hold(Key::Ok, 0.1);
+    p.wait(2.0);
+    p.shot("lights");
+    p.wait(2.5);
+    p.m.hold(Some(Key::Up as u32));
+    assert!(p.rate(3.0) > 30.0);
+    p.shot("turbo");
+    p.hold(Key::Left, 0.5);
+    p.shot("left");
+    p.power();
+    p.shot("pause");
+    p.hold(Key::Down, 0.1);
+    p.hold(Key::Ok, 0.1);
+    p.hold(Key::Up, 0.1);
+    p.hold(Key::Ok, 0.1);
+    p.wait(1.0);
+    p.shot("inside");
+    p.power();
+    p.power();
+    p.wait(0.5);
+    p.shot("menu-again");
+    p.ends();
+}
