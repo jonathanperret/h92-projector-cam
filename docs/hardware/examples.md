@@ -23,6 +23,8 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [rtc](#rtc-the-time-of-day) | Beside the stock firmware, switched on at 01:11:41: 01:11:43, then 01:11:48 after 5.0 s | 01:11:41, then 01:11:46 after 5.0 s |
 | [square](#square-draw-on-the-screen) | The same, corrected after the camera | The square blinks in the middle of the screen, inverting the USB logo behind it; a picture takes 16.0 ms to send |
 | [turn](#turn-a-picture-turned) | Its sequence only: the converter writes nothing there yet | All seven modes right, each pixel compared; 1792 to 2048 cycles for 32 x 16 pixels |
+| [refresh](#refresh-the-panels-pace) | 60 Hz, a guess; a second start is ignored | **49.76 Hz**, every 20.10 ms; a second start 4.98 ms after the first is ignored, the picture takes 16.03 ms |
+| [tone](#tone-a-sound) | 8000 samples, each as computed, at 16000 a second | 16000.1 samples a second; everything put back. **Not listened to yet** |
 | [sensor](#sensor-which-image-sensor-is-it) | The same, corrected after the camera | Registers `0x09` to `0x0B`: `0x01`, `0x08`, `0x48`, a JX-H63P |
 | [projector](#projector-lamp-and-fan) | `IOC6` at 1 for 0.2000 s, then 1.0000 s | The same times; **the lamp lights, the fan turns, and the USB logo is projected** |
 | [backlight](#backlight-the-screens-light) | `IOC5` at 0, then at 1 again | The same, the pin reads as it is set; **the screen goes dark and comes back, the projection stays** |
@@ -44,6 +46,7 @@ python3 tools/examples.py sensor       # runs only when named
 python3 tools/examples.py projector    # the same; lights the lamp: keep eyes away from the lens
 python3 tools/examples.py backlight    # the same; the screen goes dark for 2 s, three times
 python3 tools/examples.py alternate    # the same; lights the lamp: keep eyes away from the lens
+python3 tools/examples.py tone         # the same; a soft sound for half a second
 python3 tools/ram/build.py             # after a change in a .s file
 ```
 
@@ -307,3 +310,42 @@ Turns a picture of 32 x 16 pixels, each one different, in the seven modes of the
 ```
 
 The picture is written, and the result read, through `0xA0000000`, without the cache.
+
+## refresh: the panel's pace
+
+Times 24 refreshes of the panel, then starts a picture while another is on its way.
+[refresh.s](../../tools/ram/examples/refresh.s), [display](soc/display.md#timing)
+
+```asm
+ack:    irq_off r2                      @ the flag of line 0 and no other
+        ldr     r0, [r4]
+        and     r0, r0, #0x3f
+        orr     r0, r0, #LINE0
+        str     r0, [r4]
+        irq_back r2
+        bx      lr
+```
+
+The stock firmware's handlers clear the flags that the program looks at, so it masks their two
+interrupts meanwhile, in the interrupt controller. The flags still come. At each edge it also reads
+`IOC12` and `IOC13`: the first was at 1 at all 25, the second at none, though it rose 24 times.
+
+## tone: a sound
+
+Plays 440 Hz for half a second, more softly than a key at the lowest volume.
+[tone.s](../../tools/ram/examples/tone.s), [audio](soc/audio.md#output)
+
+```asm
+        ldr     r0, =RATE
+        str     r0, [r7, #PRELOAD]
+        ldr     r0, =0x2060             @ run, no interrupt, always on, clock / 2
+        str     r0, [r7]
+        ldr     r0, [r4]
+        orr     r0, r0, #0xf
+        bic     r0, r0, #0x40
+        str     r0, [r4]
+```
+
+It refuses while another sound plays. The DMA channel is asked from the stock firmware's driver, as
+its tasks share the channels. The CPU writes the samples through the cache, with nothing done to it.
+`examples.py` plays it only when it is named.

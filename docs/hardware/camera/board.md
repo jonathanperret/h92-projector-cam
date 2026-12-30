@@ -66,7 +66,7 @@ The package's pin numbers are the data sheet's. How to drive a pin: [gpio](../so
 | `IOC5` | 52 | Device `lcd`: 1 = the [screen](screen.md)'s backlight on | *read*, *run*, *seen* |
 | `IOC6` | 53 | Device `power`: 1 = [projector](screen.md#the-projector) on, lamp and fan | *seen* |
 | `IOC7` | 54 | Device `led`: 1 from start, 0 while a photo is taken, blinks during an update and, a second each way, while a video is recorded; still 1 after switching off on a charger (*run*): the blue LED below the power button, lit while the camera is on and off for a moment when a photo is taken | *read*; the LED *seen* |
-| `IOC12`, `IOC13` | 18, 19 | Perhaps the tearing effect outputs of the screen and of the projector's panel; inputs in the stock firmware ([screen](screen.md#the-projector)) | *run*; role *inferred* |
+| `IOC12`, `IOC13` | 18, 19 | Tearing effect outputs of the screen, 49.76 Hz ([display](../soc/display.md#timing)), and of the projector's panel, at about the same pace; inputs | *seen*; which panel, *inferred* |
 | `IOD0` | 55 | Chip select of the flash, when SPI0 drives it | *read* |
 | `ADIN0` | 46 | [Buttons and battery](keys.md) | *read* |
 | `PWR_ON0`–`2` | 63, 64, 1 | Power button | *data sheet*; which one is not known |

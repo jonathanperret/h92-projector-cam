@@ -103,8 +103,10 @@ connector, near contacts 16 to 18; that the other reaches the main one is *infer
 and the number of traces. Both panels took a command sent with `IOB2` low (*seen*). So the two
 cannot be sent different pictures (*inferred*). Package pin 19 (`IOC13`) goes to the projector's
 connector only (*seen*), and pin 18 (`IOC12`), it seems, to the main one only. The stock firmware
-leaves both as inputs (*run*): perhaps they are the panels' tearing effect outputs, not selects
-(*inferred*). Do not drive them.
+leaves both as inputs (*run*). They are the panels' tearing effect outputs, not selects: each rises
+once per refresh, for 1.9 ms, and not at the same moment, so the two panels refresh independently
+(*seen*, with the projector off). Pictures are started on `IOC12` only, so the projection may show
+some tearing (*inferred*). Do not drive them.
 
 **The lamp and the fan.** `IOC6` switches both (*seen*): with nothing else changed, the lamp lights,
 the fan turns, and the projection shows the picture that the screen has, here the USB logo

@@ -4,22 +4,38 @@
 
 `0xC00E0000`. The stock firmware sends 16-bit samples by [DMA](dma.md), request `0x0A`, to +0x4, and
 sets [timer 4](timers.md) to twice the sample rate (*read*, `0x19774`; the *SDK* does the same). So
-one sample is taken every second time timer 4 overflows (*inferred*: a 12 s song then lasts 12 s,
-*run*). The stock firmware plays its own sounds at 16000 samples a second and music at the file's
-rate (*run*). The *SDK* has this block at `0xC00D0000`, with the same offsets and bits.
+one sample is taken every second time timer 4 overflows (*seen*: 16000.1 samples a second with a
+preload of `0xF736`, clock / 2). The stock firmware plays its own sounds at 16000 samples a second
+and music at the file's rate (*run*). The *SDK* has this block at `0xC00D0000`, with the same
+offsets and bits.
 
 | Offset | Name | Meaning | Known |
 |---|---|---|---|
 | 0x0 | `R_DAC_CHA_CTRL` | Channel A: 15 queue empty, interrupt flag; 14 its enable; 13 channel on; 12 reference voltage on; 11 signed samples | *read*, meanings from the *SDK* |
-| 0x0 | | 6:0 also set by the stock firmware, 3:0 step by step up to `0xF` at start | *read*, role unknown; not in the *SDK* |
+| 0x0 | | 6:0 also set by the stock firmware, 3:0 step by step up to `0xF` at start | *read*, role unknown; not in the *SDK*. For each sound it sets 3:0 to `0xF` and clears 6, and the reverse after it (*read*, *run*) |
 | 0x4 | `R_DAC_CHA_DATA` | Sample | *read*, *SDK* |
-| 0x8 | `R_DAC_CHA_FIFO` | 8 empties the queue; 15 full; 7:4 level | *read* (bit 8), *SDK* |
+| 0x8 | `R_DAC_CHA_FIFO` | 8 empties the queue; 15 full; 7:4 level at which its interrupt comes, 8 in the stock firmware | *read* (bit 8), *SDK* |
 | 0x20, 0x24, 0x28 | `R_DAC_CHB_CTRL`, `_DATA`, `_FIFO` | Channel B, the same. The stock firmware sets it up, but the data sheet has one output | *read*, *SDK* |
 | 0x2C | `R_DAC_PGA` | 5:0 volume: 6, 12, 18, 25, 31, 37, 44, 50, 56, 63 for the ten steps of the Setting menu (*run*); 8 mute, waited for until 0 after a change of bit 12 of +0x0 | *read*, *SDK* |
 | 0x3C | `R_DAC_FILTER` | Not used by our code | *SDK* |
 
 The chip's DAC gives a differential output, `AUDP` and `AUDN` (data sheet), to the amplifier on the
 [board](../camera/board.md).
+
+**To play a sound**, as the stock firmware does (*read*, `0x63D74`; the same steps in our own code
+ran to the end on the camera, but **nobody has listened yet**):
+
+1. The volume in `R_DAC_PGA`. Bits 10 and 11 of `R_DAC_CHB_CTRL` at 1: one channel for both, set up
+   as A (*SDK*).
+2. Timer 4: preload, then `0x2060` in its control register.
+3. `R_DAC_CHA_CTRL`: bits 3:0 to `0xF`, bit 6 to 0.
+4. The [DMA](dma.md), control `0x554D`, request `0x0A`, to +0x4; the next buffer within 1 ms of the
+   end of one, as the queue holds 16 samples.
+5. At the end, timer 4 stopped, bit 6 at 1, bits 3:0 at 0 (`0x63DAC`).
+
+No pin changes for a sound (*run*), so the amplifier needs none.
+
+**Example:** [tone](../examples.md#tone-a-sound).
 
 ## Microphone
 

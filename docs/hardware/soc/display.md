@@ -73,8 +73,23 @@ look the same.
 
 ## Timing
 
-The stock firmware starts a picture on each edge of external interrupt line 0, probably the panel's
-tearing-effect output (*inferred*). It has three frame buffers.
+**The panel refreshes 49.76 times a second**, every 20.10 ms, and tells it on `IOC12`, its
+tearing-effect output: the pin rises once per refresh and stays at 1 for 1.9 ms. External interrupt
+line 0 gets an edge each time, with the pin at 1 (*seen*, 24 periods, 20.08 to 20.10 ms; that the
+line is fed by this pin is *inferred* from it). The flag is bit 6 of `R_INT_KECON`
+([interrupts](interrupts.md)), and is set with the line's interrupt masked too (*seen*).
+
+The stock firmware starts a picture on each of these edges (*read*). It has three frame buffers.
+
+A picture takes 16.03 ms to send, less than a refresh. So one started at each edge gives 49.76
+pictures a second, probably without tearing (*inferred*, not looked at). More can be sent without
+waiting for the edge, up to 62 a second, but the panel does not show them all.
+
+**A start while a picture is on its way is ignored** (*seen*): a second one 4.98 ms after the first
+changed nothing, bit 19 of `R_PPU_IRQ_STATUS` came once, at 16.03 ms, and the next picture was sent
+as usual. To send another, wait for that bit.
+
+**Example:** [refresh](../examples.md#refresh-the-panels-pace).
 
 ## Image converter
 
@@ -115,8 +130,9 @@ Interrupt `0x40`.
 
 **In the emulator**: the picture shown is the *source* of the image converter; nothing is written to
 its destination, so a program that draws straight into the frame buffer shows nothing there. A
-picture takes 16.04 ms, as on the camera. That the panel refreshes 60 times a second, and that a
-start during a picture is ignored, are *guesses*. So is the random number: 15 bits, since the stock
+picture takes 16.04 ms, as on the camera. A
+start during a picture is ignored, as there. The panel refreshes 60 times a second, **not 49.76 as
+on the camera**: to be corrected. The random number is a *guess*: 15 bits, since the stock
 firmware divides it as a signed number and uses the remainder as a place in a table. With a register
 that kept its value, the falling-block game gave square pieces only (*run*).
 

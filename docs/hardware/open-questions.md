@@ -19,13 +19,13 @@ peripherals included: [coverage.md](coverage.md).
 
 ## For apps
 
-What a game needs first ([coverage](coverage.md#what-an-app-needs)). Of the questions below, those on
-external line 0 and on a start during a picture count too.
+What a game needs first ([coverage](coverage.md#what-an-app-needs)).
 
 | Question | What is known | Test |
 |---|---|---|
 | Which pairs of buttons can be told apart when held together? | [keys](camera/keys.md): five share one ADC input, so a pair gives one value, not known | Word or RAM: record the ADC while the owner holds each of the ten pairs, and each button with the power button |
-| Does our own code get sound out? | [audio](soc/audio.md): *read*, *run* | RAM: a tone of 440 Hz for half a second, at a low volume, with the DMA; the owner listens, or an oscilloscope on the loudspeaker |
+| Is the sound of our own code heard? | It is sent at the right pace ([audio](soc/audio.md#output)) | RAM: [tone](examples.md#tone-a-sound), while the owner listens, or with an oscilloscope on the loudspeaker |
+| Is there tearing on the screen, and in the projection, when pictures start on the refresh? | [display](soc/display.md#timing), [screen](camera/screen.md#the-projector) | RAM: a vertical bar that moves sideways, started on each edge of line 0, then without waiting; the owner looks |
 | Can the DMA copy a sprite with a transparent colour? | [dma](soc/dma.md): *SDK* | RAM: a small copy with +0x10, +0x14 and bit 12 of +0x18 set |
 
 ## Chip
@@ -56,7 +56,6 @@ external line 0 and on a start during a picture count too.
 
 | Question | What is known | Test |
 |---|---|---|
-| Is external line 0 the panel's tearing-effect output, and at what rate? | the emulator: 60 Hz, a *guess* | RAM: count its flag in `0xD0100020` for a second |
 | What does a start do while a picture is being sent? | the emulator ignores it, a *guess* | RAM: start twice, 5 ms apart, and time bit 19 of `R_PPU_IRQ_STATUS` |
 | Is the pad `TX` the chip's serial output, at 115200 bauds? | [uart](soc/uart.md) | Bench: oscilloscope on the pad at power-up |
 | Which bits awaken the image sensor? | [board](camera/board.md#image-sensor): `0x2900`, `0x4800` and `0x19` in three registers, together (*seen*) | RAM, after a restart without opening Camera: the same with one bit less at a time; a restart after each success |
