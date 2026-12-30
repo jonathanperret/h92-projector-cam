@@ -364,7 +364,7 @@ def alarmflags(c,at):    # with the owner beside the camera: nothing read shows 
         print(f'  {s[5]:#x} at the end; R_EXTRTC_CTRL {s[6]:#x}; IRQ 0x23 was {"masked" if s[7] else "not masked"}; the counter went on by {(r[5]-r[3]&0xffffffff)/128:.2f} s in {(r[6]>>16)*10} ms; longest access {(r[6]&0xffff)*UNIT*1e6:.0f} us')
         assert mask()==before,'the mask of IRQ 0x23 is not put back'
     print('an alarm already past '+('rings' if came[1] else 'does not ring')+' within 0.4 s'); assert came[0],'the alarm ahead did not come: this shows nothing'
-AHEAD=60    # seconds
+AHEAD=90    # seconds
 def wake(c,at):    # leaves the alarm on: unplug the cable, and the stock firmware switches off with it
     r=extrtc_ask(c,0x60000|AHEAD); assert r[3]&255==2,'the alarm is not on'
     print(f'the alarm is {(r[2]-r[1])/128:.0f} s ahead, at {time.strftime("%H:%M:%S",time.localtime(time.time()+AHEAD))} by the computer; `wakeoff` takes it off')

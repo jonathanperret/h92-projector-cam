@@ -144,6 +144,7 @@ impl Peripherals {
         for (line, high) in self.display.refreshes().into_iter().enumerate() {
             self.intc.level(line as u32, high);
         }
+        self.timer.refresh(self.display.refreshes()[1]);
         self.memory_work |= (self.display.begun as u32) << 6;
         self.memory_work |= (self.conv.advance(cycles) as u32) << 7;
         for (i, c) in self.codec.iter_mut().enumerate() {

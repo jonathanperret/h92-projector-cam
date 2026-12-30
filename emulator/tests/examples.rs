@@ -1737,8 +1737,8 @@ fn timers() {
     // Time base A runs, as on the camera
     assert_eq!(before[6..8], [0x2002, 2]);
 
-    // Source B, with source A 1, clock / 256, then 5, constantly 1. B 7, an input, is not modelled
-    for b in (0..16).filter(|b| *b != 7) {
+    // Source B, with source A 1, clock / 256, then 5, constantly 1
+    for b in 0..16 {
         // Time base A was at 1 for the whole of the first, and gave no count in the second
         if b == 4 {
             wait_for_base_a(&mut c, true);
@@ -1761,6 +1761,7 @@ fn timers() {
                 assert!((part - 1.0).abs() < 0.001, "{part}");
                 assert_eq!((r[3], r[4]), (0, 0));
             }
+            (7, _) => assert!((2..=4).contains(&r[1])),
             _ => assert_eq!((r[1], r[3]), (0, 0)),
         }
         assert_eq!(timers_state(m), before);
@@ -1776,6 +1777,7 @@ fn timers() {
             // One more if the wave is at 1 at the start
             (_, Some(n)) => assert!((n..=n + 1).contains(&r[1])),
             (6 | 12 | 13 | 15, _) => assert_eq!(r[1], 1),
+            (7, _) => assert!((2..=4).contains(&r[1])),
             _ => assert_eq!(r[1], 0),
         }
         assert_eq!(timers_state(m), before);
@@ -2538,44 +2540,27 @@ fn tone_refusals() {
     );
 }
 
-/// Timer F stands still in the emulator with source A 5: the test counts the edges of one pin for it, a rise or a fall.
+/// Source B 7 counts the falls of IOC13, the projector's refresh signal, and no other edge.
 #[test]
 fn panel() {
     let mut c = disk_mode("timers");
     let m = &mut c.m;
     let before = timers_state(m);
-    for (k, bit, level) in [(0, 12, 1), (1, 12, 0), (2, 13, 1), (3, 13, 0)] {
-        let (mut last, mut from) = (None, None);
-        let r = ask_over_usb(m, 0x500, |m| {
-            let steps = m.cpu.steps;
-            let ctrl = m.bus.per.read(TIMERF_CTRL, steps).0;
-            if ctrl & 1 << 13 == 0 {
-                return;
-            }
-            let count = m.bus.per.read(TIMERF_CTRL + 0x10, steps).0;
-            let now = m.bus.per.read(0xc000_0040, steps).0 >> bit & 1;
-            if last.is_some_and(|l| l != now) && now == level {
-                from = Some(count);
-            }
-            // Source A 0 until the count moves
-            if from.is_some_and(|f| f != count) {
-                from = None;
-            }
-            let a = if from.is_some() { 0 } else { 5 };
-            if ctrl & 15 != a {
-                m.bus.per.write(TIMERF_CTRL, ctrl & 0x7ff0 | a, !0, steps);
-            }
-            last = Some(now);
-        });
-        println!("panel, edge {k}: {r:x?}");
-        assert_eq!(r[0], 1);
-        let (all, near) = (r[2].to_le_bytes(), r[3].to_le_bytes());
-        assert!((10..14).contains(&near[k]) && near[k].abs_diff(all[k]) <= 1);
-        assert!(r[1] >= near[k] as u32);
-        assert!(all.iter().all(|n| (10..14).contains(n)));
-        assert!((0..4).all(|other| other == k || near[other] <= 2));
+    let (mut n, mut near) = (0, [0; 4]);
+    for _ in 0..4 {
+        let r = ask_over_usb(m, 0x500, |_| ());
+        println!("panel: {r:x?}");
+        assert_eq!((r[0], r[5]), (1, 0x2075));
+        let edges = r[2].to_le_bytes();
+        assert!(edges.iter().all(|e| (10..14).contains(e)));
+        assert!(r[1].abs_diff(edges[3] as u32) <= 1);
+        n += r[1];
+        for (sum, k) in near.iter_mut().zip(r[3].to_le_bytes()) {
+            *sum += k as u32;
+        }
         assert_eq!(timers_state(m), before);
     }
+    assert!(near[3] == n && near[..3].iter().all(|k| *k <= n / 2));
 }
 
 /// The alarm that `wake` leaves on starts a camera that went off as its cable was pulled; the stock firmware then goes

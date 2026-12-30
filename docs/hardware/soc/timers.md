@@ -42,7 +42,7 @@ Measured in 62.50 ms, names from the *SDK*:
 | 4 | Time base A, which was running, with setting 2 | All, without a pause | None |
 | 5 | Constantly 0 | None | None |
 | 6 | Constantly 1; what the stock firmware uses | All | 1, at the start |
-| 7 | External input B | 3, some 20.33 ms apart | 3, 20.32 ms apart |
+| 7 | External input B: a pulse at each fall of `IOC13`, the projector's refresh | 3, some 20.33 ms apart | 3, 20.32 ms apart |
 | 8 to 11, 14 | Constantly 0; not in the *SDK* | None | None |
 | 12, 13, 15 | Constantly 1; not in the *SDK* | All | 1, at the start |
 
@@ -52,15 +52,18 @@ fit one of 2 Hz, looked at in a half at 1, then in a half at 0.
 A routine that the stock firmware never calls sets source A 5 with source B 2, 1 or 0 (*read*,
 `0x17168`).
 
-**A timer can count a panel's refreshes**, without the CPU: source A 5 with source B 7, `0x2075` in
-the control register. The 49.2 pulses a second are very probably the refresh signal of one of the
-two panels, `IOC12` or `IOC13` (*inferred*; [which one](../open-questions.md#chip) is not known).
+**A timer can count the projector's refreshes**, without the CPU: source A 5 with source B 7,
+`0x2075` in the control register. It counts the falls of `IOC13` (*seen*): 99 counts, each within
+7 µs of a fall of that pin, none that close to a rise of it or to a change of `IOC12`, the screen's.
 With source A 1, some 11000 counts between two of them, each gave one count only: so the pulse that
-gets to the gate is probably short, not the 1.9 ms that the pins stay at 1 (*inferred*).
+gets to the gate is probably short, not the 1.9 ms that the pin stays at 1 (*inferred*). `IOC13` is
+[external line 1](interrupts.md#external-lines) as well; whether the edge bit of that line, 0 then,
+[also chooses the edge counted](../open-questions.md#chip) is not known.
 
 **Example:** [clock](../examples.md#clock-how-fast-is-the-cpu),
 [timer](../examples.md#timer-preload-and-count),
-[timers](../examples.md#timers-source-b-width-time-bases-which-irq).
+[timers](../examples.md#timers-source-b-width-time-bases-which-irq),
+[panel](../examples.md#panel-counting-the-projectors-refreshes).
 
 Interrupt lines, timers 0 to 7: `0x39`, `0x31`, `0x2A`, `0x29`, `0x32`, `0x1C`, `0x18`, `0x17`.
 

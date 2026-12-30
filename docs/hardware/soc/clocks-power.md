@@ -160,8 +160,9 @@ The stock firmware packs the days since then in 12 bits (*read*, `0x70EF8`), so 
 it. With a charger in, or the power key held, the chip goes on running (*inferred*: the stock
 firmware provides for it): the program must then wait, or restart it with the [watchdog](#watchdog).
 
-An alarm of the power unit, enabled in its register `0x50`, may start the chip (a *guess*); not
-checked on the camera: [open questions](../open-questions.md#chip). In passing: the stock firmware
+An alarm of the power unit, enabled in its register `0x50`, may start the chip (a *guess*).
+Tried with [wake](../examples.md#wake-an-alarm-left-on), nothing lit up at the alarm's time (*seen*),
+which decides nothing: [open questions](../open-questions.md#chip). In passing: the stock firmware
 switches itself off again after such a start ([how it switches off and
 on](../../notes/firmware.md#switching-off-and-on)).
 

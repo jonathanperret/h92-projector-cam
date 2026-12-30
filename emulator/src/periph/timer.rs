@@ -13,8 +13,10 @@
 //! (A and B). Here only source A 5 counts the rises of B; for the others the count goes on while B is at 1, and the rise
 //! more or less that B can make at its edges is left out.
 //!
-//! Not modelled: source A 6 to 15, and source B 7, an input that gave some 49 short pulses a second on the camera, very
-//! probably one of the panels' refresh signals: which one is not known. The timer stands still with them.
+//! Source B 7 is a short pulse at each fall of IOC13, the end of the projector's refresh signal: one count with source A
+//! 1 and with 5 (seen). GUESS: one with the other sources too.
+//!
+//! Not modelled: source A 6 to 15. The timer stands still with them.
 use super::timebase::{Span, TimeBases};
 use crate::log::Model;
 
@@ -32,6 +34,8 @@ enum Gate {
     Closed,
     /// A square wave: half its period, in counts of 32768 Hz
     Wave(u64),
+    /// Pulses shorter than a count
+    Pulses,
 }
 
 #[derive(Default, Clone)]
@@ -62,36 +66,34 @@ impl Timer {
             _ => return None,
         })
     }
-    /// None for the source that is not modelled
-    fn gate(&self, bases: &TimeBases) -> Option<Gate> {
+    fn gate(&self, bases: &TimeBases) -> Gate {
         // A time base that is off is at 0 (seen on B). GUESS: one that runs is a square wave of its rate. That fits A,
         // with 2 Hz: at 1 for the whole of 62.5 ms once, and without a rise in 62.5 ms another time.
         let base = |n| bases.half_period(n).map_or(Gate::Closed, Gate::Wave);
-        Some(match self.ctrl >> 4 & 15 {
+        match self.ctrl >> 4 & 15 {
             0 => Gate::Wave(8),
             1 => Gate::Wave(16),
             2 => Gate::Wave(64),
             3 => base(1),
             4 => base(0),
             6 | 12 | 13 | 15 => Gate::Open,
-            7 => return None,
+            7 => Gate::Pulses,
             _ => Gate::Closed,
-        })
+        }
     }
-    /// Whether both sources are modelled
+    /// Whether source A is modelled
     fn known(&self) -> bool {
-        self.ctrl & 15 <= ONE && self.ctrl >> 4 & 15 != 7
+        self.ctrl & 15 <= ONE
     }
     /// How far it counts in `cycles`, which are `span` on the divider of the slow clocks
-    fn ticks(&mut self, cycles: u64, hz: u64, span: &Span, bases: &TimeBases) -> u64 {
-        let Some(gate) = self.gate(bases) else {
-            return 0;
-        };
+    fn ticks(&mut self, cycles: u64, hz: u64, span: &Span, bases: &TimeBases, pulse: bool) -> u64 {
+        let gate = self.gate(bases);
         if self.ctrl & 15 == ONE {
             let first = self.first.is_some_and(|left| left <= cycles);
             self.first = self.first.filter(|_| !first).map(|left| left - cycles);
             let rises = match gate {
                 Gate::Wave(half) => span.rises(half),
+                Gate::Pulses => pulse as u64,
                 _ => 0,
             };
             return rises + first as u64;
@@ -102,6 +104,7 @@ impl Timer {
         let open = match gate {
             Gate::Open => cycles,
             Gate::Closed => 0,
+            Gate::Pulses => return pulse as u64,
             Gate::Wave(half) => {
                 self.part += span.high(half);
                 let whole = self.part >> 15;
@@ -119,16 +122,20 @@ impl Timer {
 #[derive(Default)]
 pub struct Timers {
     t: [Timer; 8],
+    /// The projector's refresh signal, and whether it has fallen since the last `advance`
+    refresh: bool,
+    pulse: bool,
 }
 
 impl Timers {
     /// `span` is the same time as `cycles`, as `bases` gave it.
     pub fn advance(&mut self, cycles: u64, hz: u64, span: &Span, bases: &TimeBases) {
+        let pulse = std::mem::take(&mut self.pulse);
         for t in &mut self.t {
             if t.ctrl & 1 << 13 == 0 {
                 continue;
             }
-            let mut c = t.count as u64 + t.ticks(cycles, hz, span, bases);
+            let mut c = t.count as u64 + t.ticks(cycles, hz, span, bases, pulse);
             if c > 0xffff {
                 let preload = t.preload as u64 & 0xffff;
                 let period = 0x10000 - preload;
@@ -138,6 +145,11 @@ impl Timers {
             }
             t.count = c as u32;
         }
+    }
+    /// The level of the projector's refresh signal
+    pub fn refresh(&mut self, high: bool) {
+        self.pulse |= self.refresh && !high;
+        self.refresh = high;
     }
     /// How many times a second timer `n` overflows, running or not; none if source B is not constantly 1
     pub fn rate(&self, n: usize, hz: u64) -> Option<u64> {
@@ -181,8 +193,8 @@ impl Timers {
                     t.count = t.preload & 0xffff; // seen: starting the timer loads the preload
                     (t.frac, t.part) = (0, 0);
                     let high = match t.gate(bases) {
-                        Some(Gate::Open) => true,
-                        Some(Gate::Wave(half)) => bases.is_high(half),
+                        Gate::Open => true,
+                        Gate::Wave(half) => bases.is_high(half),
                         _ => false,
                     };
                     t.first = high.then_some(FIRST_COUNT);
