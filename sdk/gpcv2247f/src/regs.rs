@@ -31,6 +31,33 @@ pub mod timer {
     );
     pub const STRIDE: u32 = 0x20;
 }
+pub mod i2c {
+    //! `soc/i2c.md`
+    regs!(0xC00B_0000;
+        R_I2C_ICCR = 0x0, R_I2C_ICSR = 0x4, R_I2C_IDSR = 0xC, R_I2C_IDEBCLK = 0x10, R_I2C_TXCLKLSB = 0x14,
+        R_I2C_MISC = 0x18,
+    );
+}
+pub mod csi {
+    //! `soc/camera-input.md`
+    regs!(0xD050_0000; R_CSI_TG_CTRL1 = 0x244);
+}
+pub mod rtc {
+    //! `soc/clocks-power.md`, Real-time clock
+    regs!(0xC004_0000;
+        R_RTC_SEC = 0x0, R_RTC_MIN = 0x4, R_RTC_HOUR = 0x8, R_RTC_CTRL = 0x50, R_RTC_INT_STATUS = 0x54,
+        R_RTC_INT_CTRL = 0x58, R_RTC_BUSY = 0x5C,
+    );
+}
+pub mod ext_rtc {
+    //! `soc/clocks-power.md`, Power unit: the window. The registers behind it: `crate::ext_rtc`
+    regs!(0xC005_0000;
+        R_EXT_RTC_CTRL = 0x0, R_EXT_RTC_ADDR = 0x4, R_EXT_RTC_WR_DATA = 0x8, R_EXT_RTC_REQ = 0xC,
+        R_EXT_RTC_READY = 0x10, R_EXT_RTC_RD_DATA = 0x14,
+        /// The stock firmware sets it to 0x20
+        EXT_RTC_2C = 0x2C,
+    );
+}
 pub mod uart {
     //! `soc/uart.md`
     regs!(0xC007_0000; DATA = 0x0, RX_STATUS = 0x4, CTRL = 0x8, BAUD_RATE = 0xC, STATUS = 0x10, FIFO = 0x14);
@@ -40,6 +67,10 @@ pub mod adc {
     regs!(0xC00D_0000;
         R_ADC_SETUP = 0x0, R_ADC_MADC_CTRL = 0x4, R_ADC_MADC_DATA = 0x8, R_ADC_ASADC_CTRL = 0xC,
         R_ADC_ASADC_DATA = 0x10, R_ADC_TP_CTRL = 0x14, R_ADC_USELINEIN = 0x18, R_ADC_SH_WAIT = 0x1C,
+        /// The microphone's analogue part
+        R_MIC_SETUP = 0x40,
+        /// Its gain, bits 4:0
+        MIC_GAIN = 0x44,
     );
 }
 pub mod dac {
@@ -48,6 +79,10 @@ pub mod dac {
         R_DAC_CHA_CTRL = 0x0, R_DAC_CHA_DATA = 0x4, R_DAC_CHA_FIFO = 0x8,
         R_DAC_CHB_CTRL = 0x20, R_DAC_CHB_DATA = 0x24, R_DAC_CHB_FIFO = 0x28, R_DAC_PGA = 0x2C,
     );
+}
+pub mod mic {
+    //! `soc/audio.md`, Microphone
+    regs!(0xC020_0000; CTRL = 0x10, DATA = 0x14);
 }
 pub mod system {
     //! `soc/clocks-power.md`

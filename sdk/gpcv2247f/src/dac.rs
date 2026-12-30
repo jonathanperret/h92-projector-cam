@@ -23,7 +23,7 @@ const BUSY: u32 = 1 << 8;
 const FIFO_EMPTY: u32 = 1 << 8;
 const FIFO_FULL: u32 = 1 << 15;
 /// Bit 8 of the power control: set by the stock firmware before anything else here
-const SUPPLY: u32 = 1 << 8;
+pub(crate) const SUPPLY: u32 = 1 << 8;
 
 const TIMER: usize = 4;
 /// Source: half the processor's clock; always gated on; run
