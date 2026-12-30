@@ -21,12 +21,16 @@ use usb_device::bus::{PollResult, UsbBus};
 use usb_device::endpoint::{EndpointAddress, EndpointType};
 use usb_device::{Result, UsbDirection, UsbError};
 
+mod speeds;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Speed {
     /// 12 Mbit/s: bulk packets of up to 64 bytes, which most classes for `usb_device` use
     #[default]
     Full,
-    /// 480 Mbit/s if the computer has it: bulk packets of 512 bytes. The classes must be made for it.
+    /// 480 Mbit/s if the computer and all hubs on the way have it, 12 if not. The classes must be made for both: they ask
+    /// for bulk endpoints of 512 bytes, and send packets of [`bulk_packet`]. The descriptors follow the speed of the bus
+    /// by themselves, but for those of isochronous endpoints: see [`described_speed`].
     High,
 }
 
@@ -165,6 +169,8 @@ struct State {
     control: Control,
     /// To be reported as sent, though nothing had to go
     sent: bool,
+    /// What must be changed in the answer that goes out
+    answer: speeds::Answer,
     /// Packets that wait to be sent; that wait to be read
     busy: u16,
     waiting: u16,
@@ -173,6 +179,29 @@ struct State {
 
 /// When the computer last lost sight of the camera, in microseconds since the start
 static UNPLUGGED_AT: Mutex<Cell<u64>> = Mutex::new(Cell::new(0));
+
+/// See [`described_speed`]
+static DESCRIBED: Mutex<Cell<Speed>> = Mutex::new(Cell::new(Speed::Full));
+
+/// The speed of the bus: known once the computer has reset it, which it does before it asks anything.
+pub fn bus_speed() -> Speed {
+    const FULL_SPEED: u32 = 1 << 1;
+    if RUDC_STATUS.any(FULL_SPEED) {
+        Speed::Full
+    } else {
+        Speed::High
+    }
+}
+/// The largest bulk packet at the speed of the bus: 64 or 512 bytes. A shorter one ends a transfer.
+pub fn bulk_packet() -> usize {
+    speeds::bulk_packet(bus_speed())
+}
+/// The speed that a class must describe itself for, in `get_configuration_descriptors`. Not always that of the bus: a
+/// computer may ask what the device would be at the other speed. Only isochronous endpoints and what belongs to them need
+/// this; the driver changes the others by itself.
+pub fn described_speed() -> Speed {
+    critical_section::with(|cs| DESCRIBED.borrow(cs).get())
+}
 
 pub struct Usb {
     #[allow(dead_code)] // held, so that nobody else has the controller
@@ -381,11 +410,13 @@ impl State {
             Speed::Full => 64,
             Speed::High => 512,
         };
+        // A smaller one would lose packets at high speed, where the size is fixed
+        let fits = size <= largest && (speed == Speed::Full || size == largest);
         let free = |n: &u8| !self.allocated(*n, d) && wanted.is_none_or(|w| w.index() == *n as usize);
         let number = match kind {
             EndpointType::Control if size as usize <= CONTROL_SIZE => Some(0).filter(free),
             // Nor the other direction of the same pair, whose queue it is too
-            EndpointType::Bulk if size <= largest => {
+            EndpointType::Bulk if fits => {
                 let pairs = ORDER[d].iter().map(|i| &PAIRS[*i]);
                 let mut pairs = pairs.filter(|p| !self.allocated(p.ends[1 - d].0, 1 - d));
                 pairs.find(|p| free(&p.ends[d].0)).map(|p| p.ends[d].0)
@@ -424,7 +455,7 @@ impl State {
         };
     }
     /// Reads a set-up packet; whether `usb_device` must see it.
-    fn take_setup(&mut self) -> bool {
+    fn take_setup(&mut self, speed: Speed) -> bool {
         // Both programs look at this: the flag alone does not mean that there is a packet for the program
         if !REP0_CTRL.any(SETUP_THERE) {
             return false;
@@ -446,10 +477,15 @@ impl State {
         if !self.control.to_computer && self.control.expected > 0 {
             Control::listen();
         }
-        self.setup = Some(setup);
+        let (asked, answer) = speeds::translate(setup, bus_speed(), speed == Speed::High);
+        if let Some(s) = answer.speed() {
+            critical_section::with(|cs| DESCRIBED.borrow(cs).set(s));
+        }
+        self.answer = answer;
+        self.setup = Some(asked);
         true
     }
-    fn events(&mut self) -> PollResult {
+    fn events(&mut self, speed: Speed) -> PollResult {
         if event(RDLCIF_UDLC, RDLCIE_UDLC, RESET) {
             return PollResult::Reset;
         }
@@ -461,7 +497,7 @@ impl State {
         if self.up(CONFIGURED) {
             self.configure();
             ep_setup |= 1;
-        } else if self.setup.is_none() && ep_in_complete == 0 && self.up(SETUP) && self.take_setup() {
+        } else if self.setup.is_none() && ep_in_complete == 0 && self.up(SETUP) && self.take_setup(speed) {
             ep_setup |= 1;
         }
         let answered = RSTANDARD_REQ_IF.read() & REQUESTS;
@@ -534,10 +570,19 @@ impl State {
                 self.sent = true;
                 return Ok(d.len());
             }
+            let mut packet = [0; CONTROL_SIZE];
+            let packet = &mut packet[..d.len()];
+            packet.copy_from_slice(d);
+            let len = self.answer.change(packet);
             let c = &mut self.control;
-            c.done += d.len();
-            c.last = d.len() < CONTROL_SIZE || c.done >= c.expected;
-            Control::send(d);
+            // Another descriptor than the one that the computer asked for may be longer than what it takes
+            let len = match c.to_computer && c.expected > 0 {
+                true => len.min(c.expected - c.done),
+                false => len,
+            };
+            c.done += len;
+            c.last = len < CONTROL_SIZE || c.done >= c.expected;
+            Control::send(&packet[..len]);
         } else if let Some((_, ctrl, size, flag)) = SMALL.into_iter().find(|s| s.0 == n) {
             if d.len() > size {
                 return Err(UsbError::BufferOverflow);
@@ -549,7 +594,7 @@ impl State {
         } else {
             let p = PAIRS.iter().find(|p| p.ends[0].0 == n);
             let p = p.ok_or(UsbError::InvalidEndpoint)?;
-            if d.len() > largest() {
+            if d.len() > bulk_packet() {
                 return Err(UsbError::BufferOverflow);
             }
             p.send(d);
@@ -595,16 +640,6 @@ impl State {
         self.waiting &= !(1 << n);
         p.listen();
         Ok(len)
-    }
-}
-
-/// The largest bulk packet at the speed of the bus
-fn largest() -> usize {
-    const FULL_SPEED: u32 = 1 << 1;
-    if RUDC_STATUS.any(FULL_SPEED) {
-        64
-    } else {
-        512
     }
 }
 
@@ -720,7 +755,7 @@ impl UsbBus for Usb {
     fn resume(&self) {}
 
     fn poll(&self) -> PollResult {
-        self.with(State::events)
+        self.with(|s| s.events(self.speed))
     }
 }
 
