@@ -14,7 +14,8 @@
 //!   [`LARGE`], is received here: the class sees it once all data are there, as a request without data, and finds them
 //!   with [`large_data`].
 //!
-//! No DMA: the processor moves the data.
+//! The processor moves the packets that the classes read and write. Much at once goes by DMA: [`send_long`] and
+//! [`receive_long`].
 use crate::reg::Reg;
 use crate::regs::system::R_SYSTEM_MIPI_CTRL;
 use crate::regs::usb::*;
@@ -26,12 +27,20 @@ use usb_device::bus::{PollResult, UsbBus};
 use usb_device::endpoint::{EndpointAddress, EndpointType};
 use usb_device::{Result, UsbDirection, UsbError};
 
+mod long;
+
+pub use long::{
+    accept_packet, cancel_long, long_active, long_received, one_packet_at_a_time, receive_long, send_long, LONG_UNIT,
+};
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Speed {
     /// 12 Mbit/s: bulk packets of up to 64 bytes, which most classes for `usb_device` use
     #[default]
     Full,
-    /// 480 Mbit/s if the computer has it: bulk packets of 512 bytes. The classes must be made for it.
+    /// 480 Mbit/s if the computer and all hubs on the way have it, 12 if not: see [`speed`]. The classes must be made for
+    /// both: they ask for bulk endpoints of 512 bytes, send packets of [`bulk_packet`], and describe themselves for each
+    /// speed, which `usb_device` does not do for them.
     High,
 }
 
@@ -183,7 +192,9 @@ impl Usb {
 /// Goes from the bus, as if the cable were pulled, and stops the controller, whoever used it. The computer needs a
 /// quarter of a second to notice: a new connection waits for that.
 pub fn disconnect() {
-    if !let_go() {
+    let connected = let_go();
+    long::forget();
+    if !connected {
         return;
     }
     let now = Instant::now().as_micros();
@@ -251,6 +262,20 @@ fn empty_dma() {
     RUDC_EP12DMA.set(DMA_EMPTY);
     // If it never ends there is nothing better to do than to go on
     let _ = RUDC_EP12DMA.wait_set(DMA_EMPTY_DONE, Micros(1000));
+}
+/// Stops both bulk endpoints, so that the queue can be used for something else. Not if a packet has come: it stays in the
+/// queue, and `events` will tell of it.
+fn stop_listening() -> Result<()> {
+    stop_bulk();
+    if RDLCIE_UDLC.any(BULK_RECEIVED) {
+        // It listened, and a packet may be on its way
+        sleep(LONGEST_PACKET);
+        if RDLCIF_UDLC.any(BULK_RECEIVED) {
+            return Err(UsbError::WouldBlock);
+        }
+        RDLCIE_UDLC.clear(BULK_RECEIVED);
+    }
+    Ok(())
 }
 /// The bulk endpoints are stopped.
 fn send_bulk(d: &[u8]) {
@@ -404,10 +429,12 @@ impl State {
             Speed::Full => 64,
             Speed::High => 512,
         };
+        // A smaller one would lose packets at high speed, where the size is fixed
+        let fits = size <= largest && (speed == Speed::Full || size == largest);
         let free = |n: &u8| !self.allocated(*n, d) && wanted.is_none_or(|w| w.index() == *n as usize);
         let number = match kind {
             EndpointType::Control if size as usize <= CONTROL_SIZE => Some(0).filter(free),
-            EndpointType::Bulk if size <= largest => Some([TO_COMPUTER, FROM_COMPUTER][d]).filter(free),
+            EndpointType::Bulk if fits => Some([TO_COMPUTER, FROM_COMPUTER][d]).filter(free),
             EndpointType::Interrupt if direction == UsbDirection::In => {
                 let mut fit = SMALL.iter().filter(|e| e.2 >= size as usize);
                 fit.find(|e| free(&e.0)).map(|e| e.0)
@@ -428,12 +455,16 @@ impl State {
     fn listen(&mut self) {
         self.turned = false;
         let queue = self.busy >> TO_COMPUTER & 1 | self.waiting >> FROM_COMPUTER & 1;
-        if self.configured && queue == 0 && self.allocated(FROM_COMPUTER, 1) {
+        let already = RDLCIE_UDLC.any(BULK_RECEIVED);
+        if self.configured && queue == 0 && !already && self.allocated(FROM_COMPUTER, 1) && long::may_listen() {
             listen_bulk();
         }
     }
     fn configure(&mut self) {
         stop_bulk();
+        RDLCIE_UDLC.clear(BULK_SENT | BULK_RECEIVED);
+        cancel_long();
+        long::forget();
         self.stop_sound();
         (self.configured, self.busy, self.waiting, self.stalled) = (true, 0, 0, [0; 2]);
         self.listen();
@@ -501,7 +532,7 @@ impl State {
         if event(RESET) {
             return PollResult::Reset;
         }
-        if self.turned {
+        if long::look() || self.turned {
             self.listen();
         }
         let (mut ep_setup, mut ep_out, mut ep_in_complete) = (0, 0, 0);
@@ -560,9 +591,13 @@ impl State {
         }
         if event(BULK_RECEIVED) {
             ep_out |= 1 << FROM_COMPUTER;
+            long::unread(true);
         }
         self.busy &= !ep_in_complete;
         self.waiting |= ep_out;
+        let (sent, received) = long::events();
+        ep_in_complete |= (sent as u16) << TO_COMPUTER;
+        ep_out |= (received as u16) << FROM_COMPUTER;
         // Without an endpoint: `usb_device` then polls the classes, which look at `alternate_setting`
         if ep_setup | ep_out | ep_in_complete != 0 || answered & INTERFACE_SET != 0 {
             return PollResult::Data {
@@ -618,22 +653,13 @@ impl State {
             }
             send_sound(d);
         } else if n == TO_COMPUTER {
-            if d.len() > largest() {
+            if d.len() > bulk_packet() {
                 return Err(UsbError::BufferOverflow);
             }
-            if self.waiting >> FROM_COMPUTER & 1 != 0 {
+            if self.waiting >> FROM_COMPUTER & 1 != 0 || long_active() {
                 return Err(UsbError::WouldBlock);
             }
-            stop_bulk();
-            if RDLCIE_UDLC.any(BULK_RECEIVED) {
-                // It listened, and a packet may be on its way: it must be read before the queue is emptied. `events` will
-                // tell of it.
-                sleep(LONGEST_PACKET);
-                if RDLCIF_UDLC.any(BULK_RECEIVED) {
-                    return Err(UsbError::WouldBlock);
-                }
-                RDLCIE_UDLC.clear(BULK_RECEIVED);
-            }
+            stop_listening()?;
             send_bulk(d);
         } else {
             return Err(UsbError::InvalidEndpoint);
@@ -675,6 +701,7 @@ impl State {
         drain(REP12_VB, REP12_PIPO, to);
         REP12_CTRL.set(PACKET_TAKEN);
         self.waiting &= !(1 << n);
+        long::unread(false);
         self.listen();
         Ok(len)
     }
@@ -689,8 +716,8 @@ pub fn speed() -> Speed {
         Speed::High
     }
 }
-/// The largest bulk packet at the speed of the bus
-fn largest() -> usize {
+/// The largest bulk packet at the speed of the bus: 64 or 512 bytes. A shorter one ends a transfer.
+pub fn bulk_packet() -> usize {
     match speed() {
         Speed::Full => 64,
         Speed::High => 512,
@@ -755,6 +782,8 @@ impl UsbBus for Usb {
         self.with(|s| {
             stop_bulk();
             empty_dma();
+            RUDC_IRQ_ENABLE.write(0);
+            long::forget();
             s.stop_sound();
             RNEWEP_IE.write(0);
             RDLCIE_UDLC.write(ALWAYS);
