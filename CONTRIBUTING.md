@@ -18,6 +18,15 @@ warning when they are off.
 
 ## Tests
 
+While you work on an app, run only that app's own tests. They have **15 seconds in all**, once
+built:
+
+- Most are unit tests of the app's logic, without the emulator. One or two run the app from start to
+  finish in the emulator.
+- No test waits for a real time limit: it sets a much shorter one.
+- Run them with a timeout. If they take longer, stop them, then cut a test or make it faster. If
+  something still seems to justify more time, ask the owner before you extend the budget.
+
 Commit, then run the short check before each push. It takes less than a minute once the builds are
 warm:
 
