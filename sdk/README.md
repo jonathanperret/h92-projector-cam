@@ -255,9 +255,9 @@ leave is the port opened at 1200 bauds and closed; any program can give it (`stt
 /dev/cu.usbmodem... 1200`). What comes then depends on what the flash holds:
 
 - **The stock firmware, whole and with its USB commands unlocked**: its disk, for which
-  `run_app.py` needs the [broker](../tools/gpbroker.py). A card must be in: without one the stock
-  firmware is a webcam, which takes no app. If the app was built with `mute`, the stock firmware
-  starts without its sounds.
+  `run_app.py` needs the [broker](../tools/gpbroker.py). It is never the
+  webcam, which takes no app; without a card, the disk comes some 7 seconds later. If the app was
+  built with `mute`, the stock firmware starts without its sounds.
 - **Anything else**, our own firmware alone or nothing at all: the SDK's loader. It is in every
   app, and needs neither broker, nor card, nor flash. The power key ends it, and so do ten seconds
   without a cable.
@@ -297,8 +297,8 @@ the serial port or the disk; a serial port that was there comes back after the d
 ## Other USB devices
 
 `h.usb.bus(speed)` is the bus for any other class made for the crate
-[usb-device](https://docs.rs/usb-device). The hardware has three bulk endpoints each way and three
-interrupt endpoints to the computer; isochronous ones are not supported.
+[usb-device](https://docs.rs/usb-device). The hardware has one bulk endpoint each way, which share
+a queue, and three interrupt endpoints to the computer; isochronous ones are not supported.
 
 **At the start of every app the camera leaves the USB bus**, so that the computer sees the stock
 firmware's disk go.
