@@ -72,6 +72,8 @@ target/release/h92emu --limit 600M --release-power 100M --press 480M:2:90M --pro
 target/release/h92emu --break 0xb80 --log new    # stop at the idle task, log registers as they are used
 target/release/h92emu --date 2027-02-17T13:58:50 --screen home.ppm    # default: 2026-01-01T00:00
 target/release/h92emu --limit 500M --release-power 100M --power 5 --computer --debug-print --log off    # USB screen
+target/release/h92emu --app hello.elf --release-power 50M --limit 400M --log off --screen app.ppm      # an app
+target/release/h92emu --app hello.elf --takeover 400M --release-power 100M --limit 700M --log off      # the same
 target/release/h92emu --help
 cargo test --release
 cargo test --release -- --ignored                # the whole card update, about 2 minutes
@@ -80,6 +82,28 @@ cargo test --release -- --ignored                # the whole card update, about 
 Serial output goes to standard output, the rest to standard error. At the end comes a table of the
 accesses to registers that are guessed or not modelled. A changed flash or card is kept only with
 `--save-flash` or `--save-card`.
+
+### Apps of our own
+
+`--app FILE` runs an app that has the whole camera: an ELF file as cargo makes it, 32 bits, little
+endian, ARM, linked at address 0, whose vectors come first. Its segments are copied to the SDRAM;
+`.bss` and the rest are not cleared, since the app has to do that itself. There are two ways:
+
+- **`--app` alone is a shortcut**: RAM full of `0xA5`, the SDRAM at 0, supervisor mode, interrupts
+  masked, and all else as at power-on, without the BootROM: the clock at its lowest, the watchdog
+  off, the panel not set up.
+- **With `--takeover N`** the stock firmware runs N instructions first. Then its last picture is
+  sent to its end, the interrupts are masked, the DMA channels reset, and the app starts with all else as
+  the stock firmware left it: clock at 144 MHz, watchdog on, panel set up.
+
+The power key counts as held until `--release-power`. When a picture that was sent is not shown, a
+line at the end says why. The cache is not modelled: a program that forgets it works here and may
+fail on the camera.
+
+For tests in Rust, `Machine` ([src/machine.rs](src/machine.rs)) has `app`, `start_app` and
+`take_over` for the two ways, `run_for`, and what an app's test looks at: `serial`, `hold` and
+`power_key`, `take_sound`, `insert_card` and `card_files`; `bus.screen` has `pixel` and `rgb`.
+[tests/app.rs](tests/app.rs) shows their use.
 
 ## Parts
 
@@ -90,8 +114,9 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | [src/periph](src/periph/mod.rs) | One file per peripheral: what is modelled, and how it is known |
 | [src/jpeg.rs](src/jpeg.rs), [src/pixels.rs](src/pixels.rs) | JPEG compression and decompression, and pixel formats, for the [codec](src/periph/codec.rs) and the [scaler](src/periph/scaler.rs) |
 | [src/scene.rs](src/scene.rs) | What the image sensor sees |
-| [src/cardimage.rs](src/cardimage.rs) | Makes a FAT16 card image holding given files, in folders too |
-| [src/machine.rs](src/machine.rs) | The two ways to start, the run loop, why it stopped |
+| [src/cardimage.rs](src/cardimage.rs) | Makes a FAT16 card image holding given files, in folders too; reads the files of a FAT16 or FAT32 one |
+| [src/elf.rs](src/elf.rs) | Reads an app of ours |
+| [src/machine.rs](src/machine.rs) | The ways to start, the run loop, why it stopped, helpers for tests |
 | [src/debug.rs](src/debug.rs) | Task list; the debug messages, which the camera itself discards |
 | [src/main.rs](src/main.rs) | Command line |
 | [src/bin/usbhost.rs](src/bin/usbhost.rs) | The BootROM's USB mode, for a program that plays the computer |
@@ -239,6 +264,8 @@ period, a guess. Take the charger out first.
 - [tests/camera.rs](tests/camera.rs): Camera shows the test picture, takes a photo, and Album shows
   it with the right colours; Video records and stops, the file has its pictures and its tone, and
   Album plays it; a photo of 48M; a video of 1080P with Cyclic Record on.
+- [tests/app.rs](tests/app.rs): a small [app](tests/data/app.s) of ours, started both ways: it draws
+  in the frame buffer, with and without the set-up of the panel.
 - [tests/clock.rs](tests/clock.rs): both clocks alone; the alarm clock tool, from setting an alarm
   to its sound.
 - [tests/features.rs](tests/features.rs): the year, a theme and the volume set in the menus, and
@@ -290,7 +317,11 @@ described so.
 | The stock firmware leaves `IOC7` at 1 when it switches off on a charger (*run*), but only red is lit then on the camera (*seen*): the blue LED is out once `0xD0000064` bit 0 is cleared | Power light |
 | The red LED is lit as long as a charger or a computer is in: the emulated battery never gets full. No pin follows the charger (*run*), so its chip, marked `4056E`, should drive the LED (*inferred*). The [data sheet of the TP4056](https://dlnmh9ip6v2uc.cloudfront.net/datasheets/Prototyping/TP4056.pdf) has a red LED on its output CHRG, lit while it charges and out when it has finished | Power light |
 | Battery value 512, full | The battery icon |
-| The picture on the display is the image converter's source | The screen shown |
+| The image converter's setting `0x12A00` is the quarter turn of the frame buffer; it is over at once | The screen shown |
+| A picture is read whole from the frame buffer when it is started; a start during one is ignored | Tearing is hidden |
+| Mode `0xC` sends pictures without end, sets bit 19 after each, and ends with any other write to `R_TFT2_CTRL` | Apps that use it |
+| The panel at power-on is asleep, off, not inverted and not set to 16 bits a pixel; asleep or off it is black; a command sent during a picture is lost | An app's own set-up of the panel |
+| A pin that nothing drives counts as 1 for the panel | Little |
 | The JPEG codec and the scalers handle one pixel per clock cycle; the codec's stop is immediate | Little; the stock firmware gives up a photo after 60 s |
 | The codec enlarges a picture to be compressed by taking the nearest pixel | Sharpness of 1080P videos |
 | The codec ends the data it compresses with the end marker; colours use the full range, as in JPEG files | Photos taken, colours |

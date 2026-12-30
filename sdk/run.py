@@ -12,5 +12,7 @@ def main(a):
     env={k:v for k,v in os.environ.items() if not k.startswith(('CARGO','RUSTUP_TOOLCHAIN'))}    # the emulator has its own toolchain
     if subprocess.call(['cargo','build','--release','--quiet'],cwd=TOP+'/emulator',env=env): return 1
     if '--limit' not in rest: rest=['--limit','360M']+rest
-    return subprocess.call([TOP+'/emulator/target/release/h92emu','--app',app,'--power','0','--log','off']+rest)
+    # The stock firmware starts only with the power key held; an app would take the key for its own
+    key=['--release-power','100M'] if '--takeover' in rest else ['--power','0']
+    return subprocess.call([TOP+'/emulator/target/release/h92emu','--app',app]+key+['--log','off','--summary','off']+rest)
 if __name__=='__main__': sys.exit(main(sys.argv[1:]))
