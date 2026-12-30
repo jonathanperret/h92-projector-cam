@@ -13,10 +13,6 @@ cargo run --release -p firmware                # in the emulator
 cargo run --release -p firmware -- --camera    # on the camera, from RAM
 ```
 
-`--features mute` builds it silent. Every sound of the firmware (keys, start, shutter, alarm, music)
-goes through the SDK's `h.sound` and nothing else, so that this one switch is enough. A test
-listens to the silent build.
-
 ## Keys
 
 | Key | In the menus | Held |
@@ -305,9 +301,9 @@ row of the first table that does not take the needle, from the chip's reset on. 
 1. Save the flash of the camera itself: `write_flash.py` does it. Keep the file: it is the only way
    back to the stock firmware. Give it to `image.py` as `--flash`, for the date.
 2. Rehearse from RAM, which writes nothing. Both files are apps for
-   [run_app.py](../../tools/run_app.py), which asks for `--sound` where one may be heard:
-   - `image.py rehearse` brings along our firmware, built with `mute` or not, and a newer version
-     that is damaged. The first stage must pass over that one and start the other.
+   [run_app.py](../../tools/run_app.py):
+   - `image.py rehearse` brings along our firmware, and a newer version that is damaged. The first
+     stage must pass over that one and start the other.
    - `image.py rehearse-flash` reads what is in the flash, still the stock firmware, checks it and
      starts it, with its sound. It shows that the flash can be read as the first stage does.
 3. Check the entry into the USB mode, and that `write_flash.py` finds no difference with the copy.

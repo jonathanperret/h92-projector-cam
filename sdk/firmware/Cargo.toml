@@ -16,10 +16,6 @@ path = "src/main.rs"
 test = false
 bench = false
 
-[features]
-# The loudspeaker gets nothing
-mute = ["h92/mute", "launcher/mute"]
-
 [dependencies]
 critical-section.workspace = true
 # For its own update (src/update.rs)

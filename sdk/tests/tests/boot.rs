@@ -1,6 +1,6 @@
 //! Images for the flash, made by `../../image.py`: which program starts, from the chip's reset on. Pictures go to
 //! `sdk/target/pictures`.
-use h92_app_tests::{assert_loud, built_mute, dump, open_music, section, song};
+use h92_app_tests::{assert_loud, dump, open_music, song};
 use h92emu::machine::{Machine, Stop};
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -48,7 +48,7 @@ fn runs(m: &Machine, name: &str) -> Runs {
     };
     match start {
         s if s == &stock[0x200..0x300] => Runs::Stock,
-        s if s == first(firmware()) || s == first(built_mute("firmware", "--bin", "firmware")) => Runs::Ours,
+        s if s == first(firmware()) => Runs::Ours,
         s => panic!("neither runs: {s:02x?}"),
     }
 }
@@ -174,8 +174,7 @@ fn flash_rehearsal() -> Vec<u8> {
 /// Ours, brought along
 fn our_rehearsal() -> Vec<u8> {
     static APP: OnceLock<Vec<u8>> = OnceLock::new();
-    APP.get_or_init(|| made("rehearse", Some(built_mute("firmware", "--bin", "firmware"))))
-        .clone()
+    APP.get_or_init(|| made("rehearse", Some(firmware()))).clone()
 }
 /// The first stage from RAM, on a camera whose flash is as the stock firmware's maker left it.
 fn rehearse(elf: &[u8]) -> Machine {
@@ -213,7 +212,7 @@ fn rehearsal_with_the_flash() {
     assert_loud(&mut m);
 }
 
-/// The damaged version is passed over, ours starts, with the key held too. The flash is not even read, and nothing is heard.
+/// The damaged version is passed over, ours starts, with the key held too. The flash is not even read.
 #[test]
 fn rehearsal() {
     for key in [None, Some(PROJECTOR)] {
@@ -225,16 +224,7 @@ fn rehearsal() {
         assert_eq!(m.run_for(3.0), Stop::Limit);
         assert_eq!(runs(&m, "rehearsal"), Runs::Ours);
         assert_eq!(m.bus.per.flash.erases, 0);
-        assert!(m.take_sound().iter().all(|s| *s == 0));
     }
-}
-
-/// `run_app.py` is told what may sound.
-#[test]
-fn a_rehearsal_tells_whether_it_is_mute() {
-    let mute = |elf: &[u8]| section(elf, ".h92.sound").unwrap().starts_with(b"mute");
-    assert!(mute(&our_rehearsal()) && !mute(&flash_rehearsal()));
-    assert!(!mute(&made("rehearse", Some(firmware()))));
 }
 
 /// A stock firmware that is not whole does not start.
