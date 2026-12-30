@@ -1,9 +1,9 @@
 # USB at high speed, and the disk of our firmware
 
 **State**: the driver and its DMA have worked at high speed on the camera, with a probe
-([results](#on-the-camera-2026-12-30)). The SDK's disk uses them now, in the emulator only so far
-([what to look at on the camera](#to-try-on-the-camera)). The link, the serial port, the loader and
-the rescue program stay at full speed. Registers: [usb.md](../hardware/soc/usb.md).
+([results](#on-the-camera-2026-12-30)). The SDK's disk uses them, and works on the camera too
+([results](#the-disk-on-the-camera)). The link, the serial port, the loader and the rescue program
+stay at full speed. Registers: [usb.md](../hardware/soc/usb.md).
 
 ## Why the disk needs it
 
@@ -34,7 +34,7 @@ without a card (*seen*).
 In the emulator (*run*): 8 MiB in commands of 128 KiB take 0.22 s, 38.5 MB/s, and writing 36.4 MB/s;
 at full speed 1.3 both ways. Our firmware's Computer page gives 8 MiB in 0.21 s. The emulated card
 takes no time, so this is the speed of USB and of our code alone. On the camera the card is the
-limit: one data wire at 36 MHz carries 4.5 MB/s at most, which makes 1.7 s of the 7.7 MB at best
+limit: one data wire at 36 MHz carries 4.5 MB/s at most, which makes 1.7 s of 7.7 MB at best
 (*inferred*).
 
 ## What the stock firmware does (*read*)
@@ -94,11 +94,18 @@ branch. It was not tried on the camera, and is **not in the driver here**: it wo
 control requests of the link and the loader, which work, and the disk has no request with data from
 the computer.
 
-## To try on the camera
+## The disk on the camera
 
-1. The card appears on the computer from the Computer page, at high speed, with the 31 GB card; how
-   long that takes, and how fast a large file is read.
-2. A large file written, the disk ejected, and the file compared from another reader.
-3. The link comes back after the disk, at full speed.
-4. The same behind a hub or a port with full speed only.
-5. The same once our firmware starts from the flash, with the clocks of our own start.
+Our firmware from RAM, after a take-over from the stock firmware, its Computer page, the card of
+31 GB, macOS, 2026-12-30 (*seen*):
+
+- The files can be read 4 s after the key, at 480 Mbit/s. macOS has then read some 8.4 MB.
+- A file of 4.2 MB read past the computer's cache: 4.0 MB/s, all bytes right.
+- A file of 16 MB of random bytes written: 5.1 s with `sync`, 3.3 MB/s. After ejecting it and
+  opening the disk again, all bytes were right. No errors or repeated commands in macOS's count.
+- The link comes back after the disk is ejected.
+
+To try still:
+
+1. Behind a hub or a port with full speed only.
+2. Once our firmware starts from the flash, with the clocks of our own start.
