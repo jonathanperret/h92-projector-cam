@@ -55,3 +55,25 @@ fn check_on_a_chip_just_switched_on() {
     assert!(printed.contains("ok sensor [01, 08, 48]"), "{printed}");
     assert!(printed.contains("NO RTC 00:00:00, on false"), "{printed}");
 }
+
+/// No co-processor answers in the emulator. The app goes on, and so do the interrupts and the clock.
+#[test]
+fn the_float_unit_is_undefined() {
+    for mut app in [App::muted("float_unit"), App::after_stock_firmware("float_unit", true)] {
+        app.m.undefined_handled = true;
+        app.run(5.0);
+        let printed = app.m.serial().replace('\r', "");
+        assert!(
+            printed.contains("VFP identity:\n  undefined\nFPA status:\n  undefined"),
+            "{printed}"
+        );
+        assert!(
+            printed.matches("done").count() >= 2 && !printed.contains("panicked"),
+            "{printed}"
+        );
+        let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/pictures");
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::write(out.join("float-unit.ppm"), app.m.bus.screen.ppm()).unwrap();
+        assert!(app.sound.iter().all(|s| *s == 0));
+    }
+}
