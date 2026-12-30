@@ -386,19 +386,35 @@ signal of much too high a frequency cannot take all the CPU time.
 
 ## pace: the panels' refresh rate
 
-Measures the refresh rate of both panels, and changes it with command `0xB1`.
+Measures the refresh rate of both panels, or changes it with the panel command `0xB1`.
 [pace.s](../../tools/ram/examples/pace.s), [screen](camera/screen.md#the-panel)
 
+The argument selects which:
+
+| Argument | What it does |
+|---|---|
+| 0 | For 0.5 s, counts and times the rising edges of the two TE signals, `IOC12` (screen) and `IOC13` (projector). The rate is (edges - 1) / time from the first edge to the last |
+| `0x10000` + h x `0x100` + v | Sends `0xB1` with these h and v. A larger h makes each line longer, a larger v adds lines to each refresh: both lower the rate. `0x10F02` restores the stock firmware's values |
+
+To change the rate, it sends this sequence to the panels. Each byte is followed by 0 if it is a
+command, or by `DATA` if it is a parameter of the command before it: that is the level of `IOB1`
+while the byte is sent.
+
 ```asm
-bytes:  .byte   0xfd, 0, 0x06, DATA, 0x08, DATA
-        .byte   0xb1, 0
-h:      .byte   0x0f, DATA, 0x02, DATA, 0x04, DATA
-        .byte   0xfd, 0, 0xfa, DATA, 0xfc, DATA
-        .byte   0x2c, 0
+bytes:  .byte   0xfd, 0, 0x06, DATA, 0x08, DATA         @ open the private commands
+        .byte   0xb1, 0                                 @ set the refresh rate:
+h:      .byte   0x0f, DATA, 0x02, DATA, 0x04, DATA      @ h, v, clock divider
+        .byte   0xfd, 0, 0xfa, DATA, 0xfc, DATA         @ close the private commands
+        .byte   0x2c, 0                                 @ memory write: ready for the next frame
 ```
 
-All of it is sent with interrupts disabled and between two frames. The program reads the pins back
-during each write strobe, and counts the bytes that they did not match.
+The program first writes h and v from the argument into the table. It then waits until no frame is
+being sent, disables interrupts, sets `R_TFT2_CTRL` to 0 to take the pins from the display
+controller, and [sends each byte through the pins](camera/screen.md#the-panel).
+
+The rates measured for several h and v are in [the panel's table](camera/screen.md#the-panel). **Do
+not use values below the stock firmware's**, h = `0x0F` and v = `0x02`: in one such test the screen
+went dim for some minutes (*seen*; the cause is not known).
 
 ## timers: source B, width, time bases, which IRQ
 
