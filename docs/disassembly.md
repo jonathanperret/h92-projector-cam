@@ -15,7 +15,7 @@ part you need. To put the camera back together, follow the
 |---|---|---|
 | [1](#step-1-blue-ring) | Blue ring and outer lens | Clips, thread |
 | [2](#step-2-rear-part) | Rear part, with the keys | Clips |
-| [3](#step-3-button-boards) | Button boards | 2 screws, 2 plugs |
+| [3](#step-3-button-boards) | Button boards, left on their wires | 2 screws |
 | [4](#step-4-blue-caps) | Blue caps | 4 screws |
 | [5](#step-5-upper-shell) | Upper shell | Clips |
 | [6](#step-6-battery) | Battery | 1 plug, 2 screws, adhesive |
@@ -77,8 +77,7 @@ The camera module, the projector panel and the main screen have flat cables in Z
 
 ![The button boards, off their pegs](../photos/reassembly/9-rear.jpg)
 
-- Hold each board and pull its plug out by the white housing, not by the wires. The left board has
-  the red wires (`KEY1`), the right one the black wires (`KEY2`).
+- Leave the boards plugged in, and let them hang on their wires. They come out with the main board.
 
 ## Step 4: Blue caps
 
@@ -101,7 +100,8 @@ The camera module, the projector panel and the main screen have flat cables in Z
 
 - Open the shells a little, and **stop**: the camera module sits in the upper shell, and its flat
   cable goes to the board in the lower one.
-- Push the camera module out of its slot, then lift the upper shell off.
+- Push the camera module out of its slot, then lift the upper shell off. The button boards stay with
+  the lower shell, on their wires.
 
 ⚠️ Two flat cables can tear here: the camera module's at the front, and the main screen's at the
 rear, on the USB side.
@@ -169,6 +169,7 @@ rear, on the USB side.
 
 ![The loudspeaker and the underside of the board](../photos/reassembly/1-speaker.jpg)
 
+- Gather the two button boards: they come out with the main board, on their wires.
 - Lift the board a little, and **stop**: the loudspeaker is plugged into its underside. Unplug it,
   then take the board out. The loudspeaker stays in the shell.
 - To take the camera module off the board, [open the lid](#how-to-open-a-flat-cables-socket) of
