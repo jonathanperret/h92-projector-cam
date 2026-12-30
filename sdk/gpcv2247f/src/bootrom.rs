@@ -233,5 +233,7 @@ pub fn rehearse(seconds: u32) -> Rehearsal {
         }
     }
     write(IMAGE_CONVERTER, converter);
+    // While it is on, no picture reaches the screen (`soc/uart.md`)
+    uart::CTRL.write(0);
     r
 }

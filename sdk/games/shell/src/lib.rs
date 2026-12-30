@@ -100,18 +100,18 @@ impl Shell {
             },
         }
     }
-    /// The key that is down now.
+    /// The keys that are down now.
     pub fn keys(&mut self) -> Held {
         while self.h.keys.poll_settled().is_some() {}
-        self.held = Held(match self.h.keys.held() {
-            None => 0,
-            Some(Key::Projector) => Held::UP,
-            Some(Key::Shutter) => Held::DOWN,
-            Some(Key::Left) => Held::LEFT,
-            Some(Key::Right) => Held::RIGHT,
-            Some(Key::Ok) => Held::OK,
-            Some(Key::Power) => Held::POWER,
-        });
+        let bit = |key| match key {
+            Key::Projector => Held::UP,
+            Key::Shutter => Held::DOWN,
+            Key::Left => Held::LEFT,
+            Key::Right => Held::RIGHT,
+            Key::Ok => Held::OK,
+            Key::Power => Held::POWER,
+        };
+        self.held = Held(self.h.keys.all_held().iter().map(bit).sum());
         self.held
     }
     /// The steps to do before the next picture.

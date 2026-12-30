@@ -43,6 +43,9 @@ def loaded(c,name,wait=1,look=False):
     """Puts the code in RAM and the pointer on it; puts both back at the end. Gives the code's address."""
     started=False
     code=open(os.path.join(DIR,name),'rb').read(); n=len(code)
+    if word(c,HOOK)==CODE.start and c.read(CODE.start,256)==code[:256]:
+        # Left by a load that lost the camera half way: our own code; its variables, at the end, have changed
+        c.write_word(HOOK,struct.pack('<I',STOCK)); print('the pointer of an interrupted load put back')
     assert word(c,HOOK)==STOCK,'the dispatcher pointer is not the stock one: nothing written'
     at=place(c,n); old=c.read(at,n); print(f'cache control {word(c,0xff000000):#x}')
     time.sleep(wait); assert c.read(at,n)==old,'this memory is in use: nothing written'

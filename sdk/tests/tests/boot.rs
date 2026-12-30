@@ -66,6 +66,19 @@ fn second(flash: &mut [u8], number: u32) {
     flash[at + 0x100..][..stock.len()].copy_from_slice(&stock);
 }
 
+/// While the serial port is on, it holds a data line of the screen on the camera (`soc/uart.md`). From the chip's reset on nobody
+/// switches it on, and our firmware switches it off itself, whatever ran before.
+#[test]
+fn the_serial_port_stays_off() {
+    let m = switch_on(image(), None);
+    let writes = m.bus.log.entries.iter();
+    let writes: Vec<_> = writes
+        .filter(|((a, write, ..), _)| *write && *a == 0xC007_0008)
+        .collect();
+    assert!(writes.iter().all(|(_, e)| e.values == [0]), "{writes:x?}");
+    assert!(writes.iter().any(|((_, _, pc, ..), _)| *pc < 0x30_0000), "{writes:x?}");
+}
+
 #[test]
 fn the_newest_starts() {
     let mut flash = image();

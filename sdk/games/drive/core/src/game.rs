@@ -140,7 +140,7 @@ impl Game {
                 errands: false,
                 help: 1,
                 light: 0,
-                pedals: false,
+                pedals: true,
             },
             item: 0,
             traffic: Traffic::new(seed, (car.x >> 8, car.z >> 8)),
@@ -195,7 +195,12 @@ impl Game {
         self.cues = [None; 4];
         self.time += 1;
         let new = Held(held.0 & !self.last.0);
-        self.since = if held == self.last { self.since + 1 } else { 0 };
+        let pedals = |h: Held| h.0 & (Held::UP | Held::DOWN);
+        self.since = if pedals(held) == pedals(self.last) {
+            self.since + 1
+        } else {
+            0
+        };
         let before = self.clock / HOUR;
         // a minute in ten seconds, or a day in twelve minutes
         self.clock += if self.settings.light == 3 { 120 } else { 6 };

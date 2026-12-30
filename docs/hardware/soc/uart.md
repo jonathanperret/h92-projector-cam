@@ -17,6 +17,13 @@ the members of its `UART_SFR`. Our code does not use a port at `0xC0060000`, the
 The BootROM sends its messages at 115200 bauds. The board has a pad marked `TX` beside the chip;
 nobody has connected to it. The stock firmware discards its own messages.
 
-**In the emulator**: output only.
+**It holds the screen's data line `IOA7`** (*seen*). With bit 12 of `CTRL` at 1 the port's output, 1
+at rest, is on `IOA7`, whatever `R_IOA_O_DATA` says, with `R_FUNPOS0` = `0x1000200` and `R_FUNPOS1`
+= `0x408000`. The panel then gets wrong commands and shows no picture. With `CTRL` at 0 the line is
+free at once. The port stays on when a program is replaced without a reset. So **a program that uses
+the screen keeps the port off**. Whether other values of `R_FUNPOS1` put the output elsewhere is not
+known.
+
+**In the emulator**: output only, printed whether the port is on or not; `IOA7` is not held.
 
 **Sources.** BootROM: `0x30C`, `0x34A`.

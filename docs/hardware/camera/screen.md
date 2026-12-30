@@ -19,6 +19,8 @@ The set-up is a table of 31 commands at `0xB1FB2`, from `0xFD` to `0x2C` (*read*
   (*inferred*). The table gives `0xB6` the first parameter `0x44`, where that data sheet has the
   start value `0x04` and a bit `rev` that inverts too; that it is this bit is *inferred*. On the
   camera `0x21` inverts the colours and `0x20` brings the normal ones back (*seen*).
+- **The table sent again** to a panel that is set up already leaves its colours inverted; `0x20`, then
+  `0x2C`, brings the normal ones back (*seen*).
 - `0x35` with 0 switches the tearing effect output on, `0x3A` with `0x55` chooses 16 bits a pixel,
   `0x36` is 0 (*read*; meanings from the same data sheet).
 

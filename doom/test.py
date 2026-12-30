@@ -36,6 +36,9 @@ def keys(wad,folder):
     tapped,_=go('goes_on',2.5,(0,PROJECTOR,.1),(1,SHUTTER,.1)); assert dist(tapped)>far/2,'a tap: %d'%dist(tapped)
     turned,_=go('turned',2.5,(0,LEFT,.4)); assert 10<(turned[3]-a0)%360<180 and dist(turned)<5,'left: %d'%turned[3]
     both,_=go('turned_going',2.5,(0,PROJECTOR,.1),(.4,RIGHT,.3)); assert 10<(a0-both[3])%360<180 and dist(both)>100,'both'
+    # Two keys at once
+    held,_=go('held_turning',2.5,(0,PROJECTOR,.8),(.4,RIGHT,.3)); assert 10<(a0-held[3])%360<180 and dist(held)>100,'forward and right held: %s'%held
+    fired,_=go('turn_firing',2.5,(0,LEFT,.5),(.2,OK,.1)); assert 10<(fired[3]-a0)%360<180 and fired[6]==b0-1,'left and fire: %s'%fired
     shot,_=go('shot',2.5,(0,OK,.1)); assert shot[6]==b0-1,'fire: %d'%shot[6]
     other,_=go('weapon',3.5,(0,POWER,.1)); assert other[5]!=w0,'weapon'
     _,after=go('menu',2.5,(0,POWER,.8)); assert ', menu' in after,'menu'
