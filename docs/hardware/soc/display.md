@@ -2,15 +2,20 @@
 
 ## Display controller
 
-`0xD0500000`. It reads a picture in RAM and sends it to the panel on an 8-bit bus. The *Generalplus
-SDK* has the block, `PPU`: a picture processor (sprites and text layers) and **two** screen
-controllers, `TFT` from +0x140 and `TFT2` from +0x2C0. The stock firmware uses the second.
+`0xD0500000`. It reads a picture in RAM and sends it to the panel on an 8-bit bus. That is all it
+does: it has no sprites and no text layers, so a program draws with the CPU and the [DMA](dma.md).
 
-**This chip has no sprites and no text layers**: at the addresses of their registers in the
-*Generalplus SDK*, +0x0 to +0xDC, +0x108 to +0x13C, +0x1C0 to +0x1C8 and +0x310 to +0x35C, there is
-nothing (*seen*, by [reading](#registers-that-exist); that a switch hides them is unlikely,
-*inferred*). Nor is there the first screen controller, +0x140 to +0x174. A program draws with the
-CPU and the [DMA](dma.md).
+The register names come from the *Generalplus SDK*, which describes a larger block, `PPU`, at this
+address. Of its parts, this chip has only some:
+
+| Part of `PPU` in the *Generalplus SDK* | Registers | On this chip |
+|---|---|---|
+| Sprites and text layers | +0x0 to +0xDC, +0x108 to +0x13C, +0x1C0 to +0x1C8, +0x310 to +0x35C | None |
+| First screen controller, `TFT` | +0x140 to +0x174 | None |
+| Second screen controller, `TFT2` | From +0x2C0 | **Present**: the one that drives the panel |
+
+"None" means that no register was found there (*seen*, by [reading](#registers-that-exist)); that a
+switch hides them is unlikely (*inferred*).
 
 | Offset | Name | Meaning | Known |
 |---|---|---|---|
