@@ -38,6 +38,72 @@ To run it on the camera, the camera needs the
 [USB patch](../docs/notes/firmware.md#unlocking-the-usb-memory-commands), a card in it, and the
 [broker](../README.md#tools) running.
 
+### From a project of your own
+
+An app can live in its own folder or repository, with four files. Cargo fetches the SDK from GitHub.
+
+`Cargo.toml`:
+
+```toml
+[package]
+name = "my-app"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+h92 = { git = "https://github.com/jonathanperret/h92-projector-cam" }
+
+[profile.dev]
+opt-level = 2           # the drivers' busy loops are too slow without
+
+[profile.release]
+opt-level = 2
+lto = true
+codegen-units = 1
+debug = true
+```
+
+`rust-toolchain.toml`, the same version as [the SDK's](rust-toolchain.toml):
+
+```toml
+[toolchain]
+channel = "nightly-2026-12-20"
+components = ["rust-src"]
+profile = "minimal"
+```
+
+`.cargo/config.toml`:
+
+```toml
+[build]
+target = "armv4t-none-eabi"
+
+[unstable]
+build-std = ["core", "alloc"]
+
+[target.armv4t-none-eabi]
+runner = "python3 /path/to/h92-projector-cam/sdk/run.py"
+rustflags = ["-Clink-arg=-Tlink.x"]
+```
+
+`src/main.rs`: the program at the top of this page, for a start. The crate `h92` brings the linker
+script `link.x` with it: there is nothing to copy.
+
+`cargo build --release` needs nothing else, and makes `target/armv4t-none-eabi/release/my-app`. To
+start the app, the emulator and the tools are needed too: clone this repository, and put its place
+in the line `runner`. Then, in the app's folder:
+
+```sh
+cargo run --release                                # in the emulator
+cargo run --release -- --camera                    # on the camera
+python3 /path/to/h92-projector-cam/sdk/install.py /Volumes/CARD target/armv4t-none-eabi/release/my-app
+```
+
+`Cargo.lock` keeps the version of the SDK that the app was first built with; `cargo update h92`
+takes the latest. The SDK is not on crates.io, and its functions may still change. The other
+[crates](#crates) are used in the same way, with the same `git` address. For an app in C, see
+[h92-c](h92-c/README.md).
+
 ### Checking the drivers on the camera
 
 The example `check` tries the timers, the clocks, the I2C and the microphone, one after the other,
