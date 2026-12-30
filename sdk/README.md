@@ -88,7 +88,8 @@ chip's codec, and changes the size of pictures ([example](h92/examples/jpeg.rs))
 `h.sensor` gives live pictures of 320 x 240 for the screen ([example](h92/examples/viewfinder.rs))
 and photos of 960 x 720 or 1280 x 720 as JPEG files ([example](h92/examples/photo.rs)). Exposure and
 white balance follow the pictures, or are set by hand. The sensor is on the bus of `h.i2c`, which its
-functions borrow for the time of a call.
+functions borrow for the time of a call. After `start_film`, `film_picture` gives one picture after
+the other as JPEG files, for a video ([in our firmware](firmware/src/main.rs)).
 
 [check_pictures](h92/examples/check_pictures.rs) tells whether all this works on the camera: aim it
 at something lit that does not move.

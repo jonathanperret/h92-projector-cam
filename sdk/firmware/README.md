@@ -43,6 +43,18 @@ A photo is what the image sensor gives: 960 x 720 pixels, or the part that the z
 not enlarged. Without a memory card none is taken. The number of a new photo follows the highest one
 on the card, and no file is written over.
 
+In Video:
+
+| Key | |
+|---|---|
+| Camera, Check mark | Starts a recording, and ends it |
+| Power | Ends a recording and keeps it, then goes back |
+
+A video has 960 x 720 pixels and the microphone's sound, at the rate at which the pictures can be
+compressed and written. A long one is cut into files of 10 minutes, or of the 3, 5 or 10 minutes
+of the loop recording. When the card is nearly full, a loop deletes the oldest files of this same
+recording and goes on; any other recording ends, and is kept.
+
 ## Features
 
 What the stock firmware does was tried in the [emulator](../../emulator/README.md) and read in its
@@ -61,7 +73,7 @@ code ([notes](../../docs/notes/firmware.md)). *Waits for*: the driver that must 
 | Battery, charger screen | Battery steps of the stock firmware; "Charging" when switched on with the charger in | Done | USB, to tell a charger from a computer |
 | Settings | Date and time, volume, photo size, video size, loop recording, time-outs, language, defaults, version, format | Done, but for formatting | Formatting a card in the SDK's interface |
 | Photos | `PHOTO/PHOnnnnn.JPG`, burst of 3 and 5, self-timer of 3, 5 and 10 s, zoom, colour effects of our own. The stock firmware's Album shows them | Done, but for the sizes: the setting 1M to 48M has no effect yet | An encoder in the SDK that takes a photo in parts: one of 48M does not fit in the memory |
-| Video | `VIDEO/MOVnnnnn.AVI`, Motion JPEG with sound, 720P and 1080P, loop recording | | The same, and microphone |
+| Video | `VIDEO/MOVnnnnn.AVI`, Motion JPEG with sound, loop recording. The stock firmware's Album plays them | Done, but for the sizes: the setting 720P or 1080P has no effect yet | A trial on the camera, for the pictures in a second; the same encoder |
 | Album | Photos, videos, favourites (`SYSTEM/forva.bat`, same format), deletion, slide show after 20 s | | JPEG, card, sound |
 | Music | MP3 files of `MP3` | | Sound, card; an MP3 decoder fast enough for 144 MHz |
 | Alarm | A time, and days of the week | | A trial on the camera: can an alarm switch it on? ([open questions](../../docs/hardware/open-questions.md)) |
@@ -78,6 +90,7 @@ code ([notes](../../docs/notes/firmware.md)). *Waits for*: the driver that must 
 | Settings in the flash | `SYSTEM/H92.CFG` on the card, a text file | We do not write the flash |
 | An alarm rings on any day, and does not come back the next day | It keeps to its days | [Faults](../../emulator/README.md#date-and-time) of the stock firmware |
 | Photos above 1M are enlarged from 640x480 | The same sizes; the largest that has real detail is marked | It is honest |
+| 1080P videos are enlarged by the chip | 960 x 720 only, for now | They show no more, and take more of the card |
 | A deleted photo stays in the favourites | It goes from both | Fault |
 | Updates itself from any `xno_upgrade.bin` without a question | A file of another name, checked before anything is erased, after a question | Safety. **Our firmware ignores `xno_upgrade.bin`** |
 | Photos with shapes cut into them (hearts, stars) | Perhaps later, with our own drawings | We copy none of its pictures |

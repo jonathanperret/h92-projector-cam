@@ -1,6 +1,6 @@
 //! The whole firmware on a camera that is only memory.
 use super::*;
-use crate::board::{AppFile, Files, Lens};
+use crate::board::{AppFile, Files, Lens, Recorder};
 use crate::photo::Effect;
 use crate::settings::Item;
 use alloc::collections::BTreeMap;
@@ -14,6 +14,8 @@ struct Memory {
     files: BTreeMap<String, Vec<u8>>,
     card: bool,
     full: bool,
+    free: u64,
+    deleted: Vec<String>,
 }
 impl Files for Memory {
     fn read(&mut self, path: &str) -> Result<Vec<u8>, FileError> {
@@ -37,6 +39,15 @@ impl Files for Memory {
             return Err(FileError::Full);
         }
         self.write(path, content)
+    }
+    fn delete(&mut self, path: &str) -> Result<(), FileError> {
+        self.deleted.push(path.to_string());
+        self.files.remove(path).map(|_| ()).ok_or(FileError::NotFound)?;
+        self.free += 100 << 20;
+        Ok(())
+    }
+    fn free(&mut self) -> Result<u64, FileError> {
+        self.card.then_some(self.free).ok_or(FileError::NoCard)
     }
     fn list(&mut self, folder: &str) -> Result<Vec<String>, FileError> {
         let names = self
@@ -116,6 +127,7 @@ struct Fake {
     volume: u8,
     files: Memory,
     eye: Eye,
+    film: Option<(String, Micros)>,
     started: Option<(String, u32)>,
     returned: Option<u32>,
     date: Option<DateTime>,
@@ -161,6 +173,9 @@ impl Board for Fake {
     fn lens(&mut self) -> &mut dyn Lens {
         &mut self.eye
     }
+    fn recorder(&mut self) -> &mut dyn Recorder {
+        self
+    }
     fn start_app(&mut self, path: &str, state: u32) {
         self.started = Some((path.to_string(), state));
     }
@@ -177,6 +192,26 @@ impl Board for Fake {
     fn lend_card(&mut self) -> bool {
         self.lent += 1;
         self.lent == 1
+    }
+}
+
+/// A picture each turn, 10 ms; each second takes 1 MiB
+impl Recorder for Fake {
+    fn start(&mut self, path: &str) -> Result<(), FileError> {
+        assert!(self.eye.on && self.film.is_none());
+        self.files.add(path, b"film")?;
+        self.film = Some((path.to_string(), self.now));
+        Ok(())
+    }
+    fn roll(&mut self) -> Result<u32, FileError> {
+        let (_, since) = self.film.as_ref().unwrap();
+        self.files.free -= (1 << 20) / 100;
+        Ok((self.now - *since).as_millis() as u32)
+    }
+    fn stop(&mut self) -> Result<(), FileError> {
+        let (path, since) = self.film.take().unwrap();
+        let length = (self.now - since).as_millis();
+        self.files.write(&path, format!("{length} ms").as_bytes())
     }
 }
 
@@ -201,8 +236,11 @@ impl Test {
                 files,
                 card,
                 full: false,
+                free: 1 << 30,
+                deleted: vec![],
             },
             eye: Eye::default(),
+            film: None,
             started: None,
             returned: None,
             date: None,
@@ -542,4 +580,79 @@ fn a_file_that_appears_is_not_written_over() {
     t.b.files.files.insert("PHOTO/PHO00001.JPG".into(), vec![99]);
     t.press(&PHOTO);
     assert_eq!(photos(&t).last().unwrap().0, "PHOTO/PHO00002.JPG");
+}
+
+fn video(loops: u8) -> Test {
+    let mut t = Test::new();
+    t.app.settings.set(Item::Loop, loops);
+    t.app.saved = t.app.settings;
+    t.press(&[Right, Key::Ok]);
+    t.run(100);
+    assert!(t.b.eye.on && t.depth() == 2);
+    t
+}
+fn videos(t: &Test) -> Vec<(&str, u32)> {
+    let ms = |d: &Vec<u8>| {
+        let text = core::str::from_utf8(d).unwrap();
+        text.trim_end_matches(" ms").parse().unwrap_or(0)
+    };
+    let all = t.b.files.files.iter().filter(|(n, _)| n.starts_with("VIDEO/"));
+    all.map(|(n, d)| (n.as_str(), ms(d))).collect()
+}
+#[test]
+fn a_video_starts_and_stops_with_the_same_key() {
+    let mut t = video(0);
+    t.press(&PHOTO);
+    // Longer than the time-outs
+    t.run(6 * 60_000);
+    assert!(t.b.light && t.b.film.is_some());
+    t.press(&[Key::Ok]);
+    let all = videos(&t);
+    assert!(all.len() == 1 && all[0].0 == "VIDEO/MOV00000.AVI" && all[0].1.abs_diff(360_100) < 200);
+    t.press(&PHOTO);
+    t.run(1000);
+    // Going back ends it too, and so does switching off
+    t.press(&[Power]);
+    assert!(t.b.film.is_none() && !t.b.eye.on && videos(&t)[1].1 > 900);
+    t.press(&[Key::Ok]);
+    t.run(100);
+    t.press(&PHOTO);
+    assert_eq!(t.hold(Power, 1100), State::Off);
+    assert!(t.b.film.is_none() && !t.b.eye.on && videos(&t)[2].1 > 900);
+}
+#[test]
+fn a_long_video_goes_on_in_the_next_file() {
+    let mut t = video(0);
+    t.press(&PHOTO);
+    t.run(11 * 60_000);
+    t.press(&PHOTO);
+    let lengths: Vec<u32> = videos(&t).iter().map(|v| v.1 / 60_000).collect();
+    assert_eq!((lengths, t.b.files.deleted.len()), (vec![10, 1], 0));
+}
+#[test]
+fn a_full_card_ends_a_video_and_keeps_it() {
+    let mut t = video(0);
+    t.b.files.free = 26 << 20;
+    t.press(&PHOTO);
+    t.run(30_000);
+    assert!(t.b.film.is_none() && (15_000..25_000).contains(&videos(&t)[0].1));
+    t.press(&PHOTO);
+    let words = t.app.words.map(|w| w.0);
+    assert_eq!(
+        (words, videos(&t).len()),
+        (Some(Settings::default().texts().card_full), 1)
+    );
+}
+/// 3 minutes a piece, 180 MiB; room for three: it deletes its own pieces, and not what was there.
+#[test]
+fn a_loop_replaces_its_oldest_pieces() {
+    let mut t = video(1);
+    t.b.files.files.insert("VIDEO/MOV00004.AVI".into(), b"7 ms".to_vec());
+    t.b.files.free = 600 << 20;
+    t.press(&PHOTO);
+    t.run(14 * 60_000);
+    assert!(t.b.film.is_some());
+    assert_eq!(t.b.files.deleted[..2], ["VIDEO/MOV00005.AVI", "VIDEO/MOV00006.AVI"]);
+    t.press(&PHOTO);
+    assert_eq!(videos(&t)[0], ("VIDEO/MOV00004.AVI", 7));
 }

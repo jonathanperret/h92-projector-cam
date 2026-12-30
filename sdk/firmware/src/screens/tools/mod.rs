@@ -45,11 +45,6 @@ pub fn menu() -> Grid {
     Grid::new(&ENTRIES, 3)
 }
 
-/// `3:05`
-fn minutes_seconds(seconds: u64) -> String {
-    format!("{}:{:02}", seconds / 60, seconds % 60)
-}
-
 /// What a key does, at the bottom: its sign, then a word. Gives the place after it.
 fn hint(c: &mut Canvas, x: i32, key: Picture, words: &str) -> i32 {
     let y = H - 20;
