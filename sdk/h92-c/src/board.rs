@@ -169,6 +169,14 @@ pub unsafe extern "C" fn h92_print(s: *const c_char) {
 pub extern "C" fn h92_leave() -> ! {
     h92::exec::leave()
 }
+#[cfg(target_os = "none")]
+#[no_mangle]
+pub extern "C" fn h92_leave_to_disk() -> ! {
+    if h92::exec::has_home() || !h92::external_power() {
+        h92::exec::leave()
+    }
+    h92::usb::restart_to_loader()
+}
 #[no_mangle]
 pub extern "C" fn h92_restart() -> ! {
     h92::restart()

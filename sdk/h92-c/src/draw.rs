@@ -29,6 +29,10 @@ pub extern "C" fn h92_swap() -> bool {
     camera().screen.swap().is_ok()
 }
 #[no_mangle]
+pub extern "C" fn h92_screen_is_busy() -> bool {
+    camera().screen.is_busy()
+}
+#[no_mangle]
 pub extern "C" fn h92_screen_invert(on: bool) {
     camera().screen.invert(on)
 }

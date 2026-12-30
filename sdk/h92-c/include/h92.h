@@ -27,6 +27,8 @@ enum { H92_WIDTH = 320, H92_HEIGHT = 240 };
  * picture whole, and faster. */
 bool h92_show(void);
 bool h92_swap(void);
+/* Whether both would wait now, for the end of the last picture. */
+bool h92_screen_is_busy(void);
 /* Pictures start with the panel's refresh, so that none is shown half old, half new: 49.76 a second at most. With false
  * they do not, and 62 a second can be sent. */
 void h92_screen_in_step(bool on);
@@ -313,6 +315,9 @@ size_t h92_heap_free(void);
 
 /* Ends the program, as the return from main does. */
 _Noreturn void h92_leave(void);
+/* The same if the launcher started the program, or without a cable on USB. Otherwise the computer finds what takes the
+ * next app: the stock firmware's disk, or the SDK's loader if the flash holds something else. */
+_Noreturn void h92_leave_to_disk(void);
 /* The camera starts again with the program in its flash. */
 _Noreturn void h92_restart(void);
 /* With a charger or a computer on USB the camera restarts instead. */

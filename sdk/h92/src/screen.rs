@@ -163,6 +163,10 @@ impl Screen {
         // SAFETY: a static picture, whole, not written until the next `wait` has returned
         unsafe { self.display.send(self.front.0.as_ptr()) }
     }
+    /// Whether the last picture is still to be sent, or on its way: [`Screen::show`] and [`Screen::swap`] would wait.
+    pub fn is_busy(&self) -> bool {
+        self.display.busy()
+    }
     /// Puts a whole picture held in rows in place of the one in memory, without sending it: draw over it, then
     /// [`Screen::swap`]. The chip's image converter does it, in 2.7 ms.
     pub fn draw_rows(&mut self, rows: &Rows) -> Result<(), TimedOut> {
