@@ -87,6 +87,20 @@ BootROM looks at bits `0x1D` (*read*):
 All were 0 at the camera's own start (*seen*, in the copy that the BootROM leaves at `0xF80001EC`).
 Which pins they are is not known; probably among `IOA0` to `IOA7` (*inferred*).
 
+## Download mode from a program
+
+The mode is a function of the BootROM, `0xF00037E7` (Thumb), called with `0x11` and a second
+number. With 1, as for the strap, it stays in USB whatever the flash holds. With 0, as when no
+header was found, it goes on looking for a header until a computer has reset the bus, and starts
+what it finds (*read*, `0x3792` to `0x37E4`, `0x3A54`, `0x3A76`; *run*).
+
+Before the call: interrupts and watchdog off, cache off, the stack pointer at `0xF8000F84`, the
+USB controller [as at power-on](usb.md#download-mode-from-a-program), and the timer started by the
+function `0xF00024C1`. The SDRAM may stay at address 0. The BootROM's variables in the internal
+RAM, `0xF8000000` to `0xF80009FF`, must be as its start left them: programs may use `0xF8000640`
+to `0xF80009FF` only (*run*; [the use of that
+memory](../../notes/bootrom.md#memory-in-this-mode)).
+
 **In the emulator**: the BootROM runs from its reset vector, its USB download mode too, with the
 enumeration skipped. The straps read 0.
 

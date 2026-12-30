@@ -33,5 +33,15 @@ name = "sensor_on"
 test = false
 bench = false
 
+[[bin]]
+name = "reachable"
+test = false
+bench = false
+
+[[bin]]
+name = "panics"
+test = false
+bench = false
+
 [lints]
 workspace = true

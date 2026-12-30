@@ -215,8 +215,8 @@ fn panic(info: &PanicInfo) -> ! {
     lamp_off();
     interrupt::disable();
     crate::println!("{info}");
-    if critical_section::with(|cs| AGAIN.borrow(cs).replace(true)) {
-        // A panic within the panic: no more drawing
+    if critical_section::with(|cs| AGAIN.borrow(cs).replace(true) || LOADER.borrow(cs).get()) {
+        // A panic within the panic, or in the loader, whose heap the drivers do not know: no drawing
         system::restart()
     }
     // SAFETY: the app does not run any more
@@ -235,6 +235,9 @@ fn panic(info: &PanicInfo) -> ! {
         if let Some(crate::keys::Event::Pressed(_)) = h.keys.poll() {
             exec::leave()
         }
+        // The computer reads the message, or brings the loader; the interrupts would do it otherwise
+        crate::usb::serve();
+        crate::usb::tick();
     }
 }
 
@@ -287,8 +290,13 @@ const CHANGES: &[Change] = &[
     Change(0x2_A7EC, 0x13A0_4001, 0xE240_4002),
     Change(0x2_A7F0, 0xEA00_0018, 0xEA00_0017),
 ];
-/// The chip's own memory, which the image does not touch
-const IRAM: *mut u32 = 0xF800_0000 as *mut u32;
+/// For an image that takes apps: the vendor commands that write are unlocked (`notes/firmware.md`)
+const UNLOCKED: (usize, u32) = (0x1_0794, 0xE3A0_0002);
+/// CRC-32 of the whole image with that change; the second, as `image.py` puts it beside our firmware
+const WHOLE: [u32; 2] = [0xBA4D_CFC2, 0x46AD_DFB9];
+/// In the chip's own memory, which the image does not touch: a part that the BootROM's USB mode does not use either, whose
+/// variables must stay as they are for `download_mode`
+const IRAM: *mut u32 = 0xF800_0640 as *mut u32;
 
 // Position-independent. r0 source, r1 end of the source, r2 the changes (`Change`), r3 their end
 global_asm!(
@@ -317,7 +325,7 @@ _copy_and_start_end:
     "#
 );
 
-/// Starts the stock firmware as if the power key were held. Returns if it is not in the flash as known.
+/// Starts the stock firmware as if the power key were held. Returns if the flash does not hold it, whole and unlocked.
 pub(crate) fn start_stock_firmware() {
     extern "C" {
         static _copy_and_start: [u32; 0];
@@ -328,7 +336,16 @@ pub(crate) fn start_stock_firmware() {
     unsafe {
         let image = FLASH.byte_add(IMAGE_AT);
         let changes = || CHANGES.iter().chain(if dac::MUTE { SILENT } else { &[] });
-        if changes().any(|c| image.byte_add(c.0).read_volatile() != c.1) {
+        let holds = |at: usize, word: u32| image.byte_add(at).read_volatile() == word;
+        if !holds(UNLOCKED.0, UNLOCKED.1) || !changes().all(|c| holds(c.0, c.1)) {
+            return;
+        }
+        let mut crc = !0;
+        for part in core::slice::from_raw_parts(image.cast::<u8>(), IMAGE_SIZE).chunks(0x1000) {
+            system::feed_watchdog();
+            crc = crate::usb::crc32(crc, part);
+        }
+        if !WHOLE.contains(&!crc) {
             return;
         }
         interrupt::disable();
@@ -354,5 +371,72 @@ pub(crate) fn start_stock_firmware() {
         let start: extern "C" fn(*const u32, *const u32, *const Change, *const Change) -> ! =
             core::mem::transmute(IRAM);
         start(image, image.byte_add(IMAGE_SIZE), first, last)
+    }
+}
+
+/// The SDK's loader runs, and nothing of the app is left.
+static LOADER: Mutex<Cell<bool>> = Mutex::new(Cell::new(false));
+
+/// Starts the SDK's loader in the place of the app, from wherever the app is, an interrupt included.
+pub(crate) fn start_loader() -> ! {
+    exec::quiet();
+    lamp_off();
+    // SAFETY: the app does not go on: the stack begins anew, in supervisor mode, interrupts off
+    unsafe {
+        core::arch::asm!(
+            "msr cpsr_c, #0xd3",
+            "ldr sp, =__stack",
+            "bx {}",
+            in(reg) loader as extern "C" fn() -> !,
+            options(noreturn)
+        )
+    }
+}
+extern "C" fn loader() -> ! {
+    critical_section::with(|cs| LOADER.borrow(cs).set(true));
+    crate::usb::forget();
+    let to = exec::forget_drivers() as usize;
+    // SAFETY: what was on the heap is not used any more: the drivers that kept something there are stopped, forgotten, and
+    // without interrupts
+    unsafe {
+        let from = core::ptr::addr_of_mut!(__heap_start) as usize;
+        HEAP.init(from, to - from);
+    }
+    interrupt::reset_controller();
+    time::start();
+    // SAFETY: as in `start`; the app that had the peripherals is gone
+    unsafe {
+        interrupt::enable();
+        crate::usb::run_loader(Peripherals::steal())
+    }
+}
+
+/// The BootROM's USB mode, as its own start comes to it by the straps (`0x3A54`), whatever the flash holds. Not as without a
+/// header (`0x3A76`, which `../../boot/src/main.rs` does): that one goes on looking for a header, finds it, and starts it. Its variables are still in the chip's own memory, which programs leave alone.
+pub(crate) fn download_mode() -> ! {
+    exec::quiet();
+    lamp_off();
+    regs::gpio::R_IOA_O_DATA.step(2, regs::gpio::PORT_STRIDE).clear(1 << 5);
+    interrupt::reset_controller();
+    gpcv2247f::usb::leave_to_bootrom();
+    // Nothing feeds the watchdog there
+    system::stop_watchdog();
+    cache::disable();
+    // SAFETY: the BootROM's own calls: its timer, then the mode, with its stack empty
+    unsafe {
+        core::arch::asm!(
+            "msr cpsr_c, #0xd3",
+            "ldr sp, =0xf8000f84",
+            "ldr r0, =0xf00024c1",
+            "mov lr, pc",
+            "bx r0",
+            "mov r0, #0x11",
+            "mov r1, #1",
+            "ldr r2, =0xf00037e7",
+            "mov lr, pc",
+            "bx r2",
+            "2: b 2b",
+            options(noreturn)
+        )
     }
 }
