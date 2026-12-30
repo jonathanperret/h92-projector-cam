@@ -4,8 +4,11 @@ use h92emu::cpu::Event;
 use h92emu::machine::{Machine, Stop};
 use h92emu::periph::i2c::WAKE;
 use h92emu::periph::rtc::{counter_seconds, parse_date};
-use h92emu::periph::CYCLES_PER_INSTRUCTION;
+use h92emu::periph::usb::In;
+use h92emu::periph::{pins, CYCLES_PER_INSTRUCTION};
 use h92emu::{debug, image};
+#[path = "common/camera.rs"]
+mod camera;
 
 const ST: u32 = 0xbbb6c;
 const CODE: u32 = 0x7f_e000;
@@ -36,6 +39,10 @@ impl Example {
     }
     /// One command 0xF1F1, as the firmware's dispatcher gives it. Returns the words of the answer, 0 for those not sent.
     fn ask(&mut self, arg: u32) -> [u32; 7] {
+        self.ask_and(arg, |_| ())
+    }
+    /// The same; `each` is called before each instruction.
+    fn ask_and(&mut self, arg: u32, mut each: impl FnMut(&mut Machine)) -> [u32; 7] {
         let m = &mut self.m;
         let mut command = vec![0xf1, 0xf1];
         command.extend(arg.to_be_bytes());
@@ -49,7 +56,8 @@ impl Example {
         m.cpu.set_reg(0, 0xf1f1);
         m.cpu.set_pc_bx(CODE);
         let mut answer = None;
-        for _ in 0..20_000_000 {
+        for _ in 0..100_000_000 {
+            each(m);
             match m.cpu.pc() {
                 END => {
                     assert!((4..12).all(|r| m.cpu.reg(r) == r as u32));
@@ -455,4 +463,217 @@ fn sensor_beside_queue() {
     }
     // The stock firmware goes on with its queue
     queue(&mut e, 0xc1, 0x77);
+}
+
+const PORT_C: u32 = 0xc000_0040;
+const PORT_C_OUTPUT: u32 = PORT_C + 4;
+/// As the stock firmware leaves the port in disk mode: output, direction, attribute
+const PORT_C_USUAL: [u32; 3] = [0xb0, 0xf1, 0xf1];
+const TIMERD_CTRL: u32 = 0xc002_0060;
+/// The stock firmware's: depth of interrupts and of locks, then its ticks
+const OS: u32 = 0xb_52bc;
+const TICKS: u32 = OS + 0x30;
+const DISPATCHER: u32 = 0xb_bbc4;
+
+/// When the projector's pin changed: (its new level, the instruction)
+#[derive(Default)]
+struct Edges(Vec<(bool, u64)>);
+
+impl Edges {
+    fn look(&mut self, m: &Machine) {
+        let on = m.bus.per.drives(pins::PROJECTOR);
+        if on != self.0.last().is_some_and(|e| e.0) {
+            self.0.push((on, m.cpu.steps));
+        }
+    }
+    /// The seconds between on and off; nothing else may have happened.
+    fn time_on(&self) -> f64 {
+        let [(true, on), (false, off)] = self.0[..] else {
+            panic!("{:?}", self.0)
+        };
+        ((off - on) * CYCLES_PER_INSTRUCTION) as f64 / 144e6
+    }
+}
+
+/// The program alone, with what it needs of the stock firmware: port C, timer D and the ticks.
+fn projector_alone() -> Example {
+    let mut e = Example::new("projector");
+    let cpsr = e.m.cpu.cpsr();
+    e.m.cpu.set_cpsr(cpsr & !0xc0);
+    for (i, v) in PORT_C_USUAL.into_iter().enumerate() {
+        let a = PORT_C_OUTPUT + 4 * i as u32;
+        e.m.bus.per.write(a, v, !0, e.m.cpu.steps);
+    }
+    e.m.bus.per.write(TIMERD_CTRL, 0x2061, !0, e.m.cpu.steps);
+    e.m.bus.poke32(TICKS, 1000);
+    e
+}
+
+/// What the code wrote to the registers: (address, values)
+fn written(m: &Machine) -> Vec<(u32, Vec<u32>)> {
+    let log = m.bus.log.entries.iter().filter(|(k, _)| k.1);
+    log.map(|(k, x)| (k.0, x.values.clone())).collect()
+}
+
+#[test]
+fn projector() {
+    let mut e = projector_alone();
+    for (arg, seconds) in [(1, 0.2), (2, 1.0)] {
+        e.m.bus.log.entries.clear();
+        let mut pin = Edges::default();
+        let r = e.ask_and(arg, |m| pin.look(m));
+        let on = pin.time_on();
+        println!("projector, argument {arg}: {r:x?}, {on:.4} s");
+        assert!((on / seconds - 1.0).abs() < 0.001);
+        assert_eq!((r[0], &r[1..4]), (1, &PORT_C_USUAL[..]));
+        // The emulator has no input level for a pin that is an output
+        assert_eq!(r[4..6], [0xf0 << 16, 0xb0 << 16]);
+        assert!(((r[6] * 256) as f64 / 144e6 / on - 1.0).abs() < 0.001);
+        // Nothing but that bit, once each way
+        let port: Vec<_> = written(&e.m);
+        assert_eq!(
+            port,
+            [(PORT_C_OUTPUT, vec![0xf0]), (PORT_C_OUTPUT, vec![0xb0])]
+        );
+    }
+}
+
+/// Timer D stops while the projector is on: the ticks end it, or the number of turns if they stand still too.
+#[test]
+fn projector_other_limits() {
+    for (arg, ticks, result, most) in [
+        (1, true, 2, 0.225),
+        (2, true, 2, 1.025),
+        (1, false, 3, 0.226),
+        (2, false, 3, 1.13),
+    ] {
+        let mut e = projector_alone();
+        let mut pin = Edges::default();
+        let r = e.ask_and(arg, |m| {
+            pin.look(m);
+            if let Some((true, on)) = pin.0.last() {
+                m.bus.per.write(TIMERD_CTRL, 0x61, !0, m.cpu.steps);
+                if ticks {
+                    let ms = (m.cpu.steps - on) * CYCLES_PER_INSTRUCTION / 144_000;
+                    m.bus.poke32(TICKS, 1000 + ms as u32 / 10);
+                }
+            }
+        });
+        let on = pin.time_on();
+        println!("projector, argument {arg}, timer D stopped: {r:x?}, {on:.4} s");
+        assert_eq!(r[0], result);
+        assert!(on < most && on > most * 0.85);
+    }
+}
+
+#[test]
+fn projector_refusals() {
+    fn refuses(what: &str, arg: u32, result: u32, change: impl Fn(&mut Machine)) {
+        let mut e = projector_alone();
+        change(&mut e.m);
+        e.m.bus.log.entries.clear();
+        let r = e.ask(arg);
+        assert_eq!((r[0], &r[4..]), (result, &[0; 3][..]), "{what}");
+        assert_eq!(written(&e.m), [], "{what}");
+    }
+    fn set(a: u32, v: u32) -> impl Fn(&mut Machine) {
+        move |m| {
+            m.bus.per.write(a, v, !0, m.cpu.steps);
+        }
+    }
+    for arg in [0, 3, 4, 0x100, 0x1_0001, 0xff_ffff] {
+        refuses("argument", arg, 0x10, |_| ());
+    }
+    for arg in [1, 2] {
+        refuses("on already", arg, 0x11, set(PORT_C_OUTPUT, 0xf0));
+        refuses("an input", arg, 0x11, set(PORT_C + 8, 0xb1));
+        refuses("attribute 0", arg, 0x11, set(PORT_C + 12, 0xb1));
+        refuses("timer D stopped", arg, 0x12, set(TIMERD_CTRL, 0x61));
+        refuses("its interrupt on", arg, 0x12, set(TIMERD_CTRL, 0x6061));
+        refuses("another rate", arg, 0x12, set(TIMERD_CTRL, 0x2064));
+        refuses("a preload", arg, 0x12, set(TIMERD_CTRL + 8, 0x8000));
+        refuses("a slower CPU", arg, 0x12, set(0xd000_005c, 0x1702));
+        refuses("an interrupt", arg, 0x13, |m| m.bus.poke(OS, &[1]));
+        refuses("tasks locked", arg, 0x13, |m| m.bus.poke(OS + 1, &[1]));
+        refuses("just started", arg, 0x13, |m| m.bus.poke32(TICKS, 500));
+        refuses("interrupts off", arg, 0x13, |m| {
+            let cpsr = m.cpu.cpsr();
+            m.cpu.set_cpsr(cpsr | 0x80);
+        });
+    }
+}
+
+/// In disk mode, called through the stock firmware's own USB code and its task, with everything else running.
+#[test]
+fn projector_beside_firmware() {
+    /// The stock firmware's routine that feeds the watchdog
+    const FEED: u32 = 0x9_87c8;
+    let mut c = camera::Camera::new("2026-12-30T10:00", Some(&[]));
+    c.switch_on();
+    c.m.bus.per.usb.computer = true;
+    c.m.bus.per.sys.power = 4;
+    c.run_to("usb enter", 4.0);
+    c.run(1.0);
+    let m = &mut c.m;
+    m.bus.per.usb.connect();
+    m.bus.usb_transfer();
+    let code = image::dumps_dir().join("../tools/ram/examples/projector.bin");
+    m.bus.poke(CODE, &image::load(&code).unwrap());
+    m.bus.poke32(DISPATCHER, CODE);
+    c.run(0.3);
+    let m = &mut c.m;
+    // Timers run, and the watchdog
+    assert_eq!(m.bus.per.read(TIMERD_CTRL, m.cpu.steps).0 & 0x7fff, 0x2061);
+    assert!(m.bus.per.sys.watchdog_on());
+    for (arg, seconds) in [(1u32, 0.2), (2, 1.0)] {
+        let port = [4, 8, 12].map(|o| m.bus.per.latched(PORT_C + o));
+        assert_eq!(port, PORT_C_USUAL);
+        m.bus.log.entries.clear();
+        let mut command = b"USBC\x07\0\0\0\x20\0\0\0\x80\0\x10\xf1\xf1".to_vec();
+        command.extend(arg.to_be_bytes());
+        command.resize(29, 0);
+        command.extend(b"GP");
+        m.bus.per.usb.to_host.clear();
+        m.bus.per.usb.send(&command);
+        m.bus.usb_transfer();
+        let mut pin = Edges::default();
+        let (mut fed, mut hungry, mut feeds) = (m.cpu.steps, 0, 0);
+        let steps = (seconds + 0.5) * 144e6 / CYCLES_PER_INSTRUCTION as f64;
+        let stop = m.run(steps as u64, &[], |m| {
+            pin.look(m);
+            if m.cpu.pc() == FEED {
+                hungry = hungry.max(m.cpu.steps - fed);
+                fed = m.cpu.steps;
+                feeds += m.bus.per.drives(pins::PROJECTOR) as u32;
+            }
+        });
+        assert_eq!(stop, Stop::Limit);
+        let answer: Vec<_> = m.bus.per.usb.to_host.drain(..).collect();
+        let [In::Packet(data), In::Packet(status)] = &answer[..] else {
+            panic!("{answer:?}")
+        };
+        assert_eq!((data.len(), &data[..4]), (32, &b"H92E"[..]));
+        assert_eq!(
+            (status.len(), &status[..4], status[12]),
+            (13, &b"USBS"[..], 0)
+        );
+        let word = |i: usize| u32::from_le_bytes(data[4 * i..][..4].try_into().unwrap());
+        let (on, ms) = (pin.time_on(), hungry * CYCLES_PER_INSTRUCTION / 144_000);
+        println!(
+            "projector beside the stock firmware, argument {arg}: {on:.4} s, {} ticks, the watchdog fed {feeds} times \
+             meanwhile, {ms} ms apart at most",
+            word(7) >> 24
+        );
+        assert_eq!((word(1), word(5), word(6)), (1, 0xf0 << 16, 0xb0 << 16));
+        assert!((on / seconds - 1.0).abs() < 0.01);
+        assert!((word(7) >> 24).abs_diff((seconds * 100.0) as u32) <= 1);
+        assert!(ms <= 70 && feeds >= (seconds * 15.0) as u32);
+        // Nobody else wrote to the port
+        let port: Vec<_> = written(m);
+        let port: Vec<_> = port.iter().filter(|w| w.0 >> 5 == PORT_C >> 5).collect();
+        assert_eq!(
+            port,
+            [&(PORT_C_OUTPUT, vec![0xf0]), &(PORT_C_OUTPUT, vec![0xb0])]
+        );
+    }
 }

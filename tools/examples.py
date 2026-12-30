@@ -1,6 +1,6 @@
 """Runs the examples of docs/hardware/examples.md (ram/examples/) from the camera's RAM and prints what they find. Disk mode, patched firmware, broker running.
     python3 tools/examples.py [NAME ...]     clock timer loop adc dma rtc square; all of them if none is named
-                                             sensor runs only if named
+                                             sensor and projector run only if named
     python3 tools/examples.py --look         only reads: the state of the camera and where the code would go
 The code and the pointer are put back (see run_ram.py). Does not touch the flash."""
 import struct,sys,time
@@ -69,8 +69,27 @@ def sensor(c,at):
         if r[0]==1: return
         if on: break
     raise AssertionError('the sensor did not acknowledge everything')
+PORT_C=(0xc0000044,0xc0000048,0xc000004c)    # output, direction, attribute; IOC6, bit 6, is the projector's
+REFUSED={0x10:'unknown argument',0x11:'IOC6 is not a plain output at 0',0x12:'timer D or the CPU clock is not as expected',0x13:'interrupts or the change of task are off, or the camera has just started'}
+def projector(c,at):
+    print('WARNING: this switches the projector on, for 0.2 s, then 3 s later for 1 s. Do not look into its lens. Watch the lamp and the fan; if the lamp stays on, switch the camera off at once')
+    port=lambda:[run_ram.word(c,a) for a in PORT_C]
+    before=port(); print('before: '+', '.join(f'{a:#x} = {v:#x}' for a,v in zip(PORT_C,before)))
+    assert [v>>6&1 for v in before]==[0,1,1],'IOC6 is not a plain output at 0: nothing done'
+    try:
+        for arg,s in((1,0.2),(2,1)):
+            if arg==2: time.sleep(3)
+            r=ask(c,arg); assert r[0] in(1,2,3),'nothing done: '+REFUSED.get(r[0],hex(r[0]))
+            t=(r[6]&0xffffff)*256/144e6
+            print(f'{s} s: on for {t:.4f} s, {r[6]>>24} ticks, ended by '+{1:'timer D',2:'the ticks',3:'the number of turns'}[r[0]]+f'; before {r[1]:#x}, {r[2]:#x}, {r[3]:#x}; IOC6 while on: output {r[4]>>22&1}, level {r[4]>>6&1}; after: output {r[5]>>22&1}, level {r[5]>>6&1}')
+            now=port(); assert not now[0]&0x40,'IOC6 IS STILL 1'
+            # but IOC5, the screen's light: the stock firmware may switch it meanwhile
+            assert [v&~0x20 for v in now]==[v&~0x20 for v in before],'not as before: '+' '.join(map(hex,now))
+            assert r[4]>>22&1 and not r[5]>>6&1,'IOC6 did not follow'
+            assert r[0]==1 and abs(t/s-1)<0.05,'the time is not as expected'
+    except BaseException: print('if the lamp is on, switch the camera off now'); raise
 ALL=dict(clock=clock,timer=timer,loop=loop,adc=adc,dma=dma,rtc=rtc,square=square)
-NAMED=dict(sensor=sensor)    # only when asked for: it switches the sensor's clock on for a moment
+NAMED=dict(sensor=sensor,projector=projector)    # only when asked for: they switch on the sensor's clock, the lamp, for a moment
 def run(c,names,wait=1,look=False):
     failed=[]
     for n in names:
