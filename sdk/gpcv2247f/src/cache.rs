@@ -20,6 +20,12 @@ pub fn enable() {
     R_CACHE_CTRL.write(ON | WRITE_BUFFER);
 }
 
+/// Switches it off, as at power-on. Nothing is lost.
+pub fn disable() {
+    drain();
+    R_CACHE_CTRL.write(0);
+}
+
 fn forget_all() {
     for way in 0..WAYS {
         R_CACHE_INVALID_BANK.write(FORGET | way << 2);

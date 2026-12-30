@@ -14,6 +14,11 @@ pub fn start_watchdog() {
     R_SYSTEM_WATCHDOG_CTRL.write(WATCHDOG_ON | 5);
     feed_watchdog();
 }
+/// Stops the watchdog, for a program that does not feed it.
+pub fn stop_watchdog() {
+    unlock();
+    R_SYSTEM_WATCHDOG_CTRL.write(5);
+}
 #[inline(always)]
 pub fn feed_watchdog() {
     R_SYSTEM_WATCHDOG_CLEAR.write(0xA005);

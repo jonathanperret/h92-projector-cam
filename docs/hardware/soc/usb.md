@@ -259,6 +259,17 @@ Two more changes in the copy, both tried in the emulator (*run*):
   Music does not play either; [four more changes](audio.md#output), which the SDK
   makes too for a muted app, are for what does not use this player.
 
+Without the stock firmware in the flash there is nothing to copy: the
+[SDK](../../../sdk/README.md) then brings a loader of its own.
+
+## Download mode from a program
+
+A program can go to the [BootROM's download mode](boot.md#download-mode-from-a-program),
+`1b3f:8006`. The BootROM's set-up of the controller takes two switches for granted, as they are at
+power-on: bit 15 of `rSYS_CTRL_NEW` (it clears bit 8 only) and bit 2 of `rUDLC_SET1` must be 0, or
+the computer sees nothing (*read*, `0x314A`; *run*). A program that has disconnected must clear
+both first.
+
 **In the emulator**: control, bulk and interrupt pipes, their DMA, and a computer that enumerates
 the device and does transfers. The disk and the webcam of the stock firmware enumerate, and so
 does the BootROM's disk, with the identifiers, sizes and strings *seen* on the camera, the jumbled

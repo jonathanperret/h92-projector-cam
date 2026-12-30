@@ -218,6 +218,13 @@ pub fn disconnect() {
     critical_section::with(|cs| UNPLUGGED_AT.borrow(cs).set(now));
 }
 
+/// After [`disconnect`], for the BootROM: it takes for granted that two switches are as at power-on. The computer still sees
+/// nothing.
+pub fn leave_to_bootrom() {
+    RUDLC_SET1.clear(DISCONNECT_TOO | FULL_SPEED_ONLY);
+    R_SYSTEM_MIPI_CTRL.clear(TRANSCEIVER_OFF);
+}
+
 fn reset_controller() -> core::result::Result<(), TimedOut> {
     RUDCCS_UDC.set(SOFT_RESET);
     let done = (0..1_000_000).any(|_| !RUDCCS_UDC.any(SOFT_RESET));

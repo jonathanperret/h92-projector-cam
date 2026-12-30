@@ -299,7 +299,7 @@ pub enum DiskEnd {
     Ejected,
     /// `end` said so
     Asked,
-    /// Something else has the socket
+    /// [`Usb::bus`] has given the socket away
     InUse,
 }
 
@@ -308,8 +308,9 @@ impl Usb {
     /// the time while there is nothing to do. The computer reads and **writes** the blocks as it likes: the app must not
     /// use the card's files meanwhile, nor keep what it knew of them.
     ///
-    /// The camera then leaves the bus, and USB cannot be used again before the next start.
+    /// The serial port, if there is one, goes for that time, and comes back after.
     pub fn disk(&mut self, disk: &mut impl Blocks, end: impl FnMut() -> bool) -> DiskEnd {
+        let serial = self.stop();
         let Some(bus) = self.bus(Speed::Full) else {
             return DiskEnd::InUse;
         };
@@ -319,7 +320,7 @@ impl Usb {
             from_computer: bus.bulk(PACKET as u16),
             restarted: false,
         };
-        let device = identity(&bus).device_class(0).build();
+        let device = identity(&bus, "H92 projector camera").device_class(0).build();
         let mut link = Link { device, class, end };
         let mut sense = Sense::default();
         let why = loop {
@@ -335,6 +336,10 @@ impl Usb {
             crate::sleep(crate::Micros::from_millis(100));
         }
         super::disconnect();
+        self.is_free();
+        if serial {
+            self.serial();
+        }
         why
     }
 }

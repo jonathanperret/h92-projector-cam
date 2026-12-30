@@ -11,7 +11,17 @@
 //! ```
 //!
 //! **Loading the next app without touching the camera**: a computer that opens the serial port at 1200 bauds and closes
-//! it starts the stock firmware's USB mode, see [`restart_to_loader`].
+//! it brings the loader, see [`restart_to_loader`].
+//!
+//! For a firmware, whose serial port should always be there:
+//!
+//! ```ignore
+//! h.usb.serial();                         // when a cable comes; from then on a computer can load an app
+//! if h92::usb::is_connected() { .. }      // a computer, not a charger
+//! h.usb.disk(&mut h.card, end);           // instead of the serial port, which comes back after it
+//! h.usb.stop();                           // when the cable has gone
+//! h92::usb::restart_to_download_mode();   // to repair the flash
+//! ```
 //!
 //! The camera identifies itself as `1209:0001`, the pair that [pid.codes](https://pid.codes/1209/0001/) keeps for tests
 //! of one's own: a device that is given to others needs its own.
@@ -28,9 +38,12 @@ use usb_device::device::{StringDescriptors, UsbDevice, UsbDeviceBuilder, UsbDevi
 use usbd_serial::SerialPort;
 
 mod disk;
+mod loader;
 
 pub use disk::{Blocks, DiskEnd};
 pub use driver::{disconnect, Speed, Usb as Bus};
+#[cfg(target_os = "none")]
+pub(crate) use loader::{crc32, run as run_loader};
 pub use usb_device;
 
 /// For tests of one's own: <https://pid.codes/1209/0001/>
@@ -41,6 +54,8 @@ const QUEUE: usize = 4096;
 type Port = SerialPort<'static, Bus, [u8; 512], [u8; 128]>;
 
 struct Device {
+    /// The address of `device`'s bus, on the heap: freed after the two that use it
+    bus: usize,
     device: UsbDevice<'static, Bus>,
     port: Port,
     out: Ring,
@@ -76,12 +91,15 @@ impl Usb {
         let running = critical_section::with(|cs| DEVICE.borrow(cs).borrow().is_some());
         if !running {
             let bus = self.bus(Speed::Full).expect("USB is in use");
-            // For the rest of the program: there is one
-            let bus: &'static UsbBusAllocator<Bus> = Box::leak(Box::new(bus));
+            let bus = Box::into_raw(Box::new(bus));
+            let address = bus as usize;
+            // SAFETY: it lives until `stop`, which drops all that uses it first
+            let bus: &'static UsbBusAllocator<Bus> = unsafe { &*bus };
             let port = SerialPort::new_with_store(bus, [0; 512], [0; 128]);
-            let device = identity(bus).composite_with_iads().build();
+            let device = identity(bus, "H92 projector camera").composite_with_iads().build();
             critical_section::with(|cs| {
                 *DEVICE.borrow(cs).borrow_mut() = Some(Device {
+                    bus: address,
                     device,
                     port,
                     out: Ring::new(),
@@ -93,13 +111,40 @@ impl Usb {
         }
         Serial(())
     }
+
+    /// Ends the serial port, and leaves the bus. Whether there was one. [`Usb::serial`] and [`Usb::bus`] can then be called again;
+    /// the [`Serial`]s of before do nothing, or serve the new port.
+    pub fn stop(&mut self) -> bool {
+        let Some(old) = critical_section::with(|cs| DEVICE.borrow(cs).borrow_mut().take()) else {
+            return false;
+        };
+        interrupt::ignore(Irq::Usb);
+        disconnect();
+        let bus = old.bus;
+        drop(old);
+        // SAFETY: made by `Box::into_raw` in `serial`; device and port, which borrowed it, are gone
+        drop(unsafe { Box::from_raw(bus as *mut UsbBusAllocator<Bus>) });
+        self.is_free();
+        true
+    }
+    /// The bus that [`Usb::bus`] gave is gone.
+    fn is_free(&mut self) {
+        // SAFETY: the token was in it
+        self.token = Some(unsafe { gpcv2247f::Peripherals::steal() }.usb);
+    }
+}
+
+/// Whether a computer has set the camera up as its serial port ([`Usb::serial`]): a charger never does. A second or so after
+/// the cable or the call.
+pub fn is_connected() -> bool {
+    gpcv2247f::system::external_power() && with(|d| d.configured()).unwrap_or(false)
 }
 
 /// Who the camera says it is
-fn identity(bus: &UsbBusAllocator<Bus>) -> UsbDeviceBuilder<'_, Bus> {
+fn identity<'a>(bus: &'a UsbBusAllocator<Bus>, product: &'static str) -> UsbDeviceBuilder<'a, Bus> {
     let texts = StringDescriptors::default()
         .manufacturer("H92 SDK")
-        .product("H92 projector camera")
+        .product(product)
         .serial_number("H92");
     UsbDeviceBuilder::new(bus, TEST_ID)
         .strings(&[texts])
@@ -114,7 +159,7 @@ fn with<T>(f: impl FnOnce(&mut Device) -> T) -> Option<T> {
     critical_section::with(|cs| Some(f(DEVICE.borrow(cs).try_borrow_mut().ok()?.as_mut()?)))
 }
 
-fn serve() {
+pub(crate) fn serve() {
     with(|d| {
         while d.device.poll(&mut [&mut d.port]) {}
         d.watch_touch();
@@ -146,6 +191,7 @@ impl Device {
 }
 
 /// Every 10 ms, in the interrupt: a restart that the computer has asked for.
+#[cfg_attr(not(target_os = "none"), allow(dead_code))] // called by the runtime
 pub(crate) fn tick() {
     let now = with(|d| d.restart_at.is_some_and(|t| Instant::now() >= t));
     if now == Some(true) {
@@ -254,15 +300,16 @@ pub(crate) fn print(args: Arguments) {
     }
 }
 
-/// Leaves the app for the stock firmware's USB mode, where the computer can load the next app, with nobody at the
-/// camera.
+/// Leaves the app for a loader, where the computer can send the next app with `tools/run_app.py`, with nobody at the camera.
+/// Which one depends on what the flash holds, all of which is checked first; it is only read.
 ///
-/// After a plain restart with a cable in, the stock firmware switches the camera off unless the power key is held. So
-/// this copies it from the flash to the memory, as the BootROM does, and has it start as if the key were held. The flash
-/// is only read. If the flash holds another program, the chip restarts.
+/// - **The stock firmware**, whole and with its USB commands unlocked: a copy of it starts from RAM, as if the power key
+///   were held, and shows its disk. A card must be in: without one it is a webcam, which takes no app. With the
+///   feature `mute`, the copy makes no sound.
+/// - **Anything else**: the SDK's own loader. It is part of every app, and needs neither the flash nor a card. The screen
+///   says that it waits. The power key, or ten seconds without a cable, end it as an app ends.
 ///
-/// The computer gets the disk if a card is in, however long the card takes to be ready; without a card, the webcam, which
-/// takes no app. With the feature `mute`, the stock firmware leaves out the sounds of its menus and of its start.
+/// An app that the SDK's loader starts comes back to the same home as this one ([`crate::exec`]), with 0 as its state.
 pub fn restart_to_loader() -> ! {
     disconnect();
     #[cfg(target_os = "none")]
@@ -270,12 +317,43 @@ pub fn restart_to_loader() -> ! {
         crate::sound::silence();
         crate::rt::start_stock_firmware();
     }
+    start_own_loader()
+}
+
+/// The SDK's own loader, whatever the flash holds: see [`restart_to_loader`].
+pub fn start_own_loader() -> ! {
+    disconnect();
+    #[cfg(target_os = "none")]
+    crate::rt::start_loader();
+    #[cfg(not(target_os = "none"))]
     crate::restart()
+}
+
+/// Leaves the app for the download mode of the BootROM, `1b3f:8006`, where `tools/write_flash.py` repairs the flash without
+/// opening the case. This writes nothing. The way out is to switch the camera off. Tried in the emulator only.
+pub fn restart_to_download_mode() -> ! {
+    disconnect();
+    // Long enough for the computer to notice
+    crate::sleep(Micros::from_millis(250));
+    #[cfg(target_os = "none")]
+    crate::rt::download_mode();
+    #[cfg(not(target_os = "none"))]
+    crate::restart()
+}
+
+/// Before the loader, which begins with an empty heap: nothing is freed, since the heap of before is no more.
+#[cfg(target_os = "none")]
+pub(crate) fn forget() {
+    core::mem::forget(critical_section::with(|cs| DEVICE.borrow(cs).take()));
+    print_too(false);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    pub fn zeros(d: &[u32]) -> bool {
+        d.iter().all(|w| *w == 0)
+    }
     #[test]
     fn newest_text_stays() {
         let mut r = Ring::new();
