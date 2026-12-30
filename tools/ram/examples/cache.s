@@ -1,14 +1,16 @@
-@ How the cache works, on lines of 16 sets that this program does not use itself. Not yet run on the camera.
+@ How the cache works, on lines of 16 sets that this program does not use itself.
 @ Argument 0: which line does a new one replace? Lines A, B, C, D of a set are read, A again, then a fifth. Result: of 16 sets, those where
 @   A, B, C, D are still there, asked in this order: 0 0 0 0 each way in turn, 16 0 0 0 the one not used for longest, 16 16 0 x a tree,
-@   some of each at random.
+@   some of each at random, 16 0 16 16 the way after the last used one. The camera gives 16 0 16 16.
 @ Argument 1: of 16 lines, those that a write brings into the cache; those that 0x20000000 + address does not find when they are there at
-@   their address from 0; those old at 0x20000000 + address after a write at the address from 0; those that stay there when the range of
-@   addresses from 0 is forgotten.
+@   their address from 0; those stale at 0x20000000 + address after a write at the address from 0; those that stay there when the range of
+@   addresses from 0 is invalidated. The camera gives 0 16 16 16.
 @ Argument 2: a routine that gives 1 is read as data, then changed to give 2 through 0xA0000000, and called: 1 if code and data share the
-@   cache; what it gives once a normal write has changed it to 3; once 0xA0000000 has changed it to 4; once its line was forgotten.
+@   cache; what it gives once a normal write has changed it to 3; once 0xA0000000 has changed it to 4; once its line was invalidated.
+@   The camera gives 1 3 3 4.
 @ Argument 3: the tags, at 0xF7000000, of the four ways of a set where only way n holds a line, the first of argument 0; then how much
 @   R_CACHE_ACCESS_COUNT and R_CACHE_HIT_COUNT went up by 16 reads of it. No code that the stock firmware runs does this.
+@   The camera gives 0x807F8, 0x7FE three times, 0x61, 0x61.
 @ Result: 1 when done, 0x10 unknown argument, 0x11 the cache is not as the stock firmware sets it (R_CACHE_CTRL = 3); then the four values.
 @ Uses 5 x 256 bytes from 0x5400 below the program's page, in the free part of the heap that tools/run_ram.py checks, and puts them back.
         .include "example.inc"
@@ -54,14 +56,14 @@ example:
         sub     r1, r0, r9
         cmp     r1, #5 * WAY
         blo     1b
-        bl      forget
+        bl      invalidate
         cmp     r6, #1
         blo     replace
         beq     writes
         cmp     r6, #2
         beq     code
         b       tags
-done:   bl      forget
+done:   bl      invalidate
         adr     r8, saved
         mov     r0, r9
 1:      mov     r1, #0
@@ -74,14 +76,15 @@ done:   bl      forget
         sub     r1, r0, r9
         cmp     r1, #5 * WAY
         blo     1b
-        bl      forget
+        bl      invalidate
         irq_back r11
         mov     r0, #1
 no:     str     r0, [r5]
         pop     {lr}
         bx      lr
 
-forget: mov     r0, #1                          @ the whole cache; it writes through, so nothing is lost
+invalidate:                                     @ the whole cache; it writes through, so nothing is lost
+        mov     r0, #1
         str     r0, [r10, #DRAIN_WRITE_BUFFER]
         mov     r0, #GO
         orr     r0, r0, #1
@@ -91,7 +94,7 @@ forget: mov     r0, #1                          @ the whole cache; it writes thr
         subs    r1, r1, #1
         bne     1b
         bx      lr
-one:    mov     r1, #1                          @ forget the line at r0
+one:    mov     r1, #1                          @ invalidate the line at r0
         str     r1, [r10, #DRAIN_WRITE_BUFFER]
         mov     r1, #16
         str     r1, [r10, #INVALID_RANGE_SIZE]
@@ -186,7 +189,7 @@ writes: mov     r7, #0
         str     r1, [r3]
         ldr     r2, [r3]
         bl      one
-        ldr     r2, [r12]                       @ 8: forgotten too
+        ldr     r2, [r12]                       @ 8: invalidated too
         cmp     r2, #8
         ldr     r1, [r5, #16]
         addne   r1, r1, #1

@@ -27,9 +27,10 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [refresh](#refresh-the-panels-pace) | 60 Hz, a guess; a second start is ignored | **49.76 Hz**, every 20.10 ms; a second start 4.98 ms after the first is ignored, the picture takes 16.03 ms |
 | [tone](#tone-a-sound) | 8000 samples, each as computed, at 16000 a second | 16000.1 samples a second; everything put back. **The tone is heard**, softly |
 | [sprite](#sprite-a-small-picture-into-a-larger-one) | Its sequence only: rectangles are not modelled yet | **Rectangle, transparent colour and fill all right**, each of 864 pixels compared; 10752 to 13568 cycles for 512 pixels |
-| [invalidate](#invalidate-see-what-dma-wrote) | The same, but 1024 of 1024 and 3744 of 4096 | With nothing done, 64 words of 64 are stale, 996 of 1024, 3728 of 4096; **none after each of the three commands** |
-| [cache](#cache-how-it-works) | What the [emulator's guesses](../../emulator/README.md#guesses) say | **Not run yet** |
-| [cost](#cost-of-an-access) | 2 cycles for each instruction, 16 more for a read past the cache | **Not run yet** |
+| [invalidate](#invalidate-see-what-dma-wrote) | The same, but 1024 of 1024 | With nothing done, 64 words of 64 are stale, 996 of 1024, 3728 of 4096; **none after each of the three commands** |
+| [cache](#cache-how-it-works) | The same, corrected after the camera, but for the tags of invalid lines and the counters | **No write-allocate; `0x20000000` is apart; code and data shared**; 16 0 16 16: the [way after the last used one](soc/clocks-power.md#cache) is replaced |
+| [replace](#replace-which-way-a-line-fill-replaces) | 16 16 0 16, 16 0 16 16, 16 0 0 16, 8 0: a guess for the first | **Not run yet** |
+| [cost](#cost-of-an-access) | The same less 1 cycle for each load and 3 for the multiplication; 6 a turn for the empty loop | **Read that hits 3 cycles, that misses 20.6, past the cache 19.4; write 2, past the cache 8; internal RAM and timer 8** |
 | [sensor](#sensor-which-image-sensor-is-it) | The same, corrected after the camera | Registers `0x09` to `0x0B`: `0x01`, `0x08`, `0x48`, a JX-H63P |
 | [projector](#projector-lamp-and-fan) | `IOC6` at 1 for 0.2000 s, then 1.0000 s | The same times; **the lamp lights, the fan turns, and the USB logo is projected** |
 | [backlight](#backlight-the-screens-light) | `IOC5` at 0, then at 1 again | The same, the pin reads as it is set; **the screen goes dark and comes back, the projection stays** |
@@ -52,7 +53,8 @@ python3 tools/examples.py projector    # the same; lights the lamp: keep eyes aw
 python3 tools/examples.py backlight    # the same; the screen goes dark for 2 s, three times
 python3 tools/examples.py alternate    # the same; lights the lamp: keep eyes away from the lens
 python3 tools/examples.py tone         # the same; a soft sound for half a second
-python3 tools/examples.py cache cost   # the same; not run on the camera yet
+python3 tools/examples.py cache cost   # the same; the first opens the cache's tags
+python3 tools/examples.py replace      # the same; not run on the camera yet
 python3 tools/ram/build.py             # after a change in a .s file
 ```
 
@@ -163,7 +165,7 @@ What the cache does (`R_CACHE_CTRL` = 3, as the stock firmware sets it):
 - **Source**: written through the cache just before, and DMA copied the new values, with no command
   to the cache. [invalidate](#invalidate-see-what-dma-wrote) shows it with a copy that starts at once.
 - **Destination**: read before the copy, so it was in the cache, and **a normal read after the copy
-  gave the old contents**, all 64 words. Read what DMA wrote through `0xA0000000`, or invalidate its
+  gave stale data**, all 64 words. Read what DMA wrote through `0xA0000000`, or invalidate its
   cache lines first.
 
 On channel 4 the same program sees no end and nothing copied, as the data sheet's four channels say.
@@ -389,7 +391,7 @@ The copy also starts right after the last write of its source, and is right.
 
 ## cache: how it works
 
-**Not run on the camera yet.** Which line a new one replaces, whether a write brings its line in,
+Which line a new one replaces, whether a write brings its line in,
 whether 0 and `0x20000000` are two addresses to the cache, whether code and data share it, and what
 its tags hold. [cache.s](../../tools/ram/examples/cache.s), [cache](soc/clocks-power.md#cache)
 
@@ -402,13 +404,26 @@ its tags hold. [cache.s](../../tools/ram/examples/cache.s), [cache](soc/clocks-p
         ldr     r1, [r0, r12]!                  @ the fifth
 ```
 
-A line is still in the cache if a normal read gives its old contents after a write through
-`0xA0000000`. The program uses 16 sets that its own code is not in, with interrupts off, and puts
-the memory back.
+A line is still in the cache if a normal read gives stale data after a write through `0xA0000000`.
+The program uses 16 sets that its own code is not in, with interrupts off, and puts the memory back.
+
+## replace: which way a line fill replaces
+
+**Not run on the camera yet.** What `cache` leaves open, on the same sets: whether an invalid way is
+filled first, whether a write that hits and a line fill count as a use of the way, and whether the
+CPU's fetches of the two instructions ahead bring lines in.
+[replace.s](../../tools/ram/examples/replace.s), [cache](soc/clocks-power.md#cache)
+
+```asm
+        orr     r1, r3, #GO
+        orr     r1, r1, #1
+        str     r1, [r10, #INVALID_RANGE_ADDR]  @ C
+2:      ldr     r1, [r0, r12]!                  @ E
+```
 
 ## cost of an access
 
-**Not run on the camera yet.** 64 times the same access, in a loop that runs from the cache: reads
+64 times the same access, in a loop that runs from the cache: reads
 and writes that hit, that miss, and past the cache; internal RAM; registers.
 [cost.s](../../tools/ram/examples/cost.s), [cache](soc/clocks-power.md#cache)
 

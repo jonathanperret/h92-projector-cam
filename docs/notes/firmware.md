@@ -244,7 +244,13 @@ right results, and put the pointer and the memory back.
   share the code's cache lines before it runs it, so that the code is in RAM and not only in the
   [cache](../hardware/soc/clocks-power.md#cache); it should not be needed, as the stock
   firmware's `FD2A` writes with the CPU at the code's own address, and the cache holds code and data
-  together and writes through (*inferred*).
+  together and writes through (*seen* on 2026-12-30: a routine changed by a normal write gives its
+  new result at once; changed through `0xA0000000`, only once its line is invalidated).
+- **The cache, on 2026-12-30**: `cache` and `cost` of [examples.py](../../tools/examples.py) ran on
+  the camera and put everything back. Which way is replaced was then found by trying rules in the
+  emulator with the same programs, until one also gave the 3728 stale words of 4096 seen before; the
+  results are in [clocks-power](../hardware/soc/clocks-power.md#cache). That rule needs the CPU's
+  fetches of two instructions ahead, which the emulator did not have.
 - The broker passes `FD2A` only for `0x14`, the pointer (two values) and the 4 KiB at `0x7FE000`.
 
 [tools/test_run_ram.py](../../tools/test_run_ram.py) tests the loader, the screen program, the

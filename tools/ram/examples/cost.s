@@ -1,10 +1,10 @@
-@ What an access to memory costs: 64 times the same one, in a loop that runs from the cache. Not yet run on the camera.
+@ What an access to memory costs: 64 times the same one, in a loop that runs from the cache.
 @ Argument, and what the loop does each time: 0 nothing more; 1 a read that the cache has; 2 a read of a line that it has not; 3 a read
 @ through 0xA0000000; 4 a write to a line that it has; 5 a write to a line that it has not; 6 a write through 0xA0000000; 7 a read of the
 @ internal RAM; 8 a read of R_CACHE_CTRL; 9 a read of a peripheral, R_TIMERF_PRELOAD; 10 a multiplication by 0x12345678.
 @ Result: 1 when done, 0 when timer F is in use, 0x10 unknown argument, 0x11 the cache is not as the stock firmware sets it
 @ (R_CACHE_CTRL = 3); CPU cycles of the whole loop, a multiple of 2; the same a second time, with what the first one left in the cache.
-@ Subtract argument 0 and divide by 64.
+@ Subtract argument 0 and divide by 64. The camera's values are in docs/hardware/soc/clocks-power.md.
         .include "example.inc"
         .equ    R_CACHE_CTRL, 0xff000000
         .equ    DRAIN_WRITE_BUFFER, 0x10
@@ -60,7 +60,7 @@ example:
         str     r1, [r10, #INVALID_RANGE_SIZE]
         adr     r0, buffer
         orr     r1, r0, #1 << 31
-        orr     r1, r1, #1                      @ forget
+        orr     r1, r1, #1                      @ invalidate
         str     r1, [r10, #INVALID_RANGE_ADDR]
         cmp     r6, #1
         cmpne   r6, #4

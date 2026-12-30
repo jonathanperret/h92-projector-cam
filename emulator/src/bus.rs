@@ -15,6 +15,12 @@ pub const VECRAM_SIZE: usize = 0x1000; // size is a guess
 /// cycle. Seen with tools/ram/examples/loop.s, 1000 turns: 4014 cycles with the cache, 68948 without, for 4 fetches a
 /// turn, as an ARM7TDMI fetches 3 times for a branch taken.
 pub const UNCACHED_READ: u64 = (68_948 - 4_014) * 100 / 4_001;
+/// The same for others, as tools/ram/examples/cost.s saw them, 64 at a time: a line fill, against a hit
+pub const LINE_FILL: u64 = (1_650 - 526) * 100 / 64;
+/// A write to the SDRAM without the cache, against one through it: 846 or 844 cycles, 460 or 462
+pub const UNCACHED_WRITE: u64 = 600;
+/// A read of the internal RAM or of a timer's register, against a hit. GUESS: the same for the other peripherals
+pub const OTHER_READ: u64 = 500;
 const OWED_PER_STEP: u64 = 100 * CYCLES_PER_INSTRUCTION;
 
 pub struct Bus {
@@ -26,7 +32,7 @@ pub struct Bus {
     /// What is at address 0: the BootROM at reset, the SDRAM later
     pub sdram_at_0: bool,
     pub cache: Cache,
-    /// Time that reads without the cache took and that has not passed yet, in hundredths of a CPU cycle
+    /// Time that accesses took beyond the instructions' own and that has not passed yet, in hundredths of a CPU cycle
     owed: u64,
     /// Where the next instruction is fetched if there is no branch, when the last came without the cache
     next_fetch: u32,
@@ -193,17 +199,26 @@ impl Bus {
         if let Some(v) = self.cache.read(a, n, self.pc, &self.sdram[..]) {
             return v;
         }
-        let line = match self.slice(a & !15) {
-            Some((m, _)) => *m.first_chunk::<16>().expect("memories end with a line"),
-            None => return self.read_memory(a, n),
-        };
         // Read again after it: the line that had to go may have been written to this same memory
-        if self.cache.fill(a, &line, &mut self.sdram[..]) {
+        if self.fill(a) {
             if let Some(v) = self.cache.read(a, n, self.pc, &self.sdram[..]) {
                 return v;
             }
         }
         self.read_memory(a, n)
+    }
+
+    /// Line fill. False if there is no memory there, or no way for it.
+    fn fill(&mut self, a: u32) -> bool {
+        let Some((m, _)) = self.slice(a & !15) else {
+            return false;
+        };
+        let line = *m.first_chunk::<16>().expect("memories end with a line");
+        let done = self.cache.fill(a, &line, &mut self.sdram[..]);
+        if done {
+            self.owed += LINE_FILL;
+        }
+        done
     }
 
     /// Reads without the cache.
@@ -218,10 +233,19 @@ impl Bus {
                 get(&self.sdram[..], o)
             }
             Place::Rom(o) => get(&self.rom, o),
-            Place::Sram(o) => get(&self.sram, o),
+            Place::Sram(o) => {
+                self.owed += OTHER_READ;
+                get(&self.sram, o)
+            }
             Place::Vec(o) => get(&self.vecram, o),
             Place::Flash(o) => get(&self.per.flash.data, o),
-            Place::Reg => self.reg_read(a, n),
+            Place::Reg => {
+                let v = self.reg_read(a, n);
+                if a >> 24 != 0xff {
+                    self.owed += OTHER_READ;
+                }
+                v
+            }
             Place::None => {
                 let tag = (a >> 24 == 0xf7).then(|| self.cache.tag(a & 0xff_ffff));
                 let (v, model) = match tag.flatten() {
@@ -237,10 +261,23 @@ impl Bus {
 
     #[inline(always)]
     fn fetch(&mut self, a: u32, n: usize) -> u32 {
-        if self.cache.reads_through(a) {
-            return get(&self.sdram[..], offset(a, n), n);
+        let v = if self.cache.reads_through(a) {
+            get(&self.sdram[..], offset(a, n), n)
+        } else {
+            self.fetch_slowly(a, n)
+        };
+        // The CPU fetches two instructions ahead: in the next line, when this is one of the last two of its line
+        let ahead = a.wrapping_add(2 * n as u32);
+        if a as usize & 15 >= 16 - 2 * n && !self.cache.reads_through(ahead) {
+            self.fetch_ahead(ahead);
         }
-        self.fetch_slowly(a, n)
+        v
+    }
+    #[inline(never)]
+    fn fetch_ahead(&mut self, a: u32) {
+        if self.cache.caches(a) && !self.cache.hit(a) {
+            self.fill(a);
+        }
     }
     #[inline(never)]
     fn fetch_slowly(&mut self, a: u32, n: usize) -> u32 {
@@ -278,6 +315,9 @@ impl Bus {
         }
         match self.place(a) {
             Place::Sdram(o) => {
+                if a >= 0x8000_0000 {
+                    self.owed += UNCACHED_WRITE;
+                }
                 if self.cache.idle() || !self.cache.write(a, o, &b[..n], &mut self.sdram[..]) {
                     self.sdram[o..o + n].copy_from_slice(&b[..n])
                 }
@@ -494,7 +534,7 @@ impl Bus {
     pub fn poke(&mut self, a: u32, d: &[u8]) {
         self.store(a, d, false);
     }
-    /// A bus master other than the CPU writes: the cache does not notice, and may keep the old contents.
+    /// A bus master other than the CPU writes: the cache does not notice, and its lines may become stale.
     pub fn master_write(&mut self, a: u32, d: &[u8]) {
         self.store(a, d, true);
     }
