@@ -116,7 +116,7 @@ accesses to registers that are guessed or not modelled. A changed flash or card 
 | Compressing pictures | *run*: photos and videos |
 | USB in the BootROM | *run*: its disk mode and vendor commands, through [usbhost](src/bin/usbhost.rs). Bulk pipes only: the enumeration is skipped |
 | Projector | *run*: button 2 held for 0.9 s switches it on and off, by pin `IOC6`. It shows the same pictures as the screen: the stock firmware drives one panel only ([screen.md](../docs/hardware/camera/screen.md#the-projector)). The page darkens the panel that is not lit |
-| The projector's fan | Not modelled |
+| The projector's fan | Not modelled: on the camera it runs while the projector is on (*seen*) |
 
 **The flash chip's numbers.** At start, `0x71250` derives a value from the chip's unique number
 (command `0x4B`) and compares it with its security registers (command `0x48`) (*read*). When they do

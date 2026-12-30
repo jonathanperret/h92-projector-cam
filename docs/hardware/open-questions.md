@@ -15,7 +15,7 @@ it** (queues, flags): look at its page first.
 | Question | What is known | Test |
 |---|---|---|
 | Do `IOC5` and `IOC6` drive the backlight and the projector? | [board](camera/board.md#pins): `lcd`, `power`; what the stock firmware does with them fits. The top left key, code 2, starts the projector (*seen*), as the stock firmware does with `IOC6` | The meter on `IOC6` (pin 53), projector off and on |
-| What turns on the fan? | Perhaps `IOC6`: no other pin changes with the projector, and the fan runs while it is on (*seen*) | Owner: does the fan stop when the projector goes off? Bench: follow the trace from the connector. Before any test of the lamp |
+| Does `IOC6` alone run the fan? | Very likely: no other pin changes with the projector, and the fan starts and stops with it (*seen*) ([screen](camera/screen.md#the-projector)) | RAM: set `IOC6` for a second with the owner watching; if the fan does not turn, set it back at once. Or bench: follow the trace from the connector |
 | Do the two panels share the chip select `IOB2` as well as the data lines? | very likely both: the traces fork to the two connectors on the photos, not followed to the end for the select ([screen](camera/screen.md#the-projector)) | RAM, projector on, no picture being sent: send the panel `0x21` (invert), 2 s later `0x20`; both pictures inverting means a shared bus and select. Or with a meter between the connectors |
 | How long does the watchdog leave, for each period? | [clocks-power](soc/clocks-power.md#watchdog): it is on, period 5 | RAM: with interrupts off, loop without feeding it and time the restart; then again with bit 15 clear |
 
@@ -54,6 +54,5 @@ it** (queues, flags): look at its page first.
 | Is the pad `TX` the chip's serial output, at 115200 bauds? | [uart](soc/uart.md) | Bench: oscilloscope on the pad at power-up |
 | Which bits awaken the image sensor? | [board](camera/board.md#image-sensor): `0x2900`, `0x4800` and `0x19` in three registers, together (*seen*) | RAM, after a restart without opening Camera: the same with one bit less at a time; a restart after each success |
 | Which voltage does each battery step stand for? | [keys](camera/keys.md#battery) | Bench: meter on the battery while the ADC is read, at several charges |
-| Does the red LED go out when the battery is charged? | [board](camera/board.md#connectors): the charger drives it (*inferred*) | Owner: leave the camera on its charger, switched off, until charged |
 | What is the button behind the `Reset` hole wired to? | [board](camera/board.md#connectors): it switches the camera off with USB plugged in, and the clock runs on (*seen*) | Bench: follow its traces |
 | Which circuit is each converter on the board? | markings only | Bench: follow the traces, measure the outputs |

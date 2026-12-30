@@ -6,7 +6,7 @@
 //! button 2 has been held for 90 ticks of 10 ms (0x71660); it refuses during its first 500 ticks (0x20FE8), and in
 //! Camera and Video, where it also switches the projector off (0x20F50). (Read and run. Holding that key starts
 //! the projector on the camera: seen; that this pin does it is inferred.) Nothing else changes then, so the pin
-//! must feed the lamp, and the fan if the processor has a hand in it.
+//! must feed the lamp, and the fan too (inferred): it runs with the projector and stops at once with it (seen).
 //!
 //! The firmware knows one panel only: one table of commands (up to 0xB219C), sent once at the start with one chip
 //! select, and one stream of pictures. So the projector's panel is on the same bus (inferred); it shows what the
@@ -19,7 +19,7 @@
 //!
 //! The red LED: no pin changes when a charger comes or goes (run), and it is lit with the camera off (seen). So the
 //! charger chip drives it (inferred): the TP4056's data sheet has a red LED on its output CHRG, lit while it charges.
-//! GUESS: the battery here never fills up, so the red LED stays lit; and a computer charges like a charger.
+//! On the camera it goes out when the battery is full (seen). Not modelled: the battery here never fills up, so the red LED stays lit; and a computer charges like a charger.
 use super::Peripherals;
 
 pub const BACKLIGHT: u32 = 0x25;

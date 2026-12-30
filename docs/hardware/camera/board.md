@@ -37,7 +37,7 @@ and lamp unplugged). Most printed names are in Chinese; the translations are our
 | 摄像头 | Image sensor, flat cable, 20 contacts |
 | 电池 | Battery |
 | 喇叭 | Loudspeaker |
-| `KEY1` | Board with three buttons, left of the screen as the camera is held ([photo](../../../photos/button-boards-screwed-in.jpg)), 7 contacts. The two small parts at its lower end are LEDs, one blue and one red, which shine through the same pinhole below the power button (*seen*, [photo](../../../photos/charging-screen-power-led.jpg)). [`IOC7`](#pins) drives the blue one. The charger drives the red one, without the processor: it is lit with the camera off and a charger in (*seen*; its driver *inferred*) |
+| `KEY1` | Board with three buttons, left of the screen as the camera is held ([photo](../../../photos/button-boards-screwed-in.jpg)), 7 contacts. The two small parts at its lower end are LEDs, one blue and one red, which shine through the same pinhole below the power button (*seen*, [photo](../../../photos/charging-screen-power-led.jpg)). [`IOC7`](#pins) drives the blue one. The charger drives the red one, without the processor: it is lit with the camera off and a charger in and goes out when the battery is full (*seen*; its driver *inferred*) |
 | `KEY2` | Board with three buttons, right of the screen, 3 contacts |
 | `MIC` | Microphone, on two pads, + at the right |
 
@@ -73,9 +73,10 @@ The package's pin numbers are the data sheet's. How to drive a pin: [gpio](../so
 
 `IOD10` and `IOD13` are also driven at start; for what is not known (*run*).
 
-**What drives the fan is not known**; perhaps the supply that `IOC6` switches: it runs while the
-projector is on (*seen*). Do not turn the lamp on from our own code before that is settled: the lamp
-has a heat sink and a fan, so it is meant to be cooled.
+**The fan runs with the lamp**: it runs while the projector is on, and stops at once when it is
+switched off (*seen*), so `IOC6` probably switches both ([more](screen.md#the-projector)). The first
+time our own code turns the lamp on, check that the fan turns, and switch off at once if it does
+not: the lamp has a heat sink and a fan, so it is meant to be cooled.
 
 ## Image sensor
 
