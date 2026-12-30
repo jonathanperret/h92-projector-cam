@@ -325,6 +325,10 @@ impl Bus {
                     let d = self.peek(from, n);
                     self.per.usb.fetched(pair, d);
                 }
+                Copy::Sound(from, n) => {
+                    let d = self.peek(from, n);
+                    self.per.usb.sound_fetched(d);
+                }
                 Copy::ToMemory(to, d) => self.poke(to, &d),
             }
         }
