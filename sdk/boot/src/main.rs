@@ -1,5 +1,5 @@
-//! The first thing that runs from the flash, after the BootROM. It chooses between the programs that the flash holds, checks the
-//! whole of the one chosen, puts it at address 0 and starts it. It is written once and never changes, writes nothing to the
+//! The first thing that runs from the flash, after the BootROM. The flash holds two versions of our firmware; it chooses one, checks
+//! the whole of it, puts it at address 0 and starts it. It is written once and never changes, writes nothing to the
 //! flash, and depends on as little as it can: no interrupts, no variables, every wait ends.
 //!
 //! The program with the highest number starts. With the projector's key (left, top) held, the next one does. A program that is
@@ -43,7 +43,7 @@ _start:
         /// `H92F`
         mark: u32,
         number: u32,
-        /// Offset in the flash, and bytes: multiples of 4
+        /// Where the program is ([`place`]), and bytes: multiples of 4
         source: u32,
         length: u32,
         crc: u32,
@@ -53,11 +53,7 @@ _start:
     const WORDS: usize = core::mem::size_of::<Record>() / 4;
     const MARK: u32 = u32::from_le_bytes(*b"H92F");
 
-    /// Filled by `image.py`, by their names in the ELF file: a record that needs no place of its own, and the offsets of those that
-    /// have one, 0 for none.
-    #[no_mangle]
-    #[link_section = ".config"]
-    static FIXED: [u32; WORDS] = [0; WORDS];
+    /// Where the two records are ([`place`]), 0 for none. Filled by `image.py`, by this name in the ELF file.
     #[no_mangle]
     #[link_section = ".config"]
     static SLOTS: [u32; 2] = [0; 2];
@@ -69,8 +65,25 @@ _start:
     /// Room for a program: up to this one
     const PLACE: u32 = 0x30_0000;
 
+    /// The address of a record or a program: `image.py` gives its offset in the flash.
+    #[cfg(not(feature = "rehearse"))]
+    fn place(at: u32) -> Option<u32> {
+        (at < FLASH_SIZE).then_some(FLASH + at)
+    }
+    /// In a rehearsal it is the address itself, in the flash or in the RAM above this program.
+    #[cfg(feature = "rehearse")]
+    fn place(at: u32) -> Option<u32> {
+        const RAM_SIZE: u32 = 0x80_0000;
+        let ours = RAM + PLACE + 0x1000..RAM + RAM_SIZE;
+        (ours.contains(&at) || in_flash(at)).then_some(at)
+    }
+    #[cfg(feature = "rehearse")]
+    fn in_flash(at: u32) -> bool {
+        (FLASH..FLASH + FLASH_SIZE).contains(&at)
+    }
+
     fn word(at: u32) -> u32 {
-        // SAFETY: the callers give addresses in the flash's window, in the RAM below this program, or in it
+        // SAFETY: the callers give addresses in the flash's window or in the RAM
         unsafe { (at as *const u32).read_volatile() }
     }
 
@@ -110,25 +123,27 @@ _start:
             own_crc,
         };
         let sound = r.mark == MARK && crc.of(at, 4 * (WORDS as u32 - 1)) == r.own_crc;
-        let fits = (4..=PLACE).contains(&length) && source < FLASH_SIZE && length <= FLASH_SIZE - source;
-        (sound && fits && (source | length) % 4 == 0).then_some(r)
+        let fits =
+            || (4..=PLACE).contains(&length) && place(source).is_some() && place(source + (length - 1)).is_some();
+        (sound && (source | length) % 4 == 0 && source < u32::MAX - PLACE && fits()).then_some(r)
     }
 
     /// Copies the program to its place, and tells whether it is whole there.
     fn load(crc: &Crc, r: &Record) -> bool {
+        let Some(from) = place(r.source) else { return false };
         for i in (0..r.length).step_by(4) {
             if i % 0x1000 == 0 {
                 system::feed_watchdog();
             }
             // SAFETY: below this program, where nothing is yet
-            unsafe { ((RAM + i) as *mut u32).write_volatile(word(FLASH + r.source + i)) }
+            unsafe { ((RAM + i) as *mut u32).write_volatile(word(from + i)) }
         }
         cache::drain();
         crc.of(RAM, r.length) == r.crc
     }
 
-    /// For the rehearsal only: makes the copy of the stock firmware silent, whatever is opened in it. False if it is another program
-    /// than the one known.
+    /// For the rehearsal that starts the stock firmware from the flash: makes the copy silent, whatever is opened in it. False if it
+    /// is another program than the one known.
     #[cfg(feature = "rehearse")]
     fn silence() -> bool {
         if SILENT.iter().any(|c| word(RAM + c.0 as u32) != c.1) {
@@ -225,19 +240,19 @@ _start:
         let slot = |n: usize| {
             // SAFETY: a static that `image.py` has changed behind the compiler's back
             let at = unsafe { addr_of!(SLOTS[n]).read_volatile() };
-            (at != 0).then(|| FLASH + (at & (FLASH_SIZE - 4)))
+            (at != 0 && at % 4 == 0).then(|| place(at)).flatten()
         };
-        let places = [Some(addr_of!(FIXED) as u32), slot(0), slot(1)];
-        let mut all = places.map(|at| at.and_then(|at| record(&crc, at)));
+        let mut all = [0, 1].map(|n| slot(n).and_then(|at| record(&crc, at)));
         // Highest number first
-        all.sort_unstable_by_key(|r| core::cmp::Reverse(r.map_or(0, |r| r.number + 1)));
+        all.sort_unstable_by_key(|r| core::cmp::Reverse(r.map_or(0, |r| r.number.saturating_add(1))));
         if key_held() && all[1].is_some() {
             all.swap(0, 1);
         }
         for r in all.iter().flatten() {
             let whole = load(&crc, r);
             #[cfg(feature = "rehearse")]
-            let whole = whole && silence();
+            // What is not from the flash is ours, and built mute: `image.py` sees to it
+            let whole = whole && (!in_flash(r.source) || silence());
             if whole {
                 start()
             }

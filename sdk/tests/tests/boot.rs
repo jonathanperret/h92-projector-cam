@@ -1,6 +1,6 @@
 //! Images for the flash, made by `../../image.py`: which program starts, from the chip's reset on. Pictures go to
 //! `sdk/target/pictures`.
-use h92_app_tests::{assert_loud, assert_silent, built, dump, open_music, song};
+use h92_app_tests::{assert_loud, assert_silent, built, built_mute, dump, open_music, song};
 use h92emu::machine::{Machine, Stop};
 use std::path::PathBuf;
 use std::process::Command;
@@ -9,11 +9,9 @@ use std::sync::OnceLock;
 /// Key codes of the stock firmware
 const PROJECTOR: u32 = 2;
 const RIGHT: u32 = 8;
-const SHUTTER: u32 = 12;
 /// The BootROM's USB loop (read)
 const USB_LOOP: u32 = 0xF000_37A8;
 const STAGE: usize = 0x7F_C000;
-const OURS: usize = 0x70_0000;
 const SLOTS: [usize; 2] = [0x10_0000, 0x40_0000];
 
 fn target(name: &str) -> PathBuf {
@@ -22,14 +20,8 @@ fn target(name: &str) -> PathBuf {
     folder.join(name)
 }
 
-fn image(what: &str) -> Vec<u8> {
-    let elf = built("firmware", "--bin", "firmware");
-    let out = target(&format!("../{what}.bin"));
-    let files = if what == "rehearse" {
-        vec![&out]
-    } else {
-        vec![&elf, &out]
-    };
+/// A run of `image.py`, with no word if it succeeds
+fn tool(files: &[&str]) -> Result<(), String> {
     let tool = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../image.py");
     let mut python = Command::new("python3");
     for (key, _) in std::env::vars() {
@@ -37,17 +29,22 @@ fn image(what: &str) -> Vec<u8> {
             python.env_remove(key);
         }
     }
-    let done = python.arg(tool).arg(what).args(files).status().unwrap();
-    assert!(done.success());
+    let done = python.arg(tool).args(files).output().unwrap();
+    let why = String::from_utf8_lossy(&done.stderr).into_owned();
+    if done.status.success() { Ok(()) } else { Err(why) }
+}
+fn made(what: &str, elf: Option<PathBuf>) -> Vec<u8> {
+    let out = target(&format!("../{what}.bin"));
+    let files: Vec<_> = elf.iter().chain([&out]).map(|f| f.to_str().unwrap()).collect();
+    tool(&[&[what], &files[..]].concat()).unwrap();
     std::fs::read(out).unwrap()
 }
-fn beside() -> Vec<u8> {
-    static IMAGE: OnceLock<Vec<u8>> = OnceLock::new();
-    IMAGE.get_or_init(|| image("beside")).clone()
+fn firmware() -> PathBuf {
+    built("firmware", "--bin", "firmware")
 }
-fn alone() -> Vec<u8> {
+fn image() -> Vec<u8> {
     static IMAGE: OnceLock<Vec<u8>> = OnceLock::new();
-    IMAGE.get_or_init(|| image("alone")).clone()
+    IMAGE.get_or_init(|| made("image", Some(firmware()))).clone()
 }
 
 /// The camera switched on with this flash, the power key held for 1.5 s, and `key` for 1 s.
@@ -75,72 +72,93 @@ fn runs(m: &Machine, name: &str) -> Runs {
     std::fs::write(target(&format!("boot-{name}.ppm")), m.bus.screen.ppm()).unwrap();
     assert!(m.bus.screen.rgb().iter().any(|v| *v != 0), "the screen is black");
     let stock = dump("flash.bin");
-    let elf = std::fs::read(built("firmware", "--bin", "firmware")).unwrap();
     let start = &m.bus.sdram[..0x100];
-    let (_, first) = *h92emu::elf::App::new(&elf).unwrap().segments.first().unwrap();
+    let first = |elf: PathBuf| {
+        let elf = std::fs::read(elf).unwrap();
+        h92emu::elf::App::new(&elf).unwrap().segments[0].1[..0x100].to_vec()
+    };
     match start {
         s if s == &stock[0x200..0x300] => Runs::Stock,
-        s if s == &first[..0x100] => Runs::Ours,
+        s if s == first(firmware()) || s == first(built_mute("firmware", "--bin", "firmware")) => Runs::Ours,
         s => panic!("neither runs: {s:02x?}"),
     }
 }
 
+/// Puts another program in the second place: the stock firmware, as it can be told apart
+fn second(flash: &mut [u8], number: u32) {
+    let stock = dump("flash.bin")[0x200..0x200 + 0xB_5400].to_vec();
+    let at = SLOTS[1];
+    let mut r = b"H92F".to_vec();
+    for w in [number, at as u32 + 0x100, stock.len() as u32, crc32(&stock)] {
+        r.extend(w.to_le_bytes());
+    }
+    r.extend(crc32(&r).to_le_bytes());
+    flash[at..at + r.len()].copy_from_slice(&r);
+    flash[at + 0x100..][..stock.len()].copy_from_slice(&stock);
+}
+
 #[test]
-fn beside_the_stock_firmware() {
-    let m = switch_on(beside(), None);
-    assert_eq!(runs(&m, "ours"), Runs::Ours);
-    let m = switch_on(beside(), Some(PROJECTOR));
-    assert_eq!(runs(&m, "stock"), Runs::Stock);
-    assert!(m.bus.screen.rgb() == switch_on(dump("flash.bin"), None).bus.screen.rgb());
+fn the_newest_starts() {
+    let mut flash = image();
+    let m = switch_on(flash.clone(), None);
+    assert_eq!((runs(&m, "ours"), m.bus.per.flash.erases), (Runs::Ours, 0));
+    // With one program only, the key changes nothing
+    let m = switch_on(flash.clone(), Some(PROJECTOR));
+    assert_eq!(runs(&m, "one-key"), Runs::Ours);
+    second(&mut flash, 0);
+    assert_eq!(runs(&switch_on(flash.clone(), None), "newest"), Runs::Ours);
+    let m = switch_on(flash.clone(), Some(PROJECTOR));
+    assert_eq!(runs(&m, "older"), Runs::Stock);
     // Any other key has no effect
-    let m = switch_on(beside(), Some(RIGHT));
+    let m = switch_on(flash.clone(), Some(RIGHT));
     assert_eq!(runs(&m, "other-key"), Runs::Ours);
-    assert_eq!(m.bus.per.flash.erases, 0);
+    second(&mut flash, 2);
+    assert_eq!(runs(&switch_on(flash, None), "newest-2"), Runs::Stock);
 }
 
 #[test]
 fn a_damaged_program_is_passed_over() {
-    let mut flash = beside();
-    flash[OURS + 0x2_0000] ^= 1;
-    assert_eq!(runs(&switch_on(flash.clone(), None), "ours-damaged"), Runs::Stock);
+    let mut whole = image();
+    second(&mut whole, 2);
+    let mut flash = whole.clone();
+    flash[SLOTS[1] + 0x2_0000] ^= 1;
+    assert_eq!(runs(&switch_on(flash.clone(), None), "damaged"), Runs::Ours);
     // Its record blank, as when the writing was cut short
-    flash[OURS..OURS + 0x1000].fill(0xFF);
-    assert_eq!(runs(&switch_on(flash, None), "ours-blank"), Runs::Stock);
-    let mut flash = beside();
-    flash[0x8_0000] ^= 1;
+    flash[SLOTS[1]..SLOTS[1] + 0x1000].fill(0xFF);
+    assert_eq!(runs(&switch_on(flash, None), "blank"), Runs::Ours);
+    // The older one, asked for by the key
+    let mut flash = whole;
+    flash[SLOTS[0] + 0x2_0000] ^= 1;
     let m = switch_on(flash, Some(PROJECTOR));
-    assert_eq!(runs(&m, "stock-damaged"), Runs::Ours);
+    assert_eq!(runs(&m, "older-damaged"), Runs::Stock);
 }
 
+/// Nothing of the stock firmware is left, but for the first day of the clock: the date is still right.
 #[test]
-fn alone_the_newest_starts() {
-    let mut flash = alone();
-    assert_eq!(runs(&switch_on(flash.clone(), None), "alone"), Runs::Ours);
-    // With one program only, the key changes nothing
-    assert_eq!(
-        runs(&switch_on(flash.clone(), Some(PROJECTOR)), "alone-key"),
-        Runs::Ours
-    );
-    // The stock firmware as the older one, as it can be told apart
-    let stock = dump("flash.bin")[0x200..0x200 + 0xB_5400].to_vec();
-    let put = |flash: &mut Vec<u8>, number: u32| {
-        let at = SLOTS[1];
-        let mut r = b"H92F".to_vec();
-        for w in [number, at as u32 + 0x100, stock.len() as u32, crc32(&stock)] {
-            r.extend(w.to_le_bytes());
-        }
-        r.extend(crc32(&r).to_le_bytes());
-        flash[at..at + r.len()].copy_from_slice(&r);
-        flash[at + 0x100..][..stock.len()].copy_from_slice(&stock);
+fn a_full_replacement() {
+    let (flash, stock) = (image(), dump("flash.bin"));
+    let parts = stock.chunks(64).zip(0..).filter(|(d, _)| d.iter().any(|b| *b != d[0]));
+    let kept = parts.filter(|(d, i)| flash[i * 64..][..64] == **d).count();
+    assert_eq!(kept, 0);
+    let clock = |flash: Vec<u8>, name: &str| {
+        use h92emu::periph::rtc::{counter_seconds, parse_date};
+        let mut m = Machine::from_reset(dump("bootrom.bin"), flash);
+        m.bus.per.uart.echo = false;
+        let date = parse_date("2027-08-09T10:11:12").unwrap();
+        m.bus.per.pmu.set_seconds(counter_seconds(date).unwrap());
+        m.power_key(true);
+        m.run_for(2.0);
+        m.power_key(false);
+        m.run_for(1.0);
+        std::fs::write(target(&format!("boot-{name}.ppm")), m.bus.screen.ppm()).unwrap();
+        m.bus.screen.rgb()
     };
-    put(&mut flash, 0);
-    let m = switch_on(flash.clone(), None);
-    assert_eq!(runs(&m, "newest"), Runs::Ours);
-    let m = switch_on(flash.clone(), Some(PROJECTOR));
-    assert_eq!(runs(&m, "older"), Runs::Stock);
-    put(&mut flash, 2);
-    assert_eq!(runs(&switch_on(flash, None), "newest-2"), Runs::Stock);
+    let with = clock(flash.clone(), "date");
+    let mut without = flash;
+    without[0x1EC..0x1F0].fill(0xFF);
+    assert!(with != clock(without, "date-lost"), "the bar shows no time");
 }
+
 fn crc32(d: &[u8]) -> u32 {
     !d.iter().fold(!0, |c, b| {
         (0..8).fold(
@@ -160,7 +178,7 @@ fn nothing_whole_leads_to_usb() {
         m.power_key(false);
         m
     };
-    let mut flash = alone();
+    let mut flash = image();
     flash[SLOTS[0] + 0x1000] ^= 1;
     let mut m = usb(flash);
     // It stays there: no watchdog
@@ -171,48 +189,25 @@ fn nothing_whole_leads_to_usb() {
         m.last_pcs(8)
     );
     // The header lost, as when the installation was cut short
-    let mut flash = beside();
+    let mut flash = image();
     flash[..0x1000].fill(0xFF);
     usb(flash);
 }
 
-/// Without a card its photos go to the flash. There are 18 places before ours; the oldest photo then gives way.
-#[test]
-fn the_stock_firmwares_photos_stay_out() {
-    const PHOTOS: std::ops::Range<usize> = 0x5D_A000..0x6F_B000;
-    let before = beside();
-    let mut m = switch_on(before.clone(), Some(PROJECTOR));
-    let mut taken = 0;
-    for i in 0..22 {
-        m.hold(Some(SHUTTER));
-        m.run_for(0.2);
-        m.hold(None);
-        m.run_for(2.5);
-        let list = &m.bus.per.flash.data[PHOTOS.start..];
-        taken = taken.max(list[4]);
-        assert!(i < 3 || taken > 1, "no photo in the flash");
-    }
-    let after = &m.bus.per.flash.data;
-    let changed: Vec<usize> = (0..after.len())
-        .step_by(0x1000)
-        .filter(|&a| after[a..a + 0x1000] != before[a..a + 0x1000])
-        .collect();
-    assert!(
-        changed.iter().any(|a| *a > 0x6E_0000),
-        "the last place was not used: {changed:x?}"
-    );
-    assert!(after[..0x5C_9000] == before[..0x5C_9000] && after[PHOTOS.end..] == before[PHOTOS.end..]);
-}
-
-fn rehearsal_app() -> Vec<u8> {
+fn flash_rehearsal() -> Vec<u8> {
     static APP: OnceLock<Vec<u8>> = OnceLock::new();
-    APP.get_or_init(|| image("rehearse")).clone()
+    APP.get_or_init(|| made("rehearse-flash", None)).clone()
+}
+/// Ours, brought along
+fn our_rehearsal() -> Vec<u8> {
+    static APP: OnceLock<Vec<u8>> = OnceLock::new();
+    APP.get_or_init(|| made("rehearse", Some(built_mute("firmware", "--bin", "firmware"))))
+        .clone()
 }
 /// The first stage from RAM, on a camera whose flash is as the stock firmware's maker left it.
-fn rehearse() -> Machine {
-    let elf = rehearsal_app();
+fn rehearse(elf: &[u8]) -> Machine {
     let mut m = switch_on(dump("flash.bin"), None);
-    m.take_over(&elf).unwrap();
+    m.take_over(elf).unwrap();
     m.bus.sdram[..0x100].fill(0);
     m.take_sound();
     m.bus.log.entries.clear();
@@ -231,16 +226,16 @@ fn play_music(m: &mut Machine) {
 /// The stock firmware runs, and no sound can leave the camera, whatever is opened: nothing is sent to the output, whose volume
 /// stays 0 and whose last stage stays off.
 #[test]
-fn rehearsal() {
-    let mut m = rehearse();
+fn rehearsal_with_the_flash() {
+    let mut m = rehearse(&flash_rehearsal());
     m.power_key(true);
     assert_eq!(m.run_for(1.5), Stop::Limit);
     m.power_key(false);
     assert_eq!(m.run_for(4.5), Stop::Limit);
-    assert_eq!(runs(&m, "rehearsal"), Runs::Stock);
+    assert_eq!(runs(&m, "rehearsal-flash"), Runs::Stock);
     assert_eq!(m.bus.per.flash.erases, 0);
 
-    let mut m = rehearse();
+    let mut m = rehearse(&flash_rehearsal());
     play_music(&mut m);
     std::fs::write(target("boot-rehearsal-music.ppm"), m.bus.screen.ppm()).unwrap();
     assert_silent(&mut m);
@@ -252,6 +247,27 @@ fn rehearsal() {
     m.bus.log.entries.clear();
     play_music(&mut m);
     assert_loud(&mut m);
+}
+
+/// The damaged version is passed over, ours starts, with the key held too. The flash is not even read, and nothing is heard.
+#[test]
+fn rehearsal() {
+    for key in [None, Some(PROJECTOR)] {
+        let mut m = rehearse(&our_rehearsal());
+        m.bus.per.flash.data.fill(0);
+        m.hold(key);
+        assert_eq!(m.run_for(1.0), Stop::Limit);
+        m.hold(None);
+        assert_eq!(m.run_for(3.0), Stop::Limit);
+        assert_eq!(runs(&m, "rehearsal"), Runs::Ours);
+        assert_eq!(m.bus.per.flash.erases, 0);
+        assert!(m.take_sound().iter().all(|s| *s == 0));
+    }
+    // Only a mute build
+    let out = target("../refused.bin");
+    let (elf, out) = (firmware(), out.to_str().unwrap().to_string());
+    let why = tool(&["rehearse", elf.to_str().unwrap(), &out]).unwrap_err();
+    assert!(why.contains("mute"), "{why}");
 }
 
 /// `run_app.py` takes the rehearsal for silent; the first stage as it goes to the flash is not marked so, nor changed: it has none of
@@ -273,20 +289,20 @@ fn only_the_rehearsal_is_silent() {
         assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
         String::from_utf8(done.stdout).unwrap().trim() == "True"
     };
-    let rehearsal = rehearsal_app();
-    assert!(check(&rehearsal));
+    let rehearsal = flash_rehearsal();
+    assert!(check(&rehearsal) && check(&our_rehearsal()));
     assert!(!check(&std::fs::read(built("boot", "--bin", "boot")).unwrap()));
     let has = |d: &[u8], word: u32| d.windows(4).any(|w| w == word.to_le_bytes());
     // What it looks for in the stock firmware
     for word in [0xE59F_0328, 0x1381_100F] {
-        assert!(has(&rehearsal, word) && !has(&beside()[STAGE..], word), "{word:#x}");
+        assert!(has(&rehearsal, word) && !has(&image()[STAGE..], word), "{word:#x}");
     }
 }
 
 /// A stock firmware that is not whole does not start, silent or not.
 #[test]
 fn rehearsal_with_a_damaged_flash() {
-    let elf = rehearsal_app();
+    let elf = flash_rehearsal();
     let mut flash = dump("flash.bin");
     flash[0x200 + 0x8_0000] ^= 1;
     let mut m = Machine::from_reset(dump("bootrom.bin"), flash);
@@ -298,5 +314,5 @@ fn rehearsal_with_a_damaged_flash() {
 
 #[test]
 fn the_first_stage_fits() {
-    assert!(beside()[STAGE + 0x1000..].iter().all(|b| *b == 0xFF));
+    assert!(image()[STAGE + 0x1000..].iter().all(|b| *b == 0xFF));
 }
