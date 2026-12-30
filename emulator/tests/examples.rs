@@ -1238,7 +1238,10 @@ fn lines() {
         let bytes = |i: usize| r[i].to_le_bytes();
         let on = if arg == 1 { 0x3f } else { 0x0f };
         assert_eq!((r[0], bytes(1)[3]), (1, on));
-        assert!((14..=16).contains(&bytes(1)[0]), "line 0, 60 Hz for 0.25 s");
+        assert!(
+            (11..=13).contains(&bytes(1)[0]),
+            "line 0, 49.76 Hz for 0.25 s"
+        );
         assert!((24..=26).contains(&bytes(2)[2]) && (24..=26).contains(&bytes(2)[3]));
         for l in 1..=2 {
             let (n, with) = (bytes(1)[l as usize], bytes(l as usize + 2));
