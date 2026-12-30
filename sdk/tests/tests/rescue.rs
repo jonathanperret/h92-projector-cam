@@ -78,6 +78,8 @@ fn serve(c: &mut Camera, s: &mut UnixStream) -> bool {
     match s.read(&mut setup) {
         Ok(8) => {}
         Ok(_) => return false,
+        // The tool was stopped before it read an answer: Linux says so, macOS gives an end of file
+        Err(e) if e.kind() == ErrorKind::ConnectionReset => return false,
         Err(e) => {
             assert_eq!(e.kind(), ErrorKind::WouldBlock);
             return false;

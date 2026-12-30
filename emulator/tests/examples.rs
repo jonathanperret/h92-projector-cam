@@ -375,6 +375,239 @@ fn modes() {
     assert_eq!(e.ask(0)[0], 0x11);
 }
 
+/// Of the loads from the flash: the address, the cycle without the time of accesses, whether the cache had the line
+fn watch_flash(e: &mut Example, arg: u32) -> ([u32; 7], Vec<(u32, u64, bool)>, u64) {
+    let (mut reads, mut off, mut cycle) = (vec![], 0, 0);
+    let r = e.ask_and(arg, |m| {
+        cycle += CYCLES_PER_INSTRUCTION;
+        off += (m.cpu.cpsr() & 0xc0 == 0xc0) as u64 * CYCLES_PER_INSTRUCTION;
+        let pc = m.cpu.pc();
+        let w = m.bus.peek32(pc);
+        // ldr with an offset of 0, or with r8 added after it, as all reads of the flash here
+        if !matches!(w & 0x0ff0_0fff, 0x0590_0000 | 0x0690_0008) {
+            return;
+        }
+        let a = m.cpu.reg(w as usize >> 16 & 15);
+        if !matches!(a >> 28, 3 | 0xb) {
+            return;
+        }
+        m.bus.write32(R_CACHE_CTRL + 4, 4);
+        let tag = |w: u32| m.bus.read32(0xf700_0000 + w * 0x10_0000 + (a & 0xff0));
+        let held = (0..4).map(tag).any(|t| t == 1 << 19 | (a >> 12 & 0x3_ffff));
+        m.bus.write32(R_CACHE_CTRL + 4, 0);
+        reads.push((a, cycle, held));
+    });
+    (r, reads, off)
+}
+
+/// Which words of the flash readahead.s reads, how long after one another, and from a line that the cache has or not. The
+/// time of a read of the flash is not modelled: on the camera it is 22 to 618 cycles, by the order. The rest is put back, and nothing
+/// is written to the flash controller.
+#[test]
+fn readahead() {
+    const TIMER_F: u32 = 0xc002_00a0;
+    const CFG: u32 = R_CACHE_CTRL + 4;
+    let mut e = Example::new("readahead");
+    let size = std::fs::metadata(image::dumps_dir().join("../tools/ram/examples/readahead.bin"));
+    assert!(size.unwrap().len() <= 0x800); // the lines under test are in the sets after it
+    let cpsr = e.m.cpu.cpsr();
+    e.m.cpu.set_cpsr(cpsr & !0xc0);
+    assert_eq!(e.ask(0)[0], 0x12);
+    free_flash(&mut e);
+    e.m.bus.per.write(TIMER_F + 8, 0x1234, !0, e.m.cpu.steps);
+    let memory = e.m.bus.peek(0, 0x80_0000);
+    e.m.bus.log.entries.clear();
+    let mut before = 0;
+    for (kind, further) in [0, 12, 16, 4, 0x1_0000].into_iter().enumerate() {
+        for n in [0, 1, 8, 200, 496, 1000] {
+            let (r, reads, off) = watch_flash(&mut e, (kind as u32) << 16 | n);
+            println!("readahead {kind}, {n}: {r:?}, interrupts off for {off} cycles");
+            assert_eq!((r[0], reads.len()), (1, 4));
+            assert!(off < 72_000);
+            for (i, two) in reads.chunks(2).enumerate() {
+                let (first, second) = (two[0], two[1]);
+                let window = if kind < 3 { 3 } else { 0xb };
+                assert_eq!((first.0 >> 28, first.0 & 0x800), (window, 0x800));
+                assert_eq!(second.0, first.0 + further);
+                assert_ne!(first.0, before);
+                before = first.0;
+                // The cache has the line of the first read at the second, and no other
+                assert_eq!((first.2, second.2), (false, kind < 2));
+                // From read to read: the loop, and three instructions more
+                assert_eq!(second.1 - first.1, 4 * (n as u64 + 1) + 6);
+                // The program's own measure of the wait: the loop, and one read of the timer, 7 cycles
+                let waited = r[2 + 3 * i];
+                assert!(waited.abs_diff(4 * (n + 1) + 7) <= 1, "{waited} for {n}");
+                assert!(r[1 + 3 * i] <= 40 && r[3 + 3 * i] <= 40, "{r:?}");
+            }
+            assert!(reads[2].1 - reads[1].1 > 5000);
+        }
+    }
+    for (order, step) in [0, 4, -4, 16, 0x1_c710].into_iter().enumerate() {
+        let (r, reads, off) = watch_flash(&mut e, 0x5_0000 | order as u32);
+        println!("readahead, order {order}: {r:x?}, interrupts off for {off} cycles");
+        assert_eq!((r[0], reads.len()), (1, 64));
+        // The camera takes up to some 610 cycles more for each of the 64
+        assert!(off + 64 * 610 < 72_000);
+        for (row, start) in reads.chunks(32).zip([0xb001_0000u32, 0xb004_0000]) {
+            for (i, x) in row.iter().enumerate() {
+                assert_eq!(x.0, start.wrapping_add_signed(step * i as i32));
+                assert!(x.0 < 0xb080_0000);
+            }
+        }
+        assert!(reads[32].1 - reads[31].1 > 5000);
+        // The loop's own time is right: a read of the flash takes no time here
+        assert!((r[1].abs_diff(r[3])).max(r[2].abs_diff(r[3])) < 32 * 30);
+    }
+    // Written: timer F, and of the cache the commands only, but for the watch above
+    let mut a = written_by_program(&e.m);
+    a.retain(|a| *a != CFG);
+    println!("written: {a:x?}");
+    assert!(a.iter().all(|a| [
+        TIMER_F,
+        TIMER_F + 8,
+        R_CACHE_CTRL + 0x10,
+        R_CACHE_CTRL + 0x18
+    ]
+    .contains(a)));
+    assert_eq!((e.reg(TIMER_F), e.reg(TIMER_F + 8)), (0, 0x1234));
+    assert_eq!(e.m.bus.read32(R_CACHE_CTRL), 3);
+    assert_eq!(e.m.cpu.cpsr() & 0xc0, 0);
+    // The memory: only the stack, the state of the USB code and the answer have changed
+    let now = e.m.bus.peek(0, 0x80_0000);
+    let answer = CODE + 0x90..CODE + 0xc0;
+    let own = |a: u32| (0x3d_ff00..0x3e_0000).contains(&a) || (ST..ST + 0x5c).contains(&a);
+    for (a, _) in (0u32..)
+        .zip(memory.iter().zip(&now))
+        .filter(|(_, (x, y))| x != y)
+    {
+        assert!(own(a) || answer.contains(&a), "{a:#x}");
+    }
+
+    for arg in [1001, 0x5_0005, 0x6_0000, 0xff_ffff] {
+        assert_eq!(e.ask(arg)[0], 0x10);
+    }
+    e.m.bus.write32(CFG, 1);
+    assert_eq!(e.ask(0)[0], 0x11);
+    e.m.bus.write32(CFG, 0);
+    e.m.bus.per.write(TIMER_F, 0x2061, !0, e.m.cpu.steps);
+    assert_eq!(e.ask(0)[0], 0);
+    assert_eq!(e.reg(TIMER_F) & 0x7fff, 0x2061);
+}
+
+/// Which words of the flash readahead2.s reads, and when; the time of a read is not modelled. The rest is put back, as
+/// for readahead.s, with which it shares the code for this.
+#[test]
+fn readahead2() {
+    const TIMER_F: u32 = 0xc002_00a0;
+    const STARTS: [u32; 5] = [0, 4, 8, 0xc, 0xfc];
+    let pack = |kind: u32, start: u32, d: i32, n: u32| {
+        kind << 22 | start << 19 | (d as u32 & 0xff) << 11 | n
+    };
+    let halves = |r: &[u32; 7]| -> [u32; 12] {
+        std::array::from_fn(|i| r[1 + i / 2] >> (16 * (i % 2)) & 0xffff)
+    };
+    let mut e = Example::new("readahead2");
+    let cpsr = e.m.cpu.cpsr();
+    e.m.cpu.set_cpsr(cpsr & !0xc0);
+    assert_eq!(e.ask(0)[0], 0x12);
+    free_flash(&mut e);
+    e.m.bus.per.write(TIMER_F + 8, 0x1234, !0, e.m.cpu.steps);
+    let memory = e.m.bus.peek(0, 0x80_0000);
+    e.m.bus.log.entries.clear();
+    let mut before = 0;
+    for (start, d, n) in [
+        (0, 0, 0),
+        (0, 4, 24),
+        (4, -4, 749),
+        (3, 64, 1250),
+        (1, 127, 49),
+        (2, -128, 9),
+    ] {
+        let (r, reads, off) = watch_flash(&mut e, pack(0, start, d, n));
+        let v = halves(&r);
+        println!("readahead2, pairs {start} {d} {n}: {v:?}, interrupts off for {off} cycles");
+        assert_eq!((r[0], reads.len()), (1, 8));
+        assert!(off + 8 * 610 < 72_000);
+        for (i, two) in reads.chunks(2).enumerate() {
+            let (a, b) = (two[0].0, two[1].0);
+            assert_eq!((a >> 24, a & 0xff), (0xb0, STARTS[start as usize]));
+            assert_eq!(b, a.wrapping_add_signed(4 * (d + i as i32)));
+            assert!(a < 0xb080_0000 && b < 0xb080_0000 && a & !0xff != before & !0xff);
+            before = a;
+            assert_eq!(two[1].1 - two[0].1, 4 * (n as u64 + 1) + 6);
+            assert!(
+                v[3 * i + 1].abs_diff(4 * (n + 1) + 7) <= 1 && v[3 * i] <= 40 && v[3 * i + 2] <= 40
+            );
+            assert!(i == 0 || two[0].1 - reads[2 * i - 1].1 > 5000);
+        }
+    }
+    for (kind, start, d, n) in [
+        (1, 0, 1, 0),
+        (2, 0, 1, 0),
+        (1, 4, -4, 1249),
+        (2, 1, 64, 199),
+    ] {
+        let (r, reads, off) = watch_flash(&mut e, pack(kind, start, d, n));
+        let v = halves(&r);
+        println!("readahead2, 24 in a row, {kind} {start} {d} {n}: {v:?}, interrupts off for {off} cycles");
+        assert_eq!((r[0], reads.len()), (1, 25));
+        assert!(off + 25 * 620 < 72_000);
+        for (i, x) in reads.iter().enumerate() {
+            assert_eq!(x.0, reads[0].0.wrapping_add_signed(4 * d * i as i32));
+        }
+        assert_eq!(reads[0].0 & 0xff, STARTS[start as usize]);
+        assert!((reads[1].1 - reads[0].1).abs_diff(4 * (n as u64 + 1)) <= 10);
+        assert!(v.iter().all(|t| (10..40).contains(t)));
+    }
+    for d in [1i32, -1, 4, 256, -256] {
+        let (r, reads, off) = watch_flash(&mut e, 3 << 22 | d as u32 & 0x7ff);
+        println!("readahead2, 32 in a row, {d}: {r:x?}, interrupts off for {off} cycles");
+        assert_eq!((r[0], reads.len()), (1, 64));
+        assert!(off + 64 * 620 < 72_000);
+        for (row, start) in reads.chunks(32).zip([0xb004_0000u32, 0xb030_0000]) {
+            for (i, x) in row.iter().enumerate() {
+                assert_eq!(x.0, start.wrapping_add_signed(4 * d * i as i32));
+            }
+        }
+        assert!(r[1].abs_diff(r[3]).max(r[2].abs_diff(r[3])) < 32 * 30);
+    }
+    let mut a = written_by_program(&e.m);
+    a.retain(|a| *a != R_CACHE_CTRL + 4);
+    assert_eq!(
+        a,
+        [
+            TIMER_F,
+            TIMER_F + 8,
+            R_CACHE_CTRL + 0x10,
+            R_CACHE_CTRL + 0x18
+        ]
+    );
+    assert_eq!((e.reg(TIMER_F), e.reg(TIMER_F + 8)), (0, 0x1234));
+    assert_eq!(e.m.bus.read32(R_CACHE_CTRL), 3);
+    assert_eq!(e.m.cpu.cpsr() & 0xc0, 0);
+    // The memory outside the program: only the stack and the state of the USB code have changed
+    let now = e.m.bus.peek(0, 0x80_0000);
+    let own = |a: u32| {
+        (0x3d_ff00..0x3e_0000).contains(&a)
+            || (ST..ST + 0x5c).contains(&a)
+            || (CODE..CODE + 0x1000).contains(&a)
+    };
+    let changed = (0u32..)
+        .zip(memory.iter().zip(&now))
+        .find(|(a, (x, y))| x != y && !own(*a));
+    assert_eq!(changed, None);
+    for arg in [
+        1251,
+        pack(0, 5, 0, 0),
+        pack(2, 7, 0, 0),
+        3 << 22 | 1 << 11,
+        0xff_ffff,
+    ] {
+        assert_eq!(e.ask(arg)[0], 0x10, "{arg:#x}");
+    }
+}
+
 /// A program put in memory by something else than the CPU at its own address runs as it was before, if that was in the
 /// cache. Reads of other addresses in the same set help only if each hits too: the line fills of single reads all replace
 /// the same way. `flush` in ../tools/run_ram.py reads each address twice for this.

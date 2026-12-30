@@ -1,8 +1,8 @@
 # Flash controller
 
 `0xC0010000` (*read*, *run*). It gives the read-only window at `0xB0000000`, and at `0x30000000`
-through the [cache](clocks-power.md#cache), where [what a read costs](clocks-power.md#cache) is:
-some 610 CPU cycles for a word, 860 for a line of 16 bytes (*seen*). It also sends commands. The
+through the [cache](clocks-power.md#cache), where [what a read costs](clocks-power.md#cache) is: 227
+CPU cycles for each word in order, some 470 for one elsewhere (*seen*). It also sends commands. The
 names are the members of the *SDK*'s `SPIFC_SFR`; its bits agree with the stock firmware's code. The
 bits of `CTRL` from 2 to 8 and those of `PARA` are *read* with the *SDK*'s meaning.
 
@@ -46,6 +46,34 @@ window shows the flash again only when the chip has finished and the registers a
 
 Reads of the unique number and of the security registers in this way were *seen* to work on the
 camera, through the stock firmware's own routines.
+
+## The window
+
+*Seen* with [readahead2](../examples.md#readahead2-how-far-and-how-far-apart), with the CPU at
+144 MHz and the controller as the stock firmware sets it for the window: `CTRL` = `0x2001`, `CMD` =
+`0x3`, `PARA` = `0x4000`.
+
+- **A read of a word that the controller does not hold starts a transfer of 8 words, from that word
+  on**, wherever it is: from `0x0`, `0x4`, `0x8`, `0xC` or `0xFC` of 256 bytes alike. It holds these
+  8 until the next transfer, each read in some 16 cycles, and starts nothing further by itself. The
+  words before the first are not there.
+- The first word takes some 457 cycles, each of the 7 others 192 more.
+- A read of one of the 8 that has not come yet waits for it, and for those before it: just after the
+  first word, 182, 374, 566, 758, 950, 1142 and 1334 cycles for the next seven.
+- A read of any other word costs the same, 466 to 506 cycles, whether a transfer is under way or
+  not. So it breaks the transfer off (*inferred*).
+- So reads in order take 192 cycles each, and 474 for every 8th. Every 4th word takes 768 and 480 in
+  turn: the second waits for all the words between, the third starts anew.
+
+**What it sends** (*inferred*): `0x3` is the chip's plain read (*data sheet*), and bits 7:2 of
+`CTRL` are 0, one wire for all. The stock firmware asks for a clock of 24 MHz (`0x4970`), and its
+divider, twice the CPU's clock over that, less 1, goes into bits 13:9 of
+[`R_SYSTEM_PLLEN`](clocks-power.md#cpu-clock) (`0x15284`, *read*). They hold 11 on the camera, so 24
+MHz, 6 CPU cycles a clock. A word is 32 clocks, 192 cycles, as measured. The command and its address
+are 192 more; some 73 of the first word's 457 are not accounted for.
+
+Faster is not tried. The chip takes this command at up to 55 MHz, and has reads on two data wires,
+`0x3B` and `0xBB`, but none on four (*data sheet*).
 
 ## SPI0
 

@@ -43,7 +43,9 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [replace](#replace-which-way-a-line-fill-replaces) | The same, corrected after the camera | 16 16 0 16, 16 0 16 16, 16 0 16 16, 8 0, twice: **an invalid way first; a write that hits is a use of the way, the line fill of a read is not; fetches ahead bring lines in** |
 | [cost](#cost-of-an-access) | The same less 1 cycle for each load and 3 for the multiplication; 6 a turn for the empty loop | **Read that hits 3 cycles, that misses 20.6, past the cache 19.4; write 2, past the cache 8; internal RAM and timer 8** |
 | [single, tags, writeback, lock](#the-cache-more-of-it) | The same, corrected after the camera | **Only a hit is a use of the way, not a word fetched ahead; an invalid tag holds the page of the program that invalidated it; write back works, without write-allocate; a locked line stays until its range is invalidated** |
-| [cost2, window, sram, flashcache](#the-cache-more-of-it) | The same costs, less 1 cycle for each load, but for the flash, which is not modelled as slow | **Internal RAM: write 7, fetch 6; flash 610, a line of it 860**; a second read soon after the first takes 560 |
+| [cost2, window, sram, flashcache](#the-cache-more-of-it) | The same costs, less 1 cycle for each load, but for the flash, which is not modelled as slow | **Internal RAM: write 7, fetch 6; a word of the flash every 16 bytes 610, a line of it 860**; a [second read](#readahead-the-flash-after-a-first-word) soon after the first takes 560 |
+| [readahead](#readahead-the-flash-after-a-first-word) | The addresses and the waits, each checked; the flash is not modelled as slow | **The first word comes before the line fill ends, and the flash controller reads on by itself**: consecutive words upwards 221 cycles each, far apart 475, 16 bytes apart 618 |
+| [readahead2](#readahead2-how-far-and-how-far-apart) | The addresses and the waits, each checked; the flash is not modelled as slow | **The flash controller reads 8 words at a time, from the one asked for on**, 192 cycles each, and a read of one of them waits for those before it |
 | [counters, buffer](#the-cache-more-of-it) | Neither has a model | **Writes count, accesses past the cache do not; 11 writes in a row at 2 cycles, then 5 each** |
 | [sensor](#sensor-which-image-sensor-is-it) | The same, corrected after the camera | Registers `0x09` to `0x0B`: `0x01`, `0x08`, `0x48`, a JX-H63P |
 | [projector](#projector-lamp-and-fan) | `IOC6` at 1 for 0.2000 s, then 1.0000 s | The same times; **the lamp lights, the fan turns, and the USB logo is projected** |
@@ -79,6 +81,8 @@ python3 tools/examples.py cache cost   # the same; the first opens the cache's t
 python3 tools/examples.py replace      # the same
 python3 tools/examples.py single tags counters cost2 buffer window  # more on the cache
 python3 tools/examples.py sram writeback flashcache lock            # the same
+python3 tools/examples.py readahead    # the same; only reads the flash, two words at a time
+python3 tools/examples.py readahead2   # the same; how far the controller reads on
 python3 tools/tear.py                  # tear: 3 rounds of 8 s to watch; --projector for its panel
 python3 tools/ram/build.py             # after a change in a .s file
 ```
@@ -698,13 +702,79 @@ every value means.
 | `counters` | cache.s, 6 | Do the two counters count writes, and accesses past the cache? | Writes yes, as a hit only if they hit; past the cache and registers no |
 | `cost2` | [cost.s](../../tools/ram/examples/cost.s), 11 to 14 | Writes to the internal RAM and to registers, a read at `0xD0000000` | 7 cycles; 6 for a timer's register, 2 for `R_CACHE_CFG`; 7 |
 | `buffer` | cost.s, `0x100` + n and `0x200` + n | How many writes does the write buffer take? | 11 in a row cost 2 cycles each, those after them about 5; 8 each past the cache |
-| `window` | cost.s, 15 | A read of the flash through `0xB0000000` | 607 and 619 cycles |
+| `window` | cost.s, 15 | A read of the flash through `0xB0000000`, 16 bytes further each time | 607 and 619 cycles; [other orders](#readahead-the-flash-after-a-first-word) take less |
 | `sram` | cost.s, 16 | A fetch from the internal RAM | 6 cycles: 414 for 64 instructions and the return, 78 from the cache |
 | `writeback` | modes.s, 0 | Does write back work as described? | Yes; a write that misses goes to the memory |
-| `flashcache` | modes.s, 1 | Is the flash at `0x30000000` cached, and what does a line fill from it cost? | Yes; 867 cycles for each of 16 new lines, with the loop. The second read of a word took 560 cycles in all three runs, the first 466 or 468 |
+| `flashcache` | modes.s, 1 | Is the flash at `0x30000000` cached, and what does a line fill from it cost? | Yes; 867 cycles for each of 16 new lines, with the loop. The second read of a word took 560 cycles in all three runs, the first 466 or 468: it [waits for the line fill](#readahead-the-flash-after-a-first-word) |
 | `lock` | modes.s, 2 | What does the lockdown command do, and what unlocks a line? | The line comes in and stays; the invalidate command on its range unlocks it |
 
 `single` ran once, `window`, `sram`, `writeback`, `flashcache` and `lock` three times, the others
 twice, each time with the same result or within some cycles. The meaning of the numbers is on the
 page of the [cache](soc/clocks-power.md#cache). In `counters`, the 87 hits of the first loop for 88
 accesses are a miss of the measuring code itself, so each number of hits after it is 1 too high.
+
+## readahead: the flash after a first word
+
+Why does a second read of the same word of the flash, just after the first,
+[take longer than it](soc/clocks-power.md#cache)? Two causes are possible, or both: the CPU gets its
+word before the line fill ends, and the flash controller reads further than it was asked. [readahead.s](../../tools/ram/examples/readahead.s)
+
+```asm
+        ldr     r0, [r4, #UPCOUNT]
+        ldr     r1, [r7]                @ a line that the cache does not have
+        ldr     r1, [r4, #UPCOUNT]
+1:      subs    r12, r12, #1            @ the wait, 4 cycles a turn
+        bpl     1b
+        ldr     r2, [r4, #UPCOUNT]
+        ldr     r3, [r9]                @ the second read
+        ldr     r3, [r4, #UPCOUNT]
+```
+
+- **Two reads**, with a wait from 4 to 1988 cycles between them, in steps of 32. Through the cache,
+  the second is of the same word, of the last one of the line, or of the first one of the next line;
+  through `0xB0000000`, of the next word, or of one `0x10000` further.
+- **32 reads in a row** through `0xB0000000`: the same word, words upwards, downwards, 16 bytes
+  apart, `0x1C710` bytes apart.
+
+Each point has a line that the cache does not have, after 5120 cycles without a read of the flash.
+Timer F counts, at half the CPU's clock.
+
+On the camera, two runs with the same result (*seen*), in cycles:
+
+| Second read | First, second and the wait together | Costs, once the wait is long enough |
+|---|---|---|
+| The same word, or the last one of the line | 1044 to 1048 | 10, a hit, from about 590 on |
+| The first word of the next line | 1234 to 1238 | 16 to 18, from 750 on |
+| Past the cache, the next word | 658 to 662 | 16, from 202 on |
+| Past the cache, `0x10000` further | | 466 to 502, whatever the wait |
+
+32 in a row: the same word 22.1 each, upwards 221.5, downwards and far apart 474.6, 16 bytes apart
+618.5. **Both causes are true** (*inferred*); what follows from it is on the page of the
+[cache](soc/clocks-power.md#cache).
+
+## readahead2: how far, and how far apart
+
+How far does the flash controller read on by itself, and why do words 16 bytes apart cost more than
+far ones? All through `0xB0000000`, each point after 5120 cycles
+without a read of the flash. [readahead2.s](../../tools/ram/examples/readahead2.s) shares its checks
+and its timing with `readahead` in [window.inc](../../tools/ram/examples/window.inc).
+
+- **A.** One word, a wait of up to 5000 cycles, then one word, from 4 words before to 67 after it:
+  what the second costs. Some 16 cycles: the controller had it already. The first word is at `0x0`,
+  `0x4`, `0x8`, `0xC` or `0xFC` of 256 bytes.
+- **B.** One word, a wait, then 24 reads in a row, with the time of each.
+- **C.** 32 reads in a row, 4 to 64 bytes apart in steps of 4, then 128, 256 and 1024, upwards and
+  downwards. And `CTRL`, `CMD` and `PARA` of the controller, which tell what command it reads with.
+
+On the camera, two runs with the same result (*seen*), in cycles:
+
+- **A.** After 1606 cycles or more, words 0 to 7 cost 16 each, all others 466 to 470, for each of
+  the five starts. After a wait of 10, words 1 to 7 cost 182, 374, 566, 758, 950, 1142 and 1334: 192
+  more for each. The others cost 466 to 506 after any wait.
+- **B.** In order: 192 for each word, 474 for every 8th; after a wait of 5000, 22 for the first
+  seven. 16 bytes apart: 768 and 480 in turn. 32 bytes apart, or downwards: 480 each.
+- **C.** Upwards 221.5, 402.6, 537.6, 618.6, 714.6, 810.6 and 900.9 for 4 to 28 bytes; 474.6 from 32
+  bytes on, and downwards at every distance. `CTRL` = `0x2001`, `CMD` = `0x3`, `PARA` = `0x4000`.
+
+So the controller [reads 8 words at a time](soc/spi-flash.md#the-window), and does not skip those
+between.

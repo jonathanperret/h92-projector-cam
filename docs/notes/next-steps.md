@@ -119,3 +119,25 @@ Known weak points:
   layout that `image.py` no longer makes: it can go.
 - The test `one_app_after_the_other` of [loader.rs](../../sdk/tests/tests/loader.rs) fails at the echo
   of the `usb_serial` example since endpoints 1 and 2 take turns. The cause was not looked for.
+
+## Game Boy Advance
+
+State on 2026-12-30: 21 cartridges of 4 to 32 MiB, with each kind of save, were played from
+scripts of keys with [gba/play](../../gba/README.md#for-those-who-change-it), in the emulator
+only. 19 start and show correct pictures, 12 of them also in a longer run; the other 7 were seen
+for 40 s. None crashed (*run*). Open, the most important first:
+
+1. **A white, silent screen** in 2 of the 21, and in a third cartridge tried before them. The
+   program goes on and counts pictures at full pace. All three save to RAM (`SRAM_V112`,
+   `SRAM_V113`), but so do others that work. The cause was not looked for.
+2. **Speed**: 7 of the 19 fell below 80 % of the console's pace after the start, the slowest to
+   64 %. In one, `translate_block_arm` and `translate_block_thumb` take 26 % of the time; perhaps it
+   changes its code in RAM again and again (*inferred*). Everything else is spread over many
+   functions.
+3. **Saves**: one of 128 KiB in flash was written from the game's own menu (*run*). None was
+   loaded again, and neither EEPROM nor a cartridge's clock was checked.
+4. **Sound**: two cartridges were silent through a whole scene, where the game may have none; in
+   another the peak is at the limit of 16 bits, so it may be clipped.
+5. **Nothing has run on the camera**, which is probably slower than the emulator.
+6. Holding B for 3 s ends the program. While a game plays, the menu's own way to end it may be
+   enough, but the power key is also the way out of a game that hangs. To be decided by the owner.
