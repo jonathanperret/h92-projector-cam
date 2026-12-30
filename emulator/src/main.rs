@@ -1,6 +1,7 @@
 use h92emu::cardimage;
 use h92emu::cpu::mode_name;
 use h92emu::debug;
+use h92emu::elf;
 use h92emu::image;
 use h92emu::machine::{Machine, Stop};
 use h92emu::periph::adc::BUTTONS;
@@ -17,6 +18,10 @@ h92emu [options]
   --patch usb-unlock apply the patch of tools/mkupdate.py to the copy in memory
   --start MODE       bootrom (default): from the reset vector
                      direct: SHORTCUT, the stock firmware copied to RAM and started at address 0
+  --app FILE         run an app of ours, an ELF file. SHORTCUT: it is copied to RAM and started, without the
+                     BootROM or the stock firmware
+  --takeover N       with --app: the stock firmware runs N instructions first, then the app takes its place, as
+                     the loader for the camera does it. --limit counts from the start
   --card FILE        put a card in the slot: the image of a whole card (default: no card)
   --card-file FILE   put FILE on a new 2 GiB card; may be repeated. JPEG, AVI and MP3 files go where Album and
                      My music look for them, others in the root folder
@@ -73,6 +78,7 @@ fn main() {
     let mut rom = image::dumps_dir().join("bootrom.bin");
     let (mut direct, mut patch, mut trace) = (false, false, false);
     let mut trace_from = None;
+    let (mut app, mut takeover) = (None, None);
     let mut limit = 200_000_000;
     let mut breaks = vec![];
     let (mut log, mut summary) = ("new".to_string(), "unmodelled".to_string());
@@ -108,6 +114,8 @@ fn main() {
                 "direct" => direct = true,
                 m => fail(&format!("unknown start mode {m}")),
             },
+            "--app" => app = Some(PathBuf::from(val())),
+            "--takeover" => takeover = Some(count(&val())),
             "--limit" => limit = count(&val()),
             "--break" => breaks.push(hex(&val())),
             "--trace" => trace = true,
@@ -199,10 +207,25 @@ fn main() {
     m.bus.log.live = log != "off";
     m.bus.log.all = log == "all";
 
-    let limit = if limit == 0 { u64::MAX } else { limit };
+    if takeover.is_some() && app.is_none() || direct && app.is_some() && takeover.is_none() {
+        fail(
+            "--takeover needs --app, and --app starts by itself: --start is for the stock firmware",
+        );
+    }
+    let app = app.map(|p| {
+        let d = image::load(&p).unwrap_or_else(|e| fail(&e));
+        elf::App::new(&d).unwrap_or_else(|e| fail(&format!("{}: {e}", p.display())));
+        d
+    });
+    if let (Some(a), None) = (&app, takeover) {
+        eprintln!("SHORTCUT: app copied to RAM and started, without the BootROM.");
+        m.start_app(a).unwrap_or_else(|e| fail(&e));
+    }
+
+    let mut limit = if limit == 0 { u64::MAX } else { limit };
     let mut next_change = 0;
     let t = std::time::Instant::now();
-    let stop = m.run(limit, &breaks, |m| {
+    let mut each = |m: &mut Machine| {
         if m.cpu.steps >= next_change {
             next_change = set_buttons(m, &presses, power, release);
         }
@@ -222,7 +245,14 @@ fn main() {
         if trace {
             print_state(m);
         }
-    });
+    };
+    let mut stop = m.run(takeover.unwrap_or(limit).min(limit), &breaks, &mut each);
+    if let (Some(a), Some(n), Stop::Limit) = (&app, takeover, &stop) {
+        m.take_over(a).unwrap_or_else(|e| fail(&e));
+        eprintln!("[{:>10}] the app takes over", m.cpu.steps);
+        limit = limit.saturating_sub(n);
+        stop = m.run(limit, &breaks, &mut each);
+    }
     let dt = t.elapsed().as_secs_f64();
 
     eprintln!("\n--- stopped: {}", describe(&stop));
@@ -345,6 +375,9 @@ fn main() {
                 .collect();
             eprintln!("{:08x}  {h:<48} {t}", a as usize + i * 16);
         }
+    }
+    if let Some(why) = m.bus.refused {
+        eprintln!("the last picture sent was not shown: {why}");
     }
     if let Some(p) = screen {
         save_copy(&p, None, &m.bus.screen.ppm());

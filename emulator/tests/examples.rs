@@ -209,7 +209,7 @@ fn ask_beside_firmware(m: &mut Machine, name: &str, arg: u32) -> [u32; 7] {
 
 /// ../tools/ram/invert.bin beside the stock firmware: it finds the pins and the controller as the stock firmware's own
 /// set-up leaves them, puts
-/// them back, and pictures go on. The panel's commands are not modelled, nor the levels read on the pins.
+/// them back, and pictures go on, in inverted colours. The levels read on the pins are not modelled.
 #[test]
 fn invert() {
     // The stock firmware's: not 0 while its picture is on its way
@@ -240,6 +240,14 @@ fn invert() {
         let result = if sending { 2 } else { 1 };
         assert_eq!(r[..5], [result, 0, 0, 0x20d4, 0x20d4]);
         assert_eq!(regs(&mut m), before);
+        assert_eq!(
+            m.bus.per.panel.shows(),
+            Some(!sending && command == 0x21),
+            "{command:#x}"
+        );
+        let n = m.bus.screen.count;
+        assert_eq!(m.run_for(1.5), Stop::Limit);
+        assert!(m.bus.screen.count > n && m.bus.refused.is_none());
     }
 }
 

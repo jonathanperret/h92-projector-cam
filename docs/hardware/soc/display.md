@@ -70,22 +70,33 @@ firmware, the last stage before the display.
 | Offset | Meaning |
 |---|---|
 | 0x0, 0x4 | Source, destination |
-| 0x8, 0xC | Width, height, 12 bits |
-| 0x10 | Mode: 2:0 a number from 0 to 6; 5:4 and 13:12 pixel format; 9 interrupt enable |
+| 0x8, 0xC | Width, height of the source, 12 bits |
+| 0x10 | Mode: 2:0 a number from 0 to 6; 5:4 and 13:12 pixel format; 9 interrupt enable; 11 and 16, set for each picture, unknown |
 | 0x14 | Bit 0 start, 1 while busy |
 | 0x18 | Bit 0 done; write 1 to clear |
 | 0x20 | Written with the source; role unknown |
 
-The source, RGB565 (*run*), is the screen upright, 320 x 240, and the frame buffer holds it turned,
-so this is probably the data sheet's rotation engine, and the mode the angle (*inferred*). Interrupt
-`0x40`.
+The source, RGB565 (*run*), is the screen upright, 320 x 240, and the frame buffer holds it turned.
+The one routine that uses the converter prints `display:picture rotate` first (*read*, `0x78168`),
+takes the number from a variable (`0x78184`), 0 in every run, with `0x12A00` in +0x10 (*run*). So
+this is probably the data sheet's rotation engine, the number the angle, and 0 the quarter turn of
+the frame buffer (*inferred*). Interrupt `0x40`.
 
-**In the emulator**: the picture shown is the *source* of the image converter; nothing is written to
-its destination, so a program that draws straight into the frame buffer shows nothing there. A
-picture takes 16.04 ms, as on the camera. That the panel refreshes 60 times a second, and that a
-start during a picture is ignored, are *guesses*. So is the random number: 15 bits, since the stock
-firmware divides it as a signed number and uses the remainder as a place in a table. With a register
-that kept its value, the falling-block game gave square pieces only (*run*).
+**In the emulator**: the converter writes the turned picture to its destination, at once, for the
+setting `0x12A00` and any size; with another setting it writes nothing. The picture shown is read
+from the frame buffer at +0x1E0, whole, when it is started in mode `0xD`, or in `0xC`, which sends
+one after the other until the register is written again. A picture takes 16.04 ms, as on the camera.
+It gets to the panel only if [the panel is set up](../camera/screen.md#the-panel) and these are as
+the stock firmware leaves them: `R_TFT2_V_PERIOD` `0xEF`, `R_TFT2_H_PERIOD` `0x13F`,
+`R_TFT2_LINE_RGB_ORDER` 0 and bit 13 of `R_TFT2_CTRL` 1. The registers of the sync widths and starts
+and `R_PPU_ENABLE`, which the stock firmware also writes, are not looked at, nor the speed: a
+program that leaves them out works there and may fail on the camera. Modes `0x8` and `0xA` do
+nothing.
+
+*Guesses*: the panel refreshes 60 times a second; the picture is read whole at the start; a start
+during a picture is ignored; mode `0xC` sets bit 19 after each picture. So is the random number: 15
+bits, since the stock firmware divides it as a signed number and uses the remainder as a place in a
+table. With a register that kept its value, the falling-block game gave square pieces only (*run*).
 
 **Sources.** Stock firmware: `0x15F4C`, `0x16114` to `0x1626C`, `0x778D0`, `0x63E18` to `0x64004`,
-`0x77890`, `0x77924`, `0x77960`; converter `0x137A0` to `0x13AB8`.
+`0x77890`, `0x77924`, `0x77960`; converter `0x137A0` to `0x13AB8`, used by `0x64080`.

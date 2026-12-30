@@ -4,6 +4,7 @@
 pub mod adc;
 pub mod cdsp;
 pub mod codec;
+pub mod converter;
 pub mod dac;
 pub mod display;
 pub mod dma;
@@ -12,6 +13,7 @@ pub mod i2c;
 pub mod intc;
 pub mod mic;
 pub mod names;
+pub mod panel;
 pub mod pins;
 pub mod pmu;
 pub mod rtc;
@@ -19,7 +21,6 @@ pub mod scaler;
 pub mod sdc;
 pub mod spi;
 pub mod spifc;
-pub mod stubs;
 pub mod sysctl;
 pub mod timer;
 pub mod uart;
@@ -51,19 +52,20 @@ pub struct Peripherals {
     pub pmu: pmu::Pmu,
     pub rtc: rtc::Rtc,
     pub dma: dma::DmaCtl,
-    pub conv: stubs::ImageConverter,
+    pub conv: converter::ImageConverter,
     pub sdc: sdc::Sdc,
     pub dac: dac::Dac,
     pub mic: mic::Mic,
     pub adc: adc::Adc,
     pub display: display::Display,
+    pub panel: panel::Panel,
     /// CODEC0 at 0xD0700000, CODEC1 at 0xD0400000: numbered as in the stock firmware
     pub codec: [codec::Codec; 2],
     pub scaler: [scaler::Scaler; 2],
     pub i2c: i2c::I2c,
     pub cdsp: cdsp::Cdsp,
     /// Work on the memory is due, for the bus: bits 0 and 1 codecs, 2 and 3 scalers, 4 a frame of the
-    /// camera, 5 a buffer of the microphone
+    /// camera, 5 a buffer of the microphone, 6 a picture for the panel
     pub memory_work: u32,
     pub usb: usb::Usb,
     pub dma_request: Vec<Dma>,
@@ -92,6 +94,7 @@ impl Peripherals {
             mic: Default::default(),
             adc: Default::default(),
             display: Default::default(),
+            panel: Default::default(),
             codec: Default::default(),
             scaler: Default::default(),
             i2c: Default::default(),
@@ -132,6 +135,7 @@ impl Peripherals {
         if self.display.advance(cycles, self.sys.cpu_hz()) {
             self.intc.edge(0);
         }
+        self.memory_work |= (self.display.begun as u32) << 6;
         for (i, c) in self.codec.iter_mut().enumerate() {
             self.memory_work |= (c.advance(cycles) as u32) << i;
         }
@@ -214,6 +218,14 @@ impl Peripherals {
             0xc000 => {
                 self.spi0
                     .chip_select(&mut self.flash, &self.latch, a, old, v);
+                if o < 0x40 {
+                    let [a, b] = [0, 0x20].map(|port| {
+                        [pins::OUTPUT, pins::DIRECTION, pins::ATTRIBUTE]
+                            .map(|r| self.latched(r + port))
+                    });
+                    self.panel
+                        .pins(panel::Pins::new(a, b), self.display.leaves_the_pins());
+                }
                 Model::Unmodelled
             }
             0xc001 => self.spifc.write(&mut self.flash, o, v),

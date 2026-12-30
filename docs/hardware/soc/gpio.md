@@ -36,8 +36,8 @@ run may find its change undone, or done again.
 The pins that the camera uses are in [board.md](../camera/board.md#pins).
 
 **In the emulator**: the registers keep what is written, and nothing is connected to the pins but
-the flash's chip select (`IOD0`), the screen's light and the projector (`IOC5`, `IOC6`,
-[board](../camera/board.md#pins)). The straps read 0.
+the flash's chip select (`IOD0`), the [panel](../camera/screen.md)'s eight data and three control
+pins, the screen's light and the projector (`IOC5`, `IOC6`, [board](../camera/board.md#pins)). The straps read 0.
 
 **Sources.** Stock firmware: `0x1B960` (+0x8 and +0xC), `0x1B9D8` (input), `0x1B9FC` (output),
 `0x1BA4C` (+0x10), `0x1BAA8` (+0xC), `0x20238` (buttons).
