@@ -1,7 +1,9 @@
 @ Does the CPU see what DMA wrote once the cache has been told to forget it? And does DMA copy what the CPU wrote just before?
-@ Argument, after the copy: 0 nothing, 1 forget each line in the four ways, 2 forget the range of addresses, 3 forget the four ways whole.
-@ The cache never holds the only copy of anything: it writes through (bit 2 of R_CACHE_CTRL is 0, checked). Channel 3, 64 words.
-@ Result: 1 when done, 0 when the channel is in use, 2 when the copy does not end, 0x10 unknown argument, 0x11 the cache writes back; of the 64
+@ Argument: the number of words in bits 23:8, 1 to 4096; in 7:0 what to do after the copy: 0 nothing,
+@ 1 forget each line in the four ways, 2 forget the range of addresses, 3 forget the four ways whole.
+@ The cache never holds the only copy of anything: it writes through (bit 2 of R_CACHE_CTRL is 0, checked). Channel 3. The copy is
+@ from 0x700000 to 0x708000, which must be free.
+@ Result: 1 when done, 0 when the channel is in use, 2 when the copy does not end, 0x10 unknown argument, 0x11 the cache writes back; of the
 @ words, those copied as last written; words that a normal read gets wrong after the command; the same through 0xA0000000; R_CACHE_CTRL; time of
 @ the command in units of 256 cycles (timer D, only read).
         .include "example.inc"
@@ -21,12 +23,19 @@
         .equ    INVALID_RANGE_SIZE, 0x1c
         .equ    INVALID_RANGE_ADDR, 0x20
         .equ    GO, 1 << 31
-        .equ    WORDS, 64
+        .equ    MAX, 4096
+        .equ    SOURCE, 0x700000
+        .equ    TARGET, 0x708000
 example:
         push    {lr}
-        cmp     r6, #3
-        movhi   r0, #0x10
-        bhi     no
+        lsr     r1, r6, #8
+        str     r1, words
+        and     r6, r6, #0xff
+        sub     r1, r1, #1
+        cmp     r1, #MAX
+        cmplo   r6, #4
+        movhs   r0, #0x10
+        bhs     no
         ldr     r10, =R_CACHE_CTRL
         ldr     r1, [r10]
         str     r1, [r5, #16]
@@ -41,8 +50,8 @@ example:
         ldreq   r0, [r4]
         tsteq   r0, #1
         bne     out
-        adr     r7, source
-        add     r8, r7, #WORDS * 4              @ destination
+        ldr     r7, =SOURCE
+        ldr     r8, =TARGET
         mov     r0, r7
         mov     r1, #0x11000000
         bl      fill
@@ -65,14 +74,14 @@ example:
         str     r0, [r4, #SRC_ADDR]
         orr     r0, r8, #0x20000000
         str     r0, [r4, #TAR_ADDR]
-        mov     r0, #WORDS
+        ldr     r0, words
         str     r0, [r4, #TX_COUNT]
         ldr     r12, =0x22109                   @ words, bursts of 8, interrupt, start
         mov     r0, r7
         mov     r1, #0x22000000
         bl      fill                            @ the last value of the source
         str     r12, [r4]                       @ and the copy at once
-        mov     r2, #0x10000
+        mov     r2, #0x100000
 poll:   ldr     r1, [r4, #INT]
         tst     r1, #DONE
         bne     over
@@ -109,11 +118,13 @@ line:   ldr     r1, =0xff0
         subs    r2, r2, #1
         bne     1b
         add     r0, r0, #16
-        add     r1, r8, #WORDS * 4
+        ldr     r1, words
+        add     r1, r8, r1, lsl #2
         cmp     r0, r1
         blo     line
         b       forgot
-range:  mov     r0, #WORDS * 4
+range:  ldr     r0, words
+        lsl     r0, r0, #2
         str     r0, [r10, #INVALID_RANGE_SIZE]
         orr     r0, r8, #GO
         orr     r0, r0, #1
@@ -134,12 +145,14 @@ forgot: ldr     r0, [r9]
         mov     r0, r8
         mov     r1, #0x22000000
         bl      match
-        rsb     r2, r2, #WORDS
+        ldr     r0, words
+        sub     r2, r0, r2
         str     r2, [r5, #8]
         orr     r0, r8, #UNCACHED
         bl      match
         str     r2, [r5, #4]
-        rsb     r2, r2, #WORDS
+        ldr     r0, words
+        sub     r2, r0, r2
         str     r2, [r5, #12]
 out:    irq_back r11
         pop     {lr}
@@ -151,10 +164,12 @@ fill:   mov     r2, #0                          @ word i = r1 + i
 1:      add     r3, r1, r2
         str     r3, [r0, r2, lsl #2]
         add     r2, r2, #1
-        cmp     r2, #WORDS
+        ldr     r3, words
+        cmp     r2, r3
         blo     1b
         bx      lr
-match:  push    {r4}                            @ how many words are r1 + i
+match:  push    {r4, r7}                          @ how many words are r1 + i
+        ldr     r7, words
         mov     r2, #0
         mov     r3, #0
 1:      ldr     r4, [r0, r3, lsl #2]
@@ -162,10 +177,9 @@ match:  push    {r4}                            @ how many words are r1 + i
         cmp     r4, r3
         addeq   r2, r2, #1
         add     r3, r3, #1
-        cmp     r3, #WORDS
+        cmp     r3, r7
         blo     1b
-        pop     {r4}
+        pop     {r4, r7}
         bx      lr
+words:  .word   0
         .ltorg
-        .balign 32
-source: .space  WORDS * 8

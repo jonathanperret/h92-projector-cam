@@ -31,7 +31,7 @@ What a game needs first ([coverage](coverage.md#what-an-app-needs)).
 
 | Question | What is known | Test |
 |---|---|---|
-| Which line of the cache does a new one replace? Does a write bring its line in? Are 0 and `0x20000000` two addresses to it? | [clocks-power](soc/clocks-power.md#cache): in turn, no, yes: *guesses*, and *inferred* | RAM: [cache](examples.md#cache-how-it-works), arguments 0 and 1 |
+| Which line of the cache does a new one replace? Does a write bring its line in? Are 0 and `0x20000000` two addresses to it? | [clocks-power](soc/clocks-power.md#cache): in turn, a *guess*, but in some order; no; yes: *inferred* | RAM: [cache](examples.md#cache-how-it-works), arguments 0 and 1 |
 | Do code and data share the cache, so that new code can run without a command? | yes, *data sheet* | RAM: the same, argument 2: it should give 1, 3, 3, 4 |
 | What do the cache's tags hold? What do its two counters count? | [clocks-power](soc/clocks-power.md#cache): *read*; names only | RAM: the same, argument 3, by itself and last: no code that the stock firmware runs opens the tags |
 | What do a miss, a write, the internal RAM and a register cost? | 1 cycle for a fetch from the cache, 17 past it (*inferred* from [loop](examples.md#loop-with-the-cache-and-without)); the emulator counts 2 for any instruction | RAM: [cost](examples.md#cost-of-an-access). Then count them in the emulator, instruction by instruction |

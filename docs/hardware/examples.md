@@ -27,7 +27,7 @@ Camera: stock firmware with the USB patch, disk mode, a card in.
 | [refresh](#refresh-the-panels-pace) | 60 Hz, a guess; a second start is ignored | **49.76 Hz**, every 20.10 ms; a second start 4.98 ms after the first is ignored, the picture takes 16.03 ms |
 | [tone](#tone-a-sound) | 8000 samples, each as computed, at 16000 a second | 16000.1 samples a second; everything put back. **Not listened to yet** |
 | [sprite](#sprite-a-small-picture-into-a-larger-one) | Its sequence only: rectangles are not modelled yet | **Rectangle, transparent colour and fill all right**, each of 864 pixels compared; 10752 to 13568 cycles for 512 pixels |
-| [forget](#forget-see-what-dma-wrote) | The same | All 64 words read wrong with nothing done, **none after each of the three commands** |
+| [forget](#forget-see-what-dma-wrote) | The same, but 1024 of 1024 and 3744 of 4096 | With nothing done, 64 words of 64 read wrong, 996 of 1024, 3728 of 4096; **none after each of the three commands** |
 | [cache](#cache-how-it-works) | What the [emulator's guesses](../../emulator/README.md#guesses) say | **Not run yet** |
 | [cost](#cost-of-an-access) | 2 cycles for each instruction, 16 more for a read past the cache | **Not run yet** |
 | [sensor](#sensor-which-image-sensor-is-it) | The same, corrected after the camera | Registers `0x09` to `0x0B`: `0x01`, `0x08`, `0x48`, a JX-H63P |
@@ -377,7 +377,8 @@ commands that make it forget them, and after none.
 [forget.s](../../tools/ram/examples/forget.s), [cache](soc/clocks-power.md#cache)
 
 ```asm
-range:  mov     r0, #WORDS * 4
+range:  ldr     r0, words
+        lsl     r0, r0, #2
         str     r0, [r10, #INVALID_RANGE_SIZE]
         orr     r0, r8, #GO
         orr     r0, r0, #1

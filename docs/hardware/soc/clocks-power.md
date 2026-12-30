@@ -196,15 +196,23 @@ one past it (*inferred*). What a miss and a write cost is [open](../open-questio
   started just after the last write (*seen*). This fits bit 2 = 0, no write back.
 - **What DMA writes is not seen through the cache** if the old contents were in it (*seen*). Read it
   through `0xA0000000`, or forget the old lines first, after emptying the write buffer (+0x10 = 1).
-  All three ways work (*seen*, 256 bytes):
+  All three ways work (*seen*, for 256, 4096 and 16384 bytes):
 
 | To forget | Write | CPU cycles, at most |
 |---|---|---|
-| **A range of addresses**: the simplest | Its size in +0x1C, then `0x80000001` + address in +0x20 | 512 |
-| Lines | For each line and each way: `0x80000001` + bits 11:4 of the address + way x 4 in +0x8 | 1280, for 16 lines |
+| **A range of addresses**: the simplest | Its size in +0x1C, then `0x80000001` + address in +0x20 | 1024, whatever the size |
+| Lines | For each line and each way: `0x80000001` + bits 11:4 of the address + way x 4 in +0x8 | 1280 for 256 bytes, 54016 for 16384 |
 | Everything | `0x80000001` + way x 4 in +0x18, four times | 2560 |
 
+So one range is the best at every size tried; larger ones were not.
+
 The address is the normal one, from 0. While bit 2 of +0x0 is 0, forgetting loses nothing.
+
+**Which lines stay** (*inferred*): [forget](../examples.md#forget-see-what-dma-wrote) reads 16 KiB,
+the whole cache, then writes 16 KiB elsewhere, and still found 3728 words of 4096 in the cache. In
+the emulator the same program gives 3744 if a write brings no line in and each set replaces its
+lines in an order: in turn, the one not used for longest, or by a tree. It gives 0 to 1950 if writes
+bring lines in, and 740 to 3400 with a choice at random or one counter for all sets.
 
 **What the stock firmware does**: it starts with the cache off, forgets all four ways and sets +0x0
 to 3 (`0x18158`). `0x17FEC` forgets a range, `0x17F5C` writes one to the memory, which does nothing
@@ -238,9 +246,10 @@ are set (*guess*). The watchdog is modelled, with a period that doubles at each 
 The cache is modelled for its contents: DMA, codecs, scalers, microphone and USB write the memory
 only, so what was *seen* around DMA happens there too, and `h92emu` lists at its end the
 instructions that read old contents. Of its times only one is: a read through `0xA0000000` costs 16
-cycles more. *Guesses*: each way is replaced in turn; a write that misses brings no line in, but
-does with write back; a forget command takes locked lines too; the lockdown command reads its line in;
-the write buffer is always empty. The two counters are not modelled.
+cycles more. A write that misses brings no line in (*inferred*). *Guesses*: each way is replaced in
+turn; with write back, a write does bring its line in; a forget command takes locked lines too; the
+lockdown command reads its line in; the write buffer is always empty. The two counters are not
+modelled.
 
 **Sources.** Stock firmware: `0x987DC` (clock), `0x15DF4` (clock change), `0x15284` (flash divider),
 `0x9853C`, `0x9855C`, `0x987C8` and `0x64AA0` (watchdog), `0x14320`, `0x13AD8` and `0x146EC`

@@ -5,8 +5,9 @@
 //! As the cache writes through, nearly every line is equal to the memory, and only its tag is kept here. A line gets
 //! data of its own when something else changes the memory under it, or in write-back mode.
 //!
-//! GUESSES: which line a new one replaces (each way in turn); a write that misses brings no line in, but does in
-//! write-back mode; only addresses below 0x80000000 are cached; a forget command also takes locked lines; the
+//! Inferred from what forget.s found on the camera, for 16 KiB: a write that misses brings no line in, and a set
+//! replaces its lines in an order, not at random. GUESSES: that this order is each way in turn; that a write that misses
+//! does bring its line in in write-back mode; only addresses below 0x80000000 are cached; a forget command also takes locked lines; the
 //! lockdown command reads the line in; the write buffer is always empty.
 use std::collections::BTreeMap;
 

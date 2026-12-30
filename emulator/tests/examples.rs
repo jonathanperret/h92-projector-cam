@@ -169,13 +169,21 @@ fn sprite() {
 #[test]
 fn forget() {
     let mut e = Example::new("forget");
-    for arg in 0..4 {
-        let r = e.ask(arg);
-        println!("forget {arg}: {r:x?}");
-        // As on the camera: old contents without a command, none after each of the three
-        assert_eq!(r[..4], [1, 64, if arg == 0 { 64 } else { 0 }, 0]);
+    // Words that read wrong without a command. On the camera 64, 996 and 3728: the difference is not explained
+    for (words, stale) in [(64, 64), (1024, 1024), (4096, 3744)] {
+        for arg in 0..4 {
+            let r = e.ask(words << 8 | arg);
+            println!("forget {words} {arg}: {r:?}");
+            // None after each of the three commands, as on the camera
+            let stale = if arg == 0 { stale } else { 0 };
+            assert_eq!(r[..4], [1, words, stale, 0]);
+        }
     }
-    assert_eq!(e.ask(4)[0], 0x10);
+    // No words, too many, an unknown command
+    assert_eq!(
+        [0, 4097 << 8, 64 << 8 | 4].map(|arg| e.ask(arg)[0]),
+        [0x10; 3]
+    );
 }
 
 /// What the emulator takes the cache to do: the camera has not been asked yet.

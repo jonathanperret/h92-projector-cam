@@ -145,8 +145,9 @@ messages and times are the same as without the model, and the [tests](#tests) ch
 
 The cache writes through, so the model keeps contents only for the lines that differ from the memory,
 which are few; for the others it keeps the tag. This is exact: a test compares it with a plain cache
-in 400000 random accesses. It takes 5 to 8 % more of this computer's instructions, and up to 7 % more
-time in the page (measured with Node.js: start, home menu, preview, recording).
+in 400000 random accesses. It takes 4 to 8 % more of this computer's instructions. The WebAssembly
+module needs up to 7 % more time in the heavy parts, preview and recording, about 60 % of one core
+in all (measured with Node.js on a busy computer).
 
 What the tests or the command line change from outside (`Bus::poke`) is seen by the CPU at once;
 what a part of the chip writes goes through `Bus::master_write`.
@@ -303,8 +304,8 @@ described so.
 | Fuses, startup straps and every stored register read 0 at first | See the end-of-run table |
 | 2 clock cycles per instruction, whether the cache has it or not | All delays, and the speed that the page calls the camera's |
 | A data read through `0xA0000000` costs as much as a fetch there (*seen* for a loop: 17 cycles each), a write no more than usual | Speed of programs that use it; the stock firmware does not |
-| Cache: a new line replaces each way in turn, an empty one first | Which old contents are still seen |
-| Cache: a write that misses brings no line in, but does with write back | The same |
+| Cache: a new line replaces each way in turn, an empty one first. That each set has some order fits [what the camera did](../docs/hardware/soc/clocks-power.md#cache) | Which old contents are still seen |
+| Cache: with write back, a write that misses brings its line in | The same |
 | Cache: addresses below `0x80000000` are cached, the flash at `0x30000000` too; the internal RAM is not | Little: the stock firmware does not read there |
 | Cache: the lockdown command reads its line in; a forget command takes locked lines too; the write buffer is always empty | Little: the stock firmware locks nothing |
 | Interrupts masked at reset; lowest number first | Order of handlers |
