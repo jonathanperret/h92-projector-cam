@@ -118,8 +118,8 @@ between did not stop it. The BootROM keeps a signature there (*read*). The perip
 | `0x10`–`0x15` | `R_EXTRTC_LOAD_TIME0` to `5` | Load value of the counter, least significant byte first. Read, they give the counter itself (*seen*) |
 | `0x21`–`0x25` | `R_EXTRTC_ALARM0` to `4` | Alarm: bits 47:8 of the counter's value, least significant byte first. **It does not fire at exactly that time** (*seen*): set 0.25 s ahead, it fired after 0.03, 0.09 and 0.11 s, and once not within 0.4 s. So fewer bits are probably compared (*inferred*). One set 2 s in the past did not fire |
 | `0x30`–`0x35` | `R_EXTRTC_TIME0` to `5` | The counter, 48 bits, 32768 Hz, least significant byte first |
-| `0x40` | `R_EXTRTC_INT_STATUS` | Interrupt flags; 1 = pending. Bit 1: alarm. Bit 0: a new second. Bit 2: wake-up (bits 0 and 2 from the *Generalplus SDK*). **Write 0 to clear bit 1; a 1 leaves it** (*seen*) |
-| `0x50` | `R_EXTRTC_INT_ENABLE` | Interrupt enable, at the bits of the flags in `R_EXTRTC_INT_STATUS`: 1 in a bit enables its interrupt, 0 disables it. With an alarm set, the stock firmware sets bit 2 too before power-off; its initialisation writes 0 |
+| `0x40` | `R_EXTRTC_INT_STATUS` | Interrupt flags; 1 = pending. Bit 1: alarm. Bit 0: a new second. Bit 2: wake-up (bits 0 and 2 from the *Generalplus SDK*); it is 1, with bit 1, after a power-on by the alarm (*seen*). Bit 1 is set while the chip is off too (*seen*). **Write 0 to clear bit 1; a 1 leaves it** (*seen*) |
+| `0x50` | `R_EXTRTC_INT_ENABLE` | Interrupt enable, at the bits of the flags in `R_EXTRTC_INT_STATUS`: 1 in a bit enables its interrupt, 0 disables it. **Bits 1 and 2 together let the alarm [power the chip on](#switching-off-and-on-again); bit 1 alone does not** (*seen*). With an alarm set, the stock firmware sets bit 2 too before power-off; its initialisation writes 0 |
 | `0x60` | `R_EXTRTC_PWM_CTRL` | Written by the stock firmware; two PWM outputs in the *Generalplus SDK*, with periods and preloads at `0x62` to `0x69` |
 
 Interrupt line `0x23`.
@@ -171,11 +171,19 @@ clear it. With a charger connected, or the power button held, the chip keeps run
 the stock firmware provides for it): the program must then wait, or restart it with the
 [watchdog](#watchdog).
 
-Whether an alarm of the power unit, enabled in `R_EXTRTC_INT_ENABLE` (`0x50`), powers the chip on is
-not known. Tried with [wake](../examples.md#wake-an-alarm-left-on), nothing lit up at the alarm's
-time (*seen*), which decides nothing: [open questions](../open-questions.md#chip). In passing: the
-stock firmware switches itself off again after such a power-on ([how it switches off and
-on](../../notes/firmware.md#switching-off-and-on)).
+**An alarm of the power unit powers the chip on if bits 1 and 2 of `R_EXTRTC_INT_ENABLE` (`0x50`)
+are both 1** (*seen*, on the battery, 20 s after the power-off). A program in the flash ran 0.7 s after
+the alarm's time, and found bits 1 and 2 of `R_EXTRTC_INT_STATUS` (`0x40`) set, and the alarm and
+the enable bits as they had been written. With bit 1 alone the chip stayed off, though the alarm set
+its flag (*seen*). Whether bit 2 is enough without bit 1 is [not known](../open-questions.md#chip).
+
+The program that starts must keep the supply on, as after any power-on, and can tell the cause of
+the start by these flags. The stock firmware clears them at its start and switches itself off again
+([how it switches off and on](../../notes/firmware.md#switching-off-and-on)).
+
+Connecting USB power powered the chip on too, with the power button not held (*seen*, once, with an
+alarm's flag still set). Whether it does without that flag is
+[not known](../open-questions.md#chip).
 
 ## Register 0x74: the screen
 

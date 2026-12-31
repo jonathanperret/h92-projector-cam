@@ -155,6 +155,19 @@ fn alarm_of_the_counter() {
     assert_eq!(c.irq(), 0, "a time gone by does not ring");
 }
 
+/// With the camera off, the flag comes with bit 1 alone, but only bits 1 and 2 together switch it on (seen on the camera).
+#[test]
+fn alarm_of_a_camera_that_is_off() {
+    for (enable, wakes, flags) in [(2, false, 2), (6, true, 6), (0, false, 0)] {
+        let mut c = Clocks::new(1000);
+        for i in 1..6 {
+            c.put(0x20 + i, (1020u64 << 15 >> (8 * i)) as u8);
+        }
+        c.put(0x50, enable);
+        assert_eq!((c.per.pmu.sleep(30.0), c.get(0x40)), (wakes, flags));
+    }
+}
+
 /// Tool, Alarm clock: sets 01:00 on Wednesdays, on Wednesday 2027-02-17 at 00:59, and waits for it.
 #[test]
 fn alarm_clock_rings() {

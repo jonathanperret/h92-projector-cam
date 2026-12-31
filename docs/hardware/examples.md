@@ -26,7 +26,7 @@ The conditions: the stock firmware running, its USB disk connected to a computer
 | [rtcbits](#rtcbits-what-runs-the-real-time-clock) | **Bit 15 alone enables the clock; a write does not reset the fraction of a second**: written 0.30 s after a new second, the next came 0.70 s later |
 | [extrtc](#extrtc-the-power-units-registers) | **The trim values are where the BootROM copies them**: the registers `0x08`, `0x09`, `0x63` and `0x64` read `0x26`, 6, 0 and 1. An access takes 5 µs. After Reset and a restart every register was the same, and the counter had kept running |
 | [alarmflags](#alarmflags-the-alarms-flag) | **Writing 0 clears the flag, writing 1 leaves it. An alarm time already past does not trigger. The alarm is not on time**: set 0.25 s ahead, it came after 0.03, 0.09 and 0.11 s, and once not within 0.4 s |
-| [wake](#wake-an-alarm-left-on) | Nothing lit up at the time of the alarm, which is inconclusive |
+| [wake](#wake-an-alarm-left-on) | Nothing lit up at the time of the alarm, for the stock firmware switches off again at once. The alarm [does power the chip on](soc/clocks-power.md#switching-off-and-on-again) |
 | [pllen](#pllen-bit-15-of-r_system_pllen) | **Bit 15 is a read/write bit**: the register read back `0x171D` at once, with no visible effect, then `0x971D` again after it was restored |
 | [square](#square-draw-on-the-screen) | The square blinks in the middle of the screen, inverting the USB logo behind it; a frame transfer takes 16.0 ms |
 | [turn](#turn-rotate-an-image) | All seven modes give the correct image, with each pixel compared. They take 1792 to 2048 cycles for 32 x 16 pixels |
@@ -795,7 +795,8 @@ trigger. One set 0.25 s ahead came after 0.03, 0.09 and 0.11 s, and once
 not within 0.4 s: [the alarm is not exact](soc/clocks-power.md#power-unit).
 
 IRQ `0x23` is masked meanwhile, and only bit 1 of `R_EXTRTC_INT_ENABLE` (`0x50`) is set: the stock
-firmware sets bit 2 as well for the alarm that is to switch the camera on (*read*). The program does
+firmware sets bit 2 as well for the alarm that is to switch the camera on (*read*), and [needs
+to](soc/clocks-power.md#switching-off-and-on-again). The program does
 nothing if an alarm is set already. The alarm, the enable bits and the mask are restored; if that
 fails, the IRQ stays masked until a call with `0x40002` succeeds.
 
@@ -821,8 +822,10 @@ counter's value plus 128 per second to `R_EXTRTC_ALARM0` to `4`, then enables th
 ```
 
 Then eject the camera's disk and pull the cable: the stock firmware switches off, and sets bit 2 of
-`R_EXTRTC_INT_ENABLE` (`0x50`) as well (*run*). Nothing lit up at the alarm's time (*seen*), so
-whether it started is [not known](open-questions.md#chip).
+`R_EXTRTC_INT_ENABLE` (`0x50`) as well (*run*). Bit 1 alone would not do: [the alarm powers the chip
+on](soc/clocks-power.md#switching-off-and-on-again) only with both. Nothing lit up at the alarm's
+time (*seen*): the stock firmware, finding the power button not held, switches off again before it
+lights anything (*run*). To see the start, the flash must hold a program that stays on.
 
 ## pllen: bit 15 of R_SYSTEM_PLLEN
 

@@ -64,7 +64,9 @@ camera's**, whose rule is not known. The other registers of the power unit are p
 without a battery, so four read differently from the camera (*seen*): `0x03` 0 for 2, `0x60` `0x0F`
 for `0x1F`, `0x66` `0xC7` for `0xFF`, `0x69` 0 for `0xC0`. They and the counter survive a power-off.
 The camera goes off when bit 0 of +0x64 is cleared and neither the power button nor a charger
-supplies it (*inferred*). An alarm switches it on if bits 1 and 2 of `0x50` are set (*guess*). The
+supplies it (*inferred*). An alarm switches it on if bits 1 and 2 of `0x50` are set, and then sets
+both bits of `0x40`; with bit 1 alone it only sets its flag (*seen*). USB power does not switch it on
+here, unlike the camera, where it did once (*seen*). The
 watchdog is modelled, its lock too, with a timeout that doubles at each step from 0.5 s for 2 (a
 *guess* but for the 0.5 s).
 

@@ -16,7 +16,7 @@
 //! 0x40 R_EXTRTC_INT_STATUS, 0x50 R_EXTRTC_INT_ENABLE: bit 1 alarm; bits 0 and 2 have handlers too (0x13F44): a second and
 //!      a wake-up in the maker's driver. The stock firmware enables bit 2 before it switches off with an alarm set
 //! (0x646A0);
-//!      here it lets the alarm switch the camera on, and does no more
+//!      With both, the alarm switches the camera on and sets both flags; with bit 1 alone it sets its flag only (seen)
 use crate::log::Model;
 
 const BUSY: u8 = 1 << 4;
@@ -67,12 +67,14 @@ impl Pmu {
     pub fn sleep(&mut self, seconds: f64) -> bool {
         let ticks = (seconds * HZ as f64) as u64;
         let alarm = self.six_bytes(0x20);
-        let wakes = self.regs[0x50] & (ALARM | WAKE) == ALARM | WAKE
-            && self.counter < alarm
-            && alarm <= self.counter + ticks;
+        let enabled = self.regs[0x50];
+        let comes = enabled & ALARM != 0 && self.counter < alarm && alarm <= self.counter + ticks;
+        let wakes = comes && enabled & WAKE != 0;
+        if comes {
+            self.regs[0x40] |= enabled & (ALARM | WAKE);
+        }
         if wakes {
             self.counter = alarm;
-            self.regs[0x40] |= ALARM;
         } else {
             self.counter = (self.counter + ticks) & COUNTER_MASK;
         }
