@@ -75,9 +75,37 @@ the end when the computer asks. The analysis is tested with made-up samples
 ([test_sweep.py](../../tools/sweep/test_sweep.py)). Not tried anywhere:
 the end after 60 s without a request.
 
+### How fast: a bench on the Mac
+
+[modem.py](../../tools/modem/modem.py) plays any waveform and works on the recording afterwards: a sounding of
+the channel, or a ladder of modulations with a convolutional code. The recorder is the Mac itself (loopback),
+or the app `sweep`, which records up to 10 s and gives a CRC. **The camera has not been measured with it yet.**
+
+*Seen*, 2026-12-31, **loopback on the Mac, not the camera**: built-in speakers to built-in microphone,
+in a room with people and other sounds in the band. Peak and system volume together, in dB of full scale:
+
+| Level | Band | A tone above the noise in 40 Hz | Distortion in the band | Steps of -6 and -12 dB gave |
+|---|---|---|---|---|
+| -57 | 17 to 22 kHz | 40 to 46 dB | -8 dB of the signal | -8.2 and -16.9 |
+| -47 | 17 to 22 kHz | 48 to 56 dB | -10 dB | -1.8 and -9.7 |
+| -37 | 18 to 21.5 kHz | 61 to 70 dB | -20 to -31 dB | -5.4 to -6.5 and -11.5 to -12.9 |
+
+- 90 % of the energy of the echoes comes within 1 ms, 99 % within 12 to 15 ms; one echo is at 11.7 ms.
+- The noise alone would allow 34 kbit/s at -57; with the distortion counted as noise, some 7 to 11.
+- The gain is not steady: at -37, with the same samples played, it went from -7 to -1 dB about a second
+  after the start in four runs, and stayed at -7 in a fifth. So something adapts to more than the
+  samples played: probably the processing of the Mac's microphone (*inferred*). Three of the runs at -37
+  had another sound in the band.
+- In one ladder at -57, OFDM with DBPSK at rate 1/2 brought 1.7 kbit/s without an error, all overhead
+  counted; a sound in the band spoilt the faster ones after it.
+- Below 16 kHz, nothing that the signal caused was found up to -37.
+
+[ofdm.js](../../tools/modem/ofdm.js) has frames for a page, 18 to 21.5 kHz: DBPSK 1/2, DQPSK 1/2 and 3/4, 1316,
+2500 and 3571 bit/s for 500 bytes. *Run* in simulation only: these need 6, 11 and about 14 dB in the band.
+
 Not known yet:
 
-- how fast data could go, at which distance, and with other sounds in the room;
+- how fast data could go to the camera, at which distance, and with other sounds in the room;
 - whether the converter's input has a filter: without one, sound above 24 kHz appears mirrored below;
 - how loud the camera's tones are beside the Mac's, whose system volume comes on top.
 
