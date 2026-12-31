@@ -30,6 +30,7 @@ The conditions: the stock firmware running, its USB disk connected to a computer
 | [pllen](#pllen-bit-15-of-r_system_pllen) | **Bit 15 is a read/write bit**: the register read back `0x171D` at once, with no visible effect, then `0x971D` again after it was restored |
 | [square](#square-draw-on-the-screen) | The square blinks in the middle of the screen, inverting the USB logo behind it; a frame transfer takes 16.0 ms |
 | [turn](#turn-rotate-an-image) | All seven modes give the correct image, with each pixel compared. They take 1792 to 2048 cycles for 32 x 16 pixels |
+| [scaler](#scaler-formats-interpolation-time) | **The scaler reads four orders of 4:2:2 and packed 4:2:0; with RGB565 it did not end**, and interpolates linearly. 160 x 240 to 240 x 320 pixels takes 0.61 ms. The rotation engine reads by columns, and takes any alignment to 4 bytes |
 | [refresh](#refresh-the-panels-refresh-rate) | **The panel refreshes at 49.76 Hz** in one run, at 48.84 Hz in another. A second start 4.98 ms after the first is ignored. The frame transfer takes 16.03 ms |
 | [lines](#lines-the-external-interrupt-lines) | **Line 1 follows `IOC13`**: it had 13 flags for 13 rising edges, or 12 for 12 falling edges. Line 0 follows `IOC12`. Line 2 had no edge |
 | [handler](#handler-an-interrupt-at-each-projector-refresh) | **The handler was called 13 times for 13 rising edges of `IOC13`**, then 12 times for 12, each time with the pin at 1 |
@@ -504,6 +505,37 @@ Interrupts are disabled meanwhile, for less than 1 ms.
 
 [The table of the modes](soc/display.md#rotation-engine) has the result: all seven were as described
 there, each pixel compared.
+
+## scaler: formats, interpolation, time
+
+Rotates and scales images of known pixels in RAM, with the rotation engine and `SCALER0`.
+[scaler.rs](../../sdk/test-apps/src/bin/scaler.rs), an app of the H92 SDK;
+[scaler](soc/scaler.md), [display](soc/display.md#rotation-engine)
+
+The scaler's input is 160 x 240 pixels, three bands of 80 lines. In 16-bit words, the first is
+`0xF800`, the second `0x07E0`, and in the third `0x1234` and `0xA55A` take turns. The output is
+240 x 320 pixels in RGB565, with the ratios `0xAAAA` and `0xC000`. The registers are set as in the
+stock firmware's driver; only the input format changes. On the camera, the pixels 120 of the lines 50
+and 160, then 120 and 121 of line 270, were:
+
+| Input format, in +0x0 | Time | Pixels |
+|---|---|---|
+| `0x40` | 611 µs | `4FE3 8815 0280 0DA6` |
+| `0x10040` | 610 µs | `4FE3 8815 0220 3D20` |
+| `0x20040` | 610 µs | `A019 3FE1 03AE 0471` |
+| `0x30040` | 612 µs | `A019 3FE1 61E0 7AC0` |
+| `0x60040` | 772 µs | `A000 3FFF 3FFF 041E` |
+| `0x0` | Never ends | None written |
+
+The first two bands give the place of the luma: a byte `0xF8` as luma and `0x00` as chroma, or the
+other way round. The third gives the order of Cb and Cr, and the interpolation. The emulator, with
+the orders and factors of [the scaler's page](soc/scaler.md#pixel-formats), gives the same pixels.
+
+For the rotation engine, the program moves source and destination, compares all pixels, then changes
+the first pixel of all lines, or of all columns, 0.5 ms after a start: the pixels that come out
+unchanged had been read by then. On the camera these were 160 of 160 lines, and 96 of 240 columns.
+
+The last part, the position of the image in the output's line, has not run on the camera.
 
 ## refresh: the panel's refresh rate
 

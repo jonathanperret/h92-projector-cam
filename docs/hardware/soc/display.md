@@ -162,6 +162,21 @@ With mode 0, the pixel (x, y) of a 320 x 240 image goes to index x * 240 + 239 -
 [framebuffer](../camera/screen.md#framebuffer). No mode is a plain copy. The durations are for a
 CPU at 144 MHz that polls meanwhile.
 
+An image of 240 x 160 pixels takes 1.27 ms in mode 0 (*seen*). The CPU loses next to nothing
+meanwhile: a loop in the cache ran as fast as without the rotation, and one with a cache miss at each
+read lost 5 % (*seen*).
+
+In mode 0 the engine reads the source **by columns, from the left**: 0.5 ms after the start of such an
+image, the first 96 of the 240 columns had been read, in all lines (*seen*). So the source must stay
+unchanged until the end.
+
+The lines of the result follow each other without a gap; no register for another line length is
+known. To put a smaller image in the middle of the framebuffer, rotate it with its black bands above
+and below, so that the source has 240 lines.
+
+Source and destination can start at any multiple of 4 bytes: with each of them moved by 4, 8, 16 and
+32 bytes, all pixels were right, and the rotation took at most 1.3 % longer (*seen*).
+
 **To rotate an image**:
 
 1. Write the source address to +0x0 and +0x20, the destination to +0x4, the width to +0x8, the

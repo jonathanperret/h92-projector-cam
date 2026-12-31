@@ -7,7 +7,9 @@
 //! +0x18 bit 0 done (write 1 to clear), IRQ 64.
 //!
 //! Only RGB565 to RGB565 is modelled, for any size. With another format nothing is written, and the log says "not
-//! modelled". GUESS: the picture is read and written whole at the end.
+//! modelled". The camera reads the source by columns, from the left, all the time (seen in mode
+//! 0: at 500 of 1270 us, 96 of 240 columns had been read, in all lines). Here the picture is read and written whole at the
+//! end: a program that changes it earlier shows here, wherever it does.
 use crate::log::Model;
 
 const MODE: u32 = 7;

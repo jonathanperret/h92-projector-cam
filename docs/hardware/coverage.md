@@ -21,7 +21,7 @@ something that a program needs is not known.
 | Copy images without the CPU, sprites with a transparent colour and fills included | Ready | [dma](soc/dma.md#copy-a-sprite) | |
 | Sprites and text layers composited in hardware as the frame is sent | **Not in this chip**: they must be copied into the framebuffer | [display](soc/display.md#tft-controller) | |
 | Rotate an image by 90° | Ready: a full screen takes 2.66 ms | [display](soc/display.md#rotation-engine) | |
-| Upscale an image | Described | [scaler](soc/scaler.md) | Upscaling has not been tested on the camera |
+| Upscale an image | Ready from YUV: 160 x 240 to 240 x 320 pixels takes 0.61 ms | [scaler](soc/scaler.md) | **RGB565 cannot be the input**; the position in the line is not verified |
 | Read and write the memory card | Ready, tested with one card | [sd](soc/sd.md) | Other cards have not been tested |
 | Project, switch the backlight off | Ready | [screen](camera/screen.md#the-projector) | |
 | Show a JPEG image, play a video | Described | [jpeg](soc/jpeg.md) | Decoding has not been tested on the camera |

@@ -36,8 +36,8 @@ with correct output.
 | 9:4, except 7 | Chroma subsampling, below |
 | 7 | Pixels in the *Generalplus SDK*'s `GP420`, format 6 of the [scalers](scaler.md#pixel-formats) |
 | 12 | Set with each start (*run*); role unknown |
-| 13 and 26 | Decoded pixels as YUYV |
-| 14 | Pixels to encode as YUYV |
+| 13 and 26 | Decoded pixels as 4:2:2, in the order that the scalers take with [input format 4](scaler.md#pixel-formats): Cr, Y0, Cb, Y1 (*inferred*) |
+| 14 | Pixels to encode as 4:2:2, probably in the same order (*inferred*) |
 
 Chroma subsampling, as blocks of Y in an MCU, horizontal x vertical, with one block of Cb and one of
 Cr unless stated:

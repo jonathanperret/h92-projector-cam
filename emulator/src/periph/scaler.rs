@@ -54,8 +54,12 @@ const IN_TURN: u32 = 1 << 15;
 const SECOND_ON: u32 = 1 << 14;
 
 const NOWHERE: u32 = 0xf850_0000;
-/// GUESS: output pixels per CPU clock cycle
-const SPEED: u64 = 1;
+/// CPU clock cycles for 1000 output pixels: 0.611 ms for 160 x 240 to 240 x 320, and 0.772 ms from 4:2:0 (seen). GUESS:
+/// the size of the input counts for nothing.
+const PACE: u64 = 1146;
+const PACE_420: u64 = 1447;
+/// Set with `DONE`, roles unknown (seen: the flags read 0x33 then)
+const WITH_DONE: u32 = 1 << 0 | 1 << 4;
 /// Input lines taken together from a picture of the image processor
 const STEP: usize = 8;
 
@@ -152,12 +156,21 @@ impl Scaler {
         let Some(r) = self.regs.get_mut(o as usize / 4) else {
             return Model::Unmodelled;
         };
-        *r = v;
+        let before = std::mem::replace(r, v);
         match o {
             0 => {
                 *r = v & !(NEXT_PART | RESET | OUTPUT_AGAIN);
+                // From the memory they read 0 at once (seen)
+                if !self.is_direct() {
+                    self.regs[0] &= !CHANGED;
+                }
                 if v & RESET != 0 || v & START == 0 {
                     self.stop();
+                } else if !self.running
+                    && before & START != 0
+                    && v & (NEXT_PART | OUTPUT_AGAIN) != 0
+                {
+                    // GUESS: nothing to go on with after the end
                 } else if !self.running {
                     self.stop();
                     self.running = true;
@@ -188,10 +201,20 @@ impl Scaler {
         self.frame = None;
     }
 
+    fn input(&self) -> Option<Format> {
+        Format::input(self.reg(0) >> 4 & 7, self.reg(0) >> 16 & 15)
+    }
+
     fn schedule(&mut self) {
         // A picture from the image processor comes when it comes
-        if !self.is_direct() {
+        // From the memory, RGB565 or anything else that is no input format never ends (seen)
+        if !self.is_direct() && self.input().is_some() {
             let (w, h) = (self.size(8), self.size(0xc));
+            let pace = if self.input() == Some(Format::Yuv420) {
+                PACE_420
+            } else {
+                PACE
+            };
             let part = h * self.part_lines() / self.size(0x24);
             // It stops where a buffer is full: large photos are made in 32 lines at a time
             let mut lines = part.min(h - self.y);
@@ -199,7 +222,7 @@ impl Scaler {
             if self.reg(0x30) & IN_TURN != 0 && buffer > 0 {
                 lines = lines.min(buffer - self.buffers[0].1.min(buffer));
             }
-            self.wait = (w * lines) as u64 / SPEED + 1;
+            self.wait = (w * lines) as u64 * pace / 1000 + 1;
         }
     }
 
@@ -293,7 +316,7 @@ impl Scaler {
         // Once a buffer was full, the part before is used first
         if from < h && !self.unfinished() {
             let n = n.min(h - from);
-            if let Some(f) = Format::input(self.reg(0) >> 4 & 7, self.reg(0) >> 16 & 15) {
+            if let Some(f) = self.input() {
                 let d = bus.peek(self.reg(0x48), f.bytes(w, n));
                 let lines = f.read(&d, w, n);
                 self.copy_input(&lines, from, bus);
@@ -304,7 +327,9 @@ impl Scaler {
         self.put_out(bus);
         if self.y == self.size(0xc) {
             self.stop();
-            self.status |= DONE;
+            // It stays set after the end (seen)
+            self.regs[0] |= START;
+            self.status |= DONE | WITH_DONE;
         } else if !self.paused {
             self.status |= PART_USED;
         }
@@ -459,12 +484,19 @@ mod tests {
         s.write(0, 4 << 8 | 4 << 4 | START);
         for part in 0..4 {
             let y = if part == 2 { 255 } else { 0 };
-            bus.poke(0x1000, &[y, 128].repeat(16 * 8));
+            bus.poke(0x1000, &[128, y].repeat(16 * 8));
             assert_eq!(s.status, 0);
             while !s.advance(100) {}
             s.work(&mut bus);
             assert!(s.pending());
-            assert_eq!(s.status, if part < 3 { PART_USED } else { DONE });
+            assert_eq!(
+                s.status,
+                if part < 3 {
+                    PART_USED
+                } else {
+                    DONE | WITH_DONE
+                }
+            );
             s.write(0x84, !0);
             if part < 3 {
                 let ctrl = s.read(0).unwrap().0;
@@ -475,6 +507,18 @@ mod tests {
         for (y, line) in out.chunks(16).enumerate() {
             let expected = if (8..12).contains(&y) { WHITE } else { [0; 2] };
             assert_eq!(line, expected.repeat(8), "line {y}");
+        }
+    }
+
+    /// The same settings with RGB565 as input never end, as on the camera; 4 in the format does.
+    #[test]
+    fn takes_no_rgb565() {
+        for (format, ends) in [(0, false), (4 << 4, true)] {
+            let mut s = scaler((8, 8), (8, 8));
+            s.write(0xc8, MEMORY);
+            s.write(0, 4 << 8 | format | START);
+            assert_eq!(s.advance(1 << 40), ends);
+            assert_eq!(s.read(0), Some((4 << 8 | format | START, Model::Modelled)));
         }
     }
 

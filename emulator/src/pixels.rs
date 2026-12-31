@@ -3,29 +3,35 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
     Rgb565,
-    /// Y0 Cb Y1 Cr
-    Yuyv,
+    /// Four bytes for two pixels; where among them Y of the first, Cb, Y of the second and Cr are
+    Yuv422([usize; 4]),
     /// 1.5 bytes per pixel, three lines of bytes for two of pixels: the luminance of the first, the chrominance of
     /// both, the luminance of the second. Read in the stock firmware's date stamp, 0x6BC8, and crop, 0x26878.
-    /// GUESS: Cb comes before Cr
+    /// Cb comes before Cr (seen)
     Yuv420,
 }
 
 impl Format {
-    /// The input and output numbers differ: with input 4 as YUYV and output 4 as RGB565, JPEG pictures come out right
-    /// (*run*).
+    /// Cr Y0 Cb Y1: what the scalers take with input 4 alone (seen), and so what the codec makes
+    pub const VYUY: Self = Format::Yuv422([1, 2, 3, 0]);
+
+    /// The input and output numbers differ. All these were seen on the camera with known pixels, and RGB565 as input in
+    /// none of the 128 values of `code` and `packing`: without 4 in `code` the scaler never ends.
     /// The preview's frames, written with output 6, are read back with input 4 and `packing` 6.
     pub fn input(code: u32, packing: u32) -> Option<Self> {
         Some(match (code, packing) {
-            (0, _) => Format::Rgb565,
-            (4, 0) => Format::Yuyv,
+            (4, 0) => Format::VYUY,
+            (4, 1) => Format::Yuv422([1, 0, 3, 2]),
+            (4, 2) => Format::Yuv422([0, 3, 2, 1]),
+            (4, 3) => Format::Yuv422([0, 1, 2, 3]),
             (4, 6) => Format::Yuv420,
             _ => return None,
         })
     }
     pub fn output(code: u32) -> Option<Self> {
         Some(match code {
-            0 => Format::Yuyv,
+            // GUESS: in the order of input 4
+            0 => Format::VYUY,
             4 => Format::Rgb565,
             6 => Format::Yuv420,
             _ => return None,
@@ -64,9 +70,10 @@ impl Format {
         let d = &d[2 * width * y..][..2 * width];
         (0..width)
             .map(|x| {
-                if self.is_yuv() {
+                if let Format::Yuv422([y0, cb, y1, cr]) = self {
                     let pair = &d[4 * (x / 2)..];
-                    return [d[2 * x], pair[1], pair.get(3).copied().unwrap_or(128)];
+                    let at = |i: usize| pair.get(i).copied().unwrap_or(128);
+                    return [at([y0, y1][x % 2]), at(cb), at(cr)];
                 }
                 let v = u16::from_le_bytes([d[2 * x], d[2 * x + 1]]);
                 let wide = |v: u16, bits: u32| (v as u32 * 255 / ((1 << bits) - 1)) as u8;
@@ -86,9 +93,16 @@ impl Format {
                 .map(|[r, g, b]| (r >> 3) << 11 | (g >> 2) << 5 | b >> 3)
                 .flat_map(u16::to_le_bytes)
                 .collect(),
-            Format::Yuyv => p
+            Format::Yuv422(places) => p
                 .chunks(2)
-                .flat_map(|c| [c[0][0], c[0][1], c[c.len() - 1][0], c[0][2]])
+                .flat_map(|c| {
+                    let mut bytes = [0; 4];
+                    let values = [c[0][0], c[0][1], c[c.len() - 1][0], c[0][2]];
+                    for (at, v) in places.into_iter().zip(values) {
+                        bytes[at] = v;
+                    }
+                    bytes
+                })
                 .take(2 * w)
                 .collect(),
             Format::Yuv420 => {
@@ -128,14 +142,15 @@ impl Line {
     }
 }
 
-/// As in a JPEG file (JFIF). GUESS: that the hardware takes the same full range.
+/// Y in full range, and the factors 1.371, 0.336, 0.698 and 1.732: in the ranges that the scaler's output leaves (seen
+/// for ten colours); those of a JPEG file, 1.402 and 1.772, are not. It rounds down.
 fn to_rgb([y, cb, cr]: [u8; 3]) -> [u8; 3] {
     let (y, cb, cr) = (y as i32 * 1024, cb as i32 - 128, cr as i32 - 128);
-    let c = |v: i32| ((v + 512) >> 10).clamp(0, 255) as u8;
+    let c = |v: i32| (v >> 10).clamp(0, 255) as u8;
     [
-        c(y + 1436 * cr),
-        c(y - 352 * cb - 731 * cr),
-        c(y + 1815 * cb),
+        c(y + 1404 * cr),
+        c(y - 344 * cb - 715 * cr),
+        c(y + 1774 * cb),
     ]
 }
 fn to_yuv([r, g, b]: [u8; 3]) -> [u8; 3] {
@@ -155,7 +170,7 @@ mod tests {
     #[test]
     fn written_lines_read_back() {
         let colours = [[250, 20, 30], [250, 20, 30], [10, 200, 90], [10, 200, 90]];
-        for f in [Format::Rgb565, Format::Yuyv, Format::Yuv420] {
+        for f in [Format::Rgb565, Format::VYUY, Format::Yuv420] {
             let line = Line {
                 yuv: false,
                 pixels: colours.to_vec(),
