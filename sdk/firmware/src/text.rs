@@ -87,7 +87,7 @@ texts! {
     turn_off: "Switch off", "Désactiver";
     change: "Change", "Changer";
     no_day: "Choose a day first", "Choisis d'abord un jour";
-    any_key: "Any key stops it", "Une touche l'arrête";
+    any_key: "Any button stops it", "Un bouton l'arrête";
     calendar: "Calendar", "Calendrier";
     no_date: "Set the date first", "Règle d'abord la date";
     start: "Start", "Départ";
