@@ -1,4 +1,4 @@
-// The Mac's sound for sweep.py, which starts this program: one request in JSON on each line of the input, one answer on
+// The Mac's sound for sweep.py and ../letters/letters.py, which start this program: one request in JSON on each line of the input, one answer on
 // each line of the output. It ends, and with it any sound, when the input ends.
 //
 // It uses the built-in speakers and the built-in microphone, each by its name, and changes no setting of the Mac. The
@@ -90,6 +90,8 @@ final class Player {
     private let lock = NSLock()
     private var tone: (step: Double, amplitude: Double, count: Int, fade: Int)?
     private var at = 0
+    /// Samples given as they are, in slots that begin and end in silence
+    private var queue: [Float32] = [], next = 0, slot = 1
     private var running: Running?
     var rate: Double { running!.device.rate }
 
@@ -103,6 +105,21 @@ final class Player {
             at = 0
         }
     }
+    func play(_ samples: [Float32], slot: Int) throws {
+        // A little more, for the rounding
+        let most = Float32(pow(10, ceiling / 20) * 1.0001)
+        guard slot > 0, samples.allSatisfy({ abs($0) <= most }) else { throw Trouble(text: "refused: too loud") }
+        lock.withLock {
+            queue.removeFirst(next)
+            (next, self.slot) = (0, slot)
+            queue += samples
+        }
+    }
+    var left: Double { lock.withLock { Double(queue.count - next) / rate } }
+    /// Ends the queue with the slot under way.
+    func hush() {
+        lock.withLock { queue.removeLast(queue.count - min(queue.count, (next + slot - 1) / slot * slot)) }
+    }
     private func fill(_ buffers: UnsafeMutableAudioBufferListPointer) {
         lock.withLock {
             var frames = 0
@@ -111,11 +128,11 @@ final class Player {
                 let channels = Int(b.mNumberChannels)
                 frames = Int(b.mDataByteSize) / 4 / channels
                 for i in 0..<frames {
-                    let s = sample(at + i)
+                    let s = tone == nil && next + i < queue.count ? queue[next + i] : sample(at + i)
                     for c in 0..<channels { data[i * channels + c] = s }
                 }
             }
-            if tone != nil { at += frames }
+            if tone != nil { at += frames } else { next = min(next + frames, queue.count) }
         }
     }
     private func sample(_ i: Int) -> Float32 {
@@ -316,13 +333,23 @@ func answer(_ r: [String: Any]) throws -> [String: Any] {
         return ["speakers": try Device.speakers().described, "microphone": try Device.microphone().described,
             "chosen": text(chosen, kAudioObjectPropertyName), "permission": permission()]
     case "start":
-        try askForMicrophone()
-        try listener.start(Device.microphone())
+        if r["listen"] as? Bool != false {
+            try askForMicrophone()
+            try listener.start(Device.microphone())
+        }
         if r["play"] as? Bool == true { try player.start(Device.speakers()) }
         Thread.sleep(forTimeInterval: 0.5)
         return ["microphone": try Device.microphone().measured, "speakers": try Device.speakers().measured]
     case "tone":
         try player.play(hz: number("at"), level: number("level"), seconds: number("seconds"))
+        return [:]
+    case "samples":
+        guard let d = Data(base64Encoded: r["samples"] as? String ?? "") else { throw Trouble(text: "no samples") }
+        try player.play(d.withUnsafeBytes { Array($0.bindMemory(to: Float32.self)) }, slot: Int(number("slot")))
+        return [:]
+    case "left": return ["seconds": player.left]
+    case "hush":
+        player.hush()
         return [:]
     case "hear":
         return try levels(listener.hear(after: number("after"), seconds: number("seconds")), rate: listener.device.rate, hz: hz)

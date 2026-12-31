@@ -75,6 +75,9 @@ the end when the computer asks. The analysis is tested with made-up samples
 ([test_sweep.py](../../tools/sweep/test_sweep.py)). Not tried anywhere:
 the end after 60 s without a request.
 
+Prepared, not run on the camera: the app [letters](../../sdk/h92/examples/letters/main.rs) shows what
+[letters.py](../../tools/letters/letters.py) on a Mac sends by sound, 1.4 letters a second.
+
 Not known yet:
 
 - how fast data could go, at which distance, and with other sounds in the room;
