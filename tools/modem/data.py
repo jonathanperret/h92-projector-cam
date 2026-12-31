@@ -108,12 +108,12 @@ class Burst:
 def _line(at,t):
     """The clock through the times of the preambles; those that another sound has moved are left out"""
     if len(at)==1: return 1.,t[0]-at[0]
-    best=np.zeros(len(at),bool)
+    best,least=np.zeros(len(at),bool),0.
     for i in range(len(at)):
         for j in range(i):
-            m=(t[i]-t[j])/(at[i]-at[j]); good=np.abs(t-t[j]-m*(at-at[j]))<1.5e-4
-            if abs(m-1)<3e-4 and good.sum()>best.sum(): best=good
-    if best.sum()<2: raise Trouble('the preambles do not agree: another sound in the band?')
+            m=(t[i]-t[j])/(at[i]-at[j]); off=np.abs(t-t[j]-m*(at-at[j])); good=off<4e-5
+            if abs(m-1)<3e-4 and (good.sum(),-off[good].sum())>(best.sum(),-least): best,least=good,off[good].sum()
+    if best.sum()<min(3,len(at)): raise Trouble('the preambles do not agree: another sound in the band?')
     return np.polyfit(at[best],t[best],1)
 def _crc(bits): return np.unpackbits(np.frombuffer(zlib.crc32(np.packbits(bits).tobytes()).to_bytes(4,'big'),'u1')).astype(int)
 
@@ -127,7 +127,10 @@ class Ladder:
     def receive(s,x,rate,most=2e-4):
         """The preambles of all bursts give the clock; each burst must still be found by its own"""
         y,own=baseband(x,rate,s.band); c=correlate(y,template(s.c,s.band,own)); at=np.array(s.at)
-        first,_=peak(c,0,min(len(c),(at[0]+1.2)*own)); found=[]
+        # All preambles together, each limited in weight: a single one may be weaker than the next, or than another sound
+        n=int(min(1.2*own,len(c)-(at[-1]-at[0]+.01)*own)); w=np.minimum(c/np.median(c),30)
+        if n<10: raise Trouble('the recording is too short')
+        wide=np.max([w,np.roll(w,1),np.roll(w,-1)],0); first=int(np.argmax(sum(wide[(i:=int(round((a-at[0])*own))):i+n+int(at[0]*own)][:len(wide)-int((at[-1]-at[0])*own)-2] for a in at))); found=[]
         for a in at: near=first+(a-at[0])*own; w=(.004+most*(a-at[0]))*own; found.append(peak(c,max(1,near-max(w,8)),near+max(w,8)))
         t=np.array([q[0] for q in found])/own; stretch,start=_line(at,t); left=(t-start-stretch*at)*1e6; out=[]
         for b,a,q in zip(s.bursts,at,found):

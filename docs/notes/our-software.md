@@ -93,12 +93,21 @@ in a room with people and other sounds in the band. Peak and system volume toget
 - 90 % of the energy of the echoes comes within 1 ms, 99 % within 12 to 15 ms; one echo is at 11.7 ms.
 - The noise alone would allow 34 kbit/s at -57; with the distortion counted as noise, some 7 to 11.
 - The gain is not steady: at -37, with the same samples played, it went from -7 to -1 dB about a second
-  after the start in four runs, and stayed at -7 in a fifth. So something adapts to more than the
-  samples played: probably the processing of the Mac's microphone (*inferred*). Each run at -37 was
-  marked as disturbed, by another sound in the band or by this change itself.
+  after the start in four runs, and stayed at -7 in a fifth. Each run at -37 was marked as disturbed, by
+  another sound in the band or by this change itself.
+- **The distortion comes from the microphone's side** (*inferred* from this): it follows the level that
+  arrives, not the level played. At -37, the left speaker, near the microphone, gave -22 and -28 dB; the
+  right one, which arrives some 25 dB weaker, -9 to -11 dB, as -57 from both does.
 - In one ladder at -57, OFDM with DBPSK at rate 1/2 brought 1.7 kbit/s without an error, all overhead
   counted; a sound in the band spoilt the faster ones after it.
-- Below 16 kHz, nothing that the signal caused was found up to -37.
+- Goodput in runs without a mark of a disturbance, 18 to 21.5 kHz, all overhead counted: D8PSK at rate 3/4,
+  **5203 bit/s without an error at -37, -27 and -17 alike**. Another run at -37 without a mark brought only
+  2289. 16-QAM lost blocks at each level, 64-QAM all.
+- That it does not grow is the modem's doing, not the air's: in the simulation without noise, the clipping
+  of the peaks to 6 to 9 dB, and echoes longer than the guard interval, hold the SNR of these signals at 9 to
+  22 dB. So the most that the path allows is not known, and nothing above -17 has been played.
+- Below 16 kHz, nothing that the signal caused was found up to -17, in the runs that were not too loud
+  themselves.
 
 [ofdm.js](../../tools/modem/ofdm.js) has frames for a page, 18 to 21.5 kHz: DBPSK 1/2, DQPSK 1/2 and 3/4, 1316,
 2500 and 3571 bit/s for 500 bytes. *Run* in simulation only: these need 6, 11 and about 14 dB in the band.

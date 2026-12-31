@@ -135,6 +135,7 @@ def ladder(o,band):
     if below:
         z,q=r['start'],r['stretch']; a=r['below']=dsp.audible(x,rate,[(max(0,z-.1),z+data.LEAD-.05),(z+(len(s.x)/48000-.45)*q,z+(len(s.x)/48000-.02)*q)],[(z+t*q+data.CHIRP+b.guard+.03,z+(t+b.duration)*q-.03) for t,b in zip(s.at,bursts)]); a['clean']=a['worst_db']<=3
     z,q=r['start'],r['stretch']; r['disturbed']=foreign(x,rate,[(z+.1,z+data.LEAD-.05)]+[(z+(t+b.duration+.07)*q,z+(t+b.duration+data.GAP-.01)*q) for t,b in zip(s.at,bursts)],[(z+(t+data.CHIRP+b.guard)*q+.02,z+(t+b.duration)*q-.02) for t,b in zip(s.at,bursts)])
+    if (n:=sum(abs(v)>40 for v in r['timing_us'])): r['disturbed']=r['disturbed'] or f'{n} preambles are not where the others say'
     print_ladder(r,where); save(r,o,band,'ladder'); return r
 def print_ladder(r,where):
     print(f"\nLADDER, {where}\n  Peak {r['level']:g} dBFS, volume {r['volume']:g} dB; {r['band'][0]/1000:g} to {r['band'][1]/1000:g} kHz; clock {r['ppm']:+.1f} ppm; preambles off by "+', '.join(f'{v:.0f}' for v in r['timing_us'])+' us')
