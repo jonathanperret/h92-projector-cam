@@ -51,16 +51,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "embedded-alloc"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f2de9133f68db0d4627ad69db767726c99ff8585272716708227008d3f1bddd"
-dependencies = [
- "critical-section",
- "linked_list_allocator",
-]
-
-[[package]]
 name = "embedded-graphics"
 version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -167,11 +157,11 @@ name = "h92"
 version = "0.1.0"
 dependencies = [
  "critical-section",
- "embedded-alloc",
  "embedded-graphics",
  "embedded-hal 1.0.0",
  "fat",
  "gpcv2247f",
+ "linked_list_allocator",
  "usb-device",
  "usb-link",
  "usbd-serial",

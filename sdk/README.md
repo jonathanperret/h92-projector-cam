@@ -310,6 +310,9 @@ is `h92::exec`: `exec::start(Program::read(file)?, state)` starts any app.
 - The copy takes its size (the launcher: about 150 KiB) from the heap of every app that is started
   so.
 - An app that writes over the copy by mistake loses the way back: the camera restarts.
+- An app that needs that memory too calls `exec::take_homes_memory(&h.flash)`. It works if the home
+  is our firmware, started from the flash: at the app's end the copy is written anew from there,
+  which takes some 0.3 s (*estimated*). Otherwise it gives 0 and changes nothing.
 - A driver whose peripheral writes to the memory by itself, as the image sensor's does, must stop it
   in a function given to `exec::before_leaving`.
 
