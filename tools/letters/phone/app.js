@@ -2,7 +2,7 @@
 const SLOTS=[.12,.09,.06,.04,.03,.02,.015,.01,.005,.01,.005],FIRST_STREAM=9,RATES=SLOTS.map((s,i)=>1/s/(i<FIRST_STREAM?12:5)),LOWEST=18187.5,AHEAD=.15,S=K.save
 // The places after the letters: a text goes as frames of ofdm.js, in the mode of this number. None while the server does not give that file yet
 const FRAMES=typeof Ofdm==='undefined'?[]:Ofdm.MODES.map((_,i)=>i),LAST=SLOTS.length-1,modeOf=pace=>FRAMES[pace-SLOTS.length],FRAME=1000,utf8=t=>new TextEncoder().encode(t)
-const PICTURE_BYTES=4000,PART=500
+const PICTURE_BYTES=4000,PICTURE_SECONDS=6,PART=500
 const netOf=(bytes,mode)=>Math.round(8*bytes/Ofdm.duration(bytes,mode))
 const TALES=["The house martins came back on the ninth of April, two days later than last year.",
   "The cat watched all of it from the garden wall and did nothing.",
@@ -118,14 +118,15 @@ function part({bytes:b,...f}){
   const h={picture:id,have:p.parts.size,count,mode:f.name,lowest:f.lowest,net:netOf(b.length,f.mode),snr:Math.round(10*f.snr)/10,corrected:f.corrected,coded:f.coded,own}
   const e=K.heard.find(e=>e.frame?.picture===id); if(e) e.frame=h; else K.heard.push({frame:h})
   got(); tell({picture:{...h,part:number+1,ppm:Math.round(f.ppm)}})}
-/** A picture made small enough for some seconds of sound: as large and as good as PICTURE_BYTES allow. Its sides are cut to whole units of 16 pixels */
-function small(img,wide,high){
-  let parts; for(const side of [320,240,160]){
+/** A picture made small enough for some seconds of sound: as large and as good as PICTURE_BYTES, and PICTURE_SECONDS in this mode, allow. Its sides are cut to whole units of 16 pixels */
+function small(img,wide,high,mode){
+  for(const side of [320,240,160,112,80]){
     const f=Math.min(1,side/Math.max(wide,high)),across=Math.max(1,Math.round(wide*f/16)),down=Math.max(1,Math.round(high*f/16)),c=document.createElement('canvas'),g=c.getContext('2d'); c.width=16*across; c.height=16*down
     const z=Math.max(c.width/wide,c.height/high); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.imageSmoothingQuality='high'; g.drawImage(img,(c.width-wide*z)/2,(c.height-high*z)/2,wide*z,high*z)
     const units=transformed(g.getImageData(0,0,c.width,c.height).data,across,down)
-    for(const quality of side>160?[80,70,60,50,40,32,25]:[60,40,25,15,8]){parts=pictureParts(units,across,down,quality,PART); if(parts.reduce((a,p)=>a+p.length,0)<=PICTURE_BYTES) return parts}}
-  return parts}
+    for(const quality of side>160?[80,70,60,50,40,32,25]:[60,40,25,15,8]){
+      const parts=pictureParts(units,across,down,quality,PART); if(parts.reduce((a,p)=>a+p.length,0)<=PICTURE_BYTES&&parts.reduce((a,p)=>a+Ofdm.duration(p.length,mode),0)<=PICTURE_SECONDS) return parts}}
+  throw new Error('no size is small enough')}
 /** A landscape with somebody in it, another one each time */
 function scene(){
   const c=document.createElement('canvas'),g=c.getContext('2d'),R=(a,b)=>a+Math.random()*(b-a),one=a=>a[Math.floor(Math.random()*a.length)]; c.width=320; c.height=240
@@ -194,6 +195,7 @@ K.stop.push(()=>{K.finding=false})
 function show(){
   for(const k of ['text','volume','lowest','pace']) if($(k).value!==String(S[k])) $(k).value=S[k]
   const k=hz=>(hz/1000).toFixed(1),low=+S.lowest,slot=SLOTS[S.pace],mode=modeOf(S.pace),wide=mode!==undefined&&Ofdm.MODES[mode].wide
+  $('picture').disabled=$('choose').disabled=mode===undefined; $('picture').textContent=mode===undefined?'Too slow for a picture':'Send random picture'
   $('volumeIs').value=S.volume+' dB'; $('lowestIs').value=mode!==undefined?bandOf(low,mode):`${k(low)} to ${k(low+15*STEP)} kHz`; $('paceIs').value=mode!==undefined?`${Ofdm.MODES[mode].name}${wide?'':' frames'}, up to ${netOf(FRAME,mode)} bit/s`:`${Math.round(1000*slot)} ms${S.pace>=FIRST_STREAM?' stream':''}, ${RATES[S.pace].toFixed(1)} letters a second`
   $('hint').textContent='Silent mode off, and the volume of the device itself at its maximum.'+(mode!==undefined?' The camera does not follow frames.':slot<.03?' The camera does not follow this speed: phones and browsers with this page do.':'')+(wide?' This speed is a loud hiss, whatever the frequency above.':low<15000?' You will hear these tones.':''); $('hint').className=wide||low<15000?'warn':''}
 function sent(){
@@ -229,7 +231,8 @@ $('file').onchange=async()=>{const file=$('file').files[0]; if(!file) return
   const img=new Image(),url=URL.createObjectURL(file); img.src=url
   try{await img.decode(); await picture(img,img.naturalWidth,img.naturalHeight)}catch(e){tell({error:String(e)}); $('sent').textContent='This picture could not be read.'}finally{URL.revokeObjectURL(url)}}
 async function picture(img,wide,high){
-  try{await audio(); const parts=small(img,wide,high),mode=modeOf(S.pace)??1      // letters cannot carry a picture: at their speeds it goes as DQPSK 1/2
+  const mode=modeOf(S.pace); if(mode===undefined) return      // as letters it would take minutes
+  try{await audio(); const parts=small(img,wide,high,mode)
     parts.forEach((frame,i)=>K.queue.push({frame,label:`[picture ${i+1}/${parts.length}] `,mode,lowest:+S.lowest}))
     tell({sentPicture:parts.reduce((a,p)=>a+p.length,0),quality:parts[0][8],frames:parts.length,mode:Ofdm.MODES[mode].name,volume:+S.volume,lowest:+S.lowest}); step()
   }catch(e){tell({error:String(e)}); $('sent').textContent='The picture could not be sent.'}}

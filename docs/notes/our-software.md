@@ -220,7 +220,8 @@ WebKit), whose microphone was given the page's own output. From 18:34 to 18:37 5
 DBPSK 1/2 (3 of 3, 11 to 18 dB) and DQPSK 1/2 (1 of 1, 17 dB, 192 of 8076 bits corrected), and lines of
 DQPSK 1/2 from 3.0, 6.0, 8.3, 9.0 and 12.8 kHz too, at 13 to 21 dB.
 
-**Pictures** ([picture.js](../../tools/letters/phone/picture.js)): at most 320 x 240 and some 4000 bytes, in
+**Pictures** ([picture.js](../../tools/letters/phone/picture.js)): at most 320 x 240, 4000 bytes and 6 s
+of sound in the mode of the Speed slider, and none at the speeds of the letters; in
 frames of up to 500 bytes. Each holds a run of 16 x 16 pixel units of a baseline JPEG and where it belongs,
 so a lost frame leaves its place blank; the tables, the same for each, are not sent. *Seen* on
 31 December 2026, with an earlier format, DQPSK 1/2 from 14.4 kHz: 4 of 8 parts arrived, at 11 to 14 dB; the
