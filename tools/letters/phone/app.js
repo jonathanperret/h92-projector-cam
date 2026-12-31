@@ -1,6 +1,7 @@
 // The page itself. Runs again, in the same page, each time this file or decoder.js changes (shell.html)
 const SLOTS=[.12,.09,.06,.04,.03,.02,.015,.01,.005,.01,.005],FIRST_STREAM=9,RATES=SLOTS.map((s,i)=>1/s/(i<FIRST_STREAM?12:5)),LOWEST=18187.5,AHEAD=.15,S=K.save
-const set={text:'',volume:-50,lowest:LOWEST,pace:2}; for(const k in set) S[k]??=set[k]
+const set={text:'',volume:0,lowest:LOWEST,pace:2}; for(const k in set) S[k]??=set[k]
+if(!K.full){K.full=true; S.volume=0}      // pages that were open when the slider ended at -10
 const LINES=['THE CAT IS ON THE KEYBOARD','DOLPHINS DO THIS ALL DAY','CAN YOU HEAR ME NOW?','THIS LINE TRAVELS BY AIR','BATS WOULD LOVE THIS','TEA IS READY, COME DOWN',
   'NO CABLE, NO WI-FI, NO PROBLEM','THE MOON IS 384400 KM AWAY','ONE SMALL BEEP FOR A PHONE','WHO ATE THE LAST COOKIE?','MEET ME AT 7:30 BY THE CLOCK','IT WORKS ON MY MACHINE',
   'KEEP CALM AND WHISTLE','2 + 2 = 4, MOST DAYS','THE DOG HEARD THAT ONE','PACK MY BOX WITH FIVE JUGS','LE CHAT DORT SUR LE CLAVIER','UN ANGE PASSE, SANS BRUIT','QUI A MANGE LE FROMAGE ?',
@@ -30,7 +31,8 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:.3rem 0} p{color:
 <button class="main">Send</button><button type="button" id="stop">Stop</button></form>
 <button id="random" style="margin-top:.5rem;width:100%">Send a random line</button>
 <div id="sent" class="letters"></div>
-<label for="volume">Volume <output id="volumeIs"></output></label><input type="range" id="volume" min="-80" max="-10">
+<label for="volume">Volume <output id="volumeIs"></output></label><input type="range" id="volume" min="-80" max="0">
+<button id="find" style="width:100%">Find the loudest clean volume</button><p id="found" style="height:2.9em;overflow:hidden"></p>
 <label for="lowest">Frequency <output id="lowestIs"></output></label><input type="range" id="lowest" min="3187.5" max="18187.5" step="750">
 <label for="pace">Speed <output id="paceIs"></output></label><input type="range" id="pace" min="0" max="10">
 <p id="hint" style="min-height:4.4em"></p>`
@@ -75,16 +77,32 @@ function flow(){
   const rows=water?.rows.splice(0); if(!rows?.length) return
   const n=Math.min(rows.length,400); paint.drawImage(fall,0,0,960,400-n,0,n,960,400-n)
   rows.slice(-n).forEach((row,i)=>row.forEach((e,t)=>{paint.fillStyle=SHADES[Math.max(0,Math.min(40,Math.round(10*Math.log10(e+1e-9))-7))]; paint.fillRect(t*10,n-1-i,10,1)}))}
+/** Plays the letters' fastest tones, without a mark, so that nobody takes them for letters, in steps from -30 dB up to full scale, and stops at the
+ *  first that adds something below 16 kHz: distortion and clicks, which people hear */
+async function find(){
+  if(!K.mic||K.finding) return void($('found').textContent=K.finding?'':'Turn the microphone on first.')
+  if(K.playing.length+K.queue.length) return void($('found').textContent='After the letters have been sent.')
+  K.finding=true; const ac=K.ac,wait=ms=>new Promise(r=>setTimeout(r,ms)),tried=[]; let rows=[],node; const hear=water; hear.onrow=e=>rows.push(e)
+  const say=t=>$('found').textContent=t, d=[]; for(let i=0;i<28;i++) d.push(...streamed('HELLOWORLD123?'[i%14],11+5*i,LOWEST,ac.sampleRate,.005)); const buffer=ac.createBuffer(1,d.length,ac.sampleRate); buffer.getChannelData(0).set(d)
+  try{
+    say('Listening to the room.'); rows=[]; await wait(700); const room=measured(rows)
+    for(let level=-30;level<=0;level+=3){say(`Trying ${level} dB.`); const g=ac.createGain(); g.gain.value=10**(level/20); g.connect(ac.destination); node=ac.createBufferSource(); node.buffer=buffer; node.connect(g); node.start()
+      await wait(320); rows=[]; await wait(330); tried.push({level,...measured(rows)}); await wait(300); if(tried.at(-1).below-room.below>=3) break}
+    const best=cleanest(room,tried),last=tried.at(-1); tell({found:best,room,tried:tried.map(t=>[t.level,Math.round(10*(t.tones-room.tones))/10,Math.round(10*(t.below-room.below))/10])})
+    if(best===null) say(last.below-room.below>=3?'Already the quietest step adds sound below 16 kHz. Is the room quiet?':'The microphone does not hear the tones. Turn the volume of the device up.')
+    else{S.volume=best; show(); if(K.gain) K.gain.gain.value=level(); say(best===0?'Clean up to full scale: 0 dB.':`Clean up to ${best} dB. Above, it adds sound below 16 kHz.`)}
+  }catch(e){say(String(e))} finally{K.finding=false; hear.onrow=null; try{node?.stop()}catch{}}}
+K.stop.push(()=>{K.finding=false})
 function show(){
   for(const k of ['text','volume','lowest','pace']) if($(k).value!==String(S[k])) $(k).value=S[k]
   const k=hz=>(hz/1000).toFixed(1),low=+S.lowest,slot=SLOTS[S.pace]
   $('volumeIs').value=S.volume+' dB'; $('lowestIs').value=`${k(low)} to ${k(low+15*STEP)} kHz`; $('paceIs').value=RATES[S.pace].toFixed(1)+' letters a second'
-  $('hint').textContent='Silent mode off, volume of the phone up.'+(slot<.03?' The camera does not follow this speed: phones and browsers with this page do.':'')+(low<15000?' You will hear these tones.':''); $('hint').className=low<15000?'warn':''}
+  $('hint').textContent='Silent mode off, and the volume of the device itself at its maximum.'+(slot<.03?' The camera does not follow this speed: phones and browsers with this page do.':'')+(low<15000?' You will hear these tones.':''); $('hint').className=low<15000?'warn':''}
 function sent(){
   const now=K.ac?.currentTime??0; K.playing=K.playing.filter(p=>p.end>now); const nl=t=>t.replaceAll('\n','↵')
   $('sent').replaceChildren(span(nl(K.playing[0]?.c??''),'now'),span(nl(K.playing.slice(1).map(p=>p.c).join('')+K.queue.join('')),'next')); $('stop').disabled=!(K.playing.length+K.queue.length)}
 function step(){
-  while(K.queue.length&&K.ac?.state==='running'&&K.until<K.ac.currentTime+AHEAD){
+  while(K.queue.length&&!K.finding&&K.ac?.state==='running'&&K.until<K.ac.currentTime+AHEAD){
     const c=K.queue.shift(); let d
     // A line that has begun as a stream goes on as it began
     if(K.stream||+S.pace>=FIRST_STREAM){const l=K.stream??={number:0,lowest:+S.lowest,slot:SLOTS[S.pace]}; d=streamed(c,l.number,l.lowest,K.ac.sampleRate,l.slot); l.number+=l.number?5:11; if(c==='\n') K.stream=null}
@@ -94,6 +112,7 @@ function step(){
   sent()}
 const readable=t=>[...t.replaceAll('’',"'").normalize('NFKD').replace(/\p{M}/gu,'').toUpperCase()].map(c=>LETTERS.includes(c)?c:'?').join('')
 $('mic').onclick=async()=>{try{if(K.mic&&K.ac.state!=='running') await K.ac.resume(); else if(K.mic&&K.mic.getAudioTracks()[0].readyState==='live') deaf(); else{deaf(); await listen()}}catch(e){deaf(); tell({error:String(e)}); $('state').textContent=String(e); return} state()}
+$('find').onclick=find
 $('clear').onclick=()=>{K.heard=[]; got()}
 async function send(t){try{await audio()}catch(x){tell({error:String(x)})}
   K.queue.push(...readable(t)+'\n'); tell({sent:t.length+1,volume:+S.volume,lowest:+S.lowest,slot:SLOTS[S.pace],stream:+S.pace>=FIRST_STREAM}); step()}

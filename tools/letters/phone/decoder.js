@@ -76,9 +76,16 @@ class Waterfall{
     while(at<samples.length){const k=Math.min(this.hop-this.fresh,samples.length-at); this.last.copyWithin(0,k); this.last.set(samples.subarray(at,at+k),this.n-k); at+=k; this.fresh+=k
       if(this.fresh===this.hop){this.fresh=0; this.row()}}}
   row(){const e=new Float64Array(this.T),c=++this.count
-    this.wave.forEach((w,t)=>{let re=0,im=0; for(let i=0;i<this.n;i++){re+=this.last[i]*w[2*i]; im+=this.last[i]*w[2*i+1]} e[t]=re*re+im*im})
+    this.wave.forEach((w,t)=>{let re=0,im=0; for(let i=0;i<this.n;i++){re+=this.last[i]*w[2*i]; im+=this.last[i]*w[2*i+1]} e[t]=re*re+im*im}); this.onrow?.(e.slice())
     if(c<=50) return
     if(c<=150){e.forEach((x,t)=>this.noise[t]+=x/100+1e-14); return}
     e.forEach((x,t)=>{this.noise[t]=Math.max(1e-14,this.noise[t]*(x>this.noise[t]?1.003:.997)); e[t]=x/this.noise[t]}); if(this.rows.length<400) this.rows.push(e)}
 }
-if(typeof module!=='undefined') module.exports={LETTERS,Decoder,Waterfall,samples,streamed}
+/** What rows of the waterfall tell of a sound that was played: the energy of the letters' tones, and of all below 16 kHz, the medians, in dB */
+function measured(rows){const mid=a=>10*Math.log10(a.sort((x,y)=>x-y)[a.length>>1]+1e-14),sum=(e,a,b)=>e.subarray(a,b).reduce((x,y)=>x+y,0)
+  return {tones:mid(rows.map(e=>sum(e,80,96))),below:mid(rows.map(e=>sum(e,0,69)))}}
+/** The loudest of the levels tried that brings less than 3 dB to what the room has below 16 kHz; null if the microphone hears no tones */
+function cleanest(room,tried){let best=null
+  for(const t of tried){if(t.below-room.below>=3) break; if(t.tones-room.tones>10) best=t.level}
+  return best}
+if(typeof module!=='undefined') module.exports={LETTERS,Decoder,Waterfall,samples,streamed,measured,cleanest}
