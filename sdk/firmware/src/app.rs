@@ -1,5 +1,6 @@
 //! The firmware itself: which screen is open, and what holds on all of them: the bar at the top, the projector's and the
-//! power key, the battery, the charger, the time-outs.
+//! power key, the battery, the charger, the time-outs, the alarm clock.
+use crate::alarm::{self, Alarm, Watch};
 use crate::art::{self, Picture};
 use crate::battery::{Battery, Level};
 use crate::board::{Board, Cable};
@@ -9,6 +10,7 @@ use crate::input::{Input, Inputs};
 use crate::screens::apps::Apps;
 use crate::screens::home::Home;
 use crate::screens::notice::draw_farewell;
+use crate::screens::tools::alarm::Ring;
 use crate::screens::{Action, Context, Screen, View, BAR, BLACK, GREEN, GREY, NIGHT, RED, WHITE, YELLOW};
 use crate::settings::{Item, Settings};
 use crate::store;
@@ -20,6 +22,8 @@ use h92::Micros;
 /// How often the slot of the card is looked at
 const LOOK: Micros = Micros::from_secs(1);
 const SAY_FOR: Micros = Micros::from_secs(2);
+/// If the alarm has switched the camera on, it rings before this has passed
+const RINGS_WITHIN: Micros = Micros::from_secs(alarm::EARLY + 5);
 /// The sound of a key: hertz, milliseconds
 const CLICK: (u32, u32) = (1200, 15);
 
@@ -54,21 +58,39 @@ pub struct App {
     words: Option<(&'static str, Micros)>,
     minute: Option<u8>,
     draw: bool,
+    alarm: Watch,
+    /// The clock and the choice when the alarm was last looked at
+    alarm_seen: Option<(Option<DateTime>, Alarm)>,
+    /// Switched on by the alarm, with no key since: goes off again if it does not ring after this
+    woken: Option<Micros>,
 }
 
 impl App {
     pub fn new(board: &mut dyn Board) -> App {
-        board.set_projector(false);
         let settings = store::load(board.flash());
+        let mut app = App::with(settings, board);
+        if let Some(last) = board.returned() {
+            app.screens.push(Box::new(Apps::new(Apps::LOOK, last as usize)));
+        }
+        app
+    }
+    /// For a camera that was off: [`Watch::wakes`] says that the alarm is to ring, now or in a few seconds. Dark until then.
+    pub fn woken(settings: Settings, board: &mut dyn Board) -> App {
+        board.set_light(false);
+        App {
+            dark: true,
+            woken: Some(board.now() + RINGS_WITHIN),
+            ..App::with(settings, board)
+        }
+    }
+    fn with(settings: Settings, board: &mut dyn Board) -> App {
+        board.set_projector(false);
         board.set_volume(settings.get(Item::Volume));
         let cable = board.cable();
-        let mut screens: Vec<Box<dyn Screen>> = vec![Box::new(Home::default())];
-        if let Some(app) = board.returned() {
-            screens.push(Box::new(Apps::new(Apps::LOOK, app as usize)));
-        }
+        let screens: Vec<Box<dyn Screen>> = vec![Box::new(Home::default())];
         App {
             settings,
-            saved: settings,
+            saved: store::load(board.flash()),
             no_card: !board.files().present(),
             card: 0,
             looked: board.now(),
@@ -84,7 +106,13 @@ impl App {
             words: None,
             minute: None,
             draw: true,
+            alarm: Watch::new(settings.alarm, board.date(), board.armed()),
+            alarm_seen: None,
+            woken: None,
         }
+    }
+    pub fn settings(&self) -> &Settings {
+        &self.settings
     }
 
     /// One turn: at most one key, and a picture if something has changed. Call it again and again.
@@ -103,6 +131,10 @@ impl App {
         }
         if self.level == Level::Empty && self.cable == Cable::None {
             return self.switch_off(board, true);
+        }
+        self.watch_alarm(board, now);
+        if self.woken.is_some_and(|until| now >= until) && self.screens.len() == 1 {
+            return self.switch_off(board, false);
         }
         let quiet = now - self.active;
         let state = idle::Now {
@@ -130,6 +162,7 @@ impl App {
     fn key(&mut self, input: Input, board: &mut dyn Board) -> State {
         let now = board.now();
         self.active = now;
+        self.woken = None;
         if self.dark {
             self.dark = false;
             self.woke = true;
@@ -255,6 +288,40 @@ impl App {
         }
     }
 
+    /// Rings when it is time, and keeps the next time armed, so that the camera also rings if it goes off by any way.
+    fn watch_alarm(&mut self, board: &mut dyn Board, now: Micros) {
+        let (date, alarm) = (board.date(), self.settings.alarm);
+        if self.alarm_seen == Some((date, alarm)) {
+            return;
+        }
+        let first = self.alarm_seen.replace((date, alarm)).is_none();
+        let before = self.alarm.next();
+        if let Some(date) = date {
+            let held = self.screens.last().is_some_and(|s| s.holds_alarm());
+            if self.alarm.is_due(alarm, date) && !held {
+                self.alarm.pass(date);
+                self.ring(board, now);
+            }
+        }
+        if first || self.alarm.next() != before {
+            self.arm(board, date);
+        }
+    }
+    /// Without a date what is armed stays.
+    fn arm(&self, board: &mut dyn Board, date: Option<DateTime>) {
+        if date.is_some() || !self.settings.alarm.is_on() {
+            board.arm(self.alarm.next());
+        }
+    }
+    fn ring(&mut self, board: &mut dyn Board, now: Micros) {
+        if let Some(screen) = self.screens.last_mut() {
+            screen.covered(board);
+        }
+        self.screens.push(Box::new(Ring::new(&self.settings, now)));
+        self.active = now;
+        self.draw = true;
+    }
+
     fn watch_card(&mut self, board: &mut dyn Board) {
         let no_card = !board.files().present();
         if no_card == self.no_card {
@@ -329,6 +396,11 @@ impl App {
         }
         if self.no_card {
             c.picture(Picture::NoCard, PictureSize::Small, x, middle, GREY);
+            x -= 24;
+        }
+        // Elsewhere there is a title in the middle
+        if self.settings.alarm.is_on() && self.screens.len() == 1 {
+            c.picture(Picture::Clock, PictureSize::Small, x, middle, YELLOW);
         }
     }
     fn draw_battery(&self, c: &mut Canvas, a: Area) {
@@ -380,6 +452,13 @@ impl App {
         draw_farewell(&mut c, self.settings.texts(), empty);
         board.show();
         self.save(board);
+        // Again, as the power unit may have its flag of a former time. One that was held back is over
+        let date = board.date();
+        if let Some(date) = date {
+            self.alarm.is_due(self.settings.alarm, date);
+            self.alarm.pass(date);
+        }
+        self.arm(board, date);
         // Lit again if it was dark: the picture says why the camera goes
         board.set_light(true);
         State::Off

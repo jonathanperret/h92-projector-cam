@@ -1,5 +1,6 @@
 //! The card as a disk of the computer.
 use super::*;
+use crate::alarm::Watch;
 use crate::art;
 use crate::draw::{Area, PictureSize, W};
 use h92::keys::Key;
@@ -53,8 +54,11 @@ impl Screen for Computer {
                 };
                 Action::Draw
             }
-            State::About(_) if cx.board.lend_card() => Action::Back,
             State::About(_) => {
+                let alarm = Watch::new(cx.settings.alarm, cx.date, cx.board.armed());
+                if cx.board.lend_card(alarm, tools::alarm::volume(cx.settings)) {
+                    return Action::Back;
+                }
                 self.state = State::Refused;
                 Action::Draw
             }

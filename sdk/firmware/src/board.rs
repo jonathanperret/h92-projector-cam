@@ -8,6 +8,7 @@ use h92::program::Icon;
 use h92::screen::Frame;
 use h92::Micros;
 
+use crate::alarm::Watch;
 use crate::photo::{Effect, Size};
 use versions::Flash;
 
@@ -43,12 +44,16 @@ pub trait Board {
     fn date(&mut self) -> Option<DateTime>;
     /// Whether the clock has taken it
     fn set_date(&mut self, date: DateTime) -> bool;
+    /// Arms the alarm that switches the camera on, in the place of the one before, or none. It stays over a power-off.
+    fn arm(&mut self, at: Option<DateTime>);
+    /// What is armed, over or not
+    fn armed(&mut self) -> Option<DateTime>;
     /// Starts the rescue program that the flash holds, or if it is damaged the USB mode of the chip's BootROM: with either a computer can
     /// repair the flash. Does not return.
     fn repair(&mut self);
     /// Shows the card to a computer as a disk, until the computer ejects it or a key is pressed: returns only then. False
-    /// if USB cannot do it now.
-    fn lend_card(&mut self) -> bool;
+    /// if USB cannot do it now. The alarm clock rings meanwhile, at this volume, and leaves the disk to the computer.
+    fn lend_card(&mut self, alarm: Watch, volume: u8) -> bool;
 }
 
 /// What is in the USB socket.

@@ -248,4 +248,8 @@ impl Screen for Video {
     fn keeps_awake(&self) -> bool {
         matches!(self.now, Now::Filming { .. })
     }
+    /// It would be heard in the film
+    fn holds_alarm(&self) -> bool {
+        self.keeps_awake()
+    }
 }

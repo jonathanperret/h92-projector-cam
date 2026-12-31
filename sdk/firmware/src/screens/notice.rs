@@ -1,35 +1,7 @@
-//! Screens that only say something.
+//! The last picture before the camera goes off.
 use super::*;
 use crate::art;
 use crate::draw::{Area, PictureSize, W};
-use h92::keys::Key;
-
-/// A part of the firmware that does not exist yet.
-pub struct Notice {
-    look: Look,
-    title: fn(&Texts) -> &'static str,
-}
-impl Notice {
-    pub fn being_made(look: Look, title: fn(&Texts) -> &'static str) -> Box<dyn Screen> {
-        Box::new(Notice { look, title })
-    }
-}
-impl Screen for Notice {
-    fn draw(&self, c: &mut Canvas, v: &View) {
-        let t = v.texts();
-        c.round(Area::new(W / 2 - 42, 42, 84, 84), 22, self.look.colour);
-        c.picture(self.look.picture, PictureSize::Large, W / 2, 84, BLACK);
-        c.centred(&art::BIG, W / 2, 156, (self.title)(t), self.look.colour);
-        c.picture(Picture::Cone, PictureSize::Middle, W / 2, 190, ORANGE);
-        c.centred(&art::TEXT, W / 2, 218, t.being_made, WHITE);
-    }
-    fn input(&mut self, input: Input, _: &mut Context) -> Action {
-        match input {
-            Input::Press(Key::Ok | Key::Left) => Action::Back,
-            _ => Action::None,
-        }
-    }
-}
 
 /// A battery of five cells in the middle of the screen.
 fn big_battery(c: &mut Canvas, filled: i32, colour: Colour) {

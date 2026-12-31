@@ -186,6 +186,7 @@ struct Fake {
     started: Option<(String, u32)>,
     returned: Option<u32>,
     date: Option<DateTime>,
+    armed: Option<DateTime>,
     lent: u32,
     repaired: u32,
     chip: Chip,
@@ -255,7 +256,13 @@ impl Board for Fake {
     fn repair(&mut self) {
         self.repaired += 1;
     }
-    fn lend_card(&mut self) -> bool {
+    fn arm(&mut self, at: Option<DateTime>) {
+        self.armed = at;
+    }
+    fn armed(&mut self) -> Option<DateTime> {
+        self.armed
+    }
+    fn lend_card(&mut self, _: Watch, _: u8) -> bool {
         self.lent += 1;
         self.lent == 1
     }
@@ -290,6 +297,7 @@ impl Recorder for Fake {
 struct Test {
     app: App,
     b: Fake,
+    ticks: bool,
 }
 impl Test {
     fn with(cable: Cable, card: bool, files: BTreeMap<String, Vec<u8>>) -> Test {
@@ -318,12 +326,13 @@ impl Test {
             started: None,
             returned: None,
             date: None,
+            armed: None,
             lent: 0,
             repaired: 0,
             chip: Chip::blank(),
         };
         let app = App::new(&mut b);
-        Test { app, b }
+        Test { app, b, ticks: false }
     }
     /// With our own firmware in the flash
     fn ours(files: BTreeMap<String, Vec<u8>>) -> Test {
@@ -340,6 +349,10 @@ impl Test {
     fn run(&mut self, ms: u64) -> State {
         for _ in 0..ms / 10 {
             self.b.now = self.b.now + Micros::from_millis(10);
+            // Its clock stands still, but for the tests of the alarm
+            if self.ticks && self.b.now.as_millis() % 1000 == 0 {
+                self.b.date = self.b.date.map(|d| DateTime::from_seconds(d.seconds() + 1));
+            }
             self.b.loud.waiting = self.b.loud.waiting.saturating_sub(self.b.loud.rate as usize / 100);
             if self.app.step(&mut self.b) == State::Off {
                 return State::Off;
@@ -1325,4 +1338,136 @@ fn a_cable_with_the_check_mark_held() {
     t.b.cable = Cable::None;
     t.run(300);
     assert_eq!(t.b.repaired, 0);
+}
+
+/// On a Friday, 1 January 2027, with an alarm that is on, the camera in the home menu
+fn with_alarm(alarm: &str, (hour, minute, second): (u8, u8, u8)) -> Test {
+    let mut t = Test::ours(BTreeMap::new());
+    t.b.date = DateTime::new(2027, 1, 1, hour, minute, second);
+    t.app.settings.alarm = Alarm::from_text(alarm).unwrap();
+    t.app.settings.set(Item::Volume, 0);
+    t.ticks = true;
+    t
+}
+fn seven(day: u8) -> Option<DateTime> {
+    DateTime::new(2027, 1, day, 7, 0, 0)
+}
+const DAILY: &str = "on 07:00 1234567";
+
+#[test]
+fn setting_the_alarm() {
+    let mut t = with_alarm("off 07:00 6", (12, 0, 0));
+    // Tools, Alarm clock: an hour later, two minutes earlier, and on
+    t.press(&[Left, Left, Left, Key::Ok, Right, Right, Right, Key::Ok]);
+    t.press(&[Projector, Right, Key::Shutter, Key::Shutter]);
+    assert_eq!(t.b.armed, None);
+    t.press(&[Key::Ok]);
+    assert_eq!(t.b.armed, DateTime::new(2027, 1, 2, 8, 58, 0));
+    // Saturday goes, the only day: off
+    t.press(&[Left, Left, Left, Key::Ok]);
+    assert_eq!((t.b.armed, t.app.settings.alarm.is_on()), (None, false));
+    t.press(&[Right, Right, Key::Ok]);
+    assert_eq!(says(&t), Some(t.app.settings.texts().no_day));
+    // Sunday, then on
+    t.press(&[Left, Key::Ok, Right, Right, Key::Ok]);
+    assert_eq!(t.b.armed, DateTime::new(2027, 1, 3, 8, 58, 0));
+    assert_eq!(t.b.chip.operations, 0);
+    t.press(&[Power, Power]);
+    assert_eq!(store::load(&t.b.chip).alarm.to_text(), "on 08:58 7");
+}
+#[test]
+fn the_alarm_rings_in_the_dark_until_a_key() {
+    let mut t = with_alarm(DAILY, (6, 55, 30));
+    assert_eq!(t.run(269_000), State::Running);
+    assert!(!t.b.light && t.b.tones.is_empty() && t.b.armed == seven(1));
+    t.run(3000);
+    assert!(t.b.light && t.b.tones.len() > 4 && t.b.volume == 5);
+    assert_eq!((t.depth(), t.b.armed), (2, seven(2)));
+    t.b.tones.clear();
+    t.press(&[Key::Ok]);
+    // The key ends it and does nothing else; the volume is the one chosen
+    assert_eq!((t.depth(), t.b.volume), (1, 0));
+    t.b.tones.clear();
+    assert_eq!(t.run(290_000), State::Running);
+    assert!(t.b.tones.is_empty());
+    assert_eq!(t.run(20_000), State::Off);
+    assert_eq!(t.b.armed, seven(2));
+}
+#[test]
+fn the_alarm_ends_by_itself() {
+    let mut t = with_alarm(DAILY, (6, 59, 58));
+    t.run(290_000);
+    assert_eq!((t.depth(), t.b.light), (2, true));
+    t.run(15_000);
+    assert_eq!((t.depth(), t.b.volume), (1, 0));
+    // It has kept the camera on, which was not switched on by it
+    assert_eq!(t.run(280_000), State::Running);
+}
+#[test]
+fn the_alarm_waits_for_the_end_of_a_video() {
+    let film = |minutes: u64| {
+        let mut t = with_alarm(DAILY, (6, 59, 50));
+        t.press(&[Right, Key::Ok]);
+        t.run(100);
+        t.press(&PHOTO);
+        t.b.tones.clear();
+        t.run(minutes * 60_000);
+        assert!(t.b.film.is_some() && t.b.tones.is_empty() && t.depth() == 2);
+        t.press(&[Key::Ok]);
+        t.run(3000);
+        (t.depth(), t.b.armed)
+    };
+    assert_eq!(film(4), (3, seven(2)));
+    assert_eq!(film(6), (2, seven(2)));
+}
+#[test]
+fn music_pauses_for_the_alarm() {
+    let mut t = music();
+    t.press(&[Key::Ok]);
+    t.run(1000);
+    assert!(t.b.loud.rate > 0);
+    let depth = t.depth();
+    t.ticks = true;
+    t.app.settings.alarm = Alarm::from_text(DAILY).unwrap();
+    t.b.date = DateTime::new(2027, 1, 1, 6, 59, 58);
+    t.run(4000);
+    assert_eq!((t.b.loud.rate, t.depth()), (0, depth + 1));
+    t.press(&[Key::Ok, Key::Ok]);
+    t.run(100);
+    assert!(t.b.loud.rate > 0 && t.depth() == depth);
+}
+/// Switched on by the alarm, or kept on by a cable
+#[test]
+fn woken_by_the_alarm() {
+    let woken = |second| {
+        let mut t = with_alarm(DAILY, (6, 59, second));
+        t.b.armed = seven(1);
+        let settings = *t.app.settings();
+        t.app = App::woken(settings, &mut t.b);
+        t
+    };
+    let mut t = woken(56);
+    t.run(3000);
+    assert!(!t.b.light && t.b.tones.is_empty());
+    t.run(3000);
+    assert!(t.b.light && t.b.tones.len() > 4 && t.b.armed == seven(2));
+    assert_eq!(t.run(290_000), State::Running);
+    assert_eq!(t.run(10_000), State::Off);
+    // After a key it stays on as usual
+    let mut t = woken(59);
+    t.run(3000);
+    t.press(&[Left]);
+    assert_eq!((t.depth(), t.run(200_000)), (1, State::Running));
+}
+/// An app has run at the time of the alarm; or it has rung before the app began.
+#[test]
+fn back_from_an_app() {
+    for (armed, depth) in [(seven(1), 3), (seven(2), 2)] {
+        let mut t = with_alarm(DAILY, (7, 2, 0));
+        store::save(&mut t.b.chip, &t.app.settings).unwrap();
+        (t.b.armed, t.b.returned) = (armed, Some(0));
+        t.app = App::new(&mut t.b);
+        t.run(100);
+        assert_eq!((t.depth(), t.b.armed), (depth, seven(2)));
+    }
 }

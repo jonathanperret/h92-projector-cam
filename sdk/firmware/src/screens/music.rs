@@ -383,6 +383,12 @@ impl Screen for Player {
     fn leave(&mut self, board: &mut dyn Board) {
         board.speaker().close();
     }
+    fn covered(&mut self, board: &mut dyn Board) {
+        if let Now::Plays = self.now {
+            self.silence(board);
+            self.now = Now::Paused;
+        }
+    }
     fn keeps_on(&self) -> bool {
         !matches!(self.now, Now::Paused)
     }

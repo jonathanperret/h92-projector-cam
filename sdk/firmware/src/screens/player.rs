@@ -195,6 +195,12 @@ impl Screen for Player {
     fn leave(&mut self, board: &mut dyn Board) {
         board.speaker().close();
     }
+    fn covered(&mut self, board: &mut dyn Board) {
+        if let Now::Plays = self.now {
+            board.speaker().close();
+            self.now = Now::Paused;
+        }
+    }
     fn hides_bar(&self) -> bool {
         !self.info
     }

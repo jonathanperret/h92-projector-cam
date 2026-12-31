@@ -1,5 +1,6 @@
-//! What the user chooses, and the text that keeps it, a line `name=value` for each choice: [`crate::store`]. A version of the
-//! firmware passes over the names and values that it does not know.
+//! What the user chooses, and the text that keeps it, a line `name=value` for each choice, and one for the alarm clock:
+//! [`crate::store`]. A version of the firmware passes over the names and values that it does not know.
+use crate::alarm::Alarm;
 use crate::text::Texts;
 use alloc::format;
 use alloc::string::{String, ToString};
@@ -95,22 +96,30 @@ impl Item {
     }
 }
 
-/// For each item the place of its value in the list.
+const ALARM: &str = "alarm";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Settings([u8; Item::ALL.len()]);
+pub struct Settings {
+    /// For each item the place of its value in the list
+    values: [u8; Item::ALL.len()],
+    pub alarm: Alarm,
+}
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings(core::array::from_fn(|i| CHOICES[i].default))
+        Settings {
+            values: core::array::from_fn(|i| CHOICES[i].default),
+            alarm: Alarm::default(),
+        }
     }
 }
 
 impl Settings {
     pub fn get(&self, item: Item) -> u8 {
-        self.0[item as usize]
+        self.values[item as usize]
     }
     pub fn set(&mut self, item: Item, value: u8) {
-        self.0[item as usize] = value.min(item.count() - 1);
+        self.values[item as usize] = value.min(item.count() - 1);
     }
     /// The value of an item that is a number of minutes; 0 is never.
     pub fn minutes(&self, item: Item) -> u64 {
@@ -120,10 +129,12 @@ impl Settings {
         Texts::of(self.get(Item::Language))
     }
     pub fn to_file(&self) -> String {
-        let lines = CHOICES.iter().zip(self.0);
-        lines
+        let lines = CHOICES.iter().zip(self.values);
+        let mut text: String = lines
             .map(|(c, v)| format!("{}={}\r\n", c.name, c.values[v as usize]))
-            .collect()
+            .collect();
+        text += &format!("{ALARM}={}\r\n", self.alarm.to_text());
+        text
     }
     /// What the text says; the defaults for what it does not say, or says wrongly.
     pub fn from_file(content: &[u8]) -> Settings {
@@ -132,8 +143,10 @@ impl Settings {
         for (name, value) in text.lines().filter_map(|l| l.split_once('=')) {
             if let Some(i) = CHOICES.iter().position(|c| c.name == name.trim()) {
                 if let Some(v) = CHOICES[i].values.iter().position(|v| *v == value.trim()) {
-                    s.0[i] = v as u8;
+                    s.values[i] = v as u8;
                 }
+            } else if name.trim() == ALARM {
+                s.alarm = Alarm::from_text(value).unwrap_or_default();
             }
         }
         s
@@ -151,11 +164,15 @@ mod tests {
         s.set(Item::Language, 1);
         assert_eq!(Settings::from_file(s.to_file().as_bytes()), s);
         assert!(s.to_file().contains("photo=1280x720\r\n"));
+        assert!(s.to_file().ends_with("\r\nalarm=off 07:00 1234567\r\n"));
+        s.alarm = Alarm::from_text("on 06:45 12345").unwrap();
+        assert_eq!(Settings::from_file(s.to_file().as_bytes()), s);
     }
     #[test]
     fn a_damaged_file_gives_defaults() {
-        let s = Settings::from_file(b"volume=99\nnonsense\nphoto = 1280x720\n=\nauto-off=");
+        let s = Settings::from_file(b"volume=99\nnonsense\nalarm=on 25:00 1\nphoto = 1280x720\n=\nauto-off=");
         assert_eq!((s.get(Item::Volume), s.get(Item::PhotoSize)), (5, 1));
+        assert_eq!(s.alarm, Alarm::default());
         assert_eq!(Settings::from_file(&[0xff, 0xfe]), Settings::default());
     }
     /// Files of former versions name sizes that are no longer there

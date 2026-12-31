@@ -92,6 +92,27 @@ is mixed for the one loudspeaker. Any constant or variable bit rate is played, b
 one; a file that cannot be played is passed over after 2 s. In a file of variable bit rate a move
 is only near the time shown, and the length of one without a header that tells it is a guess.
 
+In Tools, Alarm clock:
+
+| Key | |
+|---|---|
+| Left, Right | From the hour to the minute, the switch, and the days |
+| Projector, Camera | Later, earlier |
+| Check mark | Switches the alarm on or off; on a day, chooses it or takes it back |
+
+There is one alarm. It rings at its time on each day chosen, until it is switched off. Without any
+day it cannot be on: taking back the last one switches it off. A small clock in the home menu shows
+that it is on. "Reset settings" leaves it as it is.
+
+It rings over any page until a key is pressed, for 5 minutes at most, at the volume chosen but never
+below 5. A song or a video pauses. While a video is recorded or an app runs it waits, and rings
+after that if it is at most 5 minutes late. While the card is lent to a computer it rings without
+its page: the first key ends the disk, and a second one the alarm.
+
+It also rings when the camera is off, on the battery or with a cable in. If no key is pressed, the
+camera then goes off again. An app that sets an alarm of its own and then switches the camera off
+takes the place of this one until the next start.
+
 Favourites are the photos with a star. A photo that is deleted leaves them too. JPEG and AVI files
 (Motion JPEG with PCM sound) from elsewhere are shown under any name, in the folders `PHOTO` and
 `VIDEO`; a star is only for names like `PHO00012.JPG`, those that the stock firmware can show. A
@@ -136,7 +157,7 @@ code ([notes](../../docs/notes/firmware.md)). *Waits for*: the driver that must 
 
 | Feature | In our firmware | State | Waits for |
 |---|---|---|---|
-| Start | Goes on only if the power key is still held after 0.3 s | Done | |
+| Start | Goes on only if the power key is still held after 0.3 s, or if the alarm is due | Done | |
 | Home menu | Eight pictures in place of six: Camera, Video, Album, Music, Apps, Tools, Settings, Computer. The key with the camera opens Camera | Done | |
 | Projector key | Held for 0.9 s; on a charger, in Camera and in Video too, unlike the stock firmware; not on the Computer and Update pages | Done | |
 | Screen time-out | Off, 1, 2 or 3 minutes. With the projector on, the screen goes dark after 2 minutes and the projection stays | Done | |
@@ -148,7 +169,7 @@ code ([notes](../../docs/notes/firmware.md)). *Waits for*: the driver that must 
 | Video | `VIDEO/MOVnnnnn.AVI`, Motion JPEG with sound, loop recording. The stock firmware's Album plays them | Done | A trial on the camera, for the pictures in a second and for 1280 x 720 |
 | Album | Photos, videos with sound, the stock firmware's creations among them, favourites (`SYSTEM/forva.bat`, same format), deletion, slide show after 20 s | Done | A trial on the camera, for the pictures in a second of a video |
 | Music | MP3 files of `MP3`, and those of `STORY`, which the stock firmware's My music does not list | Done. The [decoder](../mp3/README.md) and all else take [about half of the processor](#the-processor-while-music-plays) | A trial on the camera, for this share |
-| Alarm | A time, and days of the week | | Nothing. An alarm can switch the camera on ([how](../../docs/hardware/soc/clocks-power.md#switching-off-and-on-again)); the start must then not ask for the power key |
+| Alarm | A time, and days of the week; it switches the camera on ([how](#the-alarm-clock)) | Done | A trial on the camera |
 | Count down, stop watch, calculator | The count down keeps the camera on and rings | Done | |
 | Calendar | A month at a time, today marked | Done | |
 | Apps | The files `APPS/*.elf` of the card, in place of the built-in games. The list is ours, reading and starting them is the H92 SDK's [launcher](../README.md#the-launcher). An app that ends brings the list back | Done | |
@@ -199,7 +220,8 @@ Both firmwares can use the same card, each with the other's photos and videos.
 | File | What |
 |---|---|
 | [main.rs](src/main.rs) | The camera's side: drivers, start, switching off |
-| [app.rs](src/app.rs) | What holds on every screen: bar, projector's and power key, battery, time-outs |
+| [app.rs](src/app.rs) | What holds on every screen: bar, projector's and power key, battery, time-outs, the alarm |
+| [alarm.rs](src/alarm.rs) | When the alarm rings next, and whether it is due |
 | [screens](src/screens) | A module for each screen; `Screen` is what the app asks of one |
 | [flash.rs](src/flash.rs), [store.rs](src/store.rs) | What is ours in the flash, and the check before anything is written; the settings there |
 | [update.rs](src/update.rs) | The update from the card. Format of the file, choice of the slot and order of the writing are in [versions](../versions/src/lib.rs), shared with the rescue program |
@@ -239,6 +261,22 @@ line that is not in it. Both are *inferred*, and nothing of this was measured on
 A program that runs from RAM takes whatever is in the USB socket for a computer, one that was
 started from the flash takes it for a charger, until the USB driver can tell them apart. The
 variable `FROM_FLASH` tells the two starts apart.
+
+### The alarm clock
+
+The clock alone decides whether the alarm rings ([alarm.rs](src/alarm.rs)). The power unit's alarm
+only [powers the chip on](../../docs/hardware/soc/clocks-power.md#switching-off-and-on-again), and
+may come early or at a wrong time.
+
+- While the alarm is on, its next time is always armed in the power unit, so that it also holds when
+  an app switches the camera off. It is armed anew at each start, when the alarm or the clock
+  changes, when it rings, and before the camera goes off.
+- At a start without the power key the camera stays on only from 5 seconds before to 5 minutes after
+  the alarm's time. It waits in the dark for the time itself. At any other time it arms the next one
+  and goes off, whatever has started it: a cable, or an alarm that came at a wrong time.
+- The time armed also tells whether the alarm has rung already: it is then that of the next day.
+- With a cable in, the chip does not lose its supply. It waits with a dark screen for the power key
+  or for the alarm, looks at the clock four times a second, and goes on without a restart.
 
 ## In the flash
 

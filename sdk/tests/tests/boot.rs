@@ -527,3 +527,87 @@ fn a_trial_beside_the_stock_firmware() {
     let why = flash::tool(&["trial", "--flash", file.to_str().unwrap(), out.to_str().unwrap()]);
     assert!(why.unwrap_err().contains("not blank"));
 }
+
+/// Our firmware in the flash with these settings, the camera switched off at this time, and nobody at the power key.
+fn asleep(settings: &str, time: &str) -> Machine {
+    let mut flash = image();
+    let mut d = b"H92S\x01\0\0\0".to_vec();
+    d.extend((settings.len() as u32).to_le_bytes());
+    d.extend(settings.as_bytes());
+    d.extend(crc32(&d).to_le_bytes());
+    flash[0x70_0000..][..d.len()].copy_from_slice(&d);
+    let mut m = Machine::from_reset(dump("bootrom.bin"), flash);
+    m.bus.per.uart.echo = false;
+    set_time(&mut m, time);
+    m.power_key(false);
+    m
+}
+/// On a Friday
+fn set_time(m: &mut Machine, time: &str) {
+    use h92emu::periph::rtc::{counter_seconds, parse_date};
+    let date = parse_date(&format!("2027-01-01 {time}")).unwrap();
+    m.bus.per.pmu.set_seconds(counter_seconds(date).unwrap());
+}
+fn shot(m: &Machine, name: &str) -> Vec<u8> {
+    std::fs::write(target(&format!("alarm-{name}.ppm")), m.bus.screen.ppm()).unwrap();
+    m.bus.screen.rgb()
+}
+fn press(m: &mut Machine, keys: &[u32]) {
+    for key in keys {
+        m.hold(Some(*key));
+        m.run_for(0.08);
+        m.hold(None);
+        m.run_for(0.12);
+    }
+}
+/// From the home menu to the alarm clock, with a picture of each state of its page
+fn alarm_page(m: &mut Machine, name: &str) {
+    const LEFT: u32 = 7;
+    shot(m, &format!("home-{name}"));
+    press(m, &[LEFT, LEFT, LEFT, CHECK_MARK, RIGHT, RIGHT, RIGHT, CHECK_MARK]);
+    shot(m, &format!("on-{name}"));
+    press(m, &[CHECK_MARK, RIGHT, RIGHT, RIGHT, CHECK_MARK]);
+    shot(m, &format!("off-{name}"));
+}
+
+/// Off on the battery: the alarm switches the camera on, which rings; at any other time it goes off again.
+#[test]
+fn the_alarm_switches_the_camera_on() {
+    use h92emu::periph::pins::BACKLIGHT;
+    let mut m = asleep("volume=0\r\nalarm=on 07:00 1234567\r\n", "06:58:00");
+    assert_eq!(m.run_for(3.0), Stop::Off);
+    assert!(m.bus.per.pmu.sleep(200.0));
+    m.restart();
+    m.take_sound();
+    assert_eq!(m.run_for(2.0), Stop::Limit);
+    assert!(m.bus.per.drives(BACKLIGHT));
+    shot(&m, "rings-en");
+    assert!(m.take_sound().iter().any(|s| s.unsigned_abs() > 2000), "it rings");
+    // The next day's is armed: a start by a cable, say, does not make it ring again
+    let mut again = asleep("alarm=on 07:00 1234567\r\n", "07:01:00");
+    again.bus.per.pmu.regs = m.bus.per.pmu.regs;
+    assert_eq!(again.run_for(3.0), Stop::Off);
+    // After a key the camera stays on
+    press(&mut m, &[RIGHT]);
+    alarm_page(&mut m, "en");
+    assert!(!m.bus.per.pmu.sleep(1.0));
+}
+
+/// Off with a cable in, where the chip keeps its supply: it rings too, without a new start.
+#[test]
+fn the_alarm_rings_on_the_charger() {
+    use h92emu::periph::pins::BACKLIGHT;
+    const CABLE: u32 = 4;
+    let mut m = asleep("language=fr\r\nalarm=on 07:00 12345\r\n", "06:00:00");
+    m.bus.per.sys.power |= CABLE;
+    assert_eq!(m.run_for(1.0), Stop::Limit);
+    assert!(!m.bus.per.drives(BACKLIGHT) && m.bus.per.sys.given_up());
+    m.take_sound();
+    set_time(&mut m, "06:59:59");
+    assert_eq!(m.run_for(2.5), Stop::Limit);
+    assert!(m.bus.per.drives(BACKLIGHT) && !m.bus.per.sys.given_up());
+    shot(&m, "rings-fr");
+    assert!(m.take_sound().iter().any(|s| s.unsigned_abs() > 2000), "it rings");
+    press(&mut m, &[RIGHT]);
+    alarm_page(&mut m, "fr");
+}

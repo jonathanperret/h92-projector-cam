@@ -1,14 +1,12 @@
 //! Count down: a time is chosen, runs to 0, and rings.
 use super::*;
+use crate::alarm::Bell;
 use crate::draw::{Area, W};
 use h92::keys::Key;
 
 const MINUTES_MAX: u64 = 99;
 const SECONDS_STEP: u64 = 5;
 const RING_FOR: Micros = Micros::from_secs(60);
-/// One turn of the bell: notes at these times
-const BELL: Micros = Micros::from_millis(1200);
-const NOTES: [(u64, u32); 3] = [(0, 1047), (180, 1319), (360, 1568)];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum State {
@@ -22,10 +20,7 @@ enum State {
     Paused {
         left: Micros,
     },
-    Ringing {
-        since: Micros,
-        played: u64,
-    },
+    Ringing(Bell),
 }
 
 pub struct CountDown {
@@ -68,7 +63,7 @@ impl CountDown {
             State::Setting { .. } => return self.length,
             State::Running { end } => end - now,
             State::Paused { left } => left,
-            State::Ringing { .. } => Micros(0),
+            State::Ringing(_) => Micros(0),
         };
         left.0.div_ceil(1_000_000)
     }
@@ -81,8 +76,8 @@ impl Screen for CountDown {
             State::Setting { .. } => WHITE,
             State::Paused { .. } => GREY,
             // The bell is also seen
-            State::Ringing { since, .. } if (v.now - since).as_millis() / 300 % 2 == 0 => RED,
-            State::Ringing { .. } => YELLOW,
+            State::Ringing(bell) if bell.flashes(v.now) => RED,
+            State::Ringing(_) => YELLOW,
             State::Running { .. } if left <= 10 => RED,
             State::Running { .. } => PINK,
         };
@@ -119,7 +114,7 @@ impl Screen for CountDown {
             ),
             State::Running { .. } => hints(c, &[(Picture::Check, t.stop)]),
             State::Paused { .. } => hints(c, &[(Picture::Left, t.zero), (Picture::Check, t.go_on)]),
-            State::Ringing { .. } => c.centred(&art::BIG, W / 2, 212, t.time_is_up, colour),
+            State::Ringing(_) => c.centred(&art::BIG, W / 2, 212, t.time_is_up, colour),
         }
     }
     fn input(&mut self, input: Input, cx: &mut Context) -> Action {
@@ -140,7 +135,7 @@ impl Screen for CountDown {
             }
             (State::Running { end }, Press(Key::Ok)) => State::Paused { left: end - now },
             (State::Paused { left }, Press(Key::Ok)) => State::Running { end: now + left },
-            (State::Paused { .. }, Press(Key::Left)) | (State::Ringing { .. }, Press(_)) => {
+            (State::Paused { .. }, Press(Key::Left)) | (State::Ringing(_), Press(_)) => {
                 State::Setting { seconds: false }
             }
             _ => return Action::None,
@@ -151,21 +146,15 @@ impl Screen for CountDown {
         let now = cx.now;
         match &mut self.state {
             State::Running { end } if now >= *end => {
-                self.state = State::Ringing { since: now, played: 0 };
+                self.state = State::Ringing(Bell::new(now));
                 return Action::Draw;
             }
-            State::Ringing { since, .. } if now - *since >= RING_FOR => {
+            State::Ringing(bell) if bell.rung_for(now) >= RING_FOR => {
                 self.state = State::Setting { seconds: false };
                 return Action::Draw;
             }
-            State::Ringing { since, played } => {
-                let turns = NOTES.len() as u64;
-                let (at, hz) = NOTES[(*played % turns) as usize];
-                let due = Micros(*played / turns * BELL.0) + Micros::from_millis(at);
-                if now - *since >= due {
-                    *played += 1;
-                    cx.board.tone(hz, 150);
-                }
+            State::Ringing(bell) => {
+                bell.step(now, |hz, ms| cx.board.tone(hz, ms));
                 return Action::Draw;
             }
             _ => {}
@@ -183,10 +172,10 @@ impl Screen for CountDown {
         Action::Draw
     }
     fn keeps_awake(&self) -> bool {
-        matches!(self.state, State::Running { .. } | State::Ringing { .. })
+        matches!(self.state, State::Running { .. } | State::Ringing(_))
     }
     fn wakes(&self) -> bool {
-        matches!(self.state, State::Ringing { .. })
+        matches!(self.state, State::Ringing(_))
     }
 }
 

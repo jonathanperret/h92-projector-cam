@@ -6,10 +6,13 @@
 mod camera {
     use core::cell::Cell;
     use critical_section::Mutex;
+    use firmware::alarm::{Bell, Watch};
     use firmware::app::{App, State};
     use firmware::avi::{self, Avi, Sink};
     use firmware::board::{AppFile, Board, Cable, FileError, Files, Lens, Reading, Recorder, Speaker};
     use firmware::photo::{self, Effect, Size};
+    use firmware::settings::Settings;
+    use firmware::store;
     use h92::card;
     use h92::chip::system;
     use h92::exec;
@@ -339,6 +342,17 @@ mod camera {
             self.asked = None;
             self.h.clock.set(date).is_ok()
         }
+        fn arm(&mut self, at: Option<DateTime>) {
+            let clock = &mut self.h.clock;
+            let done = match at {
+                Some(at) => clock.set_power_on_alarm(at),
+                None => clock.clear_alarm(),
+            };
+            worked("alarm", done);
+        }
+        fn armed(&mut self) -> Option<DateTime> {
+            self.h.clock.power_on_alarm().ok().flatten()
+        }
         fn repair(&mut self) {
             // Before the flash is read, which takes a while: the computer shall not see this program first
             h92::chip::usb::disconnect();
@@ -349,16 +363,41 @@ mod camera {
             }
             h92::usb::restart_to_download_mode()
         }
-        fn lend_card(&mut self) -> bool {
-            let H92 { usb, card, keys, .. } = &mut self.h;
+        fn lend_card(&mut self, mut alarm: Watch, volume: u8) -> bool {
+            let H92 {
+                usb,
+                card,
+                keys,
+                clock,
+                sound,
+                ..
+            } = &mut self.h;
+            let before = sound.volume();
             let mut with_cable = Instant::now();
+            let mut asked = Instant::now();
+            let mut bell: Option<Bell> = None;
             let why = usb.disk(card, || {
+                let now = Micros(Instant::now().as_micros());
+                if asked.elapsed() >= ASK_CLOCK {
+                    asked = Instant::now();
+                    let due = clock.now().is_ok_and(|date| alarm.is_still_due(date));
+                    if due && bell.is_none() {
+                        sound.set_volume(volume);
+                    }
+                    bell = due.then(|| bell.unwrap_or(Bell::new(now)));
+                }
+                if let Some(bell) = &mut bell {
+                    bell.step(now, |hz, ms| {
+                        sound.tone(hz, ms);
+                    });
+                }
                 if h92::external_power() {
                     with_cable = Instant::now();
                 }
                 let key = matches!(keys.poll(), Some(Event::Pressed(_)));
                 key || with_cable.elapsed() > LEND_ALONE || keys.battery_level().is_none() && !h92::external_power()
             });
+            sound.set_volume(before);
             println!("card lent: {why:?}");
             why != DiskEnd::InUse
         }
@@ -545,14 +584,6 @@ mod camera {
 
     fn main(mut h: H92) {
         println!("firmware {}", env!("CARGO_PKG_VERSION"));
-        // Not on the way back from an app
-        if from_flash() && exec::returned().is_none() {
-            while Instant::now().as_micros() < HELD_AT_START.0 {}
-            if !system::power_key() {
-                go_dark(&mut h);
-                system::stand_by()
-            }
-        }
         // The projector's key does it alone here, held for 0.9 s
         h.keys.set_projector_keys(false);
         let mut camera = Camera {
@@ -564,13 +595,47 @@ mod camera {
             asked: None,
             effect: None,
         };
-        let mut app = App::new(&mut camera);
-        while app.step(&mut camera) == State::Running {}
-        println!("switching off");
-        let empty = camera.h.keys.battery_level().is_none();
-        sleep(if empty { FAREWELL_EMPTY } else { FAREWELL });
+        let mut stays_on = true;
+        // Not on the way back from an app
+        if from_flash() && exec::returned().is_none() {
+            while Instant::now().as_micros() < HELD_AT_START.0 {}
+            stays_on = system::power_key();
+        }
+        let mut app = if stays_on {
+            App::new(&mut camera)
+        } else {
+            let settings = store::load(camera.flash());
+            wait_for_alarm(&settings, &mut camera);
+            App::woken(settings, &mut camera)
+        };
+        loop {
+            while app.step(&mut camera) == State::Running {}
+            println!("switching off");
+            let empty = camera.h.keys.battery_level().is_none();
+            sleep(if empty { FAREWELL_EMPTY } else { FAREWELL });
+            let settings = *app.settings();
+            wait_for_alarm(&settings, &mut camera);
+            app = App::woken(settings, &mut camera);
+        }
+    }
+
+    /// Off, with the next alarm armed. Returns if it is time to ring: at once, or later if a cable keeps the chip on. Else
+    /// the camera starts anew, by the power key or the alarm.
+    fn wait_for_alarm(settings: &Settings, camera: &mut Camera) {
         go_dark(&mut camera.h);
-        system::stand_by()
+        camera.asked = None;
+        let date = camera.date();
+        let mut alarm = Watch::new(settings.alarm, date, camera.armed());
+        if !date.is_some_and(|d| alarm.wakes(d)) {
+            // Without a date what is armed stays
+            if date.is_some() || !settings.alarm.is_on() {
+                camera.arm(alarm.next());
+            }
+            // Nobody serves it from here on
+            camera.h.usb.stop();
+            system::stand_by(|| camera.date().is_some_and(|d| alarm.wakes(d)));
+        }
+        camera.h.led.set(true);
     }
 
     fn go_dark(h: &mut H92) {

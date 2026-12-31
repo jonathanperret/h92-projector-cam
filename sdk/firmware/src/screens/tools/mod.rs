@@ -1,11 +1,11 @@
 //! Small tools.
+pub mod alarm;
 pub mod calculator;
 pub mod calendar;
 pub mod countdown;
 pub mod stopwatch;
 
 use super::grid::{entry, Entry, Grid};
-use super::notice::Notice;
 use super::*;
 use crate::art;
 use crate::draw::{PictureSize, H};
@@ -31,8 +31,12 @@ static ENTRIES: [Entry; 5] = [
         |t| t.count_down,
         |_, _| Box::new(countdown::CountDown::default()),
     ),
-    // Whether it can switch the camera on is not known yet
-    entry(Picture::Clock, YELLOW, |t| t.alarm, Notice::being_made),
+    entry(
+        Picture::Clock,
+        YELLOW,
+        |t| t.alarm,
+        |_, _| Box::new(alarm::SetAlarm::default()),
+    ),
     entry(
         Picture::Calendar,
         TEAL,

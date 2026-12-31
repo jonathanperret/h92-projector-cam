@@ -229,10 +229,11 @@ impl Screen for AskDefaults {
             if !self.yes {
                 return Action::Back;
             }
-            // In the language that the user reads
-            let language = cx.settings.get(Item::Language);
+            // In the language that the user reads. The alarm clock is not one of the settings shown
+            let (language, alarm) = (cx.settings.get(Item::Language), cx.settings.alarm);
             *cx.settings = Settings::default();
             cx.settings.set(Item::Language, language);
+            cx.settings.alarm = alarm;
             return Action::BackSaying(|t| t.done);
         }
         match input {

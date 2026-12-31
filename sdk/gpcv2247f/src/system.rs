@@ -48,13 +48,25 @@ pub fn power_off() -> ! {
 
 /// Switches the camera off for good, for the program that the flash holds. With a charger or a computer on USB the chip
 /// keeps its supply: it then waits for the power key, and restarts. Put out the lights first.
-pub fn stand_by() -> ! {
+///
+/// Returns only if the chip has kept its supply and `wake` gives true, which is asked every 3 ms or so, with interrupts
+/// off: the supply is then on again, and the program goes on.
+pub fn stand_by(mut wake: impl FnMut() -> bool) {
+    let interrupts = crate::interrupt::enabled();
     crate::interrupt::disable();
     R_SYSTEM_POWER_CTRL0.clear(1);
     // The key must come up first, then stay down for 21 looks, as in the stock firmware
     let (mut was_up, mut looks) = (false, 0);
     while looks < 21 {
         feed_watchdog();
+        if wake() {
+            R_SYSTEM_POWER_CTRL0.set(1);
+            if interrupts {
+                // SAFETY: they were on when this was called
+                unsafe { crate::interrupt::enable() };
+            }
+            return;
+        }
         crate::time::sleep(crate::time::Micros(2700));
         let held = power_key();
         was_up |= !held;

@@ -117,6 +117,12 @@ pub trait Screen {
     fn keeps_on(&self) -> bool {
         false
     }
+    /// The page of the alarm clock comes over this one: what plays pauses.
+    fn covered(&mut self, _: &mut dyn Board) {}
+    /// While true, the alarm clock waits.
+    fn holds_alarm(&self) -> bool {
+        false
+    }
     /// While true, a dark screen lights up.
     fn wakes(&self) -> bool {
         false
