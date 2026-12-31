@@ -125,6 +125,10 @@ garbled.**
   cause is not known** ([open question](../hardware/open-questions.md)). That goes for an app that
   is sent over the link to an app at high speed too. The uploads that work go through our
   firmware, at full speed.
+- **At full speed too, once** (*seen*, 2026-12-31, 16:34): the app `letters`, which records with
+  the microphone all the time, refused an upload for its CRC. The same file went through our
+  firmware right after that. Its driver was that of `main`. One case only: whether the load of an
+  app plays a part is not known.
 - Not explained: a tone in pieces of 96 and 128 bytes was nearly clean with the program of
   `b9404a2`, and the trial's way that was meant to be the same lost the first packet of such
   pieces each time.
