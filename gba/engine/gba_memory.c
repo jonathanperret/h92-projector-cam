@@ -3400,6 +3400,7 @@ u32 load_gamepak(const struct retro_game_info* info, const char *name,
    serial_mode = force_serial;
 
    load_game_config_over(game_code);
+   find_hblank_game(game_code, gamepak_buffers[0][0xBC]);
 
    if (backup_type_reset == BACKUP_UNKN)
    {

@@ -20,6 +20,12 @@ void plat_make_room(int game);
 /* The memory for the cartridge: as much as there is, but for a reserve. */
 uint8_t *plat_rom_buffer(unsigned *size);
 
+/* state.c. The whole console at one moment, in ROMS/GBA/NAME.state: one for each game. Between two pictures only.
+ * NULL if it went well, or what to tell the player. */
+void plat_find_state(int game);
+const char *plat_save_state(void);
+const char *plat_load_state(void);
+
 /* keys.c */
 /* Looks at the camera's keys: to be called every few milliseconds. The engine does it while it runs. */
 void plat_poll(void);
@@ -31,10 +37,10 @@ void plat_forget_keys(void);
 bool plat_give_keys(void);
 
 /* screen.c */
-/* Draws the engine's picture, 240 x 160, larger: 320 x 212. False if the one before still waits for the panel, which
- * takes 50 a second: this one is left out. */
-bool plat_draw(const uint16_t *from);
-/* Sends a picture that waits, once the panel is free. plat_poll does it too. */
+/* Where the engine draws, 240 x 160 */
+extern uint16_t *const plat_picture;
+/* Has the engine's picture drawn when it is complete, and sends it once the panel is free, which takes 50 a second: one
+ * that comes too early is left out. plat_poll calls it. */
 void plat_present(void);
 /* Black, on both of the H92 SDK's pictures. */
 void plat_clear(void);

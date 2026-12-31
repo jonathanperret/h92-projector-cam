@@ -1859,6 +1859,79 @@ u32 check_and_raise_interrupts(void)
   return 0;
 }
 
+/* Changed for the H92 port. The HBlank handlers of some games look at VCOUNT,
+ * and have something to do in two lines of a picture only. Going there and back
+ * takes long for each of the others, so those interrupts are left out. This was
+ * read in the code of the handlers. The addresses are checked each time: another
+ * handler gets all its interrupts. */
+typedef struct
+{
+  u32 handler;        /* What the game's table of handlers has for HBlank */
+  s16 line;           /* Does something in this line, */
+  s16 base, sign;     /* and in line base + sign * the value at `offset` */
+} hblank_handler_type;
+
+static const struct
+{
+  char gamepak_code[5];
+  u8 version;
+  u32 dispatcher;     /* What the BIOS calls, */
+  u32 slot;           /* where it finds the address of the handler, */
+  u32 offset;         /* and a value of 16 bits: all three are in IWRAM */
+  hblank_handler_type handlers[2];
+} hblank_games[] =
+{
+  { "AWRE", 1, 0x3000718, 0x3006634, 0x3003358,
+    { { 0x8016c21, 0xe1, 0x6f, 1 }, { 0x8016af5, 0xe2, 0x2f, -1 } } },
+};
+
+static int hblank_game = -1;
+
+void find_hblank_game(const char *gamecode, u8 version)
+{
+  u32 i;
+
+  hblank_game = -1;
+  for(i = 0; i < sizeof(hblank_games) / sizeof(hblank_games[0]); i++)
+  {
+    if(!strcmp(hblank_games[i].gamepak_code, gamecode) &&
+     hblank_games[i].version == version)
+      hblank_game = i;
+  }
+}
+
+#define iwram32(address) readaddress32(iwram + 0x8000, (address) & 0x7FFF)
+#define iwram16(address) readaddress16(iwram + 0x8000, (address) & 0x7FFF)
+
+bool hblank_does_nothing(u32 vcount)
+{
+  u32 i, handler;
+
+  if(hblank_game < 0)
+    return false;
+
+  /* Only if it would be taken now, and alone: a later one sees another line */
+  if((reg[REG_CPSR] & 0x80) || !read_ioreg(REG_IME) ||
+   !(read_ioreg(REG_IE) & IRQ_HBLANK) ||
+   (read_ioreg(REG_IE) & read_ioreg(REG_IF)) ||
+   reg[CPU_HALT_STATE] != CPU_ACTIVE ||
+   iwram32(0x3007FFC) != hblank_games[hblank_game].dispatcher)
+    return false;
+
+  handler = iwram32(hblank_games[hblank_game].slot);
+  for(i = 0; i < 2; i++)
+  {
+    const hblank_handler_type *h = &hblank_games[hblank_game].handlers[i];
+    if(handler == h->handler)
+    {
+      const s32 other =
+       h->base + h->sign * (s16)iwram16(hblank_games[hblank_game].offset);
+      return (s32)vcount != h->line && (s32)vcount != other;
+    }
+  }
+  return false;
+}
+
 /* This function marks a pending interrupt but does not raise it.
  * It simply updates IF register and returns whether the IRQ needs
  * to be raised (that is, IE/IME/CPSR enable the IRQ).
@@ -4665,6 +4738,10 @@ bool cpu_read_savestate(const u8 *src)
   /* The mode is an index. (Invalid modes had one past the last SPSR) */
   if ((reg[CPU_MODE] & ~0x10U) > (MODE_INVALID & 0x0F))
     reg[CPU_MODE] = MODE_INVALID;
+
+  /* Changed for the H92 port: what is known of loops that wait is of another time */
+  memset(&idle, 0, sizeof(idle));
+  wait_look = true;
   return true;
 }
 

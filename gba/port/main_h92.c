@@ -36,7 +36,7 @@ static void show_keys(void) {
     words(148, "Projector, Left      up, down", 0xC618);
     words(161, "Shutter, Right       left, right", 0xC618);
     words(174, "OK, Power            A, B", 0xC618);
-    words(187, "Projector and Left   Start, Select, L, R, lamp, end", 0xC618);
+    words(187, "Projector and Left   Start, Select, L, R and more", 0xC618);
     words(200, "Power for 3 s        ends at once", 0xC618);
 }
 
@@ -68,19 +68,18 @@ static int choose(int games) {
 
 /* ---- Running */
 
-static u16 picture[GBA_SCREEN_PITCH * (GBA_SCREEN_HEIGHT + 1)] __attribute__((aligned(16)));
-
 static bool load(int game) {
     h92_clear(0);
     words(110, "Loading", 0xFFFF);
     h92_show();
-    gba_screen_pixels = picture;
+    gba_screen_pixels = plat_picture;
     plat_make_room(game);
     init_gamepak_buffer();
     init_sound();
     plat_start_sound();
     memcpy(bios_rom, open_gba_bios_rom, sizeof open_gba_bios_rom);
     plat_load_save(game);
+    plat_find_state(game);
     if (!gamepak_buffer_count || load_gamepak(NULL, plat_game_path(game), FEAT_AUTODETECT, FEAT_DISABLE, SERIAL_MODE_DISABLED))
         return false;
     if (gamepak_mini_materialized) dynarec_enable = 0;
@@ -109,11 +108,7 @@ static void run(void) {
             execute_arm(execute_cycles);
         }
         plat_take_sound();
-        if (skip_next_frame) skipped++;
-        else {
-            plat_draw(picture);
-            skipped = 0;
-        }
+        skipped = skip_next_frame ? skipped + 1 : 0;
         plat_keep_save(false);
         for (uint64_t now; (now = h92_micros()) < due;) {
             plat_poll();
@@ -129,6 +124,7 @@ int main(void) {
     if (game >= 0) {
         if (!load(game)) h92_panic("The game cannot be read.");
         run();
+        plat_clear();
         plat_keep_save(true);
     }
     h92_sound_stop_all();

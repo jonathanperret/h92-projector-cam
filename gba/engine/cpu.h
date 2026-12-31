@@ -191,6 +191,11 @@ extern u8 *ram_translation_ptr;
 
 #define MAX_TRANSLATION_GATES 8
 
+/* Changed for the H92 port: whether the game's HBlank handler would do nothing in
+ * this line. find_hblank_game is for a game that has just been loaded. */
+void find_hblank_game(const char *gamecode, u8 version);
+bool hblank_does_nothing(u32 vcount);
+
 extern u32 idle_loop_target_pc;
 /* Changed for the H92 port: idle_loop_target_pc is the start of a loop in Thumb
  * code, and all that this loop looks at only changes in interrupts */

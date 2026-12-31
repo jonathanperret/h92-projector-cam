@@ -3,7 +3,7 @@
 Plays Game Boy Advance games from the card on the camera and its projector, with sound and saved
 games. It is [gpSP](https://github.com/libretro/gpsp) on the [H92 SDK for C](../sdk/h92-c).
 
-**It has run in the [emulator](../emulator) only, not on a camera yet.**
+**It runs on the camera and in the [emulator](../emulator).**
 
 ⚠️ **A build older than commit `05d5df1` damages the card when it saves a game**, and files can be
 lost. Build again, and replace the app on your card.
@@ -61,6 +61,7 @@ The next key after Projector and Left does this:
 | Right | R |
 | Shutter | Back to the game |
 | Power | Ends the program |
+| Projector and Left together again | A second menu: OK saves the state, Right loads it |
 | Power and Projector together | Projector on or off; the menu stays |
 
 In other programs Power and Projector switch the projector at any time. Here they are B and up while
@@ -79,11 +80,19 @@ when the menu opens. So wait for a second after saving before you hold Power or 
 off.
 The file has the format of other emulators: 32, 64 or 128 KiB, or 512 bytes or 8 KiB for EEPROM.
 
+A state is the whole console at one moment, to go on from there later, wherever the game is. Each
+game has one, `ROMS/GBA/NAME.state`, about 400 KiB; saving again replaces it. The program refuses a
+damaged file and a state of another cartridge, and the game then goes on as it was. What the game
+itself saved, in `NAME.sav`, is not in the state and stays as it is when one is loaded. A
+cartridge's clock goes on from the time of the state. States of other emulators do not work here,
+nor these there, and a later version of this program may refuse them: use the game's own way to
+save for what must last.
+
 ## What is missing
 
 - Some games that save to RAM never get past a white, silent screen. The cause is not known; other
   games with such saves work. Most games start: of 21 of 4 to 32 MiB, 19 do, with correct pictures.
-- Save states, cheats, and all that joins two consoles. Tilt sensors and the like.
+- Cheats, and all that joins two consoles. Tilt sensors and the like.
 - Speed in heavy games: below.
 - The emulated console is not exact to the clock cycle, and a few games depend on that. A write of
   16 or 32 bits to a cartridge's RAM, which has 8, does nothing. Reading the BIOS gives other values
@@ -101,15 +110,16 @@ pictures are left out, but four in a row at most; if that is not enough, the gam
 
 Time for one of the game's pictures, in ms, in the emulator, with the number of pictures shown a
 second. 16.7 ms are available. "Engine" is everything that belongs to the console: processor,
-picture, sound. The larger picture is drawn only for those that are shown.
+picture, sound. These were measured when the program still enlarged the picture, which took 2.9 ms
+more for each one shown; now it does not, so expect a little more than this.
 
-| Game and scene | Engine | Larger picture | Shown a second | Pace |
-|---|---|---|---|---|
-| HEXES, playing | 9.6 | 2.9 | 48 | full |
-| sym_merged, playing | 14.1 | 2.9 | 47 | full |
-| Blind Jump, the flight at the start | 15.1 | 2.9 | 29 | full |
-| Skyland 2022.1.7.0, the map | 18.1 | 2.9 | 12 | 88 % |
-| Skyland beta 2026.12.29.0, 27 MB, the title | 17.1 | 3.0 | 33 | 88 %, with stops of up to 0.16 s to read from the card |
+| Game and scene | Engine | Shown a second | Pace |
+|---|---|---|---|
+| HEXES, playing | 9.6 | 48 | full |
+| sym_merged, playing | 14.1 | 47 | full |
+| Blind Jump, the flight at the start | 15.1 | 29 | full |
+| Skyland 2022.1.7.0, the map | 18.1 | 12 | 88 % |
+| Skyland beta 2026.12.29.0, 27 MB, the title | 17.1 | 33 | 88 %, with stops of up to 0.16 s to read from the card |
 
 These are from a version of the emulator that counts the ARM7TDMI's cycles by its datasheet, with
 the cache and the memory's delays as in the emulator of this repository. That one counts two cycles
@@ -122,8 +132,8 @@ running.
 Many larger games are too slow in their heavy scenes: races on a tilted plane, video over the whole
 screen and scenes with many layers run at 64 to 86 % of the console's pace in the emulator, with 10
 to 12 pictures shown a second. The time goes to many things, none of them much larger than the
-others: the game's translated code takes 10 to 33 %, the larger picture 4 to 11 %. In one game the
-translation itself takes a quarter; the cause is not known.
+others: the game's translated code takes 10 to 33 %. In one game the translation itself takes a
+quarter; the cause is not known.
 
 ## Licence and origin
 
@@ -176,10 +186,19 @@ which came after ARMv4T, `BLX` and `CLZ`.
   (`update_gba_wait` in `cpu.c`). The loop then runs once after each interrupt and once per
   picture, and time goes on to the next interrupt without it. Check such a loop in the game's code
   before marking it: one that waits for a timer or a line of the picture would miss it.
+- HBlank interrupts: a game that changes the picture at one line, for a dialogue box for example, may
+  ask for an interrupt at all 228 and do nothing in most. `hblank_games` in `cpu.c` lists handlers
+  whose code shows in which lines they do something; the interrupts of the other lines are left
+  out. An entry holds for one version of a game, and for these handlers only.
 - [port/files.c](port/files.c): the games, their saves, and the memory for the cartridge.
-- [port/screen.c](port/screen.c) makes 4 pixels of 3, with blending: 320 x 212.
-- [port/keys.c](port/keys.c): keys and menu. [port/sound_h92.c](port/sound_h92.c): sound, one
-  channel, 16384 samples a second.
+- [port/screen.c](port/screen.c) puts the picture in the middle of the screen in its own size,
+  240 x 160. The chip's image converter turns it by 90 degrees while the engine goes on.
+- [port/state.c](port/state.c): save states. There is no memory left for one, so it lies where the
+  translated code is, which is translated again afterwards. If what the engine writes into a state
+  changes its meaning, raise `GBA_STATE_VERSION`.
+- [port/keys.c](port/keys.c): keys and menus. [port/sound_h92.c](port/sound_h92.c): sound, one
+  channel, 16384 samples a second. A slow game's sound is played slower, with a lower
+  pitch, rather than with gaps.
 - `cargo test --release --test gba`, in [sdk/tests](../sdk/tests), builds the program and the
   cartridge in [test](test), and tries it all in the emulator from the launcher and back.
 - With `GBA_TESTS=/path/to/gba-tests`, a copy of
@@ -197,7 +216,9 @@ which came after ARMv4T, `BLX` and `CLZ`.
   This waits for 8 s, takes a picture, presses Start, waits, presses A three times and so on;
   without arguments it lists the steps. It writes the pictures and the saved game, and prints the
   pace, the sound's peak and the functions that take the most time. `--sav` gives the game a saved
-  one to begin with, `--date` sets the clock. The keys are pressed whatever the screen shows, so
+  one to begin with, `--date` sets the clock. The step `save` writes the state to `/tmp/game.state`,
+  and `--state /tmp/game.state` lets a later run begin there: the way to measure one scene without
+  playing up to it each time. The keys are pressed whatever the screen shows, so
   look at the pictures: a run without an error does not mean that the game works. With `--live
   FOLDER`, `python3 gba/play/watch.py FOLDER` shows the screens of running games in the browser.
 

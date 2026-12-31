@@ -134,11 +134,11 @@ for 40 s. None crashed (*run*). Open, the most important first:
    64 %. In one, `translate_block_arm` and `translate_block_thumb` take 26 % of the time; perhaps it
    changes its code in RAM again and again (*inferred*). Everything else is spread over many
    functions. In `AWRE`, the slowest part went from 64 % to 77 to 82 % when the loop in which it
-   waits was skipped (`FLAGS_WAIT_LOOP`, *run*). What is left there, in shares of the time (*run*):
-   - Some 228 interrupts per picture, one at each HBlank. Changes of the processor's mode take
-     10 %; with the handler's own translated code perhaps a quarter (*inferred*).
-   - The console's picture, 17 %.
-   - `update_gba` and what it calls for each event, 9 %, and sound, 7 %.
+   waits was skipped (`FLAGS_WAIT_LOOP`, *run*). The dialogues of that game then still had one
+   HBlank interrupt per line. Its two handlers do something in 2 lines of 228 (*read* in their
+   code); without the interrupts of the others (`hblank_games`) the pace there went from 78 to 84
+   % to 96 to 100 %, and the pictures shown from 11 to 18 a second to 21 to 31 (*run*, in the
+   emulator). `AW2E` has other handlers, not read yet.
 
    With 3424 KiB of memory for its 4 MiB, it loses 1 to 4 points of its pace. It loaded 22 pages in
    115 s, but the emulator's card gives one in 0.2 ms, which a real card does not.

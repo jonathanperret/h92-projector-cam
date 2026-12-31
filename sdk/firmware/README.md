@@ -148,7 +148,7 @@ code ([notes](../../docs/notes/firmware.md)). *Waits for*: the driver that must 
 | Video | `VIDEO/MOVnnnnn.AVI`, Motion JPEG with sound, loop recording. The stock firmware's Album plays them | Done | A trial on the camera, for the pictures in a second and for 1280 x 720 |
 | Album | Photos, videos with sound, the stock firmware's creations among them, favourites (`SYSTEM/forva.bat`, same format), deletion, slide show after 20 s | Done | A trial on the camera, for the pictures in a second of a video |
 | Music | MP3 files of `MP3`, and those of `STORY`, which the stock firmware's My music does not list | Done. The [decoder](../mp3/README.md) and all else take [about half of the processor](#the-processor-while-music-plays) | A trial on the camera, for this share |
-| Alarm | A time, and days of the week | | A trial on the camera: can an alarm switch it on? ([open questions](../../docs/hardware/open-questions.md)) |
+| Alarm | A time, and days of the week | | Nothing. An alarm can switch the camera on ([how](../../docs/hardware/soc/clocks-power.md#switching-off-and-on-again)); the start must then not ask for the power key |
 | Count down, stop watch, calculator | The count down keeps the camera on and rings | Done | |
 | Calendar | A month at a time, today marked | Done | |
 | Apps | The files `APPS/*.elf` of the card, in place of the built-in games. The list is ours, reading and starting them is the H92 SDK's [launcher](../README.md#the-launcher). An app that ends brings the list back | Done | |

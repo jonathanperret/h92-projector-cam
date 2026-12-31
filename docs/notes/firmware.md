@@ -478,7 +478,13 @@ camera on**, as far as its code shows: the start of the clocks clears `0x50` and
 (`0x142D4` to `0x14304`), so the camera is off again after 0.4 s (*run*). The maker's driver notes
 the wake-up in a variable before it clears them (*Generalplus SDK*), which this test does not use.
 On the camera nothing lit up at the time of an alarm left on (*seen*, 2026-12-30), as the code has
-it; whether the chip started at all is [open](../hardware/open-questions.md#chip).
+it. The chip itself does start: with a test version of our firmware in the flash, which stays on
+without the power key, the alarm switched the camera on with `0x06` in register `0x50`, and not with
+`0x02` (*seen*, 2026-12-31, [photo](../../photos/alarm-switches-camera-on.jpg)). The page it showed:
+flags `0x06`, enable `0x06`, 0.7 s after the alarm. In the second run the flag was read afterwards:
+`0x02`, so the alarm had come. That camera then started as its cable was plugged in, without the
+key. After a restart by the rescue program (`rescue.py restart`), with the cable in and no key held,
+that same version did not come up, twice, and the power key was needed (*seen*); why is not known.
 
 The watchdog is fed by the audio task (`0x6531C`, priority 1, the most urgent) at each turn of a
 loop, 50 ms apart at most (*read*, *run*). The task that answers USB commands has priority 11

@@ -10,15 +10,18 @@ use std::collections::HashMap;
 use std::process::ExitCode;
 use symbols::Symbols;
 
-const USAGE: &str = "play GBA.ELF GAME.gba PREFIX [--sav FILE] [--date 2027-02-17T13:58:50] [--live FOLDER] STEP...
-The pictures go to PREFIX-01.ppm and so on, the saved game to PREFIX.sav. Steps:
+const USAGE: &str =
+    "play GBA.ELF GAME.gba PREFIX [--sav FILE] [--state FILE] [--date 2027-02-17T13:58:50] [--live FOLDER] STEP...
+The pictures go to PREFIX-01.ppm and so on, the saved game to PREFIX.sav, the state to
+PREFIX.state. With --state, the game goes on from there before the first step. Steps:
   w5         wait for 5 s of the camera's time
   p          take a picture, and say how fast the game was since the last one
   A          press a key for 0.12 s, then wait for 0.3 s: U D L R (directions), A, B,
              or by the menu S (Start), E (Select), l, r
   A:0.5      hold it for 0.5 s
   UA:1       two keys at once, and B with them
-  A*20/0.6   press it 20 times, and wait for 0.6 s after each";
+  A*20/0.6   press it 20 times, and wait for 0.6 s after each
+  save, load the state, by the second menu";
 /// Pictures a second of the console
 const CONSOLE: f64 = 59.7275;
 /// Time between two looks at what the processor does, in s: no divisor of a picture's time
@@ -73,6 +76,20 @@ impl Player {
         }
         self.print_messages();
         Ok(())
+    }
+
+    /// Forgets what the start took, so that the pace and the profile are those of the scene
+    fn start_measuring(&mut self) {
+        self.profile.clear();
+        (self.samples, self.idle) = (0, 0);
+        self.machine.take_sound();
+        self.mark = Mark {
+            time: self.time,
+            frames: self.frames(),
+            shown: self.machine.bus.screen.count,
+            samples: 0,
+            idle: 0,
+        };
     }
 
     fn print_messages(&mut self) {
@@ -164,12 +181,42 @@ impl Player {
         self.run(0.05)
     }
 
+    /// By the second menu, where OK saves the state and Right loads it, until the program says how it went
+    fn state(&mut self, load: bool) -> Result<(), String> {
+        let before = self.machine.serial().len();
+        for keys in [&[2, 7][..], &[2, 7], if load { &[8] } else { &[1] }] {
+            match *keys {
+                [one, two] => self.machine.hold_two([one, two]),
+                _ => self.machine.hold(Some(keys[0])),
+            }
+            self.run(0.15)?;
+            self.machine.hold(None);
+            self.run(0.15)?;
+        }
+        let from = self.time;
+        while self.time < from + 20.0 {
+            let said = self.machine.serial();
+            if let Some(line) = said[before..].lines().find(|l| l.contains("game.state: ")) {
+                if !line.ends_with(if load { ": read" } else { ": written" }) {
+                    return Err(line.into());
+                }
+                self.start_measuring();
+                return Ok(());
+            }
+            self.run(0.1)?;
+        }
+        Err("the state's menu did not answer".into())
+    }
+
     fn step(&mut self, step: &str) -> Result<(), String> {
         if let Some(live) = &mut self.live {
             live.step = step.into();
         }
         if step == "p" {
             return self.picture();
+        }
+        if step == "save" || step == "load" {
+            return self.state(step == "load");
         }
         if let Some(seconds) = step.strip_prefix('w') {
             return self.run(number(seconds)?);
@@ -214,7 +261,8 @@ fn play() -> Result<(), String> {
         let at = args.iter().position(|a| a == name).filter(|at| at + 1 < args.len())?;
         args.drain(at..at + 2).nth(1)
     };
-    let (sav, date, folder) = (option("--sav"), option("--date"), option("--live"));
+    let (sav, state) = (option("--sav"), option("--state"));
+    let (date, folder) = (option("--date"), option("--live"));
     let [elf, game, prefix, steps @ ..] = &args[..] else {
         return Err(USAGE.into());
     };
@@ -222,6 +270,10 @@ fn play() -> Result<(), String> {
     let mut files = vec![("ROMS/GBA/game.gba".to_string(), read(game)?)];
     if let Some(file) = sav {
         files.push(("ROMS/GBA/game.sav".into(), read(&file)?));
+    }
+    let from_state = state.is_some();
+    if let Some(file) = state {
+        files.push(("ROMS/GBA/game.state".into(), read(&file)?));
     }
     let mut machine = Machine::app(vec![0; ROM_SIZE], vec![0xFF; FLASH_SIZE], &elf)?;
     machine.power_key(false);
@@ -244,6 +296,15 @@ fn play() -> Result<(), String> {
     // The list of games, with this one alone
     player.run(1.0)?;
     player.press("A", 0.12)?;
+    if from_state {
+        while player.frames() < 3 {
+            if player.time > 60.0 {
+                return Err("the game does not start".into());
+            }
+            player.run(0.1)?;
+        }
+        player.state(true)?;
+    }
     let result = steps.iter().try_for_each(|s| player.step(s));
     if let (Err(why), Some(live)) = (&result, &mut player.live) {
         live.note = why.clone();
@@ -251,9 +312,11 @@ fn play() -> Result<(), String> {
     player.show(true);
     player.print_profile();
     for (name, data) in player.machine.card_files()? {
-        if name.eq_ignore_ascii_case("ROMS/GBA/game.sav") {
-            write(&format!("{prefix}.sav"), &data)?;
-            println!("{prefix}.sav: {} bytes", data.len());
+        for kind in ["sav", "state"] {
+            if name.eq_ignore_ascii_case(&format!("ROMS/GBA/game.{kind}")) {
+                write(&format!("{prefix}.{kind}"), &data)?;
+                println!("{prefix}.{kind}: {} bytes", data.len());
+            }
         }
     }
     if let (Ok(()), Some(live)) = (&result, &player.live) {

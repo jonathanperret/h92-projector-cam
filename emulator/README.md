@@ -417,7 +417,7 @@ in RAM at `0xCCB50`.
 - After ringing it sets the same alarm again within the same second. As "later than now" is not true
   of now, it takes the moment just past and not the next day (*read*, `0x64548`; *run*). So it does
   not ring the next day unless the camera was switched on again (*inferred*).
-- The alarm does not switch the camera on:
+- The alarm starts the chip, but the stock firmware switches it off again at once:
   [the reference](../docs/hardware/soc/clocks-power.md#switching-off-and-on-again).
 - In Alarm clock, codes 2 and 12 change the hour and the minute, 1 accepts each, 8 and 7 move, and 1
   on "Next step" saves.

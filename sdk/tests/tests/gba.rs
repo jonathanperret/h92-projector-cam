@@ -6,6 +6,7 @@ use h92emu::machine::Machine;
 use h92emu::periph::sdc::Card;
 use std::path::Path;
 use std::process::Command;
+use std::sync::Mutex;
 
 #[path = "common/flash.rs"]
 mod flash;
@@ -19,16 +20,19 @@ const SHUTTER: u32 = 12;
 const WHITE: [u8; 3] = [255; 3];
 const RATE: f64 = 16384.0;
 
+/// Builds one of the files. One test at a time: they all write the same ones.
 fn made(tool: &str, file: &str) -> Vec<u8> {
+    static BUILDING: Mutex<()> = Mutex::new(());
+    let _building = BUILDING.lock().unwrap_or_else(|e| e.into_inner());
     let gba = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gba");
     let done = Command::new("python3").arg(gba.join(tool)).status().unwrap();
     assert!(done.success(), "{tool}");
     std::fs::read(gba.join(file)).unwrap()
 }
 
-/// The console's pixel (x, y) in the camera's picture, or its mean with a neighbour.
+/// The console's pixel (x, y), in the middle of the camera's picture.
 fn pixel(c: &Camera, x: usize, y: usize) -> [u8; 3] {
-    c.m.bus.screen.pixel(x * 4 / 3, 14 + y * 4 / 3)
+    c.m.bus.screen.pixel(40 + x, 40 + y)
 }
 
 /// Left and upper edge of the cartridge's white square, exact to one pixel.
@@ -222,6 +226,90 @@ fn a_cartridge_from_the_launcher() {
     c.until_said(8 * SECOND, "launcher: 1 apps in APPS, 0 is selected\n");
 }
 
+/// The second menu: Projector and Left twice, then a button.
+fn states_menu(c: &mut Camera, key: u32, said: &str) {
+    c.m.bus.per.uart.out.clear();
+    c.m.hold_two([PROJECTOR, LEFT]);
+    c.run(SECOND / 5);
+    c.m.hold(None);
+    c.run(SECOND / 5);
+    menu(c, key);
+    c.m.hold(None);
+    c.until_said(4 * SECOND, said);
+    c.run(SECOND / 5);
+}
+
+/// A state brings back the picture and the console's memories, also after the program was started anew. A damaged one, one of
+/// another cartridge and what is no state are refused, and the game goes on.
+#[test]
+fn states() {
+    let (app, rom) = (
+        made("build.py", "build/gba.elf"),
+        made("test/build.py", "build/test.gba"),
+    );
+    let start = |state: Option<&[u8]>, rom: &[u8]| {
+        let mut card = empty_card(40, FatType::Fat32);
+        fill(&mut card, &[("ROMS/GBA/test.gba", rom)]);
+        if let Some(state) = state {
+            fill(&mut card, &[("ROMS/GBA/test.state", state)]);
+        }
+        let mut c = Camera::with_app(Some(card), &app);
+        c.run(SECOND);
+        press(&mut c, OK, 0.1);
+        c.until_said(8 * SECOND, "ROMS/GBA/test.sav: written");
+        c.run(SECOND / 5);
+        c
+    };
+    let mut c = start(None, &rom);
+    states_menu(&mut c, RIGHT, "test.state: No state is saved\n");
+    press(&mut c, OK, 0.1);
+    press(&mut c, RIGHT, 0.5);
+    let (place, picture) = (square(&c), c.m.bus.screen.rgb());
+    states_menu(&mut c, OK, "test.state: written\n");
+    assert!(c.m.bus.screen.rgb() == picture, "another picture after saving");
+    let state = read(&files(&mut c.card().to_vec()), "ROMS/GBA/test.state");
+    press(&mut c, LEFT, 0.5);
+    assert_ne!(square(&c), place);
+    states_menu(&mut c, RIGHT, "test.state: read\n");
+    assert!(c.m.bus.screen.rgb() == picture, "another picture after loading");
+    // It goes on: buttons and sound
+    press(&mut c, LEFT, 0.5);
+    assert!(square(&c).1 > place.1 + 20);
+    c.m.hold(Some(OK));
+    let (colour, a, _) = self::state(&mut c);
+    assert!(close(colour, WHITE, 8) && a > 500.0, "{colour:?} {a}");
+    c.m.hold(None);
+
+    // In a program started anew, with a list that shows the game alone
+    let mut c = start(Some(&state), &rom);
+    assert_ne!(square(&c), place);
+    states_menu(&mut c, RIGHT, "test.state: read\n");
+    assert!(c.m.bus.screen.rgb() == picture, "another picture after the start");
+
+    let mut damaged = state.clone();
+    damaged[200_000] ^= 1;
+    let mut other = rom.clone();
+    other[0xBC] ^= 1;
+    for (state, rom, said) in [
+        (&damaged[..], &rom, "The state is damaged"),
+        (&state[..state.len() - 1], &rom, "The state is damaged"),
+        (&state[..10], &rom, "The state is damaged"),
+        (&[], &rom, "The state is damaged"),
+        (&rom[..], &rom, "This is not a state"),
+        (&[0x55; 1 << 20], &rom, "This is not a state"),
+        (&state[..], &other, "The state is of another game"),
+    ] {
+        let mut c = start(Some(state), rom);
+        let picture = c.m.bus.screen.rgb();
+        states_menu(&mut c, RIGHT, &format!("test.state: {said}\n"));
+        if let Some(folder) = std::env::var_os("PICTURES") {
+            std::fs::write(Path::new(&folder).join("gba-state.ppm"), c.m.bus.screen.ppm()).unwrap();
+        }
+        press(&mut c, OK, 0.1);
+        assert!(c.m.bus.screen.rgb() == picture, "{said}: the game does not go on");
+    }
+}
+
 /// From the menu of our firmware in the flash, a game of 4 MiB gets the memory of the menu's copy, so it is held whole. Its end
 /// brings the menu back as it was, without the power key: written anew from the flash. A small game leaves the copy alone.
 #[test]
@@ -284,6 +372,23 @@ fn a_large_cartridge_from_the_firmware() {
     }
     let saved = read(&files(&mut c.card().to_vec()), "ROMS/GBA/large.sav");
     assert_eq!(saved.len(), 32 * 1024);
+}
+
+/// The port's sound by itself, compiled for this computer, with a game that stops now and then (../../../gba/test/sound.c).
+#[test]
+fn sound_comes_back_after_a_stop() {
+    let gba = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gba");
+    let program = std::env::temp_dir().join(format!("gba-sound-{}", std::process::id()));
+    let mut cc = Command::new("cc");
+    cc.arg("-I")
+        .arg(gba.join("engine"))
+        .arg(gba.join("test/sound.c"))
+        .arg("-o")
+        .arg(&program);
+    assert!(cc.status().unwrap().success());
+    let done = Command::new(&program).output().unwrap();
+    std::fs::remove_file(&program).unwrap();
+    assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stdout));
 }
 
 /// The processor and the memories, by jsmolka's cartridges (<https://github.com/jsmolka/gba-tests>), if `GBA_TESTS` says
