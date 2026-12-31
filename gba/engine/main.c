@@ -212,7 +212,9 @@ u32 function_cc update_gba(int remaining_cycles)
         }
 
         // Trigger the hblank interrupt, if enabled in DISPSTAT
-        if (dispstat & 0x10)
+        // Changed for the H92 port: hblank_does_nothing
+        if ((dispstat & 0x10) &&
+            (irq_raised != IRQ_NONE || !hblank_does_nothing(vcount)))
           irq_raised |= IRQ_HBLANK;
       }
       else
