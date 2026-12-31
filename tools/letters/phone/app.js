@@ -11,7 +11,9 @@ button{font:inherit;padding:.6rem .9rem;border:1px solid var(--line);border-radi
 button.main{background:var(--accent);border-color:var(--accent);color:var(--on)} button:disabled{opacity:.45}
 .letters{font:1.5rem/1.35 ui-monospace,monospace;min-height:2.1rem;overflow-wrap:anywhere;white-space:pre-wrap;margin:.4rem 0}
 .now{background:var(--accent);color:var(--on);border-radius:3px} .next,.own{color:var(--quiet)} .bad{color:var(--warn)}
-#got{border:1px solid var(--line);border-radius:8px;padding:.5rem .7rem;min-height:4.5rem;max-height:14rem;overflow:auto}
+#got{border:1px solid var(--line);border-radius:8px;padding:.5rem .7rem;height:9rem;box-sizing:border-box;overflow:auto}
+#state{height:4.35em;line-height:1.45;overflow:hidden;font-variant-numeric:tabular-nums} #state span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} #state .long{white-space:normal}
+#sent{height:2.1rem;overflow:hidden;white-space:nowrap}
 canvas{width:100%;height:70px;display:block} label{display:flex;justify-content:space-between;margin-top:1rem} output{font-variant-numeric:tabular-nums}
 input[type=range]{width:100%;accent-color:var(--accent);margin:.3rem 0} p{color:var(--quiet);margin:.2rem 0;font-size:.95rem} .warn{color:var(--warn)}
 </style>
@@ -54,7 +56,9 @@ function state(){
   const on=!!K.mic,asleep=on&&(K.ac.state!=='running'||K.mic.getAudioTracks()[0].readyState!=='live')
   $('mic').textContent=!on?'Turn the microphone on':asleep?'Wake the microphone up':'Turn the microphone off'; $('mic').className=on&&!asleep?'':'main'
   const h=K.heard.at(-1),g=K.given||{},wrong=['echoCancellation','noiseSuppression','autoGainControl'].filter(k=>g[k])
-  $('state').textContent=!on?'The sound stays in this phone. The letters found in it are also written to a log on the Mac.':asleep?'':(!decoder.ready?'Measuring the noise. ':'Listening. ')+`Loudest ${peak?Math.round(20*Math.log10(peak)):'-∞'} dB.`+(h?` Last letter: ${(h.lowest/1000).toFixed(1)} kHz, ${h.slot} ms, ${h.above} dB above the noise.`:'')+(wrong.length?` Still on: ${wrong.join(', ')}.`:''); peak=0
+const lines=!on||asleep?[]:[(decoder.ready?'Listening':'Measuring the noise')+`, loudest ${peak?Math.round(20*Math.log10(peak)):'-∞'} dB`,
+    h?`Last: ${(h.lowest/1000).toFixed(1)} kHz, ${h.slot} ms, ${h.above} dB above the noise`:'',wrong.length?`Still on: ${wrong.join(', ')}`:'']
+  $('state').replaceChildren(...(on?lines.map(t=>span(t,'')):[span('The sound stays in this phone. The letters found in it are also written to a log on the Mac.','long')])); peak=0
   bars(on&&!asleep)}
 /** Each of the 96 tones: how far it is above the noise, 0 to 40 dB */
 function bars(on){const c=$('bars'),g=c.getContext('2d'); g.clearRect(0,0,800,140); if(!on||!decoder.tones) return
