@@ -48,7 +48,7 @@ For the [open questions](../hardware/open-questions.md) about the hardware:
   not.
 - **Image converter**: the H92 SDK insists on pictures that start at a multiple of 64; the chip needs
   no more than 4.
-- **Scaler**: it reads no RGB565, so `Images::scale` converts the picture to 4:2:0 first. That way has
+- **Scaler**: no setting that reads RGB565 is known, so `Images::scale` converts the picture to 4:2:0 first. That way has
   *run* only.
 - **Display**: the H92 SDK gives it a new address between two pictures.
 - **Memory card**: [sdc.rs](../../sdk/gpcv2247f/src/sdc.rs) follows

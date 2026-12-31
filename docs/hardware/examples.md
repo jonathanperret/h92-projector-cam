@@ -30,7 +30,7 @@ The conditions: the stock firmware running, its USB disk connected to a computer
 | [pllen](#pllen-bit-15-of-r_system_pllen) | **Bit 15 is a read/write bit**: the register read back `0x171D` at once, with no visible effect, then `0x971D` again after it was restored |
 | [square](#square-draw-on-the-screen) | The square blinks in the middle of the screen, inverting the USB logo behind it; a frame transfer takes 16.0 ms |
 | [turn](#turn-rotate-an-image) | All seven modes give the correct image, with each pixel compared. They take 1792 to 2048 cycles for 32 x 16 pixels |
-| [scaler](#scaler-formats-interpolation-time) | **The scaler reads four orders of 4:2:2 and packed 4:2:0, but no RGB565**, and interpolates linearly. 160 x 240 to 240 x 320 pixels takes 0.61 ms. The rotation engine reads by columns, and takes any alignment to 4 bytes |
+| [scaler](#scaler-formats-interpolation-time) | **The scaler reads four orders of 4:2:2 and packed 4:2:0; with RGB565 it did not end**, and interpolates linearly. 160 x 240 to 240 x 320 pixels takes 0.61 ms. The rotation engine reads by columns, and takes any alignment to 4 bytes |
 | [refresh](#refresh-the-panels-refresh-rate) | **The panel refreshes at 49.76 Hz** in one run, at 48.84 Hz in another. A second start 4.98 ms after the first is ignored. The frame transfer takes 16.03 ms |
 | [lines](#lines-the-external-interrupt-lines) | **Line 1 follows `IOC13`**: it had 13 flags for 13 rising edges, or 12 for 12 falling edges. Line 0 follows `IOC12`. Line 2 had no edge |
 | [handler](#handler-an-interrupt-at-each-projector-refresh) | **The handler was called 13 times for 13 rising edges of `IOC13`**, then 12 times for 12, each time with the pin at 1 |

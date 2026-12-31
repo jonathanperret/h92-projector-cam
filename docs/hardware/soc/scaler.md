@@ -65,10 +65,14 @@ The numbers differ between input and output. For the input, *bits 6:4* and *bits
 | 4 | 4, 7 | Not known: known pixels gave a uniform, nearly black image | *seen* |
 | 4 | 6 | Packed 4:2:0, the *Generalplus SDK*'s `GP420`. Three lines of bytes for two of pixels: the luma of the first, the chroma of both, Cb before Cr, the luma of the second | *seen* |
 
-**RGB565 is not an input format.** All 128 values of these bits were tried with input from memory,
-and none gave back the colours of an RGB565 image. With 0 in all of them, the operation never ends:
-+0x84 stays 0, bit 0 of +0x0 stays 1, and no pixel is written (*seen*). An RGB565 image must
-be converted first, to packed 4:2:0 for example.
+**No setting is known that reads RGB565.** The *Generalplus SDK*'s headers for the GPCV1247 and the
+GPCV1248 list RGB565 as input format 1. Here all 128 values of these bits were tried with input from
+memory and otherwise the settings of format 4: only values with 4 in bits 6:4 ended, and none gave
+back the colours of an RGB565 image. With 0 in all of them, +0x84 stays 0, bit 0 of +0x0 stays 1,
+and no pixel is written (*seen*). Whether format 1 needs other settings besides is not known. The
+stock firmware always sets 4 for input from memory; it has 0 and 1 only among the choices for input
+from the image processor (*read*, `0x793E8`). An RGB565 image can be converted first, to packed
+4:2:0 for example.
 
 | Output, bits 10:8 | Format | Known |
 |---|---|---|
