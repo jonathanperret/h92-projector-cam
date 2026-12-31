@@ -118,7 +118,8 @@ mod tests {
             assert!((least..=most).contains(&gaps), "{gaps} gaps at {percent} %");
         }
     }
-    /// Ten minutes with clocks that differ by more than those of computers do, and with samples that come up to 15 ms late
+    /// Ten minutes with clocks that differ by more than those of computers do, and with samples that come up to 15 ms late,
+    /// 20 ms at once in four units
     #[test]
     fn follows_the_other_clock() {
         for parts_per_million in [-500, 0, 500] {
@@ -131,12 +132,15 @@ mod tests {
                 late = now_late;
                 waiting -= time * rate as f64;
                 assert!(i == 0 || waiting > 2.0, "a gap after {i}");
-                let then = l.came(waiting.max(0.0) as usize, NEW).unwrap();
-                assert!(i == 0 || then.silence == 0);
-                waiting = waiting.max(0.0) + (then.silence + NEW) as f64;
+                waiting = waiting.max(0.0);
+                for unit in 0..4 {
+                    let then = l.came(waiting as usize, NEW / 4).unwrap();
+                    assert!((i, unit) == (0, 0) || then.silence == 0);
+                    waiting += (then.silence + NEW / 4) as f64;
+                    rate = then.rate;
+                    assert!((rate as i32 - RATE as i32).abs() <= MOST);
+                }
                 assert!(waiting < (AHEAD + 2 * NEW) as f64);
-                rate = then.rate;
-                assert!((rate as i32 - RATE as i32).abs() <= MOST);
             }
         }
     }

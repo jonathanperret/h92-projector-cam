@@ -7,25 +7,57 @@ protocol Link {
     func send(_ picture: NSMutableData) throws
 }
 
+/// The packet that begins each unit for the camera, as sdk/h92/src/usb/pictures.rs has it
+enum Unit {
+    static let head = 512
+    /// Samples in one: 5 ms
+    static let samples = 240
+
+    private static func write(_ kind: UInt32, _ value: UInt32, to d: NSMutableData, at: Int) {
+        d.replaceBytes(in: NSRange(location: at, length: 8), withBytes: Array("H92 unit".utf8))
+        d.replaceBytes(in: NSRange(location: at + 8, length: 8), withBytes: [kind.littleEndian, value.littleEndian])
+    }
+    static func picture(_ p: NSMutableData) -> NSMutableData {
+        let d = NSMutableData(length: head)!
+        write(0, 0, to: d, at: 0)
+        d.append(p as Data)
+        return d
+    }
+    /// Samples of 16 bits, as many units as they need
+    static func sound(_ s: Data) -> NSMutableData {
+        let bytes = 2 * samples
+        let count = (s.count + bytes - 1) / bytes
+        let d = NSMutableData(length: count * head)!
+        for i in 0..<count {
+            let part = Array(s.dropFirst(i * bytes).prefix(bytes))
+            write(1, UInt32(part.count / 2), to: d, at: i * head)
+            d.replaceBytes(in: NSRange(location: i * head + 16, length: part.count), withBytes: part)
+        }
+        return d
+    }
+}
+
 /// The app `display` on the camera: sdk/h92/src/usb/pictures.rs says what it wants. macOS has no driver for its interface,
 /// so any program can open it.
 final class Camera: Link {
     private let interface: IOUSBHostInterface
     private let pipe: IOUSBHostPipe
+    /// Pictures and sound come from two threads, and a unit must not be interrupted: sound waits for one picture, 4 ms
+    private let lock = NSLock()
 
     /// Nil if there is no camera with the app.
     init?() throws {
         // As the camera's app describes itself
         let wanted = IOUSBHostInterface.__createMatchingDictionary(
             withVendorID: 0x1209, productID: 1, bcdDevice: nil, interfaceNumber: nil, configurationValue: nil,
-            interfaceClass: 0xFF, interfaceSubclass: 0x93, interfaceProtocol: 1, speed: nil, productIDArray: nil
+            interfaceClass: 0xFF, interfaceSubclass: 0x93, interfaceProtocol: 2, speed: nil, productIDArray: nil
         ).takeRetainedValue()
         let service = IOServiceGetMatchingService(kIOMainPortDefault, wanted)
         guard service != 0 else { return nil }
         defer { IOObjectRelease(service) }
         interface = try IOUSBHostInterface(__ioService: service, options: [], queue: nil, interestHandler: nil)
         pipe = try interface.copyPipe(withAddress: 2)
-        // Whole pictures follow: forget the part of one that may have come before
+        // Whole units follow: forget the part of one that may have come before
         let number = UInt16(interface.interfaceDescriptor.pointee.bInterfaceNumber)
         let begin = IOUSBDeviceRequest(bmRequestType: 0x41, bRequest: 1, wValue: 0, wIndex: number, wLength: 0)
         try interface.__send(begin, data: nil, bytesTransferred: nil, completionTimeout: 1)
@@ -41,15 +73,11 @@ final class Camera: Link {
         IOObjectRelease(service)
         return "The camera is on USB, but its app \"display\" does not run. Waiting for it."
     }
-    /// Samples as SoundDevice.h has them, 4096 bytes at most. Beside the pictures, from another thread
-    func play(_ samples: Data) throws {
-        let number = UInt16(interface.interfaceDescriptor.pointee.bInterfaceNumber)
-        let play = IOUSBDeviceRequest(
-            bmRequestType: 0x41, bRequest: 3, wValue: 0, wIndex: number, wLength: UInt16(samples.count))
-        try interface.__send(play, data: NSMutableData(data: samples), bytesTransferred: nil, completionTimeout: 1)
-    }
-    func send(_ picture: NSMutableData) throws {
-        try pipe.__sendIORequest(with: picture, bytesTransferred: nil, completionTimeout: 1)
+    /// Samples as SoundDevice.h has them. Beside the pictures, from another thread
+    func play(_ samples: Data) throws { try pass(Unit.sound(samples)) }
+    func send(_ picture: NSMutableData) throws { try pass(Unit.picture(picture)) }
+    private func pass(_ units: NSMutableData) throws {
+        try lock.withLock { try pipe.__sendIORequest(with: units, bytesTransferred: nil, completionTimeout: 1) }
     }
     deinit {
         interface.destroy()

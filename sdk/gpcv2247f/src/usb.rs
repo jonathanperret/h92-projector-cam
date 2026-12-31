@@ -66,8 +66,6 @@ const DIRECTION_IN: u32 = 1;
 const SETUP_THERE: u32 = 3 << 1;
 const SEND: u32 = 1 << 3;
 const TAKEN: u32 = 1 << 5;
-/// A packet has been received
-const PACKET_THERE: u32 = 1 << 6;
 const EP0_ON: u32 = 1 << 8;
 // RUDCCS_UDC
 const SOFT_RESET: u32 = 1 << 18;
@@ -160,102 +158,6 @@ struct State {
 
 /// When the computer last lost sight of the camera, in microseconds since the start
 static UNPLUGGED_AT: Mutex<Cell<u64>> = Mutex::new(Cell::new(0));
-
-/// TRIAL, to go once the camera has decided: ways to receive on endpoint 0
-#[derive(Clone, Copy, PartialEq)]
-enum Off {
-    Never,
-    Before,
-    After,
-}
-#[derive(Clone, Copy, PartialEq)]
-enum Look {
-    /// The flag alone
-    Flag,
-    /// Flag down, bit 6, enable off, flag down again: as in 1420bf7, without its wait and with it
-    Twice,
-    TwiceWait,
-    /// Enable off, flag down, bit 6: as in the stock firmware
-    Bit,
-}
-#[derive(Clone, Copy)]
-struct Variant {
-    /// EP0_ON goes off, against the reading of the packet
-    off: Off,
-    look: Look,
-    /// Data that are there with their set-up packet stay; with bit 6 only
-    keeps: bool,
-    keeps_bit: bool,
-    /// EP0_ON goes off after a packet to the computer
-    in_off: bool,
-}
-const fn variant(off: Off, look: Look, keeps: bool, keeps_bit: bool, in_off: bool) -> Variant {
-    Variant {
-        off,
-        look,
-        keeps,
-        keeps_bit,
-        in_off,
-    }
-}
-/// tools/usb_check.py names them
-pub const VARIANTS: usize = 10;
-static WAYS: [Variant; VARIANTS] = [
-    variant(Off::Before, Look::Flag, true, false, true),
-    variant(Off::Never, Look::Flag, false, false, false),
-    variant(Off::After, Look::Flag, false, false, false),
-    variant(Off::Never, Look::Flag, true, false, true),
-    variant(Off::After, Look::Flag, true, false, true),
-    variant(Off::After, Look::Bit, true, false, true),
-    variant(Off::Before, Look::Bit, true, false, true),
-    variant(Off::Before, Look::Twice, true, true, true),
-    variant(Off::Before, Look::TwiceWait, true, false, true),
-    variant(Off::Before, Look::TwiceWait, true, true, true),
-];
-#[derive(Clone, Copy)]
-struct Trial {
-    way: usize,
-    good_at: u64,
-    /// Until then the processor is busy after each answer, as with other interrupts: the next set-up packet and its data come
-    /// before the driver looks
-    busy_until: u64,
-    /// Data there with their set-up packet; flags without bit 6; returns to the first way
-    counts: [u32; 3],
-}
-static TRIAL: Mutex<Cell<Trial>> = Mutex::new(Cell::new(Trial {
-    way: 0,
-    good_at: 0,
-    busy_until: 0,
-    counts: [0; 3],
-}));
-fn trial() -> Trial {
-    critical_section::with(|cs| TRIAL.borrow(cs).get())
-}
-fn change_trial(f: impl FnOnce(&mut Trial)) {
-    critical_section::with(|cs| {
-        let mut t = TRIAL.borrow(cs).get();
-        f(&mut t);
-        TRIAL.borrow(cs).set(t);
-    })
-}
-fn way() -> Variant {
-    WAYS[trial().way]
-}
-/// The way, and the counts
-pub fn trial_state() -> [u32; 4] {
-    let t = trial();
-    [t.way as u32, t.counts[0], t.counts[1], t.counts[2]]
-}
-/// A good request has come: 1 s more
-pub fn trial_good() {
-    let now = Instant::now().as_micros();
-    change_trial(|t| t.good_at = now);
-}
-/// Another way from now on, the processor busy for 500 ms or not
-pub fn trial_way(way: usize, busy: bool) {
-    let now = Instant::now().as_micros();
-    change_trial(|t| (t.way, t.good_at, t.busy_until) = (way % VARIANTS, now, if busy { now + 500_000 } else { 0 }));
-}
 
 /// The data of a large request, and how many there are
 static LARGE_DATA: Mutex<RefCell<([u8; LARGE], usize)>> = Mutex::new(RefCell::new(([0; LARGE], 0)));
@@ -611,14 +513,9 @@ impl State {
         }
         // Endpoint 0 may still be open for the empty packet that ended the transfer before: if the processor was busy, the
         // data of this request have come through it already, and must stay. That packet itself has no bytes
-        let v = way();
-        if v.keeps {
-            REP0_CTRL.clear(EP0_ON);
-        }
+        REP0_CTRL.clear(EP0_ON);
         let brings_data = setup[0] & 0x80 == 0 && setup[6..] != [0, 0];
-        let came = brings_data && RDLCIF_UDLC.any(EP0_OUT) && REP0_CNTR.read() & 0x7F != 0;
-        change_trial(|t| t.counts[0] += came as u32);
-        let there = came && v.keeps && (!v.keeps_bit || REP0_CTRL.any(PACKET_THERE));
+        let there = brings_data && RDLCIF_UDLC.any(EP0_OUT) && REP0_CNTR.read() & 0x7F != 0;
         // What is left of the transfer before it
         RDLCIF_UDLC.write(if there { EP0_IN } else { EP0_IN | EP0_OUT });
         self.busy &= !1;
@@ -642,48 +539,6 @@ impl State {
         self.setup = Some(setup);
         !self.control.large
     }
-    fn ep0_packet(&mut self, look: Look) -> bool {
-        let there = || REP0_CTRL.any(PACKET_THERE);
-        if matches!(look, Look::Flag | Look::Bit) {
-            if !event(EP0_OUT) {
-                return false;
-            }
-            change_trial(|t| t.counts[1] += !there() as u32);
-            if look == Look::Flag || there() {
-                return true;
-            }
-            RDLCIE_UDLC.set(EP0_OUT);
-            return false;
-        }
-        if RDLCIF_UDLC.read() & RDLCIE_UDLC.read() & EP0_OUT == 0 {
-            return false;
-        }
-        RDLCIF_UDLC.write(EP0_OUT);
-        let mut good = there();
-        change_trial(|t| t.counts[1] += !good as u32);
-        if !good && look == Look::TwiceWait {
-            good = (0..100).any(|_| there());
-        }
-        if good {
-            RDLCIE_UDLC.clear(EP0_OUT);
-            RDLCIF_UDLC.write(EP0_OUT);
-        }
-        good
-    }
-    /// Back to the first way after 1 s without a good request, whatever state this one has left
-    fn watch_trial(&mut self) {
-        let t = trial();
-        if t.way != 0 && Instant::now().as_micros() - t.good_at > 1_000_000 {
-            change_trial(|t| (t.way, t.counts[2]) = (0, t.counts[2] + 1));
-            REP0_CTRL.clear(EP0_ON);
-            REP0_CTRL.set(TAKEN);
-            RDLCIE_UDLC.clear(EP0_IN | EP0_OUT);
-            RDLCIF_UDLC.write(EP0_IN | EP0_OUT);
-            self.busy &= !1;
-            self.waiting &= !1;
-            (self.setup, self.control, self.sent) = (None, Control::default(), false);
-        }
-    }
     /// A packet of a large request. Whether it was the last one.
     fn take_large(&mut self) -> bool {
         let len = REP0_CNTR.read() as usize & 0x7F;
@@ -692,9 +547,6 @@ impl State {
             let part = len.min(self.control.expected - *had);
             drain(REP0_VB, REP0_FIFO, &mut data[*had..*had + part]);
             *had += part;
-            if way().off == Off::After {
-                REP0_CTRL.clear(EP0_ON);
-            }
             let last = len < CONTROL_SIZE || *had == self.control.expected;
             if last {
                 REP0_CTRL.set(TAKEN);
@@ -709,8 +561,6 @@ impl State {
         if event(RESET) {
             return PollResult::Reset;
         }
-        self.watch_trial();
-        let v = way();
         if long::look() || self.turned {
             self.listen();
         }
@@ -746,29 +596,21 @@ impl State {
         // After each packet endpoint 0 is off until the driver opens it for the next, as in the stock firmware (`0x10B2C`,
         // `0x10BB4`): the data of a new request would else come before `listen`, which throws away what is there
         if event(EP0_IN) {
-            if v.in_off {
-                REP0_CTRL.clear(EP0_ON);
-            }
+            REP0_CTRL.clear(EP0_ON);
             self.busy &= !1;
             ep_in_complete |= 1;
             let c = &self.control;
             if c.to_computer && c.expected > 0 && c.last {
                 Control::listen();
-                let start = Instant::now();
-                if start.as_micros() < trial().busy_until {
-                    while start.elapsed() < Micros(500) {}
-                }
             }
         }
         // Not with a set-up packet: `usb_device` then looks at nothing else of endpoint 0, and the data of the same request,
         // which may be there already, would be lost. The flag stays up for the next call. The stock firmware takes one event
         // at a time too (`0x5C67C`)
-        // Nor if a set-up packet has come since it was looked for: the data are its own then. One reading of both flags tells
-        let old = ep_setup == 0 && RDLCIF_UDLC.read() & (SETUP | EP0_OUT) == EP0_OUT;
-        if (old || !v.keeps) && self.ep0_packet(v.look) {
-            if v.off == Off::Before {
-                REP0_CTRL.clear(EP0_ON);
-            }
+        // Nor if a set-up packet has come since it was looked for: one reading of both flags tells
+        let old = RDLCIF_UDLC.read() & (SETUP | EP0_OUT) == EP0_OUT;
+        if ep_setup == 0 && old && event(EP0_OUT) {
+            REP0_CTRL.clear(EP0_ON);
             if self.control.large {
                 ep_setup |= self.take_large() as u16;
             } else {
@@ -882,9 +724,6 @@ impl State {
             let fits = part.is_some();
             if let Some(part) = part {
                 drain(REP0_VB, REP0_FIFO, part);
-            }
-            if way().off == Off::After {
-                REP0_CTRL.clear(EP0_ON);
             }
             self.control.done += len;
             let c = &self.control;

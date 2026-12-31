@@ -61,8 +61,8 @@ after Apple's header `AudioServerPlugIn.h` alone. It makes the device "H92 proje
 |---|---|---|
 | macOS | the plug-in | 2 channels, floating point; made one channel of 16 bits |
 | the plug-in | the program `display` | TCP on this computer, port 18578; the plug-in listens |
-| the program | the camera | Vendor request 3 to the interface of the pictures, 1920 bytes each 20 ms |
-| the request | the loudspeaker | A queue of 200 ms, 40 ms ahead ([sound.rs](../../sdk/h92/src/usb/sound.rs)) |
+| the program | the camera | Endpoint 2, between the pictures: four packets of 512 bytes each 20 ms |
+| the packets | the loudspeaker | A queue of 200 ms, 40 ms ahead ([sound.rs](../../sdk/h92/src/usb/sound.rs)) |
 
 - **The device exists while the program is connected**, which it is while it has the camera. If it
   dies, the connection ends, and the device goes.
@@ -84,6 +84,23 @@ bundle without installing it, [install.sh](../../display/sound/install.sh) copie
 `/Library/Audio/Plug-Ins/HAL` and restarts `coreaudiod`, and
 [uninstall.sh](../../display/sound/uninstall.sh) takes it away. The last two ask for the password.
 
+**Sound and pictures share endpoint 2** ([pictures.rs](../../sdk/h92/src/usb/pictures.rs)). Each unit
+begins with a packet of 512 bytes that says what it is. Sound is in that packet, 240 samples or 5
+ms; a picture follows it, in three DMAs as before.
+
+- Sound waits for one picture at most, about 4 ms, and the camera has 40 ms ahead. It takes 0.1 MB/s
+  beside the pictures, which come at up to 37 MB/s.
+- A DMA of 512 bytes from the computer was right at high speed in
+  [the probe](usb-high-speed.md#on-the-camera-2026-12-30) (*seen*). Sound this way was not tried on
+  the camera yet.
+- [usb_check.py](../../tools/usb_check.py) sends numbered samples and pictures the same way. The app
+  compares them, and plays and shows nothing. In the emulator (*run*): 500 packets of sound and 457
+  pictures in 2.5 s, all right, 20.4 ms between two parts of 20 ms at most.
+- The interface has the protocol number 2 since then, so an older app or program is not taken for
+  this one.
+
+### Runs on the camera
+
 **First run on the camera, 2026-12-31, 00:54** (*seen*): macOS loads the plug-in with its ad hoc
 signature, the device is there with the program, the pictures go on. **The sound was badly
 garbled.**
@@ -91,22 +108,23 @@ garbled.**
 - Requests of more than 128 bytes, which the driver receives by itself, were damaged at high speed:
   a tone in pieces of 130 to 1920 bytes was, one in pieces of 96 and 128 nearly not; an app sent
   over the link was refused twice for its CRC.
-- A first correction, `aeb7bea`, made the driver look at the bit that says that a packet is there,
-  on the idea that the flag comes before the packet. **Refuted on the camera**, 01:23 (*seen*): no
-  flag came early, and 96 to 4096 bytes were damaged every time, 1 and 64 never.
-- With numbered words, 96 and 128 bytes came back with zeros in the first 64, and the second
-  packet right and in its place; of 192, 256 and 1920 bytes at least the first 88 were zeros
-  (*seen*). That only the last packet is right is *inferred*.
-- That check read the data back in one long answer, so the zeros could also come from the way
-  back. And the uploads that work go through our firmware at full speed: they prove nothing for
-  high speed.
-- So the driver has ten ways to receive **for one trial**, and
-  [usb_check.py](../../tools/usb_check.py) goes through them on the camera, without a sound, and
-  tells the two directions apart. Way 0, the one of `b9404a2`, with which the link stayed alive, is the one at the start, and the
-  driver goes back to it after 1 s without a good request. Afterwards one stays.
-- The trial found another fault in the emulator (*run*): a set-up packet that came between the
+- A first correction, `aeb7bea`, waited for bit 6 of `rEP0_CTRL`, on the idea that the flag comes
+  before the packet. **Refuted on the camera**, 01:23 (*seen*): no flag came early.
+- A trial of ten ways to receive, `397a556`, 01:35 (*seen*): the order of the reading, bit 5 and
+  bit 8, and what becomes of data that come with their set-up packet. **All ten were wrong, and
+  alike**: 64 bytes always right; of 96 to 256 bytes every packet but the last zeros; of 1920 and
+  4096 the same, with a packet of other wrong data here and there. An answer of the same length
+  was never wrong.
+- So **long requests are not reliable at high speed, whatever the driver does so far, and the
+  cause is not known** ([open question](../hardware/open-questions.md)). That goes for an app that
+  is sent over the link to an app at high speed too. The uploads that work go through our
+  firmware, at full speed.
+- Not explained: a tone in pieces of 96 and 128 bytes was nearly clean with the program of
+  `b9404a2`, and the trial's way that was meant to be the same lost the first packet of such
+  pieces each time.
+- The trial found one more fault, in the emulator (*run*): a set-up packet that came between the
   driver's two looks at the flags lost its first packet of data. Now one reading of both flags
-  decides.
+  decides. The rest of the driver is that of `b9404a2` again.
 - With small pieces the sound dropped about every 100 ms, and a request took up to 10 ms. The
   queue running dry fits (*inferred*): at two thirds of the pace it does so about every 120 ms,
   and gets 40 ms of silence each time; at the right pace never (*run*, a unit test). The changes

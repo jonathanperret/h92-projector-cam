@@ -4,7 +4,7 @@ import SoundDevice
 /// Takes the sound from the sound device "H92 projector", a plug-in of macOS that is installed apart, and hands it on. The
 /// device is there for macOS as long as this has its connection. Without the plug-in, nothing happens.
 final class Sound {
-    /// 20 ms in one request
+    /// 20 ms in one transfer
     static let part = Int(H92_SOUND_RATE) / 50 * 2
     private let port: UInt16
     private let play: (Data) throws -> Void

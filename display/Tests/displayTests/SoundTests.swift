@@ -3,6 +3,19 @@ import XCTest
 @testable import display
 
 final class SoundTests: XCTestCase {
+    func testUnits() {
+        let samples = Data((0..<1000).map { UInt8(truncatingIfNeeded: $0 * 7) })
+        let d = Unit.sound(samples) as Data
+        XCTAssertEqual(d.count, 3 * 512)
+        XCTAssertEqual(Array(d[512..<528]), Array("H92 unit".utf8) + [1, 0, 0, 0, 240, 0, 0, 0])
+        XCTAssertEqual(d[528..<1008], samples[480..<960])
+        XCTAssertEqual(Array(d[1032..<1040]), [1, 0, 0, 0, 20, 0, 0, 0])
+        XCTAssertEqual(d[1040..<1080], samples[960..<1000])
+        XCTAssertEqual(Set(d[1080...]), [0])
+        let p = Unit.picture(NSMutableData(data: Data([5, 6]))) as Data
+        XCTAssertEqual(Array(p[..<16]), Array("H92 unit".utf8) + [0, 0, 0, 0, 0, 0, 0, 0])
+        XCTAssertEqual(Array(p[512...]), [5, 6])
+    }
     /// A socket in the place of the plug-in
     func testPartsAndEnd() throws {
         let s = socket(AF_INET, SOCK_STREAM, 0)

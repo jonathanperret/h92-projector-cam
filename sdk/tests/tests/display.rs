@@ -34,9 +34,16 @@ fn gone(c: &mut Camera, seconds: f64) -> bool {
 fn begin(c: &mut Camera) {
     c.m.control_out([0x41, 1, 0, 0, PICTURES, 0], &[]).unwrap();
 }
+/// The packet that begins each unit
+fn head(kind: u32, value: u32, samples: &[u8]) -> Vec<u8> {
+    let mut d = [&b"H92 unit"[..], &kind.to_le_bytes(), &value.to_le_bytes(), samples].concat();
+    d.resize(512, 0);
+    d
+}
 fn send(c: &mut Camera, picture: &[u8]) {
     assert_eq!(picture.len(), LENGTH);
-    c.m.usb_out(2, picture, 1.0).unwrap();
+    let unit = [&head(0, 0, &[]), picture].concat();
+    c.m.usb_out(2, &unit, 1.0).unwrap();
 }
 /// What a picture looks like, red, green and blue from the top left corner
 fn seen(picture: &[u8]) -> Vec<u8> {
@@ -76,41 +83,16 @@ fn pictures_and_away() {
     assert!(projection(c).is_none(), "the lamp is on");
 }
 
-/// The data of requests of all sizes, at the pace of the computer, come through whole
+/// The check that makes no sound, with pictures between: all comes whole, nothing is heard or projected
 #[test]
-fn long_requests() {
+fn the_silent_check() {
     let c = &mut alone(&elf("display"));
-    let mut wrong = vec![];
-    for (i, n) in [1, 64, 96, 128, 129, 130, 256, 960, 1920, 4096].into_iter().enumerate() {
-        let d = noise(n, i as u32);
-        let done = c.m.control_out([0x41, 4, 0, 0, PICTURES, 0], &d);
-        let n = n.to_le_bytes();
-        if done.is_err() || c.m.control_in([0xC1, 4, 0, 1, PICTURES, 0, n[0], n[1]]).as_ref() != Ok(&d) {
-            wrong.push(d.len());
-        }
-    }
-    assert_eq!(wrong, [] as [usize; 0]);
+    pyusb::tool(c, "usb_check.py", &[]);
+    assert!(projection(c).is_none(), "the lamp is on");
+    assert!(c.m.take_sound().iter().all(|s| *s == 0));
 }
 
-/// TRIAL: the tool goes through the ways to receive
-#[test]
-#[ignore = "for the trial on the camera, longer than the others"]
-fn the_ways_to_receive() {
-    pyusb::tool(&mut alone(&elf("display")), "usb_check.py", &[]);
-}
-/// TRIAL: a way that is not heard of for 1 s ends
-#[test]
-fn back_to_the_first_way() {
-    let c = &mut alone(&elf("display"));
-    c.m.control_out([0x41, 5, 5, 0, PICTURES, 0], &[]).unwrap();
-    let state = |c: &mut Camera| c.m.control_in([0xC1, 5, 0, 0, PICTURES, 0, 16, 0]).unwrap();
-    assert_eq!(state(c)[0], 5);
-    c.m.usb_until(1.2, |_| false).unwrap();
-    let s = state(c);
-    assert_eq!((s[0], s[12]), (0, 1));
-}
-
-/// A tone from the computer, in requests of 20 ms, comes out of the loudspeaker beside the pictures, without a gap
+/// A tone from the computer, 20 ms at once, comes out of the loudspeaker beside the pictures, without a gap
 #[test]
 fn sound() {
     let c = &mut alone(&elf("display"));
@@ -122,7 +104,8 @@ fn sound() {
             .flat_map(|i| tone(i).to_le_bytes())
             .collect();
         let start = c.m.cpu.steps;
-        c.m.control_out([0x41, 3, 0, 0, PICTURES, 0], &d).unwrap();
+        let units: Vec<u8> = d.chunks(480).flat_map(|d| head(1, 240, d)).collect();
+        c.m.usb_out(2, &units, 1.0).unwrap();
         if part % 5 == 0 {
             send(c, &noise(LENGTH, part as u32));
         }

@@ -190,9 +190,11 @@ yet; 5 the received packet is taken; 6 a packet was received; 8 on.
   comes with bit 6 set, read `rEP0_CNTR` and the data, then set bit 5.
 - The stock firmware (`0x5C74C`) and the BootROM (`0x2C24`) look at bit 6 after flag 3, and do
   nothing if it is 0 (*read*). At high speed the flag did not come without it (*seen*).
-- **Open**: at high speed, requests of several packets came back with zeros in all packets but the
-  last (*seen*). Whether they are lost on the way in or back, and which order of the steps above
-  avoids it, is [not known](../open-questions.md).
+- **At high speed, data of more than one packet from the computer are not received rightly**: every
+  packet that another one follows reads as zeros, with its length right, whatever the order of the
+  reading, bit 5 and bit 8 (*seen*). One packet is always right, and so are answers of any length.
+  The cause is [not known](../open-questions.md). At full speed requests of 4096 bytes are right
+  (*seen*).
 - **One packet for each opening**: when flag 3 or 4 comes, the stock firmware clears it and clears
   bit 8, before anything else (*read*, `0x10B2C`, `0x10BB4`). It takes the set-up packet's flag
   first, one flag for each interrupt, so data that come right after a set-up packet wait for the
