@@ -98,7 +98,10 @@ ms; a picture follows it, in three DMAs as before.
 - **The same check on the camera**, 2026-12-31, 01:42, high speed, three runs (*seen*): all right.
   1500 of 1500 packets of sound, 1162 of 1162 pictures, 188 to 199 pictures a second beside the
   sound. 24 to 33 ms between two parts at most, of the 40 that the camera has ahead. Nothing was
-  played: how it sounds is not known yet.
+  played.
+- **With real sound**, the same day, 01:43 to 01:45, pictures beside it (*seen*): the sound is
+  clear, says the owner. The Mac program ended by its signal, the lamp went off, and
+  `remote.py leave` led to the firmware's page Apps.
 - The interface has the protocol number 2 since then, so an older app or program is not taken for
   this one.
 
