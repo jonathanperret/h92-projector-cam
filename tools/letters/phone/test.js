@@ -1,5 +1,5 @@
 // node tools/letters/phone/test.js : the sender into the decoder, with noise, an echo, a clock error and a random start
-const {LETTERS,Decoder,samples,streamed,probe,Distortion,clean,PERIOD}=require('./decoder.js')
+const {LETTERS,lines,Decoder,samples,streamed,probe,Distortion,clean,PERIOD}=require('./decoder.js')
 let seed=7; const random=()=>(seed=(seed*1103515245+12345)%2147483648)/2147483648
 const gauss=()=>Math.sqrt(-2*Math.log(random()+1e-12))*Math.cos(2*Math.PI*random())
 function run(text,lowest,slot,rate,level,clock=1,delay=.012,stream=false){
@@ -23,5 +23,9 @@ for(const band of [[18000,21500],[3000,21500]]) for(const talk of [0,1]) for(con
   for(let i=0;d.count<32&&!(d.count>=8&&(verdict=clean(d.result()))!==null);){const x=new Float32Array(960); for(let j=0;j<960;j++,i++){const v=p.x[i%PERIOD]; let e=gauss()*.002; phase+=2*Math.PI*(140+30*Math.sin(i/9000))/48000
     if(talk) for(let h=1;h<12;h++) e+=Math.sin(h*phase)/h*.1*(1+Math.sin(i/4000)); x[j]=.3*(v-cube*v*v*v)+e} d.add(x)}
   const right=verdict===wanted; bad+=!right; console.log(right?'right':'WRONG',`${cube?'distorted':'clean'} loudspeaker${talk?', talk':''}, from ${band[0]/1000} kHz:`,verdict,d.count,'periods')}
+// A stream that breaks off for 120 ms, just at the end of a line: the lines after it arrive
+{const text=lines('THE 7 FOXES PACK MY BOX WITH FIVE DOZEN JUGS OF WATER AND GO HOME BY THE LAST TRAIN'),parts=[]; let n=0,at=0,end=0; for(const c of text+'\n'){const p=streamed(c,n,18187.5,48000,.005); parts.push(p); at+=p.length; if(c==='\n') end||=at; n=c==='\n'?0:n+(n?5:11)}
+  const x=new Float32Array(at+48000*3); at=86400; for(const p of parts){x.set(p,at); at+=p.length} x.fill(0,86400+end-5760,86400+end); for(let i=0;i<x.length;i++) x[i]=x[i]*level(40)+gauss()*.001
+  const d=new Decoder(48000),h=[]; for(let i=0;i<x.length;i+=960) h.push(...d.add(x.subarray(i,i+960))); const got=h.filter(l=>!l.lost).map(l=>l.letter??'#').join(''),right=text.split('\n').slice(1).every(l=>got.includes(l)); bad+=!right; console.log(right?'right':'WRONG','a stream with a gap at the end of a line:',JSON.stringify(got))}
 const none=run('',18187.5,.06,48000,0).length; const d=new Decoder(48000); let n=0; const t=Date.now(); for(let i=0;i<750;i++) n+=d.add(Float32Array.from({length:960},()=>gauss()*.001)).length
 bad+=n+none>0; console.log(n+none?'WRONG':'right','noise alone, 15 s:',n,'letters;',`${Date.now()-t} ms for it`); console.log(bad?'FAIL':'PASS',Date.now()-started,'ms'); process.exit(bad?1:0)

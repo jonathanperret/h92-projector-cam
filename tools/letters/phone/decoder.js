@@ -19,6 +19,10 @@ function streamed(letter,number,lowest,rate,slot){
   const r=new Float32Array((values.length+(letter==='\n'?4:0))*n)
   values.forEach(([v,at],s)=>{const w=2*Math.PI*(lowest+STEP*(2*v+at%2))/rate; for(let i=0;i<n;i++) r[s*n+i]=(1-Math.cos(Math.PI*Math.min(i,n-1-i,fade)/fade))/2*Math.sin(w*i)})
   return r}
+/** A text in lines of up to 30 letters, cut at a space where there is one: a stream that breaks off then costs one of them, and none is over the 300 that a stream may have */
+function lines(text){
+  const r=[]; for(let rest of text.split('\n')){while(rest.length>30){const at=rest.lastIndexOf(' ',30); r.push(rest.slice(0,at>0?at:30)); rest=rest.slice(at>0?at+1:30)} r.push(rest)}
+  return r.join('\n')}
 class Decoder{
   constructor(rate){
     const T=this.T=4*(SHIFTS-1)+16; this.rate=rate; this.now=0; this.start=0; this.a=this.b=0; this.block=[]
@@ -53,8 +57,10 @@ class Decoder{
   look(){const {now}=this,m=this.marks[now%RING]
     BLOCKS.forEach((blocks,k)=>{const begin=now-6*blocks
       for(let h=0;h<SHIFTS;h++){const share=m[2*(k*SHIFTS+h)],strength=m[2*(k*SHIFTS+h)+1],score=strength*(share/6)**3,b=this.best
-        if(share<=6*.42||b&&score<=b.score||this.letter&&score<=this.letter.score) continue
-        if(this.held.some(l=>!l.lost&&l.end>begin&&l.score>=score)) continue
+        // In a stream whose last letter was damaged, the clear mark of a new one need not be stronger: the end of the line may have been missed
+        const again=this.letter?.poor&&k>=STREAMS&&share>6*.58
+        if(share<=6*.42||b&&score<=b.score||this.letter&&!again&&score<=this.letter.score) continue
+        if(this.held.some(l=>!l.lost&&l.end>begin&&l.score>=score&&!(again&&l.letter===null))) continue
         this.best={k,h,share,strength,score,end:now,begin}}})
     const b=this.best; if(b&&now>=b.end+(BLOCKS[b.k]>>1)){this.best=null; this.letter={...b,place:0,number:0,poor:0,end:b.end+BLOCKS[b.k],sums:new Float64Array(64)}
       for(const l of this.held) if(l.end>b.begin) l.lost=true}}
@@ -63,7 +69,7 @@ class Decoder{
     if(++l.place<5) return
     let best=0; l.sums.forEach((s,i)=>{if(s>l.sums[best]) best=i})
     const clear=l.sums.every((s,i)=>i===best||l.sums[best]-s>.8),stream=l.k>=STREAMS; this.letter=null
-    if(stream){l.poor=clear?0:l.poor+1; if(LETTERS[best]!=='\n'&&l.poor<4&&l.number<5*300) this.letter={...l,place:0,number:l.number+5,sums:new Float64Array(64)}
+    if(stream){l.poor=clear?0:l.poor+1; if(!(clear&&LETTERS[best]==='\n')&&l.poor<4&&l.number<5*300) this.letter={...l,place:0,number:l.number+5,sums:new Float64Array(64)}
       if(l.poor===4){for(const h of this.held.slice(-3)) h.lost=true; return}}
     if(clear||l.share>6*.58) this.held.push({letter:clear?LETTERS[best]:null,lowest:STEP*(17+4*l.h),slot:2.5*BLOCKS[l.k],stream,above:Math.round(10*Math.log10(l.strength/6)),score:l.score,end:this.now})}
 }
@@ -128,4 +134,4 @@ class Distortion{
 function clean({inside,below}){
   const bad=(p,most)=>p.value-p.sure>most,good=(p,most)=>p.value+p.sure<most
   return bad(inside,1e-3)||bad(below,1e-4)?false:good(inside,1e-3)&&good(below,1e-4)?true:null}
-if(typeof module!=='undefined') module.exports={LETTERS,Decoder,Waterfall,samples,streamed,probe,Distortion,clean,PERIOD}
+if(typeof module!=='undefined') module.exports={LETTERS,lines,Decoder,Waterfall,samples,streamed,probe,Distortion,clean,PERIOD}

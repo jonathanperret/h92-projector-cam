@@ -143,6 +143,10 @@ It receives slots of 30 ms and more at all 21 places, and shorter ones, down to 
 second), only with 18187.5 Hz as the lowest tone. Those 16 tones are measured one by one each 2.5 ms.
 The fastest are streams: one mark for a whole line, then 5 tones for each letter without a pause, in
 slots of 10 or 5 ms, 20 or 40 letters a second. A lost mark loses the line, and there is no repair.
+Four damaged letters in a row end a stream, and so do 300 letters. So the page sends a long text in
+lines of up to 30 letters, and, unlike the cameras' apps, takes the clear mark of a new line while the
+letters of the old one are damaged. In simulation, without noise, 500 letters broke off at 300
+before, and all arrive now.
 On the camera all this takes 55 % of the processor's time, and no samples are lost (*seen*). The two
 ends hear each other in the tests, with echoes of 2 to 30 ms.
 

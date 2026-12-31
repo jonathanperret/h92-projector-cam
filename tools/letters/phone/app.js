@@ -234,7 +234,7 @@ $('clear').onclick=()=>{K.heard=[]; K.pictures.clear(); got()}
 async function send(t){try{await audio()}catch(x){tell({error:String(x)})}
   const mode=modeOf(S.pace)
   if(mode!==undefined){const parts=pieces(t); K.queue.push(...parts.map(frame=>({frame,mode,lowest:+S.lowest}))); tell({sent:utf8(t).length,frames:parts.length,mode:Ofdm.MODES[mode].name,volume:+S.volume,lowest:+S.lowest}); return step()}
-  K.queue.push(...readable(t)+'\n'); tell({sent:t.length+1,volume:+S.volume,lowest:+S.lowest,slot:SLOTS[S.pace],stream:+S.pace>=FIRST_STREAM}); step()}
+  const text=readable(t); K.queue.push(...(S.pace>=FIRST_STREAM?lines(text):text)+'\n'); tell({sent:t.length+1,volume:+S.volume,lowest:+S.lowest,slot:SLOTS[S.pace],stream:+S.pace>=FIRST_STREAM}); step()}
 $('form').onsubmit=e=>{e.preventDefault(); const t=$('text').value; if(!t) return; send(t)}
 $('random').onclick=()=>{let t; do t=LINES[Math.floor(Math.random()*LINES.length)]; while(t===K.line); send(K.line=t)}
 $('long').onclick=()=>send(tale())
