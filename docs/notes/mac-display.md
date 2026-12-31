@@ -91,11 +91,14 @@ ms; a picture follows it, in three DMAs as before.
 - Sound waits for one picture at most, about 4 ms, and the camera has 40 ms ahead. It takes 0.1 MB/s
   beside the pictures, which come at up to 37 MB/s.
 - A DMA of 512 bytes from the computer was right at high speed in
-  [the probe](usb-high-speed.md#on-the-camera-2026-12-30) (*seen*). Sound this way was not tried on
-  the camera yet.
+  [the probe](usb-high-speed.md#on-the-camera-2026-12-30) (*seen*).
 - [usb_check.py](../../tools/usb_check.py) sends numbered samples and pictures the same way. The app
   compares them, and plays and shows nothing. In the emulator (*run*): 500 packets of sound and 457
   pictures in 2.5 s, all right, 20.4 ms between two parts of 20 ms at most.
+- **The same check on the camera**, 2026-12-31, 01:42, high speed, three runs (*seen*): all right.
+  1500 of 1500 packets of sound, 1162 of 1162 pictures, 188 to 199 pictures a second beside the
+  sound. 24 to 33 ms between two parts at most, of the 40 that the camera has ahead. Nothing was
+  played: how it sounds is not known yet.
 - The interface has the protocol number 2 since then, so an older app or program is not taken for
   this one.
 
