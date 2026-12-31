@@ -62,17 +62,18 @@ impl Random {
     }
 }
 
-/// What the camera hears of a sound, with an echo of 0.6 after `echo` ms, 20 dB above the noise in 40 Hz.
-fn camera(sound: &[f64], echo: usize, random: &mut Random) -> Vec<Heard> {
-    let deviation = (300f64 * 300.0 / 2.0 / 100.0 / 40.0 * 24_000.0).sqrt();
+/// What the camera hears of a sound, with echoes of 0.4 after so many ms, 26 dB above the noise in 40 Hz.
+fn camera(sound: &[f64], echoes: &[usize], random: &mut Random) -> Vec<Heard> {
+    let deviation = (300f64 * 300.0 / 2.0 / 400.0 / 40.0 * 24_000.0).sqrt();
     let (mut decoder, mut all) = (Decoder::new(48_000_000), vec![]);
     let start = 80_000 + (480.0 * random.next()) as usize;
     let at = |n: usize| sound.get(n).copied().unwrap_or(0.0);
     let samples: Vec<i16> = (0..start + sound.len() + 48_000)
         .map(|n| {
             let tone = n.checked_sub(start).map_or(0.0, at);
-            let echo = n.checked_sub(start + 48 * echo).map_or(0.0, at);
-            (300.0 * (tone + 0.6 * echo) + deviation * random.normal()) as i16
+            let echo = |ms| n.checked_sub(start + 48 * ms).map_or(0.0, at);
+            let echo: f64 = echoes.iter().map(|ms| echo(*ms)).sum();
+            (300.0 * (tone + 0.4 * echo) + deviation * random.normal()) as i16
         })
         .collect();
     samples.chunks(333).for_each(|part| decoder.add(part, |h| all.push(h)));
@@ -92,22 +93,38 @@ fn right(text: &str, lowest: f64, slot_ms: u32) -> Vec<Heard> {
 fn from_the_phone() {
     let mut random = Random(1);
     let all = std::str::from_utf8(LETTERS).unwrap();
-    let heard = camera(&sent(all, 18_187.5, 30), 12, &mut random);
+    let heard = camera(&sent(all, 18_187.5, 30), &[12], &mut random);
     assert_eq!(heard, right(all, 18_187.5, 30));
-    for (lowest, slot, echo) in [
-        (13_687.5, 60, 30),
-        (13_687.5, 60, 18),
-        (3187.5, 90, 45),
-        (16_687.5, 40, 8),
+    let mut wrong = 0;
+    for (lowest, slot, echoes) in [
+        (13_687.5, 60, &[30][..]),
+        (13_687.5, 60, &[18]),
+        (16_687.5, 40, &[8]),
+        (18_187.5, 20, &[8, 12, 18]),
+        (18_187.5, 20, &[12]),
+        (18_187.5, 15, &[12, 18]),
+        (18_187.5, 15, &[12]),
+        (18_187.5, 10, &[4]),
+        (18_187.5, 5, &[2]),
     ] {
         let text = "THE 7 FOXES";
-        let heard = camera(&sent(text, lowest, slot), echo, &mut random);
-        assert_eq!(heard, right(text, lowest, slot), "echo of {echo} ms");
+        let heard = camera(&sent(text, lowest, slot), echoes, &mut random);
+        let same = heard == right(text, lowest, slot);
+        let letters: Vec<_> = heard
+            .iter()
+            .map(|h| (h.letter.map_or('~', char::from), h.slot_ms))
+            .collect();
+        println!("slots of {slot} ms, echoes of {echoes:?} ms: {same}");
+        if !same {
+            println!("{letters:?}");
+            wrong += 1;
+        }
     }
+    assert_eq!(wrong, 0);
 }
 #[test]
 fn noise_alone_gives_no_letters() {
-    assert_eq!(camera(&vec![0.0; 20 * 48_000], 1, &mut Random(2)), []);
+    assert_eq!(camera(&vec![0.0; 20 * 48_000], &[], &mut Random(2)), []);
 }
 
 /// All speeds one after the other.

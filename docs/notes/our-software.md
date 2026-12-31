@@ -117,8 +117,12 @@ slots of 120 to 5 ms, the projector's and the left one (up and down) the volume:
 at first, -10 at most, at volume step 2. While it plays, and 150 ms after, it does not listen.
 Version 2 gave false letters: *seen*, a "4" at 12937.5 Hz and 40 ms before a text at 13687.5 Hz and
 60 ms. An echo in a slow letter looks like the mark of a fast one. Now marks and letters that overlap
-are compared by their energy and shares, and a letter waits 0.72 s for a better one. *Run* only: each
-end hears the other in the tests, with echoes of 8 to 45 ms. **Not tried on the camera.**
+are compared by their energy and shares, and a letter waits 0.72 s for a better one.
+
+It receives slots of 30 ms and more at all 21 places, and shorter ones, down to 5 ms (16.7 letters a
+second), only with 18187.5 Hz as the lowest tone. Those 16 tones are measured one by one each 2.5 ms.
+In the emulator this takes 36 to 38 % of the processor's time; without it, 18 to 23 %. *Run* only: each
+end hears the other in the tests, with echoes of 2 to 30 ms. **Not tried on the camera.**
 
 Not known yet:
 

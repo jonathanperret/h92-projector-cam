@@ -45,7 +45,7 @@ const LINES: [&str; 24] = [
     "ENCORE UN PETIT MESSAGE",
     "LE TRAIN DE 9:42 EST PARTI",
 ];
-/// Lengths of a slot in ms. This app receives those of 30 and more only
+/// Lengths of a slot in ms
 const SLOTS: [u32; 9] = [120, 90, 60, 40, 30, 20, 15, 10, 5];
 /// The amplitudes from -30 dB of full scale, in steps of 2 dB, at this step of the volume
 const AMPLITUDES: [u32; 11] = [1036, 1304, 1642, 2067, 2603, 3277, 4125, 5193, 6538, 8231, 10_362];
