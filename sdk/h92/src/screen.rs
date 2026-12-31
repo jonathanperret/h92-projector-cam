@@ -165,6 +165,8 @@ impl Screen {
     pub fn swap(&mut self) -> Result<(), TimedOut> {
         // The buffer that becomes free must have been sent
         self.display.wait()?;
+        // It may have been written past the cache
+        gpcv2247f::cache::invalidate(self.back.0.as_ptr(), 2 * PIXELS);
         core::mem::swap(&mut self.back, &mut self.front);
         crate::remote::about_to_change(self.front, self.back);
         // SAFETY: a static picture, whole, not written until the next `wait` has returned
@@ -184,6 +186,21 @@ impl Screen {
     pub fn show_rows(&mut self, rows: &Rows) -> Result<(), TimedOut> {
         self.draw_rows(rows)?;
         self.swap()
+    }
+    /// Starts to turn a square of 240 x 240 pixels in rows into the middle of the picture in memory, and returns at once.
+    /// The columns beside it stay. [`Screen::is_drawing`] tells the end, after 1.9 ms.
+    ///
+    /// # Safety
+    /// `rows` has all its pixels, starts at a multiple of 64 bytes and does not change until the end. Until then the picture
+    /// in memory is not touched, nor sent.
+    pub unsafe fn start_square(&mut self, rows: *const u16) -> Result<(), TimedOut> {
+        const LEFT: usize = (WIDTH - HEIGHT) / 2;
+        let to = self.back.0[LEFT * HEIGHT..][..HEIGHT * HEIGHT].as_mut_ptr();
+        // SAFETY: the caller's, and a part of the frame
+        unsafe { self.converter.start(rows, HEIGHT, HEIGHT, to, Turn::Right) }
+    }
+    pub fn is_drawing(&self) -> bool {
+        self.converter.is_busy()
     }
     /// Whether pictures wait for the panel's refresh, so that none is shown half old, half new; they do at first.
     pub fn set_in_step(&mut self, on: bool) {

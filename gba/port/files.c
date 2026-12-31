@@ -109,7 +109,7 @@ void plat_keep_save(bool now) {
 
 /* ---- The cartridge. The heap keeps enough for the H92 SDK's own needs and the engine's lists. */
 
-enum { PAGE = 32 * 1024, RESERVE = 160 * 1024 };
+enum { PAGE = 32 * 1024, RESERVE = 152 * 1024 };
 
 void plat_make_room(int game) {
     h92_file *f;

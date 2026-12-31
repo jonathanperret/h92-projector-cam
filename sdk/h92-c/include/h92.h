@@ -47,6 +47,11 @@ void h92_draw_indexed(int x, int y, int width, int height, const uint8_t *pixels
 /* A whole picture held in rows, 320 x 240. The chip's image converter does it, in 2.7 ms, if the picture starts at a
  * multiple of 64 bytes: aligned_alloc(64, ...) or _Alignas(64). False: the converter did not answer. */
 bool h92_draw_rows(const uint16_t *rows);
+/* A square of 240 x 240 in rows, into the middle of the picture. The chip does it in 1.9 ms, while the program goes on:
+ * h92_is_drawing says when it is done. Until then do not change the rows, which start at a multiple of 64 bytes, nor
+ * draw, show or swap. False: the rows start elsewhere, or the converter did not answer. */
+bool h92_start_square(const uint16_t *rows);
+bool h92_is_drawing(void);
 
 /* The picture in memory, for direct access. The panel is mounted a quarter turn round, so the pixels go UP THE COLUMNS:
  * (x, y) is at h92_at(x, y). Going up or down a column is therefore the fast way to draw. The address changes with each
