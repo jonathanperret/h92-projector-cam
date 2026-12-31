@@ -257,35 +257,47 @@ fn to_gp420(image: &Image, width: usize, to: &mut [u8]) {
         let (first, rest) = out.split_at_mut(width);
         let (colours, second) = rest.split_at_mut(width);
         let row = |y: usize| &from[y.min(image.height - 1) * image.width..][..image.width];
-        let rows = [row(2 * pair), row(2 * pair + 1)];
-        for x in (0..width).step_by(2) {
-            let mut sum = [0; 3];
-            for (row, y) in rows.into_iter().zip([&mut *first, &mut *second]) {
-                for x in [x, x + 1] {
-                    let c = rgb(row[x.min(image.width - 1)]);
-                    y[x] = luminance(c);
-                    for (s, c) in sum.iter_mut().zip(c) {
-                        *s += c;
-                    }
-                }
-            }
-            colours[x..x + 2].copy_from_slice(&chrominance(sum));
+        let (above, below) = (row(2 * pair), row(2 * pair + 1));
+        let ((above, a_rest), (below, b_rest)) = (above.as_chunks::<2>(), below.as_chunks::<2>());
+        let last = |rest: &[u16], pairs: &[[u16; 2]]| match (rest, pairs) {
+            ([p], _) => [*p; 2],
+            (_, [.., pair]) => [pair[1]; 2],
+            _ => [0; 2],
+        };
+        // What the lines have, then their last pixels again
+        let above = above.iter().copied().chain(core::iter::repeat(last(a_rest, above)));
+        let below = below.iter().copied().chain(core::iter::repeat(last(b_rest, below)));
+        let first = first.as_chunks_mut::<2>().0.iter_mut();
+        let out = first
+            .zip(second.as_chunks_mut::<2>().0)
+            .zip(colours.as_chunks_mut::<2>().0);
+        for (((y0, y1), colour), (a, b)) in out.zip(above.zip(below)) {
+            let [a, b] = [a, b].map(|pair| pair.map(spread));
+            *y0 = a.map(luminance);
+            *y1 = b.map(luminance);
+            *colour = chrominance(a[0] + a[1] + b[0] + b[1]);
         }
     }
 }
 
-fn rgb(p: u16) -> [i32; 3] {
-    let (r, g, b) = (p as i32 >> 11, p as i32 >> 5 & 63, p as i32 & 31);
-    [r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2]
+/// Blue from bit 0, red from bit 11, green from bit 21 on: with room above each, for a sum of four pixels.
+fn spread(p: u16) -> u32 {
+    (p as u32 | (p as u32) << 16) & 0x07E0_F81F
 }
-/// As in JPEG files (JFIF), from 0 to 255.
-fn luminance([r, g, b]: [i32; 3]) -> u8 {
-    ((77 * r + 150 * g + 29 * b + 128) >> 8) as u8
+/// Red, green and blue of a spread pixel, 5, 6 and 5 bits, or of a sum of four.
+fn fields(s: u32) -> [i32; 3] {
+    [s >> 11 & 0x7F, s >> 21, s & 0x7F].map(|v| v as i32)
 }
-/// Cb and Cr of the mean of four pixels, from their sum.
-fn chrominance([r, g, b]: [i32; 3]) -> [u8; 2] {
+/// As in JPEG files (JFIF), from 0 to 255. The factors have the 255 / 31 and 255 / 63 of the fields in them.
+fn luminance(s: u32) -> u8 {
+    let [r, g, b] = fields(s);
+    ((633 * r + 607 * g + 239 * b + 128) >> 8) as u8
+}
+/// Cb and Cr of the mean of four pixels, from the sum of the spread ones.
+fn chrominance(s: u32) -> [u8; 2] {
+    let [r, g, b] = fields(s);
     let c = |v: i32| ((v + (128 << 10) + 512) >> 10).clamp(0, 255) as u8;
-    [c(-43 * r - 85 * g + 128 * b), c(128 * r - 107 * g - 21 * b)]
+    [c(1053 * b - 354 * r - 344 * g), c(1053 * r - 433 * g - 173 * b)]
 }
 
 impl Screen {
