@@ -1,7 +1,7 @@
 // The page itself. Runs again, in the same page, each time this file, decoder.js or ofdm.js changes (shell.html)
 const SLOTS=[.12,.09,.06,.04,.03,.02,.015,.01,.005,.01,.005],FIRST_STREAM=9,RATES=SLOTS.map((s,i)=>1/s/(i<FIRST_STREAM?12:5)),LOWEST=18187.5,AHEAD=.15,S=K.save
 // The places after the letters: a text goes as frames of ofdm.js, in the mode of this number. None while the server does not give that file yet
-const FRAMES=typeof Ofdm==='undefined'?[]:[0,1],LAST=SLOTS.length-1,modeOf=pace=>FRAMES[pace-SLOTS.length],FRAME=1000,utf8=t=>new TextEncoder().encode(t)
+const FRAMES=typeof Ofdm==='undefined'?[]:Ofdm.MODES.map((_,i)=>i),LAST=SLOTS.length-1,modeOf=pace=>FRAMES[pace-SLOTS.length],FRAME=1000,utf8=t=>new TextEncoder().encode(t)
 const netOf=(bytes,mode)=>Math.round(8*bytes/Ofdm.duration(bytes,mode))
 // 500 bytes
 const LONG=`The house martins came back on the ninth of April, two days later than last year. By noon the first pair was carrying mud from the edge of the pond to the old nest under the roof. The cat watched all of it from the garden wall and did nothing. In the evening it rained, and the pond filled up again. My neighbour says that they fly here from the south of Africa, eight thousand kilometres, and find the same house every time. I often miss the right door after a walk to the baker, and he's next door.`
