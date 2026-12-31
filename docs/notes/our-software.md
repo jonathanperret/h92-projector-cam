@@ -113,16 +113,22 @@ The third version ([code.rs](../../sdk/h92/examples/letters/code.rs) describes t
 The app [chat](../../sdk/h92/examples/chat/main.rs) sends and receives single letters, as version 2
 above, to and from the page in [tools/letters/phone](../../tools/letters/phone/app.js). OK sends one
 of 24 lines, or stops it. The shutter's button and the right one (left and right, in games) choose
-slots of 120 to 5 ms, the projector's and the left one (up and down) the volume: -30 dB of full scale
-at first, -10 at most, at volume step 2. While it plays, and 150 ms after, it does not listen.
+the speed, the projector's and the left one (up and down) the volume. It has 20 places of its own,
+whatever the volume in our firmware's settings: steps of 2.5 dB from -27.5 dB to full scale at step 2
+of the output amplifier, then full scale at steps 3 to 10. It starts at place 8, -10 dB at step 2.
+How many dB a step of the amplifier is, is not known. While it plays, and 150 ms after, it does not
+listen.
 Version 2 gave false letters: *seen*, a "4" at 12937.5 Hz and 40 ms before a text at 13687.5 Hz and
 60 ms. An echo in a slow letter looks like the mark of a fast one. Now marks and letters that overlap
-are compared by their energy and shares, and a letter waits 0.72 s for a better one.
+are compared by their energy and shares, and a letter that shows at once goes again if a better mark comes within 0.72 s.
 
 It receives slots of 30 ms and more at all 21 places, and shorter ones, down to 5 ms (16.7 letters a
 second), only with 18187.5 Hz as the lowest tone. Those 16 tones are measured one by one each 2.5 ms.
-In the emulator this takes 36 to 38 % of the processor's time; without it, 18 to 23 %. *Run* only: each
-end hears the other in the tests, with echoes of 2 to 30 ms. **Not tried on the camera.**
+The fastest are streams: one mark for a whole line, then 5 tones for each letter without a pause, in
+slots of 10 or 5 ms, 20 or 40 letters a second. A lost mark loses the line, and there is no repair.
+In the emulator all this takes some 60 % of the processor's time, against 18 to 23 % for slots of 30 ms
+and more only. *Run* only: each end hears the other in the tests, with echoes of 2 to 30 ms. **Not
+tried on the camera.**
 
 Not known yet:
 

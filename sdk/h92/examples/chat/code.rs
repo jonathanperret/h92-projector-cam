@@ -6,12 +6,15 @@
 //! - A letter is a start mark of 6 tones, 5 tones for its 6 bits, and a slot of silence.
 //! - The 5 tones are the values at five places of a line over the field of 8 elements: two letters have one tone in common at
 //!   most. The letter is chosen by all five together. If a second one is nearly as good, it is damaged.
+//! - Or as a stream: another mark for a whole line, then 5 tones for each letter without a pause, up to the new line. It ends
+//!   too when several letters in a row are damaged, [`POOR`].
 //! - The lowest tone is at one of [`SHIFTS`] places, and the slots have one of the lengths [`SLOTS`]. The mark of each letter
 //!   tells which: all are looked for at the same time.
 //! - Slots of 30 ms and more are heard at every place, by a Fourier transform each 10 ms. The shorter ones only with 18187.5 Hz as
 //!   the lowest tone, whose 16 tones are measured one by one each 2.5 ms.
 //! - An echo in a slow letter can look like the mark of a fast one. Of marks and letters that overlap, the one with the most energy,
-//!   and the least beside it, is right: [`Mark::score`]. So a letter waits for as long as the slowest mark lasts, [`HOLD`].
+//!   and the least beside it, is right: [`Mark::score`]. A letter is told at
+//!   once, and taken back if a better mark shows it to be an echo, within the time of the slowest mark, [`HOLD`].
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 
@@ -27,12 +30,18 @@ const SHIFT: usize = 4;
 const TONES: usize = SHIFT * (SHIFTS - 1) + 16;
 /// Time is counted in ticks of 2.5 ms; a block is so many of them
 const BLOCK: usize = 4;
-/// Lengths of a slot, in ticks. The first [`FAST`] are the ones for the highest place only
-const SLOTS: [usize; 9] = [2, 4, 6, 8, 12, 16, 24, 36, 48];
-const FAST: usize = 4;
+/// Lengths of a slot, in ticks. The first [`FAST`] are the ones for the highest place only, and the last of these, from
+/// [`STREAM`] on, are streams, with the lengths and windows of the first
+const SLOTS: [usize; 11] = [2, 4, 6, 8, 2, 4, 12, 16, 24, 36, 48];
+const FAST: usize = 6;
+const STREAM: usize = 4;
 /// How many ticks of a slot count
-const WINDOWS: [usize; 9] = [2, 3, 5, 7, 8, 12, 20, 32, 44];
+const WINDOWS: [usize; 11] = [2, 3, 5, 7, 2, 3, 8, 12, 20, 32, 44];
 const MARK: [usize; 6] = [2, 5, 7, 0, 4, 3];
+const STREAM_MARK: [usize; 6] = [6, 1, 3, 5, 0, 2];
+/// So many damaged letters in a row, or letters in all, end a stream
+const POOR: usize = 4;
+const LINE: usize = 300;
 const PLACES: usize = 5;
 /// 1 as a share: of a tone in the energy of its set
 const WHOLE: u32 = 1 << 16;
@@ -52,7 +61,7 @@ const MOST: u32 = 16 << 24;
 const KEPT: usize = 16;
 const AHEAD_OF_NOW: usize = 64;
 
-/// Ticks that a letter waits: the mark of the slowest kind may show that it was a part of a slower letter
+/// Ticks after which a letter stays: until then the mark of the slowest kind may show that it was a part of a slower letter
 const HOLD: usize = 6 * 48;
 
 /// What was heard
@@ -63,6 +72,14 @@ pub struct Heard {
     /// The lowest tone, in tenths of a hertz
     pub lowest: u32,
     pub slot_ms: u32,
+    pub stream: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Told {
+    Letter(Heard),
+    /// So many of the last letters were none: echoes in a slower one, or noise after a stream that was stopped
+    Back(usize),
 }
 
 /// The product in the field of 8 elements, where x^3 = x + 1.
@@ -146,9 +163,9 @@ impl Mark {
         self.end - MARK.len() * SLOTS[self.slot]
     }
 }
-/// A letter that is over, but waits
+/// A letter that was told, and may be taken back
 struct Held {
-    heard: Heard,
+    damaged: bool,
     score: f32,
     end: usize,
 }
@@ -160,6 +177,9 @@ struct Letter {
     end: usize,
     /// Of the shares, for each letter
     sums: Vec<u32>,
+    /// In a stream: the letters before this one, and how many of the last ones were damaged
+    number: usize,
+    poor: usize,
 }
 
 /// The 16 tones of the highest place, for the short slots
@@ -198,6 +218,7 @@ pub struct Decoder {
     best: Option<Mark>,
     letter: Option<Letter>,
     held: Vec<Held>,
+    told: Vec<Told>,
     /// No mark begins before this tick
     earliest: usize,
 }
@@ -234,11 +255,12 @@ impl Decoder {
             best: None,
             letter: None,
             held: Vec::new(),
+            told: Vec::new(),
             earliest: BLOCK * (SETTLE + FIRST),
         }
     }
-    /// Takes the next samples. `tell` gets each letter.
-    pub fn add(&mut self, samples: &[i16], mut tell: impl FnMut(Heard)) {
+    /// Takes the next samples. `tell` gets each letter, at once.
+    pub fn add(&mut self, samples: &[i16], mut tell: impl FnMut(Told)) {
         for s in samples {
             let x = *s as i32;
             let [a, b] = self.before;
@@ -249,13 +271,8 @@ impl Decoder {
             if self.block.len() == self.end {
                 self.tick_over();
                 let now = self.ticks;
-                self.held.retain(|h| {
-                    let over = now >= h.end + HOLD;
-                    if over {
-                        tell(h.heard);
-                    }
-                    !over
-                });
+                self.held.retain(|h| now < h.end + HOLD);
+                self.told.drain(..).for_each(&mut tell);
                 self.ticks += 1;
                 self.begin = self.end;
                 if self.ticks.is_multiple_of(BLOCK) {
@@ -289,16 +306,19 @@ impl Decoder {
         if now < BLOCK * (SETTLE + FIRST) {
             return;
         }
-        for slot in 0..FAST {
+        for slot in 0..STREAM {
             let new = &self.highest.sums[now % KEPT];
             let old = &self.highest.sums[(now + KEPT - WINDOWS[slot]) % KEPT];
             let e: [u32; 16] = energies(new, old, &self.factors[TONES - 16..], WINDOWS[slot]);
-            for (i, sums) in mark_parts(&e).into_iter().enumerate() {
-                let end = now + SLOTS[slot] * (MARK.len() - 1 - i);
-                let (share, strength) = &mut self.highest.marks[end % AHEAD_OF_NOW][slot];
-                (*share, *strength) = (*share + sums.0, *strength + sums.1);
+            let kinds = [(slot, &MARK), (slot + STREAM, &STREAM_MARK)];
+            for (slot, mark) in kinds.into_iter().filter(|(slot, _)| *slot < FAST) {
+                for (i, sums) in mark_parts(&e, mark).into_iter().enumerate() {
+                    let end = now + SLOTS[slot] * (MARK.len() - 1 - i);
+                    let (share, strength) = &mut self.highest.marks[end % AHEAD_OF_NOW][slot];
+                    (*share, *strength) = (*share + sums.0, *strength + sums.1);
+                }
+                self.slot_over(slot, &e);
             }
-            self.slot_over(slot, &e);
         }
         if block_over {
             self.block_over(now / BLOCK);
@@ -373,7 +393,7 @@ impl Decoder {
             let e = self.energies(WINDOWS[slot]);
             for shift in 0..SHIFTS {
                 let e = e[SHIFT * shift..][..16].try_into().unwrap_or(&[0; 16]);
-                for (i, sums) in mark_parts(e).into_iter().enumerate() {
+                for (i, sums) in mark_parts(e, &MARK).into_iter().enumerate() {
                     let end = block + SLOTS[slot] / BLOCK * (MARK.len() - 1 - i);
                     let (share, strength) = &mut self.marks[end % AHEAD_OF_NOW][slot - FAST][shift];
                     (*share, *strength) = (*share + sums.0, *strength + sums.1);
@@ -430,13 +450,26 @@ impl Decoder {
     fn begin_letter(&mut self) {
         if let Some(mark) = self.best.filter(|m| self.ticks >= m.end + SLOTS[m.slot] / 2) {
             self.best = None;
-            self.held.retain(|h| h.end <= mark.begin());
+            // They are in the order of their ends
+            let good = self.held.iter().take_while(|h| h.end <= mark.begin()).count();
+            self.take_back(good);
             self.letter = Some(Letter {
                 mark,
                 place: 0,
                 end: mark.end + SLOTS[mark.slot],
                 sums: alloc::vec![0; 64],
+                number: 0,
+                poor: 0,
             });
+        }
+    }
+
+    /// All but the first ones of those that are held.
+    fn take_back(&mut self, good: usize) {
+        let back = self.held.len() - good;
+        if back > 0 {
+            self.held.truncate(good);
+            self.told.push(Told::Back(back));
         }
     }
 
@@ -446,8 +479,10 @@ impl Decoder {
         if (l.mark.slot, l.end) != (slot, self.ticks) {
             return;
         }
-        let Letter { mark, place, end, sums } = l;
-        let set = e[*place % 2..].iter().step_by(2).take(8);
+        let Letter {
+            mark, place, end, sums, ..
+        } = l;
+        let set = e[(*place + l.number * PLACES) % 2..].iter().step_by(2).take(8);
         let sum = set.clone().map(|e| *e as u64).sum::<u64>() + 1;
         let shares: Vec<u32> = set.map(|e| (*e as u64 * WHOLE as u64 / sum) as u32).collect();
         for (letter, sum) in sums.iter_mut().enumerate() {
@@ -459,16 +494,33 @@ impl Decoder {
         }
         let best = (0..64).fold(0, |b, i| if sums[i] > sums[b] { i } else { b });
         let clear = (0..64).all(|i| i == best || sums[best] - sums[i] > AHEAD);
-        let mark = *mark;
-        self.letter = None;
+        let (mark, stream) = (*mark, (STREAM..FAST).contains(&slot));
+        if stream {
+            l.poor = if clear { 0 } else { l.poor + 1 };
+            l.number += 1;
+            l.place = 0;
+            l.sums.fill(0);
+        }
+        let poor = l.poor == POOR;
+        if !stream || poor || LETTERS[best] == b'\n' || l.number == LINE {
+            self.letter = None;
+        }
+        if poor {
+            // The sender has stopped, and these were none
+            let good = self.held.iter().rposition(|h| !h.damaged);
+            self.take_back(good.map_or(0, |i| i + 1));
+            return;
+        }
         // Noise alone looks like a weak mark now and then
         if clear || mark.share > SURE {
+            self.told.push(Told::Letter(Heard {
+                letter: clear.then_some(LETTERS[best]),
+                lowest: (STEP * (FIRST_TONE + SHIFT * mark.shift) as u64 / 100) as u32,
+                slot_ms: 5 * SLOTS[mark.slot] as u32 / 2,
+                stream,
+            }));
             self.held.push(Held {
-                heard: Heard {
-                    letter: clear.then_some(LETTERS[best]),
-                    lowest: (STEP * (FIRST_TONE + SHIFT * mark.shift) as u64 / 100) as u32,
-                    slot_ms: 5 * SLOTS[mark.slot] as u32 / 2,
-                },
+                damaged: !clear,
                 score: mark.score(),
                 end: self.ticks,
             });
@@ -490,26 +542,37 @@ fn energies<const N: usize>(new: &[Complex; N], old: &[Complex; N], factors: &[u
     })
 }
 /// What a window adds to a mark, if it is that of the first, second and so on of its tones.
-fn mark_parts(e: &[u32; 16]) -> [Sums; 6] {
+fn mark_parts(e: &[u32; 16], mark: &[usize; 6]) -> [Sums; 6] {
     // The factor from energies to shares, for each set
     let factor = [0, 1].map(|set| {
         let sum: u32 = e[set..].iter().step_by(2).sum();
         (1u32 << 31) / (sum + 1)
     });
     core::array::from_fn(|i| {
-        let energy = e[2 * MARK[i] + i % 2];
+        let energy = e[2 * mark[i] + i % 2];
         (((energy as u64 * factor[i % 2] as u64) >> 15) as u32, energy)
     })
 }
 
 /// Samples a second of what is sent
 pub const RATE: u32 = 48_000;
-/// The largest amplitude, whatever the caller asks for: -10 dB of full scale
-pub const CEILING: u32 = 10_362;
-/// Slots in a letter: the mark, the letter, silence
-const LETTER: usize = MARK.len() + PLACES + 1;
+/// The largest amplitude: full scale
+pub const CEILING: u32 = 32_767;
+/// How letters are sent
+#[derive(Clone, Copy)]
+pub struct Pace {
+    pub slot_ms: u32,
+    pub stream: bool,
+}
+impl Pace {
+    /// How long a letter lasts, in ms: with its mark and silence if it has them
+    pub fn letter_ms(self) -> u32 {
+        let slots = if self.stream { PLACES } else { MARK.len() + PLACES + 1 };
+        slots as u32 * self.slot_ms
+    }
+}
 
-/// The samples of letters, one after the other, with 18187.5 Hz as the lowest tone.
+/// The samples of a line, which ends with a new line, with 18187.5 Hz as the lowest tone.
 pub struct Player {
     /// The step of the phase in each slot; 0 is silence
     steps: Vec<u32>,
@@ -521,28 +584,30 @@ pub struct Player {
     at: usize,
 }
 impl Player {
-    pub fn new(text: &[u8], slot_ms: u32, amplitude: u32) -> Player {
+    pub fn new(text: &[u8], Pace { slot_ms, stream }: Pace, amplitude: u32) -> Player {
         let step = |(slot, value): (usize, usize)| {
             let tone = FIRST_TONE + SHIFT * (SHIFTS - 1) + 2 * value + slot % 2;
             (((STEP * tone as u64) << 32) / (RATE as u64 * 1000)) as u32
         };
-        let letter = |c: &u8| {
+        let values = |c: &u8| {
             let n = LETTERS.iter().position(|l| l == c).unwrap_or(0);
-            let values = MARK.into_iter().chain((0..PLACES).map(move |p| value(n, p)));
-            values.enumerate().map(step).chain([0])
+            (0..PLACES).map(move |p| value(n, p))
+        };
+        let steps = if stream {
+            let all = STREAM_MARK.into_iter().chain(text.iter().flat_map(values));
+            all.enumerate().map(step).chain([0; 4]).collect()
+        } else {
+            let letter = |c| MARK.into_iter().chain(values(c)).enumerate().map(step).chain([0]);
+            text.iter().flat_map(letter).collect()
         };
         Player {
-            steps: text.iter().flat_map(letter).collect(),
+            steps,
             length: (slot_ms * RATE / 1000) as usize,
             fade: (slot_ms.min(60) * RATE / 6000) as usize,
             amplitude: amplitude.min(CEILING) as i64,
             slot: 0,
             at: 0,
         }
-    }
-    /// How long a letter lasts, in ms
-    pub fn letter_ms(slot_ms: u32) -> u32 {
-        LETTER as u32 * slot_ms
     }
     /// False with the last samples. What is behind them is left as it is: silence.
     pub fn fill(&mut self, samples: &mut [i16]) -> bool {
@@ -555,7 +620,7 @@ impl Player {
             let fade = precise_sine(((edge as u32) << 15) / self.fade as u32 * (1 << 15)) >> 15;
             let gain = (fade * fade) >> 15;
             let whole = precise_sine(step.wrapping_mul(self.at as u32)) * self.amplitude * gain;
-            *s = ((whole + (1 << 44)) >> 45) as i16;
+            *s = ((whole + (1 << 44)) >> 45).clamp(-32_767, 32_767) as i16;
             self.at += 1;
             if self.at == self.length {
                 (self.slot, self.at) = (self.slot + 1, 0);

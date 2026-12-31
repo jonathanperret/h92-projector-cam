@@ -7,14 +7,14 @@ use std::process::{Command, Stdio};
 #[path = "../../h92/examples/chat/code.rs"]
 #[allow(dead_code)] // What only the app uses
 mod code;
-use code::{Decoder, Heard, LETTERS, Player};
+use code::{Decoder, Heard, LETTERS, Pace, Player, Told};
 
 const OK: u32 = 1;
 const RIGHT: u32 = 8;
 
 /// Runs a line of JavaScript with the phone's code, `x` being these samples.
 fn node(program: &str, x: &[f32]) -> Vec<u8> {
-    let start = "const {LETTERS,Decoder,samples}=require(process.argv[1]),b=require('fs').readFileSync(0),
+    let start = "const {LETTERS,Decoder,samples,streamed}=require(process.argv[1]),b=require('fs').readFileSync(0),
         x=new Float32Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.length));";
     let page = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/letters/phone/decoder.js");
     let mut node = Command::new("node")
@@ -32,13 +32,14 @@ fn node(program: &str, x: &[f32]) -> Vec<u8> {
 /// What the phone hears: letters, and before them the slots and the lowest tone where these change.
 fn phone(sound: &[f32]) -> String {
     let program = "const d=new Decoder(48000),r=[]; for(let i=0;i<x.length;i+=960) r.push(...d.add(x.subarray(i,i+960)))
-        let was; process.stdout.write(r.map(h=>{const n=h.slot+' '+h.lowest,t=(n===was?'':`[${n}]`)+(h.letter??'~'); was=n; return t}).join(''))";
+        let was; process.stdout.write(r.filter(h=>!h.lost).map(h=>{const n=(h.stream?'stream ':'')+h.slot+' '+h.lowest,t=(n===was?'':`[${n}]`)+(h.letter??'~'); was=n; return t}).join(''))";
     String::from_utf8(node(program, sound)).unwrap()
 }
 /// The phone's samples of a text, at full scale.
-fn sent(text: &str, lowest: f64, slot_ms: u32) -> Vec<f64> {
+fn sent(text: &str, lowest: f64, slot_ms: u32, stream: bool) -> Vec<f64> {
+    let part = if stream { "streamed(c,i&&5*i+6," } else { "samples(c," };
     let program = format!(
-        "process.stdout.write(Buffer.concat([...{text:?}].map(c=>Buffer.from(samples(c,{lowest},48000,{slot_ms}/1000).buffer))))"
+        "process.stdout.write(Buffer.concat([...{text:?}].map((c,i)=>Buffer.from({part}{lowest},48000,{slot_ms}/1000).buffer))))"
     );
     let floats = node(&program, &[]);
     let floats = floats.chunks(4);
@@ -76,14 +77,20 @@ fn camera(sound: &[f64], echoes: &[usize], random: &mut Random) -> Vec<Heard> {
             (300.0 * (tone + 0.4 * echo) + deviation * random.normal()) as i16
         })
         .collect();
-    samples.chunks(333).for_each(|part| decoder.add(part, |h| all.push(h)));
+    for part in samples.chunks(333) {
+        decoder.add(part, |told| match told {
+            Told::Letter(h) => all.push(h),
+            Told::Back(n) => all.truncate(all.len() - n),
+        });
+    }
     all
 }
-fn right(text: &str, lowest: f64, slot_ms: u32) -> Vec<Heard> {
+fn right(text: &str, lowest: f64, slot_ms: u32, stream: bool) -> Vec<Heard> {
     let heard = |l| Heard {
         letter: Some(l),
         lowest: (10.0 * lowest) as u32,
         slot_ms,
+        stream,
     };
     text.bytes().map(heard).collect()
 }
@@ -93,12 +100,20 @@ fn right(text: &str, lowest: f64, slot_ms: u32) -> Vec<Heard> {
 fn from_the_phone() {
     let mut random = Random(1);
     let all = std::str::from_utf8(LETTERS).unwrap();
-    let heard = camera(&sent(all, 18_187.5, 30), &[12], &mut random);
-    assert_eq!(heard, right(all, 18_187.5, 30));
+    for (slot, stream) in [(30, false), (10, true), (5, true)] {
+        let heard = camera(&sent(all, 18_187.5, slot, stream), &[2], &mut random);
+        assert_eq!(heard, right(all, 18_187.5, slot, stream));
+    }
+    // A stream that is stopped, then another one
+    let (cut, next) = ("THE CAT IS ON", "HELLO\n");
+    let mut sound = sent(cut, 18_187.5, 5, true);
+    sound.extend(vec![0.0; 24_000]);
+    sound.extend(sent(next, 18_187.5, 10, true));
+    let all = [right(cut, 18_187.5, 5, true), right(next, 18_187.5, 10, true)].concat();
+    assert_eq!(camera(&sound, &[4], &mut random), all);
     let mut wrong = 0;
     for (lowest, slot, echoes) in [
-        (13_687.5, 60, &[30][..]),
-        (13_687.5, 60, &[18]),
+        (13_687.5, 60, &[18, 30][..]),
         (16_687.5, 40, &[8]),
         (18_187.5, 20, &[8, 12, 18]),
         (18_187.5, 20, &[12]),
@@ -108,8 +123,8 @@ fn from_the_phone() {
         (18_187.5, 5, &[2]),
     ] {
         let text = "THE 7 FOXES";
-        let heard = camera(&sent(text, lowest, slot), echoes, &mut random);
-        let same = heard == right(text, lowest, slot);
+        let heard = camera(&sent(text, lowest, slot, false), echoes, &mut random);
+        let same = heard == right(text, lowest, slot, false);
         let letters: Vec<_> = heard
             .iter()
             .map(|h| (h.letter.map_or('~', char::from), h.slot_ms))
@@ -132,12 +147,15 @@ fn noise_alone_gives_no_letters() {
 fn to_the_phone() {
     let (mut random, mut sound) = (Random(3), vec![0i16; 80_000]);
     let mut right = String::new();
-    for slot in [120, 90, 60, 40, 30, 20, 15, 10, 5] {
-        let text = if slot > 30 { "H9" } else { "CAMERA" };
-        let mut part = vec![0; text.len() * 12 * 48 * slot as usize + 20_000];
-        assert!(!Player::new(text.as_bytes(), slot, 1036).fill(&mut part));
+    let letters = [120, 60, 30, 20, 15, 10, 5].map(|ms| (ms, false));
+    for (slot_ms, stream) in letters.into_iter().chain([(10, true), (5, true)]) {
+        let text = if slot_ms > 30 { "H" } else { "CAMERA 2\n" };
+        let pace = Pace { slot_ms, stream };
+        let mut part = vec![0; (text.len() as u32 * pace.letter_ms() * 48) as usize + 10_000];
+        assert!(!Player::new(text.as_bytes(), pace, 1036).fill(&mut part));
         sound.extend(part);
-        right += &format!("[{slot} 18187.5]{text}");
+        let kind = if stream { "stream " } else { "" };
+        right += &format!("[{kind}{slot_ms} 18187.5]{text}");
     }
     sound.extend([0; 48_000]);
     let noisy = sound
@@ -152,17 +170,34 @@ fn the_app_sends() {
     let elf = std::fs::read(built("h92", "--example", "chat")).unwrap();
     let mut c = Camera::with_app(None, &elf);
     c.m.bus.per.dac.kept = usize::MAX;
+    // First a line comes, at the highest speed
+    let mut random = Random(4);
+    let mut noise = |n: usize| (0..n).map(|_| 60.0 * random.normal()).collect::<Vec<_>>();
+    let mut comes = noise(400_000);
+    let tones = sent("DOLPHINS DO THIS ALL DAY\n", 18_187.5, 5, true);
+    comes[90_000..]
+        .iter_mut()
+        .zip(tones)
+        .for_each(|(s, t)| *s += 1000.0 * t);
+    c.m.bus.per.mic.first = comes.iter().map(|s| *s as i16).collect();
     c.m.power_key(false);
     c.until_said(2 * SECOND, "listens\n");
     let press = |c: &mut Camera, key: u32| {
         c.m.hold(Some(key));
-        c.run(SECOND / 10);
+        c.run(SECOND / 20);
         c.m.hold(None);
-        c.run(SECOND / 10);
+        c.run(SECOND / 20);
     };
-    for _ in 0..5 {
+    for _ in 0..8 {
         press(&mut c, RIGHT);
     }
+    c.until_said(5 * SECOND, "letter: new line");
+    let letters = c
+        .said()
+        .lines()
+        .filter(|l| l.ends_with("slots of 5 ms, stream"))
+        .count();
+    assert_eq!(letters, 25, "{}", c.said());
     assert!(c.m.take_sound().iter().all(|s| *s == 0));
     press(&mut c, OK);
     let line = |c: &Camera| {
@@ -174,24 +209,22 @@ fn the_app_sends() {
             .to_string()
     };
     let text = line(&c);
-    c.run(4 * SECOND);
+    c.run(SECOND * 6 / 5);
     let sound = c.m.take_sound();
-    assert!(sound.iter().all(|s| s.unsigned_abs() <= 1037));
-    let mut random = Random(4);
-    let mut noise = |n: usize| (0..n).map(|_| 60.0 * random.normal()).collect::<Vec<_>>();
+    assert!(sound.iter().all(|s| s.unsigned_abs() <= 10_363));
     let mut heard = noise(80_000);
     heard.extend(sound.iter().zip(noise(sound.len())).map(|(s, n)| *s as f64 + n));
     heard.extend(noise(48_000));
     let heard: Vec<f32> = heard.iter().map(|s| (s / 32_768.0) as f32).collect();
-    assert_eq!(phone(&heard), format!("[10 18187.5]{text}\n"));
+    assert_eq!(phone(&heard), format!("[stream 5 18187.5]{text}\n"));
 
     press(&mut c, OK);
     assert_ne!(line(&c), text);
     press(&mut c, OK);
     c.until_said(SECOND, "stopped\n");
-    c.run(SECOND / 5);
+    c.run(SECOND / 10);
     c.m.take_sound();
-    c.run(SECOND / 2);
+    c.run(SECOND / 4);
     assert!(c.m.take_sound().iter().all(|s| *s == 0));
     println!("{}", c.said());
     let loads = c.said().lines().filter(|l| l.starts_with("load")).count();

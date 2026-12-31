@@ -1,6 +1,7 @@
 //! Sends and shows letters by sound, to and from `tools/letters/phone` on a phone or computer. No cable is needed.
 //!
-//! OK sends a random line; OK again stops it. Left and right: slower and faster. Up and down: the volume. Nothing is played but for
+//! OK sends a random line; OK again stops it. Left and right: slower and faster. Up and down: the volume. It is the app's own:
+//! the one in our firmware's settings has no part in it, and stays as it is. Nothing is played but for
 //! OK. What it sends is grey, a letter that was damaged on the way is a red box. The projector stays off. What comes is also
 //! printed. Power or `remote.py leave` ends it.
 #![no_std]
@@ -14,7 +15,7 @@ use h92::prelude::*;
 use h92::usb;
 
 mod code;
-use code::Player;
+use code::{Pace, Player, Told};
 
 h92::entry!(main);
 h92::about!("Chat");
@@ -45,13 +46,57 @@ const LINES: [&str; 24] = [
     "ENCORE UN PETIT MESSAGE",
     "LE TRAIN DE 9:42 EST PARTI",
 ];
-/// Lengths of a slot in ms
-const SLOTS: [u32; 9] = [120, 90, 60, 40, 30, 20, 15, 10, 5];
-/// The amplitudes from -30 dB of full scale, in steps of 2 dB, at this step of the volume
-const AMPLITUDES: [u32; 11] = [1036, 1304, 1642, 2067, 2603, 3277, 4125, 5193, 6538, 8231, 10_362];
-const VOLUME: u8 = 2;
+/// From 0.7 to 40 letters a second
+const PACES: [Pace; 11] = [
+    letters(120),
+    letters(90),
+    letters(60),
+    letters(40),
+    letters(30),
+    letters(20),
+    letters(15),
+    letters(10),
+    letters(5),
+    stream(10),
+    stream(5),
+];
+const fn letters(slot_ms: u32) -> Pace {
+    Pace { slot_ms, stream: false }
+}
+const fn stream(slot_ms: u32) -> Pace {
+    Pace { slot_ms, stream: true }
+}
+/// How loud it can send: the amplitude, and the step of the output amplifier. In steps of 2.5 dB up to full scale at step 2, then
+/// step by step up to 10, the loudest. How many dB one of those is, is not known
+const VOLUMES: [(u32, u8); 20] = [
+    (1382, 2),
+    (1843, 2),
+    (2457, 2),
+    (3277, 2),
+    (4369, 2),
+    (5827, 2),
+    (7770, 2),
+    (10_362, 2),
+    (13_817, 2),
+    (18_426, 2),
+    (24_571, 2),
+    (code::CEILING, 2),
+    (code::CEILING, 3),
+    (code::CEILING, 4),
+    (code::CEILING, 5),
+    (code::CEILING, 6),
+    (code::CEILING, 7),
+    (code::CEILING, 8),
+    (code::CEILING, 9),
+    (code::CEILING, 10),
+];
+/// -10 dB at step 2, counted from 0
+const FIRST_VOLUME: usize = 7;
 /// How long the last tone is still in the room, or in the microphone's samples
 const ECHO: Micros = Micros::from_millis(150);
+
+/// Between two frames on the screen, at least: 40 letters may come in a second
+const REDRAW: Micros = Micros::from_millis(100);
 
 const COLUMNS: usize = 16;
 const ROWS: usize = 5;
@@ -59,8 +104,11 @@ const SIZE: Size = Size::new(20, 40);
 /// In place of a letter that was damaged
 const DAMAGED: u8 = 0;
 
-/// A letter, and whether it was sent
-type Row = Vec<(u8, bool)>;
+/// The letters that are kept
+const KEPT: usize = 400;
+
+/// Letters, and whether they were sent
+type Letters = Vec<(u8, bool)>;
 
 /// The screen with pixels of twice the size.
 struct Large<'a>(&'a mut Screen);
@@ -91,9 +139,16 @@ struct Line {
 }
 
 /// The last rows of the text, and the settings.
-fn show(screen: &mut Screen, rows: &[Row], pace: usize, volume: usize) {
+fn show(screen: &mut Screen, text: &Letters, pace: usize, volume: usize) {
     screen.clear(Rgb565::BLACK).ok();
-    for (y, row) in rows.iter().enumerate() {
+    let mut rows: Vec<&[(u8, bool)]> = vec![];
+    for line in text.split(|(l, _)| *l == b'\n') {
+        // At least one row, for an empty line too
+        rows.push(&line[..line.len().min(COLUMNS)]);
+        rows.extend(line.chunks(COLUMNS).skip(1));
+    }
+    let old = rows.len().saturating_sub(ROWS);
+    for (y, row) in rows[old..].iter().enumerate() {
         for (x, (letter, own)) in row.iter().enumerate() {
             let at = Point::new(10 * x as i32, 20 * y as i32);
             if *letter == DAMAGED {
@@ -110,7 +165,9 @@ fn show(screen: &mut Screen, rows: &[Row], pace: usize, volume: usize) {
             }
         }
     }
-    let settings = format!("{} ms, {} dB", SLOTS[pace], 2 * volume as i32 - 30);
+    let Pace { slot_ms, stream } = PACES[pace];
+    let kind = if stream { " stream" } else { "" };
+    let settings = format!("{slot_ms} ms{kind}, volume {}/{}", volume + 1, VOLUMES.len());
     let style = MonoTextStyle::new(&FONT_10X20, Rgb565::YELLOW);
     Text::with_baseline(&settings, Point::new(4, 218), style, Baseline::Top)
         .draw(screen)
@@ -118,27 +175,15 @@ fn show(screen: &mut Screen, rows: &[Row], pace: usize, volume: usize) {
     screen.swap().ok();
 }
 
-/// The oldest row goes when there are too many.
-fn write(rows: &mut Vec<Row>, letter: u8, own: bool) {
-    if letter == b'\n' || rows.last().is_none_or(|r| r.len() == COLUMNS) {
-        rows.push(vec![]);
-    }
-    if let Some(row) = rows.last_mut().filter(|_| letter != b'\n') {
-        row.push((letter, own));
-    }
-    if rows.len() > ROWS {
-        rows.remove(0);
-    }
-}
-
 fn main(mut h: H92) {
     h.projector.off();
     h.keys.set_projector_keys(false);
-    h.sound.set_volume(VOLUME);
+    let others = h.sound.volume();
     h.sound.set_output_rate(code::RATE);
     usb::leave_for_home_when_asked();
-    let (mut rows, mut pace, mut volume) = (vec![vec![]], 2, 0);
-    show(&mut h.screen, &rows, pace, volume);
+    let (mut text, mut pace, mut volume) = (Letters::new(), 2, FIRST_VOLUME);
+    h.sound.set_volume(VOLUMES[volume].1);
+    show(&mut h.screen, &text, pace, volume);
 
     let mut listening = match h.microphone.listen(code::RATE) {
         Ok(listening) => listening,
@@ -154,56 +199,59 @@ fn main(mut h: H92) {
     // When it hears again, after it has played
     let mut deaf: Option<Instant> = None;
     let (mut busy, mut second) = (Micros(0), Instant::now());
+    let (mut new, mut drawn) = (false, Instant::now());
     println!("listens");
     loop {
-        let mut new = true;
+        let mut pressed = true;
         match h.keys.poll() {
             Some(Event::Pressed(Key::Power)) => break,
             Some(Event::Pressed(Key::Shutter)) => pace = pace.saturating_sub(1),
-            Some(Event::Pressed(Key::Right)) => pace = (pace + 1).min(SLOTS.len() - 1),
-            Some(Event::Pressed(Key::Projector)) => volume = (volume + 1).min(AMPLITUDES.len() - 1),
+            Some(Event::Pressed(Key::Right)) => pace = (pace + 1).min(PACES.len() - 1),
+            Some(Event::Pressed(Key::Projector)) => volume = (volume + 1).min(VOLUMES.len() - 1),
             Some(Event::Pressed(Key::Left)) => volume = volume.saturating_sub(1),
             Some(Event::Pressed(Key::Ok)) => match line.take() {
                 Some(line) => {
                     println!("stopped");
                     line.voice.stop();
-                    write(&mut rows, b'\n', true);
+                    text.push((b'\n', true));
                 }
                 None => {
                     let from = Instant::now();
                     // Any but the last one, by the time of the press
                     let next = from.as_micros() as usize % (LINES.len() - 1);
                     last = if next >= last { next + 1 } else { next };
-                    let text = LINES[last];
-                    println!("sends: {text}");
-                    let sent = [text.as_bytes(), b"\n"].concat();
-                    let mut player = Player::new(&sent, SLOTS[pace], AMPLITUDES[volume]);
+                    let next = LINES[last];
+                    println!("sends: {next}");
+                    let sent = [next.as_bytes(), b"\n"].concat();
+                    let mut player = Player::new(&sent, PACES[pace], VOLUMES[volume].0);
                     line = Some(Line {
-                        text,
+                        text: next,
                         voice: h.sound.stream(move |out| player.fill(out)),
                         from,
-                        time: Micros::from_millis(Player::letter_ms(SLOTS[pace]) as u64),
+                        time: Micros::from_millis(PACES[pace].letter_ms() as u64),
                         shown: 0,
                     });
-                    if rows.last().is_some_and(|r| !r.is_empty()) {
-                        write(&mut rows, b'\n', true);
+                    if text.last().is_some_and(|(l, _)| *l != b'\n') {
+                        text.push((b'\n', true));
                     }
                 }
             },
-            _ => new = false,
+            _ => pressed = false,
+        }
+        if pressed {
+            h.sound.set_volume(VOLUMES[volume].1);
+            new = true;
         }
         if let Some(l) = &mut line {
             // The letters come up as they are sent
             let begun = (l.from.elapsed().0 / l.time.0) as usize + 1;
             for letter in l.text.bytes().take(begun).skip(l.shown) {
-                write(&mut rows, letter, true);
+                text.push((letter, true));
                 (l.shown, new) = (l.shown + 1, true);
             }
             if !l.voice.is_playing() {
-                for letter in l.text.bytes().skip(l.shown) {
-                    write(&mut rows, letter, true);
-                }
-                write(&mut rows, b'\n', true);
+                text.extend(l.text.bytes().skip(l.shown).map(|l| (l, true)));
+                text.push((b'\n', true));
                 (line, new) = (None, true);
             }
         }
@@ -218,20 +266,38 @@ fn main(mut h: H92) {
             decoder.restart();
         }
         if deaf.is_none() {
-            decoder.add(&block[..n], |heard| {
+            decoder.add(&block[..n], |told| {
+                new = true;
+                let heard = match told {
+                    Told::Letter(heard) => heard,
+                    // It is deaf while it sends, so none of its own are among them
+                    Told::Back(n) => {
+                        println!("taken back: {n}");
+                        return text.truncate(text.len().saturating_sub(n));
+                    }
+                };
                 let name = match heard.letter {
                     Some(b'\n') => "new line".into(),
                     Some(letter) => String::from(letter as char),
                     None => "damaged".into(),
                 };
                 let (hz, tenth) = (heard.lowest / 10, heard.lowest % 10);
-                println!("letter: {name}, from {hz}.{tenth} Hz, slots of {} ms", heard.slot_ms);
-                write(&mut rows, heard.letter.unwrap_or(DAMAGED), false);
-                new = true;
+                println!(
+                    "letter: {name}, from {hz}.{tenth} Hz, slots of {} ms{}",
+                    heard.slot_ms,
+                    if heard.stream { ", stream" } else { "" }
+                );
+                text.push((heard.letter.unwrap_or(DAMAGED), false));
             });
         }
-        if new {
-            show(&mut h.screen, &rows, pace, volume);
+        if new && drawn.elapsed() >= REDRAW {
+            (new, drawn) = (false, Instant::now());
+            while text.len() > KEPT {
+                // A row
+                let end = text.iter().take(COLUMNS + 1).position(|(l, _)| *l == b'\n');
+                text.drain(..end.map_or(COLUMNS, |i| i + 1));
+            }
+            show(&mut h.screen, &text, pace, volume);
         }
         if n > 0 {
             busy = Micros(busy.0 + start.elapsed().0);
@@ -243,6 +309,8 @@ fn main(mut h: H92) {
         }
     }
     h.sound.stop_all();
+    sleep(Micros::from_millis(20));
+    h.sound.set_volume(others);
     drop(listening);
     usb::leave_for_home()
 }
