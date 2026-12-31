@@ -78,6 +78,10 @@ name = "timers"
 test = false
 
 [[example]]
+name = "sweep"
+test = false
+
+[[example]]
 name = "check"
 test = false
 

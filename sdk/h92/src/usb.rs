@@ -412,6 +412,31 @@ fn to_loader() -> ! {
     to_own_loader()
 }
 
+/// Leaves the app for its home, as by [`crate::exec::leave`]. Without a home, or with a damaged one, that would restart the
+/// chip, which can leave the camera switched off: then it is [`restart_to_loader`], so that the computer finds the camera again.
+pub fn leave_for_home() -> ! {
+    from_the_tick(to_home)
+}
+fn to_home() -> ! {
+    #[cfg(target_os = "none")]
+    if crate::exec::home_is_whole() {
+        crate::exec::leave()
+    }
+    to_loader()
+}
+
+static HOME_WHEN_ASKED: Mutex<Cell<bool>> = Mutex::new(Cell::new(false));
+/// From now on [`leave_for_home`] is also what happens when the computer asks the app to leave, not [`restart_to_loader`].
+pub fn leave_for_home_when_asked() {
+    critical_section::with(|cs| HOME_WHEN_ASKED.borrow(cs).set(true))
+}
+fn leave_as_asked() -> ! {
+    if critical_section::with(|cs| HOME_WHEN_ASKED.borrow(cs).get()) {
+        leave_for_home()
+    }
+    restart_to_loader()
+}
+
 /// The H92 SDK's own loader, whatever the flash holds: see [`restart_to_loader`].
 pub fn start_own_loader() -> ! {
     from_the_tick(to_own_loader)

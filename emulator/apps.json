@@ -64,6 +64,8 @@
         "say": "Lets a program at the other end of USB look at the USB controller. The screen stays dark." },
       { "id": "usb_sound_probe", "from": "example:usb_sound_probe",
         "say": "Lets a program at the other end of USB try the endpoint for sound. The screen stays dark." },
+      { "id": "sweep", "from": "example:sweep",
+        "say": "Plays quiet, very high tones and records, when a program at the other end of USB asks." },
       { "id": "download_mode", "from": "example:download_mode",
         "say": "Tries the USB mode of the BootROM, with which a computer can repair the flash." }
     ] }
