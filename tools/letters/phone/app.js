@@ -68,8 +68,9 @@ function attach(){
 if(K.ear) attach()
 /** A frame, right or damaged, goes to the same box as the letters */
 function framed(f){
-  const text=f.right?new TextDecoder().decode(f.bytes):null,own=K.ac.currentTime<K.until+.4,h={text,mode:f.name,net:f.mode===null?null:netOf(f.bytes.length,f.mode),snr:Math.round(10*f.snr)/10,bytes:f.bytes.length,corrected:f.corrected,coded:f.coded,own}
+  const text=f.right?new TextDecoder().decode(f.bytes):null,own=K.ac.currentTime<K.until+.4,h={text,mode:f.name,lowest:f.lowest,net:f.mode===null?null:netOf(f.bytes.length,f.mode),snr:Math.round(10*f.snr)/10,bytes:f.bytes.length,corrected:f.corrected,coded:f.coded,own}
   K.heard.push({frame:h}); K.heard=K.heard.slice(-400); got(); tell({frame:{...h,text:text&&[...text].slice(0,300).join(''),ppm:Math.round(f.ppm),right:f.right}})}
+const bandOf=lowest=>Ofdm.band(lowest).map(hz=>(hz/1000).toFixed(1)).join(' to ')+' kHz'
 const about=f=>`${f.mode??'Unreadable header'}${f.net===null?'':`, ${f.net} bit/s net`}, SNR ${f.snr.toFixed(0)} dB`
 function shown(h){const f=h.frame; if(!f) return [span(h.letter??'■',h.letter===null?'bad':h.own?'own':'')]
   return [span((f.text??'■ damaged frame')+'\n',f.text===null?'bad':f.own?'own':''),span(about(f)+'\n','tag')]}
@@ -84,7 +85,7 @@ function state(){
   $('mic').textContent=!on?'Turn the microphone on':asleep?'Wake the microphone up':'Turn the microphone off'; $('mic').className=on&&!asleep?'':'main'
   const h=K.heard.at(-1),g=K.given||{},wrong=['echoCancellation','noiseSuppression','autoGainControl'].filter(k=>g[k])
 const lines=!on||asleep?[]:[(decoder?.ready?'Listening':'Measuring the noise')+`, loudest ${peak?Math.round(20*Math.log10(peak)):'-∞'} dB`,
-    h?.frame?`Last: ${about(h.frame)}${h.frame.mode?`, ${h.frame.corrected} of ${h.frame.coded} bits corrected`:''}`:h?`Last: ${(h.lowest/1000).toFixed(1)} kHz, ${h.slot} ms${h.stream?' stream':''}, ${h.above} dB above the noise`:'',wrong.length?`Still on: ${wrong.join(', ')}`:'']
+    h?.frame?`Last: ${bandOf(h.frame.lowest)}, ${h.frame.mode?`${h.frame.corrected} of ${h.frame.coded} bits wrong`:'unreadable header'}`:h?`Last: ${(h.lowest/1000).toFixed(1)} kHz, ${h.slot} ms${h.stream?' stream':''}, ${h.above} dB above the noise`:'',wrong.length?`Still on: ${wrong.join(', ')}`:'']
   $('state').replaceChildren(...(on?lines.map(t=>span(t,'')):[span('The sound stays in this phone. The text found in it, and how strong each tone is, are also written to a log on the Mac.','long')])); peak=0}
 /** The waterfall: a column for each of the 96 tones, a line for each 10 ms, the newest on top; dark is the noise, white 47 dB above it */
 const SHADES=Array.from({length:41},(_,i)=>{const at=[[0,11,16,32],[14,31,88,200],[28,130,200,255],[40,255,255,255]],j=at.findIndex(a=>i<=a[0]),b=at[j],a=at[Math.max(0,j-1)],f=b[0]===a[0]?0:(i-a[0])/(b[0]-a[0]); return `rgb(${[1,2,3].map(c=>Math.round(a[c]+f*(b[c]-a[c])))})`})
@@ -113,15 +114,15 @@ K.stop.push(()=>{K.finding=false})
 function show(){
   for(const k of ['text','volume','lowest','pace']) if($(k).value!==String(S[k])) $(k).value=S[k]
   const k=hz=>(hz/1000).toFixed(1),low=+S.lowest,slot=SLOTS[S.pace],mode=modeOf(S.pace)
-  $('volumeIs').value=S.volume+' dB'; $('lowestIs').value=`${k(low)} to ${k(low+15*STEP)} kHz`; $('paceIs').value=mode!==undefined?`${Ofdm.MODES[mode].name} frames, up to ${netOf(FRAME,mode)} bit/s`:`${Math.round(1000*slot)} ms${S.pace>=FIRST_STREAM?' stream':''}, ${RATES[S.pace].toFixed(1)} letters a second`
-  $('hint').textContent='Silent mode off, and the volume of the device itself at its maximum.'+(mode!==undefined?' Frames always take 18 to 21.5 kHz. The camera does not follow them.':slot<.03?' The camera does not follow this speed: phones and browsers with this page do.':'')+(mode===undefined&&low<15000?' You will hear these tones.':''); $('hint').className=mode===undefined&&low<15000?'warn':''}
+  $('volumeIs').value=S.volume+' dB'; $('lowestIs').value=mode!==undefined?bandOf(low):`${k(low)} to ${k(low+15*STEP)} kHz`; $('paceIs').value=mode!==undefined?`${Ofdm.MODES[mode].name} frames, up to ${netOf(FRAME,mode)} bit/s`:`${Math.round(1000*slot)} ms${S.pace>=FIRST_STREAM?' stream':''}, ${RATES[S.pace].toFixed(1)} letters a second`
+  $('hint').textContent='Silent mode off, and the volume of the device itself at its maximum.'+(mode!==undefined?' The camera does not follow frames.':slot<.03?' The camera does not follow this speed: phones and browsers with this page do.':'')+(low<15000?' You will hear these tones.':''); $('hint').className=low<15000?'warn':''}
 function sent(){
   const now=K.ac?.currentTime??0; K.playing=K.playing.filter(p=>p.end>now); const nl=t=>t.replaceAll('\n','↵')
   $('sent').replaceChildren(span(nl(K.playing[0]?.c??''),'now'),span(nl(K.playing.slice(1).map(p=>p.c).join('')+K.queue.map(e=>e.frame??e).join('')),'next')); $('stop').disabled=!(K.playing.length+K.queue.length)}
 function step(){
   while(K.queue.length&&!K.finding&&K.ac?.state==='running'&&K.until<K.ac.currentTime+AHEAD){
     const e=K.queue.shift(),c=e.frame??e,pace=Math.min(S.pace,LAST); let d      // letters that wait when the slider goes on to the frames go as the fastest
-    if(e.frame!==undefined) d=Ofdm.encode(utf8(c),K.ac.sampleRate,{mode:e.mode})      // its peak is 1, as that of a letter: no clipping at 0 dB
+    if(e.frame!==undefined) d=Ofdm.encode(utf8(c),K.ac.sampleRate,{mode:e.mode,lowest:e.lowest})      // its peak is 1, as that of a letter: no clipping at 0 dB
     // A line that has begun as a stream goes on as it began
     else if(K.stream||pace>=FIRST_STREAM){const l=K.stream??={number:0,lowest:+S.lowest,slot:SLOTS[pace]}; d=streamed(c,l.number,l.lowest,K.ac.sampleRate,l.slot); l.number+=l.number?5:11; if(c==='\n') K.stream=null}
     else d=samples(c,+S.lowest,K.ac.sampleRate,SLOTS[pace])
@@ -136,7 +137,7 @@ $('find').onclick=find
 $('clear').onclick=()=>{K.heard=[]; got()}
 async function send(t){try{await audio()}catch(x){tell({error:String(x)})}
   const mode=modeOf(S.pace)
-  if(mode!==undefined){const parts=pieces(t); K.queue.push(...parts.map(frame=>({frame,mode}))); tell({sent:utf8(t).length,frames:parts.length,mode:Ofdm.MODES[mode].name,volume:+S.volume}); return step()}
+  if(mode!==undefined){const parts=pieces(t); K.queue.push(...parts.map(frame=>({frame,mode,lowest:+S.lowest}))); tell({sent:utf8(t).length,frames:parts.length,mode:Ofdm.MODES[mode].name,volume:+S.volume,lowest:+S.lowest}); return step()}
   K.queue.push(...readable(t)+'\n'); tell({sent:t.length+1,volume:+S.volume,lowest:+S.lowest,slot:SLOTS[S.pace],stream:+S.pace>=FIRST_STREAM}); step()}
 $('form').onsubmit=e=>{e.preventDefault(); const t=$('text').value; if(!t) return; S.text=$('text').value=''; send(t)}
 $('random').onclick=()=>{let t; do t=LINES[Math.floor(Math.random()*LINES.length)]; while(t===K.line); send(K.line=t)}

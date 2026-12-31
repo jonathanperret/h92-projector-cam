@@ -180,17 +180,32 @@ in a room with people and other sounds in the band. Peak and system volume toget
 - Below 16 kHz, nothing that the signal caused was found up to -17, in the runs that were not too loud
   themselves.
 
-[ofdm.js](../../tools/letters/phone/ofdm.js) has frames for a page, 18 to 21.5 kHz: DBPSK 1/2, DQPSK
-1/2 and 3/4, 1316, 2500 and 3571 bit/s for 500 bytes. *Run* in simulation only: these need 6, 11 and
-about 14 dB in the band.
+[ofdm.js](../../tools/letters/phone/ofdm.js) has frames for a page, in a band of 3.5 kHz: DBPSK 1/2,
+DQPSK 1/2 and 3/4, 1316, 2500 and 3571 bit/s for 500 bytes. *Run* in simulation: these need 6, 11 and
+about 14 dB in the band. The band is at one of 21 places, 750 Hz or 24 carriers apart, from 3.0 to
+6.5 kHz up to 18.0 to 21.5 kHz. The receiver looks for the chirp at all of them, with one spectrum for
+each block of sound, and demodulates only where it finds one: 11 to 13 ms for each second of noise, in
+node on the Mac. How much a phone needs is not measured.
 
 The two last places of the Speed slider in [the page](../../tools/letters/phone/app.js) send a text
-as such frames, of up to 1000 bytes, the first two modes. With its microphone on, a page receives
-letters and frames at the same time, and shows the mode, the net rate and the SNR of a frame, also of
-a damaged one. A frame's peak is that of a letter, full scale at 0 dB; its mean power is some 5 dB lower, so a
-frame is weaker in the air than a letter at the same volume. *Run* only in headless browsers (Chromium
-and WebKit), whose microphone was given the page's own output, without the air between: not yet
-between two devices.
+as such frames, of up to 1000 bytes, the first two modes, at the place that the Frequency slider gives.
+With its microphone on, a page receives letters and frames at the same time, frames at any place, and
+shows the mode, the net rate and the SNR of a frame, also of a damaged one. A frame's peak is that of a
+letter, full scale at 0 dB; its mean power is some 5 dB lower, so a frame is weaker in the air than a
+letter at the same volume.
+
+*Seen* through the air on 31 December 2026, between a phone and the Mac, with the page's volume at 0 dB,
+at 18.0 to 21.5 kHz, lines of 20 to 30 bytes (up to 1000 bit/s net):
+
+| | Mode | Right | SNR |
+|---|---|---|---|
+| 18:17, about 30 cm apart | DQPSK 1/2 | 12 of 13 | 6 to 25 dB; the damaged one 6 dB |
+| | DBPSK 1/2 | 2 of 2 | 16 to 18 dB |
+| 18:24, distance not noted | DQPSK 1/2 | 2 of 5, and one not found | 7 to 14 dB; the damaged ones 7 and 9 dB |
+| | DBPSK 1/2 | 4 of 5 | 5 to 9 dB; the damaged one 7 dB |
+
+The lower places have *run* only in simulation and in headless browsers (Chromium and WebKit), whose
+microphone was given the page's own output. Nothing longer than a line has gone between two devices.
 
 Not known yet:
 
