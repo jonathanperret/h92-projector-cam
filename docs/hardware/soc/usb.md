@@ -34,11 +34,10 @@ BootROM and the stock firmware do with them. Unless marked otherwise, uses and s
 and no data is transferred (*seen*). The stock firmware has code for both, which nothing calls,
 except that at each bus reset it flushes the DMA FIFO of 8 and 9 and polls bit 30 of `rEP89_DMA`
 (+0x10): since mass storage works, that bit gets set (*inferred*). So the camera receives data on
-endpoint 2 and in control requests only.
+endpoint 2 and in control requests only: the [endpoint that receives
+sound](#endpoint-that-receives-sound) was not seen to work.
 
-There is no interrupt OUT endpoint. The stock firmware's driver has code for an endpoint that
-receives sound, at +0x580, which nothing calls and the *Generalplus SDK* does not name; its endpoint
-number is not known.
+There is no interrupt OUT endpoint.
 
 **The two directions of a bulk pair share one FIFO.** Both programs use them alternately: they
 disable both and flush the FIFO before each transfer. So a packet pending for the host on endpoint 1
@@ -55,7 +54,7 @@ them, and reports some with a flag.
 | `GET_DESCRIPTOR`, class and vendor requests | the program | `EP0S` in `rDLCIF_UDLC` (+0x400), 8 bytes in `rEP0_SETUP_FIFO` (+0x348) |
 | `SET_ADDRESS` | the controller | `rSTANDARD_REQ_IF` (+0x410) bit 8; the address in `rUDC_ADDR` (+0x3F4), bits 6:0 |
 | `SET_CONFIGURATION` | the controller | `rDLCIF_UDLC` bit 18: the bulk endpoints may then be enabled |
-| `SET_INTERFACE`, `GET_INTERFACE` | the controller | `rSTANDARD_REQ_IF` bit 9; the alternate setting in `rEPIFALTIF` (+0x174), 4 bits for each interface |
+| `SET_INTERFACE`, `GET_INTERFACE` | the controller | `rSTANDARD_REQ_IF` bit 9; the alternate setting in `rEPIFALTIF` (+0x174), 4 bits for each interface. Settings 8 to 14 are refused, 1 to 7 are accepted (*seen*), probably by the controller itself (*inferred*) |
 | `CLEAR_FEATURE` | the controller | `rSTANDARD_REQ_IF` bit 0 endpoint 0, bit 1 another |
 | `SET_FEATURE`, `GET_STATUS`, `GET_CONFIGURATION` | the controller | no flag is enabled for them |
 
@@ -95,6 +94,7 @@ disables the endpoint then is not known.
 | 0x400, 0x404 | `rDLCIF_UDLC`, `rDLCIE_UDLC` | [Interrupt flags](#flags) (+0x400); 1 = pending; write 1 to clear. Interrupt enable at the same bits (+0x404): 1 enables, 0 disables |
 | 0x410, 0x414 | `rSTANDARD_REQ_IF`, `rSTANDARD_REQ_IE` | Flags of the [requests handled by the controller](#what-the-controller-answers-by-itself) (+0x410); 1 = pending; write 1 to clear. Interrupt enable at the same bits (+0x414): 1 enables, 0 disables. The programs enable bits 0, 1, 8 and 9 |
 | 0x420, 0x424 | `rNEWEP_IF`, `rNEWEP_IE` | Flags (+0x420; 1 = pending; write 1 to clear) and interrupt enable (+0x424; 1 enables, 0 disables) of endpoints that are not on this chip, and of the one at +0x580 |
+| 0x580 to 0x590 | | [Endpoint that receives sound](#endpoint-that-receives-sound) |
 
 | Interrupt endpoint | Control | Data | Byte enables | Packet sent |
 |---|---|---|---|---|
@@ -103,6 +103,40 @@ disables the endpoint then is not known.
 | 6 | 0x180 `rEP6CS` | 0x188 `rEP6DP` | 0x18C `rEP6VB` | `rDLCIF_UDLC` 22 |
 
 **To send a packet**: write the data, then set bits 0 and 3 of the endpoint's control register.
+
+### Endpoint that receives sound
+
+The stock firmware's driver has code for it, which nothing calls, and the *Generalplus SDK* does not
+name it. Its endpoint number is not known, and **no data was ever received with it** (*seen*,
+below). The whole table is *read*.
+
+| Offset | Meaning |
+|---|---|
+| 0x580 | Bit 0: 1 enables the endpoint, 0 disables it |
+| 0x584 | Bit 0: 1 = receive by DMA. Bit 3: set, then clear, to flush the FIFO |
+| 0x588 | Bits 8:0: length of the received packet |
+| 0x590 | Received data, 4 bytes at a time |
+
+At rest all words from +0x500 to +0x5FF read 0 except +0x590, which read `0x1E618B2C` (*seen*): so
+something is there, probably the data of a FIFO (*inferred*).
+
+- **To receive a packet with the processor** (`0x5E188`): flush the FIFO; clear bit 12 of
+  `rNEWEP_IF` (+0x420) and enable it; set bit 0 of +0x580. When the flag is set, disable it, read
+  the length (`0x5E1C8`), then the data (`0x5E1DC`, which accepts multiples of 4 bytes only).
+- **By DMA** (`0x5E108`), on the channel of endpoint 2 and with its flag, so not at the same time:
+  flush the FIFO; add the length to `rUDC_EP12DMA` (+0x0), write the address, set bit 28; clear
+  bit 25 of `rUDC_IRQ_FLAG` (+0x88) and enable it; set bit 31, then bit 0 of +0x584 and of +0x580.
+- Bits 13 and 14 of `rNEWEP_IF` belong to it too: the driver enables them (`0x5E240`, `0x5E208`) and
+  reports each as an event of its own, next to that of bit 12 (`0x5CB1C`). Their meaning is not
+  known.
+- **Nothing is received** (*seen*). Isochronous packets of 96 bytes, one each millisecond at high
+  speed, were sent to every endpoint number except 0 and 2, in the alternate settings 1 to 7 of
+  interface 3, then of 4; with the processor, then by DMA. The endpoint does get enabled: bit 0 of
+  +0x580 stays 1, and the DMA waits with its whole length. `rNEWEP_IF` stays 0. This does not prove
+  that the endpoint is absent: something else may have to be enabled, and other packet sizes, full
+  speed and other types of endpoint were not tried.
+- To end a DMA that waits, writing 0 to `rUDC_EP12DMA` is not enough: it still read `0x90000060`
+  after that (*seen*). Setting bit 29 flushes it.
 
 ### Flags
 
@@ -162,6 +196,13 @@ enables the endpoint, 0 disables it. Flags are those of `rDLCIF_UDLC` (+0x400), 
   packet has been sent. A zero-length packet is the same without data.
 - **To receive one**: set bit 5; clear bit 0; clear flag 3 and enable it; set bit 8. When flag 3 is
   set and bit 6 too, read `rEP0_CNTR` and the data, then set bit 5.
+- The stock firmware (`0x5C74C`) and the BootROM (`0x2C24`) read bit 6 after flag 3, and do nothing
+  if it is 0 (*read*). At high speed the flag was never set without it (*seen*).
+- **At high speed, data of more than one packet from the host are not received correctly**: every
+  packet that another one follows reads as zeros, with its length correct, whatever the order of
+  the reading, bit 5 and bit 8 (*seen*). A single packet is always correct, and so are responses of
+  any length. The cause is [not known](../open-questions.md). At full speed, requests of 4096 bytes
+  are correct (*seen*).
 - **One packet each time bit 8 is set**: when flag 3 or 4 is set, the stock firmware clears it and
   clears bit 8, before anything else (*read*). It serves the SETUP flag first, one flag per
   interrupt, so data that arrive right after a SETUP packet are served by the next interrupt

@@ -189,6 +189,24 @@ pub fn section<'a>(elf: &'a [u8], name: &str) -> Option<&'a [u8]> {
     (0..half(0x30)).find(named).map(content)
 }
 
+/// The address of a symbol, from the ELF file's table.
+pub fn symbol(elf: &[u8], name: &str) -> u32 {
+    let half = |at: usize| u16::from_le_bytes(elf[at..at + 2].try_into().unwrap()) as usize;
+    let word = |at: usize| u32::from_le_bytes(elf[at..at + 4].try_into().unwrap()) as usize;
+    let section = |i: usize| word(32) + i * half(46);
+    const SYMBOLS: usize = 2;
+    let table = (0..half(48)).map(section).find(|&s| word(s + 4) == SYMBOLS).unwrap();
+    let names = word(section(word(table + 24)) + 16);
+    (word(table + 16)..word(table + 16) + word(table + 20))
+        .step_by(16)
+        .find(|&s| {
+            let at = names + word(s);
+            elf[at..].starts_with(name.as_bytes()) && elf[at + name.len()] == 0
+        })
+        .map(|s| word(s + 4) as u32)
+        .expect("no such symbol")
+}
+
 /// The part of a sound between its first and last sample that is not 0.
 pub fn heard(samples: &[i16]) -> &[i16] {
     let from = samples.iter().position(|s| *s != 0).expect("no sound");

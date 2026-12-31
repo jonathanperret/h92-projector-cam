@@ -7,6 +7,7 @@
 //!
 //! All of it runs in the USB interrupt, so nothing here may wait. What takes longer belongs in the app's own time.
 use super::link::{Link, Then};
+use super::pictures::Inlet;
 use super::{identity, interrupt, Bus, Irq, Speed};
 use alloc::boxed::Box;
 use alloc::vec::Vec;
@@ -35,14 +36,18 @@ pub(crate) trait Function: UsbClass<Bus> {
 
 pub(crate) struct Functions {
     pub link: Link,
+    pub pictures: Inlet,
 }
 impl Functions {
-    fn new(_: &'static UsbBusAllocator<Bus>) -> Functions {
-        Functions { link: Link::new() }
+    fn new(bus: &'static UsbBusAllocator<Bus>, pictures: bool) -> Functions {
+        Functions {
+            link: Link::new(),
+            pictures: Inlet::new(pictures.then_some(bus)),
+        }
     }
     /// In the order of their interfaces
-    fn all(&mut self) -> [&mut dyn Function; 1] {
-        [&mut self.link]
+    fn all(&mut self) -> [&mut dyn Function; 2] {
+        [&mut self.pictures, &mut self.link]
     }
 }
 
@@ -207,13 +212,19 @@ pub(crate) fn with<T>(f: impl FnOnce(&mut Composite) -> T) -> Option<T> {
     critical_section::with(|cs| Some(f(DEVICE.borrow(cs).try_borrow_mut().ok()?.as_mut()?)))
 }
 
-/// Connects the device; it works in the interrupt from then on.
-pub(crate) fn start(bus: UsbBusAllocator<Bus>, speed: Speed) {
+/// A panic has come while the device was at work: it serves the computer no more, nor does [`tick`] end the app.
+#[cfg(target_os = "none")]
+pub(crate) fn is_stuck() -> bool {
+    critical_section::with(|cs| DEVICE.borrow(cs).try_borrow_mut().is_err())
+}
+
+/// Connects the device; it works in the interrupt from then on. `pictures`: with the endpoint for them
+pub(crate) fn start(bus: UsbBusAllocator<Bus>, speed: Speed, pictures: bool) {
     let bus = Box::into_raw(Box::new(bus));
     let address = bus as usize;
     // SAFETY: it lives until `stop`, which drops all that uses it first
     let bus: &'static UsbBusAllocator<Bus> = unsafe { &*bus };
-    let mut functions = Functions::new(bus);
+    let mut functions = Functions::new(bus, pictures);
     let layout = Layout::of_functions(&mut functions, speed);
     let device = identity(bus, "H92 projector camera").composite_with_iads().build();
     critical_section::with(|cs| {
@@ -258,8 +269,8 @@ impl Composite {
     fn serve(&mut self) {
         loop {
             // No heap here: this also runs after a panic
-            let [link] = self.functions.all();
-            if !self.device.poll(&mut [&mut self.layout, link]) {
+            let [pictures, link] = self.functions.all();
+            if !self.device.poll(&mut [&mut self.layout, link, pictures]) {
                 break;
             }
         }
@@ -289,14 +300,20 @@ pub(crate) fn tick() {
     // Outside of `with`: these do not come back
     match with(|d| {
         d.serve();
-        d.functions.link.then()
+        let quiet = d.functions.pictures.is_over(d.functions.link.quiet());
+        let then = d.functions.link.then().or(quiet.then_some(Then::Leave(Leave::Loader)));
+        if then.is_some() {
+            d.functions.pictures.lamp_off();
+        }
+        then.map(|t| (t, d.functions.pictures.is_there()))
     })
     .flatten()
     {
-        Some(Then::Leave(Leave::Loader)) => super::leave_as_asked(),
-        Some(Then::Leave(Leave::DownloadMode)) => super::restart_to_download_mode(),
+        Some((Then::Leave(Leave::Loader), true)) => super::leave_for_home(),
+        Some((Then::Leave(Leave::Loader), _)) => super::leave_as_asked(),
+        Some((Then::Leave(Leave::DownloadMode), _)) => super::restart_to_download_mode(),
         #[cfg(target_os = "none")]
-        Some(Then::Start(program)) => {
+        Some((Then::Start(program), _)) => {
             super::disconnect();
             crate::exec::start(program, 0)
         }

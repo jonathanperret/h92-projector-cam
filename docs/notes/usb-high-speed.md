@@ -89,10 +89,10 @@ measurements in each (*seen*). The probe and its tool are on the branch `sdk-usb
 **Two measurements timed out**: the 16 bytes of the control request that starts one were lost
 (*inferred*). Our driver can report a set-up packet and its data at once, and `usb-device` then
 drops the data; the stock firmware takes one event for each interrupt (`0x5C67C`), and switches
-endpoint 0 off after each packet (`0x10B2C`, `0x10BB4`). The correction is commit `dfadd11` of that
-branch. It was not tried on the camera, and is **not in the driver here**: it would change the
-control requests of the link and the loader, which work, and the disk has no request with data from
-the computer.
+endpoint 0 off after each packet (`0x10B2C`, `0x10BB4`). The correction is in the driver
+now, for [the display of macOS](mac-display.md): endpoint 0 goes off after each packet, one event is
+taken at a time, and data that came with their set-up packet are kept. It has run in the emulator
+only (*run*), and it changes the control requests of the link and the loader too.
 
 ## The disk on the camera
 

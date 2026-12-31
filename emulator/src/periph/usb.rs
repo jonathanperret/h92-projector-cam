@@ -1,11 +1,11 @@
 //! 0xD1100000: the USB device controller. Read in the BootROM and the stock firmware, with the names of the maker's
 //! kit: ../../../docs/hardware/soc/usb.md. The computer at the other end is `usb_host`.
 //!
-//! Not modelled: the isochronous endpoint 5, the pipe at +0x580 that receives sound, suspend by an idle bus, the bits of
+//! Not modelled: the isochronous endpoint 5, suspend by an idle bus, the bits of
 //! the video header, and the meaning of the transceiver's registers.
 //!
 //! The pairs 8, 9 and 10, 11, which the maker's kit has, are not on this chip: their registers read 0, and they pass
-//! nothing.
+//! nothing. The pipe at +0x580, meant to receive sound, can be switched on, and nothing ever comes: as on the camera.
 //!
 //! GUESSES: what stops at the reset of bit 18 of +0x80 is everything but the transceiver, and the device is then
 //! disconnected; `rUDC_STALL_CTRL` reads 0; a set-up packet ends endpoint 0's stall and what it was sending; the
@@ -198,6 +198,8 @@ pub struct Usb {
     dma_89: u32,
     small: [Small; 3],
     sound: Sound,
+    /// +0x580 and +0x584
+    sound_out: [u32; 2],
     /// A bit for each endpoint
     stalled: u32,
     // Control pipe
@@ -287,6 +289,12 @@ impl Usb {
     pub fn take_setup(&mut self, d: [u8; 8]) {
         self.stalled &= !1;
         self.ep0 &= !(IN_VALID | OUT_VALID);
+        if (d[0], d[1]) == (1, 11) && d[2] > 7 {
+            // Refused (seen), by the controller itself (inferred)
+            self.own = None;
+            self.stalled |= 1;
+            return;
+        }
         self.own = self.answers(d);
         if self.own.is_none() {
             let word = |i: usize| u32::from_le_bytes([d[i], d[i + 1], d[i + 2], d[i + 3]]);
@@ -527,7 +535,9 @@ impl Usb {
             0 => p.dma | EMPTY_DONE,
             4 => p.dma_addr,
             0x10 => self.dma_89,
-            0x14 | 0x18 | 0x1c | 0x500..0x580 => 0,
+            0x14 | 0x18 | 0x1c | 0x500..0x580 | 0x588 => 0,
+            0x580 | 0x584 => self.sound_out[(o >> 2 & 1) as usize],
+            0x590 => 0x1E61_8B2C,
             0x20 => old & !1,
             0x24 => self.phy_word,
             0x80 => self.control,
@@ -614,6 +624,7 @@ impl Usb {
             4 => p.dma_addr = v,
             0x10 => self.dma_89 = (v & 1 << 29) << 1,
             0x14 | 0x18 | 0x1c | 0x500..0x580 => {}
+            0x580 | 0x584 => self.sound_out[(o >> 2 & 1) as usize] = v,
             0x20 if v & 1 != 0 => {
                 let n = (self.phy_word >> 8) as u8;
                 if v & 2 != 0 {
