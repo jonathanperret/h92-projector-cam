@@ -110,10 +110,12 @@ function framed(f){
 /** A picture: a JPEG file in parts, each a frame of its own: PICTURE, which no UTF-8 text contains, 3 bytes of the file's hash, the part's number, how
  *  many there are, data. The same picture sent again fills in the parts that are missing */
 function part({bytes:b,...f}){
-  const id=b.slice(1,4).join(),number=b[4],count=b[5],p=K.pictures.get(id)??{parts:[],img:new Image()},own=K.ac.currentTime<K.until+.4; K.pictures.set(id,p)
+  const id=b.slice(1,4).join(),number=b[4],count=b[5],p=K.pictures.get(id)??{parts:[]},own=K.ac.currentTime<K.until+.4; K.pictures.set(id,p)
   p.parts[number]=b.slice(6); let whole=0; while(p.parts[whole]) whole++
   const have=p.parts.filter(Boolean).length,h={picture:id,have,count,mode:f.name,lowest:f.lowest,net:netOf(b.length,f.mode),snr:Math.round(10*f.snr)/10,corrected:f.corrected,coded:f.coded,own}
-  if(whole){const old=p.img.src; p.img.onload=()=>$('got').scrollTop=1e6; p.img.src=URL.createObjectURL(new Blob(p.parts.slice(0,whole),{type:'image/jpeg'})); if(old) URL.revokeObjectURL(old)}
+  // Shown once it is loaded: the first part alone may be no picture yet, for which a browser has a broken one
+  if(whole){const img=new Image(),url=URL.createObjectURL(new Blob(p.parts.slice(0,whole),{type:'image/jpeg'})),done=()=>URL.revokeObjectURL(url); img.onerror=done
+    img.onload=()=>{done(); if(whole>=(p.shown??0)&&img.naturalWidth){p.shown=whole; p.img=img; got()}}; img.src=url}
   const e=K.heard.find(e=>e.frame?.picture===id); if(e) e.frame=h; else K.heard.push({frame:h})
   got(); tell({picture:{...h,part:number+1,ppm:Math.round(f.ppm)}})}
 /** A picture made small enough for some seconds of sound: the largest of these that is not over PICTURE_BYTES */
