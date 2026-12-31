@@ -60,19 +60,21 @@ async function listen(){
   K.source.connect(K.ear); K.ear.connect(mute); mute.connect(ac.destination); K.decoder=null; attach()
   const {echoCancellation,noiseSuppression,autoGainControl,sampleRate}=K.mic.getAudioTracks()[0].getSettings(); K.given={echoCancellation,noiseSuppression,autoGainControl,sampleRate,audio:ac.sampleRate}; tell({microphone:K.given})}
 function deaf(){K.mic?.getTracks().forEach(t=>t.stop()); K.source?.disconnect(); K.ear?.disconnect(); K.mic=K.ear=K.source=null}
-let decoder,frames,water,peak=0
+let decoder,frames,water,peak=0,longest=0
 function attach(){
-  decoder=new Decoder(K.ac.sampleRate); water=new Waterfall(K.ac.sampleRate); frames=FRAMES.length?new Ofdm.Receiver(K.ac.sampleRate):null
+  decoder=new Decoder(K.ac.sampleRate); water=new Waterfall(K.ac.sampleRate); frames=FRAMES.length?new Ofdm.Receiver(K.ac.sampleRate,{budget:4}):null; longest=0
   K.ear.port.onmessage=({data})=>{for(const x of data) peak=Math.max(peak,Math.abs(x))
-    water.add(data); for(const f of frames?.add(data)??[]) framed(f)
-    for(const h of decoder.add(data)){h.own=K.ac.currentTime<K.until+.4; K.heard.push(h); K.heard=K.heard.slice(-400); got(); tell({heard:{letter:h.letter,lowest:h.lowest,slot:h.slot,stream:h.stream,above:h.above,own:h.own}})}}}
+    water.add(data); const began=performance.now(),found=frames?.add(data)??[]; longest=Math.max(longest,performance.now()-began); for(const f of found) framed(f)
+    for(const h of decoder.add(data)){h.own=K.ac.currentTime<K.until+.4; h.at=performance.now(); K.heard.push(h); K.heard=K.heard.slice(-400); got(); tell({heard:{letter:h.letter,lowest:h.lowest,slot:h.slot,stream:h.stream,above:h.above,own:h.own}})}}}
 if(K.ear) attach()
 /** A frame, right or damaged, goes to the same box as the letters */
 function framed(f){
   const text=f.right?new TextDecoder().decode(f.bytes):null,own=K.ac.currentTime<K.until+.4,h={text,mode:f.name,lowest:f.lowest,net:f.mode===null?null:netOf(f.bytes.length,f.mode),snr:Math.round(10*f.snr)/10,bytes:f.bytes.length,corrected:f.corrected,coded:f.coded,own}
-  K.heard.push({frame:h}); K.heard=K.heard.slice(-400); got(); tell({frame:{...h,text:text&&[...text].slice(0,300).join(''),ppm:Math.round(f.ppm),right:f.right}})}
+  // What sounded like a letter in a wide frame, which fills the letters' frequencies too
+  if(Ofdm.MODES[f.mode]?.wide){const from=performance.now()-1000*Ofdm.duration(f.bytes.length,f.mode)-400; K.heard=K.heard.filter(l=>!(l.at>from))}
+  K.heard.push({frame:h}); K.heard=K.heard.slice(-400); got(); tell({frame:{...h,text:text&&[...text].slice(0,300).join(''),ppm:Math.round(f.ppm),right:f.right,ms:Math.round(10*f.ms)/10,longest:Math.round(10*longest)/10}}); longest=0}      // ms: its decoding; longest: the longest call since the frame before
 // A frame that the page kept from before they had places was at the highest
-const bandOf=lowest=>Ofdm.band(lowest??LOWEST).map(hz=>(hz/1000).toFixed(1)).join(' to ')+' kHz'
+const bandOf=(lowest,mode)=>Ofdm.band(lowest??LOWEST,mode).map(hz=>(hz/1000).toFixed(1)).join(' to ')+' kHz'
 const about=f=>`${f.mode??'Unreadable header'}${f.net===null?'':`, ${f.net} bit/s net`}, SNR ${f.snr.toFixed(0)} dB`
 function shown(h){const f=h.frame; if(!f) return [span(h.letter??'■',h.letter===null?'bad':h.own?'own':'')]
   return [span((f.text??'■ damaged frame')+'\n',f.text===null?'bad':f.own?'own':''),span(about(f)+'\n','tag')]}
@@ -87,7 +89,7 @@ function state(){
   $('mic').textContent=!on?'Turn the microphone on':asleep?'Wake the microphone up':'Turn the microphone off'; $('mic').className=on&&!asleep?'':'main'
   const h=K.heard.at(-1),g=K.given||{},wrong=['echoCancellation','noiseSuppression','autoGainControl'].filter(k=>g[k])
 const lines=!on||asleep?[]:[(decoder?.ready?'Listening':'Measuring the noise')+`, loudest ${peak?Math.round(20*Math.log10(peak)):'-∞'} dB`,
-    h?.frame?`Last: ${bandOf(h.frame.lowest)}, ${h.frame.mode?`${h.frame.corrected} of ${h.frame.coded} bits wrong`:'unreadable header'}`:h?`Last: ${(h.lowest/1000).toFixed(1)} kHz, ${h.slot} ms${h.stream?' stream':''}, ${h.above} dB above the noise`:'',wrong.length?`Still on: ${wrong.join(', ')}`:'']
+    h?.frame?`Last: ${bandOf(h.frame.lowest,Ofdm.MODES.findIndex(m=>m.name===h.frame.mode))}, ${h.frame.mode?`${h.frame.corrected} of ${h.frame.coded} bits wrong`:'unreadable header'}`:h?`Last: ${(h.lowest/1000).toFixed(1)} kHz, ${h.slot} ms${h.stream?' stream':''}, ${h.above} dB above the noise`:'',wrong.length?`Still on: ${wrong.join(', ')}`:'']
   $('state').replaceChildren(...(on?lines.map(t=>span(t,'')):[span('The sound stays in this phone. The text found in it, and how strong each tone is, are also written to a log on the Mac.','long')])); peak=0}
 /** The waterfall: a column for each of the 96 tones, a line for each 10 ms, the newest on top; dark is the noise, white 47 dB above it */
 const SHADES=Array.from({length:41},(_,i)=>{const at=[[0,11,16,32],[14,31,88,200],[28,130,200,255],[40,255,255,255]],j=at.findIndex(a=>i<=a[0]),b=at[j],a=at[Math.max(0,j-1)],f=b[0]===a[0]?0:(i-a[0])/(b[0]-a[0]); return `rgb(${[1,2,3].map(c=>Math.round(a[c]+f*(b[c]-a[c])))})`})
@@ -115,9 +117,9 @@ async function find(){
 K.stop.push(()=>{K.finding=false})
 function show(){
   for(const k of ['text','volume','lowest','pace']) if($(k).value!==String(S[k])) $(k).value=S[k]
-  const k=hz=>(hz/1000).toFixed(1),low=+S.lowest,slot=SLOTS[S.pace],mode=modeOf(S.pace)
-  $('volumeIs').value=S.volume+' dB'; $('lowestIs').value=mode!==undefined?bandOf(low):`${k(low)} to ${k(low+15*STEP)} kHz`; $('paceIs').value=mode!==undefined?`${Ofdm.MODES[mode].name} frames, up to ${netOf(FRAME,mode)} bit/s`:`${Math.round(1000*slot)} ms${S.pace>=FIRST_STREAM?' stream':''}, ${RATES[S.pace].toFixed(1)} letters a second`
-  $('hint').textContent='Silent mode off, and the volume of the device itself at its maximum.'+(mode!==undefined?' The camera does not follow frames.':slot<.03?' The camera does not follow this speed: phones and browsers with this page do.':'')+(low<15000?' You will hear these tones.':''); $('hint').className=low<15000?'warn':''}
+  const k=hz=>(hz/1000).toFixed(1),low=+S.lowest,slot=SLOTS[S.pace],mode=modeOf(S.pace),wide=mode!==undefined&&Ofdm.MODES[mode].wide
+  $('volumeIs').value=S.volume+' dB'; $('lowestIs').value=mode!==undefined?bandOf(low,mode):`${k(low)} to ${k(low+15*STEP)} kHz`; $('paceIs').value=mode!==undefined?`${Ofdm.MODES[mode].name}${wide?'':' frames'}, up to ${netOf(FRAME,mode)} bit/s`:`${Math.round(1000*slot)} ms${S.pace>=FIRST_STREAM?' stream':''}, ${RATES[S.pace].toFixed(1)} letters a second`
+  $('hint').textContent='Silent mode off, and the volume of the device itself at its maximum.'+(mode!==undefined?' The camera does not follow frames.':slot<.03?' The camera does not follow this speed: phones and browsers with this page do.':'')+(wide?' This speed is a loud hiss, whatever the frequency above.':low<15000?' You will hear these tones.':''); $('hint').className=wide||low<15000?'warn':''}
 function sent(){
   const now=K.ac?.currentTime??0; K.playing=K.playing.filter(p=>p.end>now); const nl=t=>t.replaceAll('\n','↵')
   $('sent').replaceChildren(span(nl(K.playing[0]?.c??''),'now'),span(nl(K.playing.slice(1).map(p=>p.c).join('')+K.queue.map(e=>e.frame??e).join('')),'next')); $('stop').disabled=!(K.playing.length+K.queue.length)}

@@ -189,6 +189,15 @@ frames of DQPSK 3/4 at up to 100 ppm to and fro, in simulation. The band is at o
 each block of sound, and demodulates only where it finds one: 11 to 13 ms for each second of noise, in
 node on the Mac. How much a phone needs is not measured.
 
+Two more modes, *run* only in simulation and in headless browsers, fill 3.0 to 21.5 kHz with 591 carriers, after a
+chirp and a header at the place as for the others: DQPSK 1/2 and 3/4 wide, 9091 and 11111 bit/s for 500 bytes,
+11111 and 14286 for 1000. They are a loud hiss. At the same peak level and noise, they need about the level
+that gives 18 and 22 dB to the 3.5 kHz modes, whose limit is the echoes, not the bandwidth: D8PSK 7/8 or 16-QAM
+in 3.5 kHz would give 6300 to 6500 bit/s and need more. What is left of the last symbol repeats the code. The
+receiver takes a wide symbol from the sound by one Fourier transform, and works in pieces, so that a page can stop
+after 4 ms and go on with the next 20 ms of sound: 14 ms in all for a frame of 1000 bytes, in node on the Mac.
+Each frame's entry in the page's log has the time of its decoding and the longest call, for a phone too.
+
 The last places of the Speed slider in [the page](../../tools/letters/phone/app.js) send a text
 as such frames, of up to 1000 bytes, one place for each mode, at the place that the Frequency slider gives.
 With its microphone on, a page receives letters and frames at the same time, frames at any place, and
