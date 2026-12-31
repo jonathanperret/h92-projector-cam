@@ -1,4 +1,4 @@
-//! The clock that goes on while the camera is off, and its alarm: 8-bit registers behind a window
+//! The clock that goes on while the camera is off, and its alarm, which can switch it on: 8-bit registers behind a window
 //! (`soc/clocks-power.md`, Power unit).
 use crate::interrupt::{self, Handler, Irq};
 use crate::regs::ext_rtc::*;
@@ -23,6 +23,8 @@ const BUSY: u8 = 1 << 4;
 /// Counts up, clock on; written with [`BUSY`] set, as by the stock firmware
 const RUN: u8 = 5;
 const ALARM_RANG: u8 = 1 << 1;
+/// Of [`INT_ENABLE`]: with [`ALARM_RANG`] the alarm powers the chip on
+const WAKE_UP: u8 = 1 << 2;
 /// The stock firmware allows about as much
 const LIMIT: Micros = Micros(10_000);
 
@@ -110,15 +112,36 @@ impl ExtRtc {
         self.prepare()?;
         (0..6).try_for_each(|i| write(LOAD_TIME + i, (value >> (8 * i)) as u8))
     }
-    /// Calls `handler` in the interrupt when the counter reaches `value`, to 1/128 s. The stock firmware forgets the
-    /// alarm at its next start.
+    /// Calls `handler` in the interrupt when the counter reaches `value`, or a fraction of a second earlier. It does not
+    /// switch the camera on: [`ExtRtc::set_power_on_alarm`] does. The stock firmware forgets the alarm at its next start.
     pub fn set_alarm(&mut self, value: u64, handler: fn()) -> Result<(), TimedOut> {
         self.clear_alarm()?;
         critical_section::with(|cs| HANDLER.borrow(cs).set(Some(handler)));
-        (0..5).try_for_each(|i| write(ALARM + i, (value >> (8 * i + 8)) as u8))?;
-        write(INT_ENABLE, ALARM_RANG)?;
+        self.write_alarm(value, ALARM_RANG)?;
         interrupt::listen(Irq::ExtRtc, alarm_rang);
         Ok(())
+    }
+    fn write_alarm(&mut self, value: u64, enable: u8) -> Result<(), TimedOut> {
+        (0..5).try_for_each(|i| write(ALARM + i, (value >> (8 * i + 8)) as u8))?;
+        write(INT_ENABLE, enable)
+    }
+    /// Powers the chip on when the counter reaches `value`, if it is off then, in the place of any other alarm. The
+    /// program in the flash starts, with the power key not held. It raises no interrupt. The exact moment is not known:
+    /// compare the counter with `value`.
+    pub fn set_power_on_alarm(&mut self, value: u64) -> Result<(), TimedOut> {
+        self.clear_alarm()?;
+        self.write_alarm(value, ALARM_RANG | WAKE_UP)
+    }
+    /// What [`ExtRtc::set_power_on_alarm`] was given, before a power-off too, to 1/128 s. `None` if there is no such alarm.
+    /// Changes nothing.
+    pub fn power_on_alarm(&mut self) -> Result<Option<u64>, TimedOut> {
+        self.prepare()?;
+        let both = ALARM_RANG | WAKE_UP;
+        if read(INT_ENABLE)? & both != both {
+            return Ok(None);
+        }
+        let value = (0..5).try_fold(0, |v, i| Ok(v | (read(ALARM + i)? as u64) << (8 * i + 8)))?;
+        Ok(Some(value))
     }
     pub fn clear_alarm(&mut self) -> Result<(), TimedOut> {
         self.prepare()?;

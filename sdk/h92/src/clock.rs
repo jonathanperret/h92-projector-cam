@@ -186,7 +186,8 @@ impl Clock {
         self.counter.set_counter(counter)?;
         Ok(self.rtc.set((t.hour, t.minute, t.second))?)
     }
-    /// Sets the alarm, one at a time: [`Clock::rang`] tells when it has come. It does not switch the camera on.
+    /// Sets the alarm, one at a time: [`Clock::rang`] tells when it has come. It does not switch the camera on;
+    /// [`Clock::set_power_on_alarm`] does.
     pub fn set_alarm(&mut self, t: DateTime) -> Result<(), ClockError> {
         let counter = self.counter_at(t)?;
         self.rang();
@@ -194,6 +195,21 @@ impl Clock {
             .counter
             .set_alarm(counter, || critical_section::with(|cs| RANG.borrow(cs).set(true)))?)
     }
+    /// Sets an alarm that switches the camera on if it is off then, in the place of any other. The program in the flash
+    /// starts, with the power key not held, and decides whether it stays on: the stock firmware goes off again. It may
+    /// come early: compare [`Clock::now`]. [`Clock::rang`] does not tell of it.
+    pub fn set_power_on_alarm(&mut self, t: DateTime) -> Result<(), ClockError> {
+        let counter = self.counter_at(t)?;
+        Ok(self.counter.set_power_on_alarm(counter)?)
+    }
+    /// The time that [`Clock::set_power_on_alarm`] was given, by a program before this one too, whether or not it is over.
+    /// `None` if there is no such alarm.
+    pub fn power_on_alarm(&mut self) -> Result<Option<DateTime>, ClockError> {
+        let start = self.first_day()? as u64 * DAY;
+        let counter = self.counter.power_on_alarm()?;
+        Ok(counter.map(|c| DateTime::from_seconds(start + c / HZ)))
+    }
+    /// Either kind of alarm.
     pub fn clear_alarm(&mut self) -> Result<(), ClockError> {
         Ok(self.counter.clear_alarm()?)
     }
