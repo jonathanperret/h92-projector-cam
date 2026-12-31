@@ -47,7 +47,7 @@ The question: could a computer and the camera exchange
 data by sound of 15 to 22 kHz, at which frequencies, and how far above the noise?
 
 **On the camera**, 2026-12-31, one run at each level (*seen*): tones from 18 kHz up go both ways,
-and the owner heard nothing at the lower level, from 15 kHz up. No data have been sent yet.
+and the owner heard nothing at the lower level, from 15 kHz up.
 
 | Level, volume of the Mac | Camera to Mac | Mac to camera |
 |---|---|---|
@@ -75,8 +75,16 @@ the end when the computer asks. The analysis is tested with made-up samples
 ([test_sweep.py](../../tools/sweep/test_sweep.py)). Not tried anywhere:
 the end after 60 s without a request.
 
-Prepared, not run on the camera: the app [letters](../../sdk/h92/examples/letters/main.rs) shows what
-[letters.py](../../tools/letters/letters.py) on a Mac sends by sound, 1.4 letters a second.
+The app [letters](../../sdk/h92/examples/letters/main.rs) shows what
+[letters.py](../../tools/letters/letters.py) on a Mac sends by sound, 1.4 letters a second. *Seen* on
+2026-12-31, at the first try: HELLO, 5 of 5, at -40 dB with the system volume at 54 % (-17 dB).
+
+[page.html](../../tools/letters/page.html), served by [page.py](../../tools/letters/page.py), sends
+them with sliders for volume, frequency and speed. The app now follows by itself: the lowest tone at
+21 places, 3187.5 to 18187.5 Hz, and slots of 30, 40, 60, 90 and 120 ms, 2.8 to 0.7 letters a second.
+This version has *run* in the emulator only, with 35 % of the processor's time (an estimate, as the
+emulator does not know the time of each instruction). Below 3 kHz the filter against voices and hum
+leaves too little of the tones (*inferred*).
 
 Not known yet:
 
