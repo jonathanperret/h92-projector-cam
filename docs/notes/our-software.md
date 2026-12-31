@@ -120,14 +120,14 @@ How many dB a step of the amplifier is, is not known. While it plays, and 150 ms
 listen.
 Version 2 gave false letters: *seen*, a "4" at 12937.5 Hz and 40 ms before a text at 13687.5 Hz and
 60 ms. An echo in a slow letter looks like the mark of a fast one. Now marks and letters that overlap
-are compared by their energy and shares, and a letter that shows at once goes again if a better mark comes within 0.72 s.
+are compared by their energy and shares, and a letter that shows at once goes
+again if a better mark comes within 0.72 s.
 
 It receives slots of 30 ms and more at all 21 places, and shorter ones, down to 5 ms (16.7 letters a
 second), only with 18187.5 Hz as the lowest tone. Those 16 tones are measured one by one each 2.5 ms.
 The fastest are streams: one mark for a whole line, then 5 tones for each letter without a pause, in
 slots of 10 or 5 ms, 20 or 40 letters a second. A lost mark loses the line, and there is no repair.
-In the emulator all this takes some 60 % of the processor's time, against 18 to 23 % for slots of 30 ms
-and more only. *Run* only: each end hears the other in the tests, with echoes of 2 to 30 ms. **Not
+In the emulator all this takes some 60 % of the processor's time. *Run* only: each end hears the other in the tests, with echoes of 2 to 30 ms. **Not
 tried on the camera.**
 
 Not known yet:

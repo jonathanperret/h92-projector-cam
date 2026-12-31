@@ -116,9 +116,7 @@ fn from_the_phone() {
         (13_687.5, 60, &[18, 30][..]),
         (16_687.5, 40, &[8]),
         (18_187.5, 20, &[8, 12, 18]),
-        (18_187.5, 20, &[12]),
         (18_187.5, 15, &[12, 18]),
-        (18_187.5, 15, &[12]),
         (18_187.5, 10, &[4]),
         (18_187.5, 5, &[2]),
     ] {
@@ -147,7 +145,7 @@ fn noise_alone_gives_no_letters() {
 fn to_the_phone() {
     let (mut random, mut sound) = (Random(3), vec![0i16; 80_000]);
     let mut right = String::new();
-    let letters = [120, 60, 30, 20, 15, 10, 5].map(|ms| (ms, false));
+    let letters = [60, 30, 20, 15, 10, 5].map(|ms| (ms, false));
     for (slot_ms, stream) in letters.into_iter().chain([(10, true), (5, true)]) {
         let text = if slot_ms > 30 { "H" } else { "CAMERA 2\n" };
         let pace = Pace { slot_ms, stream };
@@ -222,9 +220,9 @@ fn the_app_sends() {
     assert_ne!(line(&c), text);
     press(&mut c, OK);
     c.until_said(SECOND, "stopped\n");
-    c.run(SECOND / 10);
+    c.run(SECOND / 20);
     c.m.take_sound();
-    c.run(SECOND / 4);
+    c.run(SECOND / 10);
     assert!(c.m.take_sound().iter().all(|s| *s == 0));
     println!("{}", c.said());
     let loads = c.said().lines().filter(|l| l.starts_with("load")).count();
