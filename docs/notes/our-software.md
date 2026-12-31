@@ -150,6 +150,18 @@ before, and all arrive now.
 On the camera all this takes 55 % of the processor's time, and no samples are lost (*seen*). The two
 ends hear each other in the tests, with echoes of 2 to 30 ms.
 
+### A remote control by sound
+
+The game [shards](../../sdk/games/shards/src/main.rs) is played with the buttons of a web page, each a
+tone that is on for as long as the button is held: 18375 Hz and 375 Hz more for each of the eight, and
+a pilot at 18000 Hz. [receiver.rs](../../sdk/games/shards/core/src/receiver.rs) describes how it hears
+them. In simulation a press or release takes at most 20 ms, and with an echo of 60 dB in 0.25 s a
+release takes 73 ms; the microphone's blocks of 10 ms and the frames come on top. A press needs a tone
+12 dB above the noise and no more than 21 dB below the strongest. In the emulator the receiver takes
+8 to 9 % of the processor's time and the game 42 to 48 %, at 48 frames a second. **Not yet run on the
+camera**: neither the delay nor the distortion there is known, and distortion of two tones falls on
+the place of a third.
+
 ### How fast: a bench on the Mac
 
 [modem.py](../../tools/modem/modem.py) plays any waveform and works on the recording afterwards: a sounding of

@@ -1,0 +1,24 @@
+[package]
+name = "shards-core"
+description = "Shards: a small ship among splinters, and the receiver of its remote control, without hardware"
+version.workspace = true
+edition = "2024"
+publish.workspace = true
+
+[lib]
+bench = false
+test = false
+
+[[test]]
+name = "receiver"
+test = false
+
+[[test]]
+name = "play"
+test = false
+
+[dependencies]
+games-kit = { path = "../../kit" }
+
+[lints]
+workspace = true

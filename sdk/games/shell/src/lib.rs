@@ -8,7 +8,7 @@ mod sound;
 use alloc::boxed::Box;
 use games_kit::synth::Change;
 use games_kit::{HEIGHT, Held, Picture, STEPS, WIDTH};
-use h92::keys::{Event, Key, KeySet};
+use h92::keys::{Event, Key, KeySet, Keys};
 use h92::screen::Frame;
 use h92::{H92, Instant, Micros, println};
 
@@ -34,7 +34,7 @@ impl Palette {
 }
 
 /// Puts a picture of palette indices into the framebuffer, turned.
-fn turn(from: &Picture, palette: &Palette, to: &mut Frame) {
+pub fn turn(from: &Picture, palette: &Palette, to: &mut Frame) {
     // Four columns at a time, from the bottom up: a word read is four indices, a word written two pixels
     let from = from.0.as_ptr().cast::<u32>();
     let to = to.0.as_mut_ptr().cast::<u32>();
@@ -64,14 +64,60 @@ fn turn(from: &Picture, palette: &Palette, to: &mut Frame) {
     }
 }
 
+/// The keys that are down now, or were for a moment since the last call.
+pub fn held(keys: &mut Keys) -> Held {
+    let mut tapped = KeySet::default();
+    while let Some(event) = keys.poll_settled() {
+        if let Event::Pressed(key) = event {
+            tapped = tapped | key.into();
+        }
+    }
+    let bit = |key| match key {
+        Key::Projector => Held::UP,
+        Key::Left => Held::DOWN,
+        Key::Shutter => Held::LEFT,
+        Key::Right => Held::RIGHT,
+        Key::Ok => Held::OK,
+        Key::Power => Held::POWER,
+    };
+    Held((keys.all_held() | tapped).iter().map(bit).sum())
+}
+
+/// From the time to steps of the simulation.
+pub struct Steps {
+    last: Instant,
+    owed: u32,
+}
+impl Steps {
+    pub fn new() -> Steps {
+        Steps {
+            last: Instant::now(),
+            owed: 0,
+        }
+    }
+    /// The steps to do before the next picture.
+    pub fn due(&mut self) -> u32 {
+        let now = Instant::now();
+        self.owed = (self.owed + (now - self.last).0 as u32).min(MOST_STEPS * STEP);
+        self.last = now;
+        let n = self.owed / STEP;
+        self.owed -= n * STEP;
+        n
+    }
+}
+impl Default for Steps {
+    fn default() -> Steps {
+        Steps::new()
+    }
+}
+
+/// For a game that needs a part of [`H92`] for itself, there are [`held`], [`Steps`] and [`turn`].
 pub struct Shell {
     pub h: H92,
     /// The game draws here
     pub picture: Box<Picture>,
     player: sound::Player,
-    held: Held,
-    last: Instant,
-    owed: u32,
+    steps: Steps,
     report: Report,
 }
 
@@ -90,9 +136,7 @@ impl Shell {
             h,
             picture,
             player: sound::Player::default(),
-            held: Held(0),
-            last: now,
-            owed: 0,
+            steps: Steps::new(),
             report: Report {
                 since: now,
                 pictures: 0,
@@ -100,33 +144,13 @@ impl Shell {
             },
         }
     }
-    /// The keys that are down now, or were for a moment since the last call.
+    /// See [`held`].
     pub fn keys(&mut self) -> Held {
-        let mut tapped = KeySet::default();
-        while let Some(event) = self.h.keys.poll_settled() {
-            if let Event::Pressed(key) = event {
-                tapped = tapped | key.into();
-            }
-        }
-        let bit = |key| match key {
-            Key::Projector => Held::UP,
-            Key::Left => Held::DOWN,
-            Key::Shutter => Held::LEFT,
-            Key::Right => Held::RIGHT,
-            Key::Ok => Held::OK,
-            Key::Power => Held::POWER,
-        };
-        self.held = Held((self.h.keys.all_held() | tapped).iter().map(bit).sum());
-        self.held
+        held(&mut self.h.keys)
     }
-    /// The steps to do before the next picture.
+    /// See [`Steps::due`].
     pub fn steps(&mut self) -> u32 {
-        let now = Instant::now();
-        self.owed = (self.owed + (now - self.last).0 as u32).min(MOST_STEPS * STEP);
-        self.last = now;
-        let n = self.owed / STEP;
-        self.owed -= n * STEP;
-        n
+        self.steps.due()
     }
     /// Plays, on a voice below [`games_kit::synth::VOICES`].
     pub fn sound(&mut self, voice: usize, change: Change) {
@@ -136,7 +160,7 @@ impl Shell {
     pub fn show(&mut self, palette: &Palette) {
         turn(&self.picture, palette, self.h.screen.frame());
         let r = &mut self.report;
-        r.work += self.last.elapsed().0;
+        r.work += self.steps.last.elapsed().0;
         r.pictures += 1;
         if let Err(e) = self.h.screen.swap() {
             println!("picture lost: {e:?}");

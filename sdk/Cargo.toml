@@ -23,6 +23,8 @@ members = [
     "games/drive/core",
     "games/rocks",
     "games/rocks/core",
+    "games/shards",
+    "games/shards/core",
 ]
 exclude = ["tests"]
 resolver = "2"

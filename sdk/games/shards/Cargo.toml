@@ -1,0 +1,20 @@
+[package]
+name = "shards"
+description = "Shards: a small ship among splinters, steered by a remote control that works by sound, for the H92 projector camera"
+version.workspace = true
+edition = "2024"
+publish.workspace = true
+
+[[bin]]
+name = "shards"
+test = false
+bench = false
+
+[dependencies]
+games-kit = { path = "../kit" }
+games-shell = { path = "../shell" }
+h92 = { path = "../../h92" }
+shards-core = { path = "core" }
+
+[lints]
+workspace = true

@@ -536,6 +536,7 @@ cargo run --release -p windup -- --camera
 | [pagaille](games/pagaille) | La Grande Pagaille: races in odd vehicles over land, water, snow and other planets, with two commentators. In French |
 | [drive](games/drive) | Sunday Drive: a quiet drive through a small town, by day or night, with parcels to deliver or without. In French |
 | [rocks](games/rocks) | Rocks: a small ship among drifting rocks. In English |
+| [shards](games/shards) | Shards: a small ship that turns and glides among splinters, played with a remote control by sound, or with the camera's buttons. Silent. In English |
 
 In all games Projector is up and the triangle below it, Left, is down; Shutter is left and the
 triangle below it, Right, is right. So each thumb has one direction, and any two of them that are not

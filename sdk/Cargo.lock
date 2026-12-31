@@ -298,6 +298,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "shards"
+version = "0.1.0"
+dependencies = [
+ "games-kit",
+ "games-shell",
+ "h92",
+ "shards-core",
+]
+
+[[package]]
+name = "shards-core"
+version = "0.1.0"
+dependencies = [
+ "games-kit",
+]
+
+[[package]]
 name = "stable_deref_trait"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
