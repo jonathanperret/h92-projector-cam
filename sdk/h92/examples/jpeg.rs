@@ -42,7 +42,7 @@ fn show(h: &mut H92) -> Result<(), Error> {
     let again = h.images.decode_jpeg_to(&file, 160, 120)?;
     h.screen
         .draw_image(&again, Rectangle::new(Point::new(160, 60), Size::new(160, 120)));
-    // The chip's scaler from RGB565, which the stock firmware never uses
+    // The chip's scaler by itself
     let small = h.images.scale(&picture, 60, 45)?;
     h.screen
         .draw_image(&small, Rectangle::new(Point::new(210, 190), small.size()));

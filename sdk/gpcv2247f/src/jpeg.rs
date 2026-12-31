@@ -112,7 +112,7 @@ const PIXELS_GP420: u32 = 1 << 7;
 /// The stock firmware sets it with each start
 const START_TOO: u32 = 1 << 12;
 const PIXELS_IN: u32 = 1 << 14;
-const YUYV_OUT: u32 = 1 << 26 | 1 << 13;
+const VYUY_OUT: u32 = 1 << 26 | 1 << 13;
 
 const COMPRESSED: u32 = 1;
 const DECOMPRESSED: u32 = 1 << 1;
@@ -267,7 +267,7 @@ impl Codec {
         self.reg(R_JPG_INT_CTRL).set(HALF_FULL);
         self.reg(R_JPG_VLC_TOTAL_LEN).write(picture.data.len() as u32);
         self.reg(R_JPG_VLC_ADDR).write(mem::low_address(picture.data.as_ptr()));
-        let ctrl = YUYV_OUT | sampling;
+        let ctrl = VYUY_OUT | sampling;
         self.reg(R_JPG_CTRL).write(ctrl);
         let lines = picture.height.next_multiple_of(picture.sampling.mcu().1);
         self.reg(R_JPG_IMAGE_SIZE).write((2 * stride * lines) as u32);
@@ -278,7 +278,7 @@ impl Codec {
         self.reg(R_JPG_CTRL).write(ctrl | START_TOO | DECOMPRESS);
 
         let job = Job {
-            from: Format::Yuyv,
+            from: Format::Vyuy,
             stride,
             width: picture.width,
             height: picture.height,

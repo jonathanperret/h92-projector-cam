@@ -27,7 +27,7 @@ pub enum Turn {
 const RGB565: u32 = 0x1_2800;
 const START_OR_BUSY: u32 = 1;
 const FINISHED: u32 = 1;
-/// What pictures start at a multiple of, in bytes: smaller ones have not been tried.
+/// What pictures start at a multiple of, in bytes. The chip needs no more than 4.
 pub const ALIGN: usize = 64;
 /// Width and height have 12 bits
 const MAX: usize = 0xFFF;
@@ -69,7 +69,7 @@ impl ImageConverter {
     ///
     /// # Safety
     /// Until the end, `width * height` pixels at `from` are read, and as many written at `to`. Both start at a multiple of
-    /// [`ALIGN`].
+    /// 4 bytes.
     pub unsafe fn start(
         &mut self,
         from: *const u16,

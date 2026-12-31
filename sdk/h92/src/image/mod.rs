@@ -207,11 +207,16 @@ impl Images {
         to_gp420(image, width, pixels.as_mut_bytes());
         compress(&mut self.codec, &pixels, (image.width, image.height), quality)
     }
-    /// The picture in another size, made by the chip's scaler. [`Screen::draw_image`] needs none of this.
+    /// The picture in another size, made by the chip's scaler, which wants it as 4:2:0 first: 1.5 bytes of the heap for each
+    /// pixel while it works. [`Screen::draw_image`] needs none of this.
     pub fn scale(&mut self, image: &Image, width: usize, height: usize) -> Result<Image, Error> {
         let mut to = Image::new(width, height)?;
+        // Of an odd side, the last pixels count twice
+        let (from_width, from_height) = (image.width.next_multiple_of(2), image.height.next_multiple_of(2));
+        let mut from = Pixels::new(Format::Gp420.len(from_width, from_height))?;
+        to_gp420(image, from_width, from.as_mut_bytes());
         self.scaler.scale(
-            (image.pixels(), Format::Rgb565, image.width, image.height),
+            (from.as_slice(), Format::Gp420, from_width, from_height),
             (to.pixels_mut(), Format::Rgb565, width, height),
         )?;
         Ok(to)
