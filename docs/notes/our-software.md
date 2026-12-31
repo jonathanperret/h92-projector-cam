@@ -75,20 +75,44 @@ the end when the computer asks. The analysis is tested with made-up samples
 ([test_sweep.py](../../tools/sweep/test_sweep.py)). Not tried anywhere:
 the end after 60 s without a request.
 
-The app [letters](../../sdk/h92/examples/letters/main.rs) shows what
-[letters.py](../../tools/letters/letters.py) on a Mac sends by sound, 1.4 letters a second. *Seen* on
-2026-12-31, at the first try: HELLO, 5 of 5, at -40 dB with the system volume at 54 % (-17 dB).
+The app [letters](../../sdk/h92/examples/letters/main.rs) shows text that a computer sends by sound of
+18 to 21 kHz. [page.html](../../tools/letters/page.html), served by
+[page.py](../../tools/letters/page.py), is the other end;
+[letters.py](../../tools/letters/letters.py) sends only. Three versions so far:
 
-[page.html](../../tools/letters/page.html), served by [page.py](../../tools/letters/page.py), sends
-them with sliders for volume, frequency and speed. The app now follows by itself: the lowest tone at
-21 places, 3187.5 to 18187.5 Hz, and slots of 30, 40, 60, 90 and 120 ms, 2.8 to 0.7 letters a second.
-This version has *run* in the emulator only, with 35 % of the processor's time (an estimate, as the
-emulator does not know the time of each instruction). Below 3 kHz the filter against voices and hum
-leaves too little of the tones (*inferred*).
+1. Each letter by itself, 1.4 a second. *Seen* on 2026-12-31, at the first try: HELLO, 5 of 5, at
+   -40 dB with the system volume at 54 % (-17 dB). Then about 223 letters in 13 minutes, of which 23
+   were damaged, many in bursts, and at least one was missed without a mark. It also ran without
+   the cable.
+2. The app follows the page's frequency (21 places from 3 to 18 kHz) and speed (0.7 to 2.8 letters a
+   second) by itself. *Seen* the same day: a word in slots of 60 ms and two in slots of 30 ms, all
+   right, with 31 to 32 % of the processor's time and no sample lost. No lower frequency was tried.
+   It is in the history, at commit cb8a5b1.
+3. Frames, confirmed by sound. *Run* only: both ends' own code against each other through a made-up
+   room, and the app in the emulator. **Not tried on the camera.**
+
+The third version ([code.rs](../../sdk/h92/examples/letters/code.rs) describes the code):
+
+- A frame has up to 52 letters: a start mark of 12 tones, a kind and a version, a number, the length,
+  the letters, a CRC of 12 bits, and 6 check words of a Reed-Solomon code, which repair up to 5
+  damaged letters. They cost 0.9 s a frame. Slots of 30 ms, none of them silent: 6.7 letters a second
+  within a frame.
+- The camera answers a whole frame after 250 ms, with a frame without letters in slots of 60 ms,
+  2.8 s. It plays nothing else, and ignores what it hears while it plays. The page listens for up to
+  1.2 s longer than that takes, for the delays of the browser (a guess, not measured), then sends the
+  frame again, 4 times in all. A frame that comes twice is confirmed twice and shown once.
+- The longest frame lasts 9.8 s. A slot is right within 5 ms, so the clocks may differ by 0.05 %;
+  the tests have 0.02 %.
+- In the simulation, with an echo of half the strength after 23 ms, and nothing sent twice from 10 dB
+  above the noise at the camera and 6 dB at the computer: 20 letters take 8.8 s (2.3 a second), 100
+  take 26.4 s (3.8 a second), confirmations counted. At 7 dB at the camera, most frames are lost.
+- Slots of 20 ms with 40 ms for the confirmations: 6.1 and 18.1 s (3.3 and 5.5 a second) at 13 dB and
+  9 dB, but most frames are lost at 10 dB at the camera.
+- For a later negotiation of frequency and speed, a frame has room for 6 more kinds, and a version.
 
 Not known yet:
 
-- how fast data could go, at which distance, and with other sounds in the room;
+- how fast data can go, at which distance, and with other sounds in the room;
 - whether the converter's input has a filter: without one, sound above 24 kHz appears mirrored below;
 - how loud the camera's tones are beside the Mac's, whose system volume comes on top.
 
