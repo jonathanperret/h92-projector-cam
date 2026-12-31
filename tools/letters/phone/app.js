@@ -48,17 +48,18 @@ const level=()=>10**(S.volume/20)
 const span=(t,c)=>{const s=document.createElement('span'); s.className=c; s.textContent=t; return s}
 /** One audio for all, made by a tap and kept */
 async function audio(){
+  // With the microphone off too: in 'playback' an iPhone's tones of 18 kHz and more came out some 50 dB weaker
+  if(navigator.audioSession) navigator.audioSession.type='play-and-record'
   if(!K.ac){K.ac=new(window.AudioContext||webkitAudioContext)({sampleRate:48000}); K.gain=K.ac.createGain(); K.gain.gain.value=level(); K.gain.connect(K.ac.destination)}
   if(K.ac.state!=='running') await K.ac.resume(); return K.ac}
 async function listen(){
-  if(navigator.audioSession) navigator.audioSession.type='play-and-record'
   const ac=await audio()
   K.mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1}})
   if(!K.worklet){await ac.audioWorklet.addModule('worklet.js'); K.worklet=true}
   K.source=ac.createMediaStreamSource(K.mic); K.ear=new AudioWorkletNode(ac,'ear'); const mute=ac.createGain(); mute.gain.value=0
   K.source.connect(K.ear); K.ear.connect(mute); mute.connect(ac.destination); K.decoder=null; attach()
   const {echoCancellation,noiseSuppression,autoGainControl,sampleRate}=K.mic.getAudioTracks()[0].getSettings(); K.given={echoCancellation,noiseSuppression,autoGainControl,sampleRate,audio:ac.sampleRate}; tell({microphone:K.given})}
-function deaf(){K.mic?.getTracks().forEach(t=>t.stop()); K.source?.disconnect(); K.ear?.disconnect(); K.mic=K.ear=K.source=null; if(navigator.audioSession) navigator.audioSession.type='playback'}
+function deaf(){K.mic?.getTracks().forEach(t=>t.stop()); K.source?.disconnect(); K.ear?.disconnect(); K.mic=K.ear=K.source=null}
 let decoder,frames,water,peak=0
 function attach(){
   decoder=new Decoder(K.ac.sampleRate); water=new Waterfall(K.ac.sampleRate); frames=FRAMES.length?new Ofdm.Receiver(K.ac.sampleRate):null
