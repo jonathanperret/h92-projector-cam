@@ -1,7 +1,7 @@
 """Letters by sound for a phone on the same network: sends them, and receives them with its microphone.
     python3 tools/letters/phone/serve.py        then open the address on the phone, and accept the warning about the certificate
 HTTPS, as browsers give no microphone without it; the certificate is made here and signed by nobody. No sound leaves the phone: only the letters
-that it found and its settings come back, and are printed. The page takes new code by itself, and keeps its audio (shell.html)."""
+that it found, the strength of each tone once a second, and its settings come back, and are printed. The page takes new code by itself, and keeps its audio (shell.html)."""
 import hashlib,http.server,json,os,pathlib,socket,ssl,subprocess,time
 HERE=pathlib.Path(__file__).resolve().parent; KEPT=pathlib.Path.home()/'.cache/h92-letters'; PORT=8216
 FILES={'/':('shell.html','text/html; charset=utf-8'),'/worklet.js':('worklet.js','text/javascript')}

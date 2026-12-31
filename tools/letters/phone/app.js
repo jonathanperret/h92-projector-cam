@@ -59,6 +59,9 @@ function attach(){
   K.ear.port.onmessage=({data})=>{for(const x of data) peak=Math.max(peak,Math.abs(x))
     water.add(data); for(const h of decoder.add(data)){h.own=K.ac.currentTime<K.until+.4; K.heard.push(h); K.heard=K.heard.slice(-400); got(); tell({heard:{letter:h.letter,lowest:h.lowest,slot:h.slot,stream:h.stream,above:h.above,own:h.own}})}}}
 if(K.ear) attach()
+// What the microphone hears of the tones, for the log: one spectrum a second, while there are any
+every(()=>{if(!K.mic||!water?.count) return; const all=water.spectrum(),top=Math.max(...all.slice(80)),noise=10*Math.log10(Math.max(...water.noise.slice(80))+1e-14)
+  if(water.count>150&&top>noise+15) tell({spectrum:all,own:K.ac.currentTime<K.until+1.2,on:/iPhone/.test(navigator.userAgent)?'iPhone':'other'})},1000)
 // A letter shows at once. The few that prove to be echoes of a slower one go again
 every(()=>{const n=K.heard.length; K.heard=K.heard.filter(h=>!h.lost); if(K.heard.length<n) got()},50)
 function got(){$('got').replaceChildren(...K.heard.map(h=>span(h.letter??'■',h.letter===null?'bad':h.own?'own':''))); $('got').scrollTop=1e6}
@@ -68,7 +71,7 @@ function state(){
   const h=K.heard.at(-1),g=K.given||{},wrong=['echoCancellation','noiseSuppression','autoGainControl'].filter(k=>g[k])
 const lines=!on||asleep?[]:[(decoder.ready?'Listening':'Measuring the noise')+`, loudest ${peak?Math.round(20*Math.log10(peak)):'-∞'} dB`,
     h?`Last: ${(h.lowest/1000).toFixed(1)} kHz, ${h.slot} ms${h.stream?' stream':''}, ${h.above} dB above the noise`:'',wrong.length?`Still on: ${wrong.join(', ')}`:'']
-  $('state').replaceChildren(...(on?lines.map(t=>span(t,'')):[span('The sound stays in this phone. The letters found in it are also written to a log on the Mac.','long')])); peak=0}
+  $('state').replaceChildren(...(on?lines.map(t=>span(t,'')):[span('The sound stays in this phone. The letters found in it, and how strong each tone is, are also written to a log on the Mac.','long')])); peak=0}
 /** The waterfall: a column for each of the 96 tones, a line for each 10 ms, the newest on top; dark is the noise, white 47 dB above it */
 const SHADES=Array.from({length:41},(_,i)=>{const at=[[0,11,16,32],[14,31,88,200],[28,130,200,255],[40,255,255,255]],j=at.findIndex(a=>i<=a[0]),b=at[j],a=at[Math.max(0,j-1)],f=b[0]===a[0]?0:(i-a[0])/(b[0]-a[0]); return `rgb(${[1,2,3].map(c=>Math.round(a[c]+f*(b[c]-a[c])))})`})
 const fall=$('fall'),paint=fall.getContext('2d',{alpha:false}); paint.fillStyle=SHADES[0]; paint.fillRect(0,0,960,400)

@@ -70,13 +70,15 @@ class Decoder{
 /** For the waterfall: every 10 ms the energy of each tone in the last 20 ms, as a multiple of its noise. From the samples as they are, by a
  *  smooth (Blackman) window: the blocks of the decoder have hard edges, by which a strong tone would show at all frequencies */
 class Waterfall{
-  constructor(rate){const n=this.n=Math.round(.02*rate); this.hop=Math.round(.01*rate); this.last=new Float32Array(n); this.fresh=0; this.count=0; this.rows=[]; this.T=4*(SHIFTS-1)+16; this.noise=new Float64Array(this.T)
+  constructor(rate){const n=this.n=Math.round(.02*rate); this.hop=Math.round(.01*rate); this.last=new Float32Array(n); this.fresh=0; this.count=0; this.rows=[]; this.T=4*(SHIFTS-1)+16; this.noise=new Float64Array(this.T); this.sum=new Float64Array(this.T); this.summed=0
     this.wave=Array.from({length:this.T},(_,t)=>{const w=new Float32Array(2*n); for(let i=0;i<n;i++){const g=.42-.5*Math.cos(2*Math.PI*(i+.5)/n)+.08*Math.cos(4*Math.PI*(i+.5)/n),p=2*Math.PI*STEP*(17+t)*i/rate; w[2*i]=g*Math.cos(p); w[2*i+1]=g*Math.sin(p)} return w})}
   add(samples){let at=0
     while(at<samples.length){const k=Math.min(this.hop-this.fresh,samples.length-at); this.last.copyWithin(0,k); this.last.set(samples.subarray(at,at+k),this.n-k); at+=k; this.fresh+=k
       if(this.fresh===this.hop){this.fresh=0; this.row()}}}
+  /** The mean energy at each tone since the last call, in dB */
+  spectrum(){const s=Array.from(this.sum,x=>Math.round(10*Math.log10(x/Math.max(1,this.summed)+1e-14))); this.sum.fill(0); this.summed=0; return s}
   row(){const e=new Float64Array(this.T),c=++this.count
-    this.wave.forEach((w,t)=>{let re=0,im=0; for(let i=0;i<this.n;i++){re+=this.last[i]*w[2*i]; im+=this.last[i]*w[2*i+1]} e[t]=re*re+im*im}); this.onrow?.(e.slice())
+    this.wave.forEach((w,t)=>{let re=0,im=0; for(let i=0;i<this.n;i++){re+=this.last[i]*w[2*i]; im+=this.last[i]*w[2*i+1]} e[t]=re*re+im*im}); e.forEach((x,t)=>this.sum[t]+=x); this.summed++; this.onrow?.(e.slice())
     if(c<=50) return
     if(c<=150){e.forEach((x,t)=>this.noise[t]+=x/100+1e-14); return}
     e.forEach((x,t)=>{this.noise[t]=Math.max(1e-14,this.noise[t]*(x>this.noise[t]?1.003:.997)); e[t]=x/this.noise[t]}); if(this.rows.length<400) this.rows.push(e)}
