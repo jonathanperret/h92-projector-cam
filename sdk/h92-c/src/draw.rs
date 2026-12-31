@@ -56,6 +56,16 @@ pub unsafe extern "C" fn h92_draw_rows(rows: *const u16) -> bool {
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn h92_start_square(rows: *const u16) -> bool {
+    // SAFETY: the caller's
+    !rows.is_null() && rows.addr().is_multiple_of(64) && unsafe { camera().screen.start_square(rows) }.is_ok()
+}
+#[no_mangle]
+pub extern "C" fn h92_is_drawing() -> bool {
+    camera().screen.is_drawing()
+}
+
+#[no_mangle]
 pub extern "C" fn h92_clear(colour: u16) {
     camera().screen.frame().fill(colour)
 }
