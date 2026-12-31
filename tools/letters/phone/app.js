@@ -52,8 +52,8 @@ input[type=text]{flex:1;min-width:0;font:inherit;padding:.6rem .7rem;border:1px 
 button{font:inherit;padding:.6rem .9rem;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;touch-action:manipulation}
 button.main{background:var(--accent);border-color:var(--accent);color:var(--on)} button:disabled{opacity:.45}
 .letters{font:1.5rem/1.35 ui-monospace,monospace;min-height:2.1rem;overflow-wrap:anywhere;white-space:pre-wrap;margin:.4rem 0}
-.now{background:var(--accent);color:var(--on);border-radius:3px} .next,.own{color:var(--quiet)} .bad{color:var(--warn)} .tag{font:.85rem/1.4 system-ui,sans-serif;color:var(--quiet)}
-#got{border:1px solid var(--line);border-radius:8px;padding:.5rem .7rem;height:9rem;box-sizing:border-box;overflow:auto}
+.now{background:var(--accent);color:var(--on);border-radius:3px} .next,.own{color:var(--quiet)} .bad{color:var(--warn)} .tag{font:.75rem/1.4 system-ui,sans-serif;color:var(--quiet)}
+#got{font-size:.95rem;border:1px solid var(--line);border-radius:8px;padding:.5rem .7rem;height:9rem;box-sizing:border-box;overflow:auto}
 #state{height:4.35em;line-height:1.45;overflow:hidden;font-variant-numeric:tabular-nums} #state span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} #state .long{white-space:normal}
 #sent{height:2.1rem;overflow:hidden;white-space:nowrap}
 #got .picture{display:block;width:auto;height:7rem;max-width:100%;object-fit:contain;margin:0;border-radius:0;image-rendering:auto;background:repeating-linear-gradient(45deg,#8883 0 6px,#8881 6px 12px)}
