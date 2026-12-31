@@ -94,8 +94,8 @@ in a room with people and other sounds in the band. Peak and system volume toget
 - The noise alone would allow 34 kbit/s at -57; with the distortion counted as noise, some 7 to 11.
 - The gain is not steady: at -37, with the same samples played, it went from -7 to -1 dB about a second
   after the start in four runs, and stayed at -7 in a fifth. So something adapts to more than the
-  samples played: probably the processing of the Mac's microphone (*inferred*). Three of the runs at -37
-  had another sound in the band.
+  samples played: probably the processing of the Mac's microphone (*inferred*). Each run at -37 was
+  marked as disturbed, by another sound in the band or by this change itself.
 - In one ladder at -57, OFDM with DBPSK at rate 1/2 brought 1.7 kbit/s without an error, all overhead
   counted; a sound in the band spoilt the faster ones after it.
 - Below 16 kHz, nothing that the signal caused was found up to -37.
