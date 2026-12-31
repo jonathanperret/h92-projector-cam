@@ -57,22 +57,43 @@ impl ImageConverter {
         assert!((1..=MAX).contains(&width) && (1..=MAX).contains(&height));
         assert!(from.len() == width * height && to.len() == from.len());
         assert!((from.as_ptr() as usize).is_multiple_of(ALIGN) && (to.as_ptr() as usize).is_multiple_of(ALIGN));
+        // SAFETY: checked above, and the end is waited for
+        unsafe { self.start(from.as_ptr(), width, height, to.as_mut_ptr(), turn)? };
+        let end = DONE.wait_set(FINISHED, limit(from.len()));
+        DONE.write(FINISHED);
+        cache::invalidate(to.as_ptr(), 2 * to.len());
+        end
+    }
+    /// Starts it, and returns at once: [`ImageConverter::is_busy`] tells the end. What the cache holds of `to` is old then:
+    /// [`cache::invalidate`]. Waits for one that is still under way.
+    ///
+    /// # Safety
+    /// Until the end, `width * height` pixels at `from` are read, and as many written at `to`. Both start at a multiple of
+    /// [`ALIGN`].
+    pub unsafe fn start(
+        &mut self,
+        from: *const u16,
+        width: usize,
+        height: usize,
+        to: *mut u16,
+        turn: Turn,
+    ) -> Result<(), TimedOut> {
         // One that did not end in time still writes to its own target
         START.wait_clear(START_OR_BUSY, limit(0))?;
         cache::drain();
-        let source = mem::bus_address(from.as_ptr());
+        let source = mem::bus_address(from);
         SOURCE.write(source);
         SOURCE2.write(source);
-        TARGET.write(mem::bus_address(to.as_ptr()));
+        TARGET.write(mem::bus_address(to));
         WIDTH.write(width as u32);
         HEIGHT.write(height as u32);
         MODE.write(RGB565 | turn as u32);
         DONE.write(FINISHED);
         START.write(START_OR_BUSY);
-        let end = DONE.wait_set(FINISHED, limit(from.len()));
-        DONE.write(FINISHED);
-        cache::invalidate(to.as_ptr(), 2 * to.len());
-        end
+        Ok(())
+    }
+    pub fn is_busy(&self) -> bool {
+        START.any(START_OR_BUSY)
     }
 }
 
