@@ -110,15 +110,16 @@ pictures are left out, but four in a row at most; if that is not enough, the gam
 
 Time for one of the game's pictures, in ms, in the emulator, with the number of pictures shown a
 second. 16.7 ms are available. "Engine" is everything that belongs to the console: processor,
-picture, sound. The larger picture is drawn only for those that are shown.
+picture, sound. These were measured when the program still enlarged the picture, which took 2.9 ms
+more for each one shown; now it does not, so expect a little more than this.
 
-| Game and scene | Engine | Larger picture | Shown a second | Pace |
-|---|---|---|---|---|
-| HEXES, playing | 9.6 | 2.9 | 48 | full |
-| sym_merged, playing | 14.1 | 2.9 | 47 | full |
-| Blind Jump, the flight at the start | 15.1 | 2.9 | 29 | full |
-| Skyland 2022.1.7.0, the map | 18.1 | 2.9 | 12 | 88 % |
-| Skyland beta 2026.12.29.0, 27 MB, the title | 17.1 | 3.0 | 33 | 88 %, with stops of up to 0.16 s to read from the card |
+| Game and scene | Engine | Shown a second | Pace |
+|---|---|---|---|
+| HEXES, playing | 9.6 | 48 | full |
+| sym_merged, playing | 14.1 | 47 | full |
+| Blind Jump, the flight at the start | 15.1 | 29 | full |
+| Skyland 2022.1.7.0, the map | 18.1 | 12 | 88 % |
+| Skyland beta 2026.12.29.0, 27 MB, the title | 17.1 | 33 | 88 %, with stops of up to 0.16 s to read from the card |
 
 These are from a version of the emulator that counts the ARM7TDMI's cycles by its datasheet, with
 the cache and the memory's delays as in the emulator of this repository. That one counts two cycles
@@ -131,8 +132,8 @@ running.
 Many larger games are too slow in their heavy scenes: races on a tilted plane, video over the whole
 screen and scenes with many layers run at 64 to 86 % of the console's pace in the emulator, with 10
 to 12 pictures shown a second. The time goes to many things, none of them much larger than the
-others: the game's translated code takes 10 to 33 %, the larger picture 4 to 11 %. In one game the
-translation itself takes a quarter; the cause is not known.
+others: the game's translated code takes 10 to 33 %. In one game the translation itself takes a
+quarter; the cause is not known.
 
 ## Licence and origin
 
@@ -190,7 +191,8 @@ which came after ARMv4T, `BLX` and `CLZ`.
   whose code shows in which lines they do something; the interrupts of the other lines are left
   out. An entry holds for one version of a game, and for these handlers only.
 - [port/files.c](port/files.c): the games, their saves, and the memory for the cartridge.
-- [port/screen.c](port/screen.c) makes 4 pixels of 3, with blending: 320 x 212.
+- [port/screen.c](port/screen.c) puts the picture in the middle of the screen in its own size,
+  240 x 160. The chip's image converter turns it by 90 degrees while the engine goes on.
 - [port/state.c](port/state.c): save states. There is no memory left for one, so it lies where the
   translated code is, which is translated again afterwards. If what the engine writes into a state
   changes its meaning, raise `GBA_STATE_VERSION`.

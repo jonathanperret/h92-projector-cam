@@ -14,7 +14,8 @@
 
 /* Cache sizes and their config knobs */
 #if defined(H92) /* Changed for the H92 port: 8 MiB for everything */
-  #define ROM_TRANSLATION_CACHE_SIZE (1024 * 1024)
+  /* 64 KB less than a megabyte: a cartridge of 4 MiB fits whole beside it */
+  #define ROM_TRANSLATION_CACHE_SIZE (1024 * 960)
   #define RAM_TRANSLATION_CACHE_SIZE (1024 * 256)
 #elif defined(SMALL_TRANSLATION_CACHE)
   #define ROM_TRANSLATION_CACHE_SIZE (1024 * 1024 * 2)

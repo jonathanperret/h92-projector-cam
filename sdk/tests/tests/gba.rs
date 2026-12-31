@@ -30,9 +30,9 @@ fn made(tool: &str, file: &str) -> Vec<u8> {
     std::fs::read(gba.join(file)).unwrap()
 }
 
-/// The console's pixel (x, y) in the camera's picture, or its mean with a neighbour.
+/// The console's pixel (x, y), in the middle of the camera's picture.
 fn pixel(c: &Camera, x: usize, y: usize) -> [u8; 3] {
-    c.m.bus.screen.pixel(x * 4 / 3, 14 + y * 4 / 3)
+    c.m.bus.screen.pixel(40 + x, 40 + y)
 }
 
 /// Left and upper edge of the cartridge's white square, exact to one pixel.
