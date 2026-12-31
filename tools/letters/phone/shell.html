@@ -6,7 +6,7 @@
 <div id="app"></div>
 <p id="broken" style="color:#c00;font:15px system-ui;padding:0 20px"></p>
 <script>
-// Stays loaded: only the code (decoder.js and app.js) is exchanged when it changes. What must outlive that is in K: the audio, the
+// Stays loaded: only the code (ofdm.js, decoder.js and app.js) is exchanged when it changes. What must outlive that is in K: the audio, the
 // microphone, the letters under way. The app adds to K.stop what it has to undo
 const K=window.K={stop:[],save:{}}; let version=''
 async function follow(){

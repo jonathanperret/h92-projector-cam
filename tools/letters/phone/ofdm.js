@@ -58,7 +58,8 @@ function encode(bytes,rate,{mode=1,peaks=5}={}){
       for(let i=0;i<sum.length;i++){sum[i]+=x; const z=x*c-y*d; y=x*d+y*c; x=z}}
     for(let i=0;i<sum.length;i++){const e=Math.min(i+.5,sum.length-i-.5)/ramp; out[from+i]+=sum[i]*(e<1?Math.sin(Math.PI/2*e)**2:1)}})
   const n=Math.floor(CHIRP*rate); for(let i=0;i<n;i++){const e=Math.min(i+.5,n-i-.5)/(.005*rate); out[i]+=.95*highest*(e<1?Math.sin(Math.PI/2*e)**2:1)*Math.sin(sweep(i/rate))}
-  let most=0; for(const v of out) most=Math.max(most,Math.abs(v)); return out.map(v=>v/most)}
+  // The envelope's peak, which may be between two samples
+  let most=highest; for(const v of out) most=Math.max(most,Math.abs(v)); return out.map(v=>v/most)}
 const sweep=t=>2*Math.PI*(18100*t+3300*t*t/2/CHIRP)
 
 class Receiver{
@@ -71,7 +72,8 @@ class Receiver{
     const n=this.n=CHIRP*BASE; this.tr=new Float64Array(n); this.ti=new Float64Array(n); let power=0
     for(let i=0;i<n;i++){const t=i/BASE,e=Math.min(i+.5,n-i-.5)/(.005*BASE),g=e<1?Math.sin(Math.PI/2*e)**2:1,p=sweep(t)-2*Math.PI*F0*t; this.tr[i]=g*Math.cos(p); this.ti[i]=g*Math.sin(p); power+=g*g}
     this.power=power}
-  /** The frames that end in these samples: {bytes, mode, right (its CRC), snr in dB, corrected, coded, ppm, end: seconds of sound since the start} */
+  /** The frames that end in these samples: {bytes, mode, right (its CRC), snr in dB, corrected, coded, ppm, end: seconds of sound since the start}.
+   *  Of a frame whose header is damaged only the SNR is known: mode is null */
   add(samples){const out=[]
     for(let at=0;at<samples.length;){const part=samples.subarray(at,at+4096); at+=part.length
       if(this.have+part.length>this.input.length){const drop=Math.max(0,Math.floor(this.made*this.rate/BASE)-this.half-this.gone); this.input.copyWithin(0,drop,this.have); this.have-=drop; this.gone+=drop}
@@ -125,11 +127,11 @@ class Receiver{
     return {soft,snr:10*Math.log10(signal/CARRIERS/(total+1e-30)+1e-3)}}
   attempt(w,out){
     if(w.length===undefined){
-      if(this.likeness(w.at)<.25){this.waiting.splice(this.waiting.indexOf(w),1); return}
+      const like=this.likeness(w.at); if(like<.25){this.waiting.splice(this.waiting.indexOf(w),1); return}
       let off=0,a,b; for(let i=0;i<3;i++){a=this.carriers(w.at,0,off); b=this.carriers(w.at,1,off); off+=this.offset([[a,b]],2,i?6e-5:3e-4)}
-      const {soft}=this.soften([this.carriers(w.at,0,off),this.carriers(w.at,1,off)],1,0),sum=new Float64Array(60); HEADER.order.forEach((p,i)=>sum[i%60]+=soft[p])
+      const {soft,snr}=this.soften([this.carriers(w.at,0,off),this.carriers(w.at,1,off)],1,0),sum=new Float64Array(60); HEADER.order.forEach((p,i)=>sum[i%60]+=soft[p])
       const word=viterbi(sum,24,HEADER.keep).reduce((r,x)=>r<<1|x,0),v=word>>>10,mode=v>>>11,length=v&2047
-      if((word&1023)!==crc10(v,14)||!MODES[mode]){this.waiting.splice(this.waiting.indexOf(w),1); return}
+      if((word&1023)!==crc10(v,14)||!MODES[mode]){this.waiting.splice(this.waiting.indexOf(w),1); if(like>.35) out.push({bytes:new Uint8Array(0),mode:null,name:null,right:false,snr,corrected:0,coded:0,ppm:off*1e6,end:w.need/BASE}); return}
       Object.assign(w,{length,mode,off,plan:plan(length,mode)}); w.need=w.at+Math.ceil((CHIRP+(2+w.plan.symbols)*SYMBOL)*(1+3e-4)*BASE)+8; return}
     const {bits,keep,n,coded,symbols}=w.plan; let {off}=w,all
     // Longer frames tell the clock better: the first symbols, then all

@@ -1,7 +1,7 @@
 """Letters by sound for a phone on the same network: sends them, and receives them with its microphone.
     python3 tools/letters/phone/serve.py        then open the address on the phone, and accept the warning about the certificate
 HTTPS, as browsers give no microphone without it; the certificate is made here and signed by nobody. No sound leaves the phone: only the letters
-that it found, the strength of each tone once a second, and its settings come back, and are printed. The page takes new code by itself, and keeps its audio (shell.html)."""
+and frames that it found, the strength of each tone once a second, and its settings come back, and are printed. The page takes new code by itself, and keeps its audio (shell.html)."""
 import hashlib,http.server,json,os,pathlib,socket,ssl,subprocess,time
 HERE=pathlib.Path(__file__).resolve().parent; KEPT=pathlib.Path.home()/'.cache/h92-letters'; PORT=8216
 FILES={'/':('shell.html','text/html; charset=utf-8'),'/worklet.js':('worklet.js','text/javascript')}
@@ -13,7 +13,7 @@ def certificate(ip):
         subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-keyout',str(key),'-out',str(cert),'-days','365','-subj','/CN=H92 letters',
             '-addext',f'subjectAltName=IP:{ip}','-addext','extendedKeyUsage=serverAuth'],check=True,capture_output=True)
     return cert,key
-def code(): return b'\n'.join((HERE/n).read_bytes() for n in ('decoder.js','app.js'))
+def code(): return b'\n'.join((HERE/n).read_bytes() for n in ('ofdm.js','decoder.js','app.js'))      # ofdm.js first: it begins with a parenthesis
 class Answer(http.server.BaseHTTPRequestHandler):
     protocol_version='HTTP/1.1'; timeout=60
     def give(s,body,kind='text/plain',status=200):

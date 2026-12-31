@@ -180,8 +180,17 @@ in a room with people and other sounds in the band. Peak and system volume toget
 - Below 16 kHz, nothing that the signal caused was found up to -17, in the runs that were not too loud
   themselves.
 
-[ofdm.js](../../tools/modem/ofdm.js) has frames for a page, 18 to 21.5 kHz: DBPSK 1/2, DQPSK 1/2 and 3/4, 1316,
-2500 and 3571 bit/s for 500 bytes. *Run* in simulation only: these need 6, 11 and about 14 dB in the band.
+[ofdm.js](../../tools/letters/phone/ofdm.js) has frames for a page, 18 to 21.5 kHz: DBPSK 1/2, DQPSK
+1/2 and 3/4, 1316, 2500 and 3571 bit/s for 500 bytes. *Run* in simulation only: these need 6, 11 and
+about 14 dB in the band.
+
+The two last places of the Speed slider in [the page](../../tools/letters/phone/app.js) send a text
+as such frames, of up to 1000 bytes, the first two modes. With its microphone on, a page receives
+letters and frames at the same time, and shows the mode, the net rate and the SNR of a frame, also of
+a damaged one. A frame's peak is that of a letter, full scale at 0 dB; its mean power is some 5 dB lower, so a
+frame is weaker in the air than a letter at the same volume. *Run* only in headless browsers (Chromium
+and WebKit), whose microphone was given the page's own output, without the air between: not yet
+between two devices.
 
 Not known yet:
 

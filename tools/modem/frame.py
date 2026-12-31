@@ -1,4 +1,4 @@
-"""The frames of ofdm.js, written a second time with numpy: the two check each other (test_frame.py), and this one works on the bench's recordings"""
+"""The frames of tools/letters/phone/ofdm.js, written a second time with numpy: the two check each other (test_frame.py), and this one works on the bench's recordings"""
 import zlib
 import numpy as np
 from dsp import FS,db,Band,baseband,correlate,to_clock,fades,peak
