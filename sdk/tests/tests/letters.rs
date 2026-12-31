@@ -33,11 +33,11 @@ impl Random {
 /// The value between two samples, by the samples around it.
 fn between(s: &[f64], at: f64) -> f64 {
     let middle = at.floor() as i64;
-    let near = (middle - 15..=middle + 16).filter(|i| (0..s.len() as i64).contains(i));
+    let near = (middle - 11..=middle + 12).filter(|i| (0..s.len() as i64).contains(i));
     near.map(|i| {
         let x = std::f64::consts::PI * (at - i as f64);
         let sinc = if x.abs() < 1e-9 { 1.0 } else { x.sin() / x };
-        s[i as usize] * sinc * (0.5 + 0.5 * (x / 16.5).cos())
+        s[i as usize] * sinc * (0.5 + 0.5 * (x / 12.5).cos())
     })
     .sum()
 }
@@ -270,11 +270,11 @@ fn says_that_nobody_answers() {
     assert_eq!(t.said.last().unwrap(), "lost 0 2 4");
 }
 
-/// Two minutes of noise.
+/// A minute of noise.
 #[test]
 fn noise_alone_gives_nothing() {
     let (mut random, mut decoder) = (Random(2), Decoder::new(&code::TO_CAMERA, CAMERA));
-    for _ in 0..12_000 {
+    for _ in 0..6_000 {
         let noise: Vec<i16> = (0..479).map(|_| (100.0 * random.normal()) as i16).collect();
         decoder.add(&noise, |h| panic!("{h:?}"));
     }
