@@ -51,11 +51,11 @@ async function listen(){
   K.source.connect(K.ear); K.ear.connect(mute); mute.connect(ac.destination); K.decoder=null; attach()
   const {echoCancellation,noiseSuppression,autoGainControl,sampleRate}=K.mic.getAudioTracks()[0].getSettings(); K.given={echoCancellation,noiseSuppression,autoGainControl,sampleRate,audio:ac.sampleRate}; tell({microphone:K.given})}
 function deaf(){K.mic?.getTracks().forEach(t=>t.stop()); K.source?.disconnect(); K.ear?.disconnect(); K.mic=K.ear=K.source=null; if(navigator.audioSession) navigator.audioSession.type='playback'}
-let decoder,peak=0
+let decoder,water,peak=0
 function attach(){
-  decoder=new Decoder(K.ac.sampleRate)
+  decoder=new Decoder(K.ac.sampleRate); water=new Waterfall(K.ac.sampleRate)
   K.ear.port.onmessage=({data})=>{for(const x of data) peak=Math.max(peak,Math.abs(x))
-    for(const h of decoder.add(data)){h.own=K.ac.currentTime-h.ago<K.until+.4; K.heard.push(h); K.heard=K.heard.slice(-400); got(); tell({heard:h})}}}
+    water.add(data); for(const h of decoder.add(data)){h.own=K.ac.currentTime-h.ago<K.until+.4; K.heard.push(h); K.heard=K.heard.slice(-400); got(); tell({heard:h})}}}
 if(K.ear) attach()
 function got(){$('got').replaceChildren(...K.heard.map(h=>span(h.letter??'■',h.letter===null?'bad':h.own?'own':''))); $('got').scrollTop=1e6}
 function state(){
@@ -70,7 +70,7 @@ const SHADES=Array.from({length:41},(_,i)=>{const at=[[0,11,16,32],[14,31,88,200
 const fall=$('fall'),paint=fall.getContext('2d',{alpha:false}); paint.fillStyle=SHADES[0]; paint.fillRect(0,0,960,400)
 for(const k of [4,8,12,16,20]){const s=span(k===4?'4 kHz':k,''); s.style.left=((k*1000-3187.5)/187.5+.5)/.96+'%'; $('scale').append(s)}
 function flow(){
-  const rows=decoder?.rows.splice(0); if(!rows?.length) return
+  const rows=water?.rows.splice(0); if(!rows?.length) return
   const n=Math.min(rows.length,400); paint.drawImage(fall,0,0,960,400-n,0,n,960,400-n)
   rows.slice(-n).forEach((row,i)=>row.forEach((e,t)=>{paint.fillStyle=SHADES[Math.max(0,Math.min(40,Math.round(10*Math.log10(e+1e-9))-7))]; paint.fillRect(t*10,n-1-i,10,1)}))}
 function show(){

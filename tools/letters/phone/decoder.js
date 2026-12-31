@@ -10,25 +10,18 @@ function samples(letter,lowest,rate,slot){
   ;[...MARK,...VALUES[LETTERS.indexOf(letter)]].forEach((v,s)=>{const w=2*Math.PI*(lowest+STEP*(2*v+s%2))/rate
     for(let i=0;i<n;i++) r[s*n+i]=(1-Math.cos(Math.PI*Math.min(i,n-1-i,fade)/fade))/2*Math.sin(w*i)})
   return r}
-const HANN=[0,1,2,3,4,5].map(i=>Math.sin(Math.PI*(i+.5)/6)**2),HANN2=HANN.reduce((a,w)=>a+w*w,0)
 class Decoder{
   constructor(rate){
     const T=this.T=4*(SHIFTS-1)+16; this.rate=rate; this.now=0; this.start=0; this.a=this.b=0; this.block=[]
     this.hz=Array.from({length:T},(_,i)=>STEP*(17+i))
     this.re=Array.from({length:KEPT},()=>new Float64Array(T)); this.im=Array.from({length:KEPT},()=>new Float64Array(T))
-    this.noise=new Float64Array(T); this.marks=Array.from({length:RING},()=>new Float64Array(2*SHIFTS*BLOCKS.length)); this.best=this.letter=null; this.held=[]; this.rows=[]}
+    this.noise=new Float64Array(T); this.marks=Array.from({length:RING},()=>new Float64Array(2*SHIFTS*BLOCKS.length)); this.best=this.letter=null; this.held=[]}
   /** What is heard in the next samples: [{letter, or null if damaged; lowest; slot in ms; above: dB above the noise}] */
   add(samples){const out=[]
     for(const x of samples){this.block.push(x-2*this.a+this.b); this.b=this.a; this.a=x
       if(this.start+this.block.length>=Math.floor((this.now+1)*this.rate/PER)){this.over(); while(this.held[0]?.end+HOLD<=this.now){const h=this.held.shift(); if(!h.lost) out.push({...h,ago:(this.now-h.end)/PER})} this.start+=this.block.length; this.now++; this.block.length=0}}
     return out}
   get ready(){return this.now>=1.5*PER}
-  /** For a picture: the energy of each tone in the last 15 ms, by a Hann window, as a multiple of the noise */
-  row(){const e=new Float64Array(this.T),{now}=this
-    for(let t=0;t<this.T;t++){let re=0,im=0
-      HANN.forEach((w,i)=>{const n=(now-i+KEPT)%KEPT,o=(n+KEPT-1)%KEPT; re+=w*(this.re[n][t]-this.re[o][t]); im+=w*(this.im[n][t]-this.im[o][t])})
-      e[t]=(re*re+im*im)*20/HANN2/this.noise[t]}
-    return e}
   energies(blocks){const n=this.now%KEPT,o=(this.now+KEPT-blocks)%KEPT,e=new Float64Array(this.T)
     for(let i=0;i<this.T;i++) e[i]=(this.re[n][i]-this.re[o][i])**2+(this.im[n][i]-this.im[o][i])**2
     return e}
@@ -41,7 +34,6 @@ class Decoder{
     let e=this.energies(20)
     if(now<1.5*PER){for(let t=0;t<T;t++) this.noise[t]+=e[t]/PER+1e-14; return}
     for(let t=0;t<T;t++) this.noise[t]=Math.max(1e-14,this.noise[t]*(e[t]>this.noise[t]?1.00075:.99925))
-    if(now%4===0&&this.rows.length<400)this.rows.push(this.row())
     BLOCKS.forEach((blocks,k)=>{
       const e=this.energies(WINDOW[k]); for(let t=0;t<T;t++) e[t]*=20/WINDOW[k]/this.noise[t]
       for(let h=0;h<SHIFTS;h++){const sum=[0,0]; for(let i=0;i<16;i++) sum[i%2]+=e[4*h+i]
@@ -64,4 +56,18 @@ class Decoder{
     const clear=l.sums.every((s,i)=>i===best||l.sums[best]-s>.8); this.letter=null
     if(clear||l.share>6*.58) this.held.push({letter:clear?LETTERS[best]:null,lowest:STEP*(17+4*l.h),slot:2.5*BLOCKS[l.k],above:Math.round(10*Math.log10(l.strength/6)),score:l.score,end:this.now})}
 }
-if(typeof module!=='undefined') module.exports={LETTERS,Decoder,samples}
+/** For the waterfall: every 10 ms the energy of each tone in the last 20 ms, as a multiple of its noise. From the samples as they are, by a
+ *  smooth (Blackman) window: the blocks of the decoder have hard edges, by which a strong tone would show at all frequencies */
+class Waterfall{
+  constructor(rate){const n=this.n=Math.round(.02*rate); this.hop=Math.round(.01*rate); this.last=new Float32Array(n); this.fresh=0; this.count=0; this.rows=[]; this.T=4*(SHIFTS-1)+16; this.noise=new Float64Array(this.T)
+    this.wave=Array.from({length:this.T},(_,t)=>{const w=new Float32Array(2*n); for(let i=0;i<n;i++){const g=.42-.5*Math.cos(2*Math.PI*(i+.5)/n)+.08*Math.cos(4*Math.PI*(i+.5)/n),p=2*Math.PI*STEP*(17+t)*i/rate; w[2*i]=g*Math.cos(p); w[2*i+1]=g*Math.sin(p)} return w})}
+  add(samples){let at=0
+    while(at<samples.length){const k=Math.min(this.hop-this.fresh,samples.length-at); this.last.copyWithin(0,k); this.last.set(samples.subarray(at,at+k),this.n-k); at+=k; this.fresh+=k
+      if(this.fresh===this.hop){this.fresh=0; this.row()}}}
+  row(){const e=new Float64Array(this.T),c=++this.count
+    this.wave.forEach((w,t)=>{let re=0,im=0; for(let i=0;i<this.n;i++){re+=this.last[i]*w[2*i]; im+=this.last[i]*w[2*i+1]} e[t]=re*re+im*im})
+    if(c<=50) return
+    if(c<=150){e.forEach((x,t)=>this.noise[t]+=x/100+1e-14); return}
+    e.forEach((x,t)=>{this.noise[t]=Math.max(1e-14,this.noise[t]*(x>this.noise[t]?1.003:.997)); e[t]=x/this.noise[t]}); if(this.rows.length<400) this.rows.push(e)}
+}
+if(typeof module!=='undefined') module.exports={LETTERS,Decoder,Waterfall,samples}
