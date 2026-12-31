@@ -62,6 +62,9 @@ Sessions that share the camera take turns with
   [as web pages, with a search](https://code.jonathanperret.net/h92-projector-cam/reference/)
 - [Emulator](emulator/README.md): runs the stock firmware, also
   [in your browser](https://code.jonathanperret.net/h92-projector-cam/)
+- [Data by sound](https://code.jonathanperret.net/h92-projector-cam/sound/): a page that sends text and
+  pictures to another phone or computer with its loudspeaker, mostly above what people hear, and
+  receives them with its microphone
 
 ## Research notes
 

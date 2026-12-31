@@ -76,7 +76,8 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:.3rem 0} p{color:
 <label for="pace">Speed <output id="paceIs"></output></label><input type="range" id="pace" min="0" max="${LAST+FRAMES.length}">
 <p id="hint" style="min-height:5.8em"></p>`
 const $=id=>document.getElementById(id),every=(f,ms)=>{const t=setInterval(f,ms); K.stop.push(()=>clearInterval(t))}
-const tell=o=>fetch('log',{method:'POST',body:JSON.stringify(o)}).catch(()=>{})
+// Only the server on the Mac (serve.py) sets K.log. The page on the web sends nothing
+const tell=o=>{if(K.log) fetch('log',{method:'POST',body:JSON.stringify(o)}).catch(()=>{})}
 const level=()=>10**(S.volume/20)
 const span=(t,c)=>{const s=document.createElement('span'); s.className=c; s.textContent=t; return s}
 /** One audio for all, made by a tap and kept */
@@ -153,7 +154,7 @@ function state(){
   const h=K.heard.at(-1),g=K.given||{},wrong=['echoCancellation','noiseSuppression','autoGainControl'].filter(k=>g[k])
 const lines=!on||asleep?[]:[(decoder?.ready?'Listening':'Measuring the noise')+`, loudest ${peak?Math.round(20*Math.log10(peak)):'-∞'} dB`,
     h?.frame?`Last: ${bandOf(h.frame.lowest,Ofdm.MODES.findIndex(m=>m.name===h.frame.mode))}, ${h.frame.mode?`${h.frame.corrected} of ${h.frame.coded} bits wrong`:'unreadable header'}`:h?`Last: ${(h.lowest/1000).toFixed(1)} kHz, ${h.slot} ms${h.stream?' stream':''}, ${h.above} dB above the noise`:'',wrong.length?`Still on: ${wrong.join(', ')}`:'']
-  $('state').replaceChildren(...(on?lines.map(t=>span(t,'')):[span('The sound stays in this phone. The text found in it, and how strong each tone is, are also written to a log on the Mac.','long')])); peak=0}
+  $('state').replaceChildren(...(on?lines.map(t=>span(t,'')):[span('The sound stays in this device.'+(K.log?' The text found in it, and how strong each tone is, are also written to a log on the Mac.':' Nothing that is received or sent goes to a server.'),'long')])); peak=0}
 /** The waterfall: a column for each of the 96 tones, a line for each 10 ms, the newest on top; dark is the noise, white 47 dB above it */
 const SHADES=Array.from({length:41},(_,i)=>{const at=[[0,11,16,32],[14,31,88,200],[28,130,200,255],[40,255,255,255]],j=at.findIndex(a=>i<=a[0]),b=at[j],a=at[Math.max(0,j-1)],f=b[0]===a[0]?0:(i-a[0])/(b[0]-a[0]); return `rgb(${[1,2,3].map(c=>Math.round(a[c]+f*(b[c]-a[c])))})`})
 const fall=$('fall'),paint=fall.getContext('2d',{alpha:false}); paint.fillStyle=SHADES[0]; paint.fillRect(0,0,960,400)

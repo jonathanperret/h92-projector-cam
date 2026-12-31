@@ -19,7 +19,7 @@ async function follow(){
       document.getElementById('broken').textContent=''; start(K)
     }
   }catch(e){if(!(e instanceof TypeError&&/fetch|load|network/i.test(e.message))) document.getElementById('broken').textContent='New code: '+e}
-  setTimeout(follow,1000)
+  if(K.log||!version) setTimeout(follow,1000)       // the page on the web does not change while it is open
 }
 follow()
 </script>

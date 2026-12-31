@@ -220,6 +220,24 @@ WebKit), whose microphone was given the page's own output. From 18:34 to 18:37 5
 DBPSK 1/2 (3 of 3, 11 to 18 dB) and DQPSK 1/2 (1 of 1, 17 dB, 192 of 8076 bits corrected), and lines of
 DQPSK 1/2 from 3.0, 6.0, 8.3, 9.0 and 12.8 kHz too, at 13 to 21 dB.
 
+**Pictures** ([picture.js](../../tools/letters/phone/picture.js)): at most 320 x 240 and some 4000 bytes, in
+frames of up to 500 bytes. Each holds a run of 16 x 16 pixel units of a baseline JPEG and where it belongs,
+so a lost frame leaves its place blank; the tables, the same for each, are not sent. *Seen* on
+31 December 2026, with an earlier format, DQPSK 1/2 from 14.4 kHz: 4 of 8 parts arrived, at 11 to 14 dB; the
+damaged ones had 8 to 9 dB.
+
+**The loudest clean volume**: the page plays a sound with a period of 4096 samples, tones in groups with
+gaps between them. What the loudspeaker adds has the same period and falls into the gaps and below the band;
+the noise of the room averages out over 8 to 24 periods. Clean is 30 dB below the tones in the gaps and 40 dB
+below the band. *Seen*, 31 December 2026, on the Mac at system volume 0 dB, 18 to 21.5 kHz, from -24 to 0 dB: at
+most -51 dB in the gaps and -44 dB below the band at any step, and -65 and -62 dB or less from -6 dB up. So the
+Mac's volume has no clean limit there, and what holds the SNR of the modem's runs down does not repeat with
+the signal. The page's test itself has *run* only with simulated loudspeakers, in Chromium and WebKit. It took the
+place of one that heard any sound below 16 kHz as distortion, and gave -24 to -27 dB on the same Mac.
+
+The page is on the web too, in `sound/` beside the emulator ([site.sh](../../emulator/site.sh)). Only
+[serve.py](../../tools/letters/phone/serve.py) gives it a log.
+
 Not known yet:
 
 - how fast data could go to the camera, at which distance, and with other sounds in the room;
