@@ -3,7 +3,7 @@ const LETTERS=' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:;!?\'"-+*/=()@#%&_<>$[]|\
 const SHIFTS=21,BLOCKS=[2,4,6,8,12,16,24,36,48,2,4]  // places of the lowest tone, 750 Hz apart from 3187.5 Hz; blocks of 2.5 ms in a slot
 // The last two kinds are streams: one mark, another one, for a whole line; then 5 tones for each letter without a pause, up to the new line
 const STREAMS=9,MARK2=[6,1,3,5,0,2],markOf=k=>k<STREAMS?MARK:MARK2
-// A letter waits so long: the mark of the slowest kind may show that it was a part of a slower letter
+// For so long after a letter the mark of a slower kind may still show that it was a part of a slower letter. It then becomes `lost`
 const HOLD=6*48,PER=400,KEPT=64,RING=256,WINDOW=BLOCKS.map(b=>Math.round(b*5/6))   // blocks a second; the part of a slot that counts. The camera follows slots of 30 ms and more
 function times(a,b){let p=a*(b&1)^(a<<1)*(b>>1&1)^(a<<2)*(b>>2&1); for(const bit of [4,3]) if(p>>bit&1) p^=0b1011<<bit-3; return p}
 const VALUES=[...LETTERS].map((_,n)=>[0,1,2,3,4].map(i=>((n>>3^times(n&7,i))+3*i)%8))
@@ -25,10 +25,10 @@ class Decoder{
     this.hz=Array.from({length:T},(_,i)=>STEP*(17+i))
     this.re=Array.from({length:KEPT},()=>new Float64Array(T)); this.im=Array.from({length:KEPT},()=>new Float64Array(T))
     this.noise=new Float64Array(T); this.marks=Array.from({length:RING},()=>new Float64Array(2*SHIFTS*BLOCKS.length)); this.best=this.letter=null; this.held=[]}
-  /** What is heard in the next samples: [{letter, or null if damaged; lowest; slot in ms; above: dB above the noise}] */
+  /** What is heard in the next samples, at once; look at `lost` later: [{letter, or null if damaged; lowest; slot in ms; above: dB above the noise}] */
   add(samples){const out=[]
     for(const x of samples){this.block.push(x-2*this.a+this.b); this.b=this.a; this.a=x
-      if(this.start+this.block.length>=Math.floor((this.now+1)*this.rate/PER)){this.over(); while(this.held[0]?.end+HOLD<=this.now){const h=this.held.shift(); if(!h.lost) out.push({...h,ago:(this.now-h.end)/PER})} this.start+=this.block.length; this.now++; this.block.length=0}}
+      if(this.start+this.block.length>=Math.floor((this.now+1)*this.rate/PER)){const n=this.held.length; this.over(); out.push(...this.held.slice(n)); while(this.held[0]?.end+HOLD<=this.now) this.held.shift(); this.start+=this.block.length; this.now++; this.block.length=0}}
     return out}
   get ready(){return this.now>=1.5*PER}
   energies(blocks){const n=this.now%KEPT,o=(this.now+KEPT-blocks)%KEPT,e=new Float64Array(this.T)

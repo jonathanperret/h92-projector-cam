@@ -55,8 +55,10 @@ let decoder,water,peak=0
 function attach(){
   decoder=new Decoder(K.ac.sampleRate); water=new Waterfall(K.ac.sampleRate)
   K.ear.port.onmessage=({data})=>{for(const x of data) peak=Math.max(peak,Math.abs(x))
-    water.add(data); for(const h of decoder.add(data)){h.own=K.ac.currentTime-h.ago<K.until+.4; K.heard.push(h); K.heard=K.heard.slice(-400); got(); tell({heard:h})}}}
+    water.add(data); for(const h of decoder.add(data)){h.own=K.ac.currentTime<K.until+.4; K.heard.push(h); K.heard=K.heard.slice(-400); got(); tell({heard:{letter:h.letter,lowest:h.lowest,slot:h.slot,stream:h.stream,above:h.above,own:h.own}})}}}
 if(K.ear) attach()
+// A letter shows at once. The few that prove to be echoes of a slower one go again
+every(()=>{const n=K.heard.length; K.heard=K.heard.filter(h=>!h.lost); if(K.heard.length<n) got()},50)
 function got(){$('got').replaceChildren(...K.heard.map(h=>span(h.letter??'■',h.letter===null?'bad':h.own?'own':''))); $('got').scrollTop=1e6}
 function state(){
   const on=!!K.mic,asleep=on&&(K.ac.state!=='running'||K.mic.getAudioTracks()[0].readyState!=='live')

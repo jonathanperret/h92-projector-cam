@@ -6,7 +6,7 @@ function run(text,lowest,slot,rate,level,clock=1,delay=.012,stream=false){
   const parts=stream?[...text].map((c,i)=>streamed(c,i&&5*i+6,lowest,rate*clock,slot)):[...text].map(c=>samples(c,lowest,rate*clock,slot)),n=parts.reduce((a,p)=>a+p.length,0),lead=Math.round(rate*(1.8+random()*.05)),x=new Float32Array(lead+n+rate*1.3|0)
   let at=lead; for(const p of parts){for(let i=0;i<p.length;i++){x[at+i]+=p[i]*level; const e=at+i+Math.round(delay*rate); if(e<x.length) x[e]+=p[i]*level*.4} at+=p.length}
   for(let i=0;i<x.length;i++) x[i]+=gauss()*.001
-  const d=new Decoder(rate); let r=[]; for(let i=0;i<x.length;i+=960) r.push(...d.add(x.subarray(i,i+960))); return r}
+  const d=new Decoder(rate); let r=[]; for(let i=0;i<x.length;i+=960) r.push(...d.add(x.subarray(i,i+960))); return r.filter(h=>!h.lost)}
 const all=LETTERS.replace('\n',''),started=Date.now(); let bad=0
 // The level of a tone over noise of .001 a sample: dB in 40 Hz
 const level=dB=>Math.sqrt(2*10**(dB/10)*.001**2*40/24000)
