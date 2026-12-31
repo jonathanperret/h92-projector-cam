@@ -66,6 +66,9 @@ const fn letters(slot_ms: u32) -> Pace {
 const fn stream(slot_ms: u32) -> Pace {
     Pace { slot_ms, stream: true }
 }
+/// At 48000 the output stage's distortion comes back as tones that can be heard: the third harmonic of 18 to 21 kHz, less 48 kHz.
+/// With twice as many samples it is above 33 kHz
+const OUTPUT_RATE: u32 = 96_000;
 /// How loud it can send: the amplitude, and the step of the output amplifier. In steps of 2.5 dB up to full scale at step 2, then
 /// step by step up to 10, the loudest. How many dB one of those is, is not known
 const VOLUMES: [(u32, u8); 20] = [
@@ -90,8 +93,8 @@ const VOLUMES: [(u32, u8); 20] = [
     (code::CEILING, 9),
     (code::CEILING, 10),
 ];
-/// -10 dB at step 2, counted from 0
-const FIRST_VOLUME: usize = 7;
+/// The 14th: a phone and a computer heard the ones above at most 3 dB louder, with more distortion
+const FIRST_VOLUME: usize = 13;
 /// How long the last tone is still in the room, or in the microphone's samples
 const ECHO: Micros = Micros::from_millis(150);
 
@@ -179,7 +182,7 @@ fn main(mut h: H92) {
     h.projector.off();
     h.keys.set_projector_keys(false);
     let others = h.sound.volume();
-    h.sound.set_output_rate(code::RATE);
+    h.sound.set_output_rate(OUTPUT_RATE);
     usb::leave_for_home_when_asked();
     let (mut text, mut pace, mut volume) = (Letters::new(), 2, FIRST_VOLUME);
     h.sound.set_volume(VOLUMES[volume].1);
@@ -223,7 +226,7 @@ fn main(mut h: H92) {
                     let next = LINES[last];
                     println!("sends: {next}");
                     let sent = [next.as_bytes(), b"\n"].concat();
-                    let mut player = Player::new(&sent, PACES[pace], VOLUMES[volume].0);
+                    let mut player = Player::new(&sent, PACES[pace], VOLUMES[volume].0, OUTPUT_RATE);
                     line = Some(Line {
                         text: next,
                         voice: h.sound.stream(move |out| player.fill(out)),

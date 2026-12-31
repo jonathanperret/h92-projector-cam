@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 #[path = "../../h92/examples/chat/code.rs"]
 #[allow(dead_code)] // What only the app uses
 mod code;
-use code::{Decoder, Heard, LETTERS, Pace, Player, Told};
+use code::{Decoder, Heard, LETTERS, Pace, Player, RATE, Told};
 
 const OK: u32 = 1;
 const RIGHT: u32 = 8;
@@ -150,7 +150,7 @@ fn to_the_phone() {
         let text = if slot_ms > 30 { "H" } else { "CAMERA 2\n" };
         let pace = Pace { slot_ms, stream };
         let mut part = vec![0; (text.len() as u32 * pace.letter_ms() * 48) as usize + 10_000];
-        assert!(!Player::new(text.as_bytes(), pace, 1036).fill(&mut part));
+        assert!(!Player::new(text.as_bytes(), pace, 1036, RATE).fill(&mut part));
         sound.extend(part);
         let kind = if stream { "stream " } else { "" };
         right += &format!("[{kind}{slot_ms} 18187.5]{text}");
@@ -208,10 +208,10 @@ fn the_app_sends() {
     };
     let text = line(&c);
     c.run(SECOND * 6 / 5);
-    let sound = c.m.take_sound();
-    assert!(sound.iter().all(|s| s.unsigned_abs() <= 10_363));
+    // It plays 96000 samples a second, and the phone hears 48000
+    let sound: Vec<i16> = c.m.take_sound().into_iter().step_by(2).collect();
     let mut heard = noise(80_000);
-    heard.extend(sound.iter().zip(noise(sound.len())).map(|(s, n)| *s as f64 + n));
+    heard.extend(sound.iter().zip(noise(sound.len())).map(|(s, n)| *s as f64 / 4.0 + n));
     heard.extend(noise(48_000));
     let heard: Vec<f32> = heard.iter().map(|s| (s / 32_768.0) as f32).collect();
     assert_eq!(phone(&heard), format!("[stream 5 18187.5]{text}\n"));

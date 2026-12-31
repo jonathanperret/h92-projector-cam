@@ -114,10 +114,26 @@ The app [chat](../../sdk/h92/examples/chat/main.rs) sends and receives single le
 above, to and from the page in [tools/letters/phone](../../tools/letters/phone/app.js). OK sends one
 of 24 lines, or stops it. The shutter's button and the right one (left and right, in games) choose
 the speed, the projector's and the left one (up and down) the volume. It has 20 places of its own,
-whatever the volume in our firmware's settings: steps of 2.5 dB from -27.5 dB to full scale at step 2
-of the output amplifier, then full scale at steps 3 to 10. It starts at place 8, -10 dB at step 2.
-How many dB a step of the amplifier is, is not known. While it plays, and 150 ms after, it does not
-listen.
+whatever the volume in our firmware's settings: steps of 2.5 dB from -27.5 dB to full scale at step
+2 of the output amplifier, then full scale at steps 3 to 10. It starts at place 14, full scale at
+step 4. How many dB a step of the amplifier is, is not known. While it plays, and 150 ms after, it
+does not listen.
+
+It plays 96000 samples a second. With 48000 the owner heard the distortion above place 15 (31
+December 2026). *Seen* with the Mac's microphone, whose page logs a spectrum each second: from place
+10 to 20 the tones stayed at the same level, while the third harmonics, folded at 48 kHz, went from
+4 dB below them to 5 dB above. With 96000, in dB as that microphone has them:
+
+| Place | Tones | Third harmonics | Fifth |
+|---|---|---|---|
+| 10 | -11 | -13 | -8 |
+| 12 | -7 | -11 | -14 |
+| 14 | 1 | -20 | -18 |
+| 16 | 2 | -19 | -12 |
+| 18 | 4 | -19 | -11 |
+| 20 | 3 | -13 | -3 |
+
+Up to place 12, sounds of the room are in the figures.
 Version 2 gave false letters: *seen*, a "4" at 12937.5 Hz and 40 ms before a text at 13687.5 Hz and
 60 ms. An echo in a slow letter looks like the mark of a fast one. Now marks and letters that overlap
 are compared by their energy and shares, and a letter that shows at once goes
@@ -127,8 +143,8 @@ It receives slots of 30 ms and more at all 21 places, and shorter ones, down to 
 second), only with 18187.5 Hz as the lowest tone. Those 16 tones are measured one by one each 2.5 ms.
 The fastest are streams: one mark for a whole line, then 5 tones for each letter without a pause, in
 slots of 10 or 5 ms, 20 or 40 letters a second. A lost mark loses the line, and there is no repair.
-In the emulator all this takes some 60 % of the processor's time. *Run* only: each end hears the other in the tests, with echoes of 2 to 30 ms. **Not
-tried on the camera.**
+On the camera all this takes 55 % of the processor's time, and no samples are lost (*seen*). The two
+ends hear each other in the tests, with echoes of 2 to 30 ms.
 
 Not known yet:
 

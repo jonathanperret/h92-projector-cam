@@ -27,9 +27,9 @@ pub const VOICES: usize = 12;
 pub const FULL: u16 = 256;
 const LOUDEST: u16 = 1024;
 const DEFAULT_RATE: u32 = 16_000;
-const RATES: core::ops::RangeInclusive<u32> = 8_000..=48_000;
+const RATES: core::ops::RangeInclusive<u32> = 8_000..=96_000;
 const BLOCKS_PER_SECOND: u32 = 100;
-const MAX_BLOCK: usize = 480;
+const MAX_BLOCK: usize = 960;
 /// Silent blocks before the output is switched off
 const REST_AFTER: u32 = 100;
 /// Samples that share one volume, and by how much it can change from one such group to the next
@@ -627,7 +627,7 @@ impl Sound {
     pub fn volume(&self) -> u8 {
         self.volume
     }
-    /// Samples a second of the output, 8000 to 48000; 16000 at first. Voices keep their pitch. More samples sound
+    /// Samples a second of the output, 8000 to 96000; 16000 at first. Voices keep their pitch. More samples sound
     /// clearer and take more of the processor's time.
     pub fn set_output_rate(&mut self, rate: u32) {
         let rate = rate.clamp(*RATES.start(), *RATES.end());

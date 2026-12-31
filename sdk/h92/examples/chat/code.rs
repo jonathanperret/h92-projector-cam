@@ -584,10 +584,11 @@ pub struct Player {
     at: usize,
 }
 impl Player {
-    pub fn new(text: &[u8], Pace { slot_ms, stream }: Pace, amplitude: u32) -> Player {
+    /// For an output of `rate` samples a second
+    pub fn new(text: &[u8], Pace { slot_ms, stream }: Pace, amplitude: u32, rate: u32) -> Player {
         let step = |(slot, value): (usize, usize)| {
             let tone = FIRST_TONE + SHIFT * (SHIFTS - 1) + 2 * value + slot % 2;
-            (((STEP * tone as u64) << 32) / (RATE as u64 * 1000)) as u32
+            (((STEP * tone as u64) << 32) / (rate as u64 * 1000)) as u32
         };
         let values = |c: &u8| {
             let n = LETTERS.iter().position(|l| l == c).unwrap_or(0);
@@ -602,8 +603,8 @@ impl Player {
         };
         Player {
             steps,
-            length: (slot_ms * RATE / 1000) as usize,
-            fade: (slot_ms.min(60) * RATE / 6000) as usize,
+            length: (slot_ms * rate / 1000) as usize,
+            fade: (slot_ms.min(60) * rate / 6000) as usize,
             amplitude: amplitude.min(CEILING) as i64,
             slot: 0,
             at: 0,

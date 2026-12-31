@@ -9,6 +9,17 @@ sample is taken at every second overflow of timer 4 (*seen*: 16000.1 samples per
 preload of `0xF736`, clock / 2). The *Generalplus SDK* has this peripheral at `0xC00D0000`, with the
 same offsets and bits.
 
+The output also runs at 96000 samples per second (*seen*: tones of 18 to 21 kHz had the right
+frequencies). Whether it runs faster is not known.
+
+The output stage distorts tones near 20 kHz (*seen*, with a microphone in front of the loudspeaker).
+The third and fifth harmonics appear at their distance from a multiple of the sample rate: with
+48000 samples per second a tone of 18.375 kHz comes with tones of 7.1 and 4.1 kHz, and near full
+volume the third harmonics are louder than the tones. With 96000 samples per second they are at
+least 16 dB below the tones; the fifth harmonics remain audible. That the converter's output has the
+images of the tones around the sample rate, and that the stages after it mix them with the tones, is
+*inferred*.
+
 | Offset | Name | Meaning | Known |
 |---|---|---|---|
 | 0x0 | `R_DAC_CHA_CTRL` | Control of channel A. Bit 11: 1 = signed samples. Bit 12: 1 enables the reference voltage. Bit 13: 1 enables the channel, 0 disables it. Bit 14: interrupt enable: 1 enables it, 0 disables it. Bit 15: interrupt flag, 1 when the FIFO is empty; write 1 to clear | *read*, meanings from the *Generalplus SDK* |
