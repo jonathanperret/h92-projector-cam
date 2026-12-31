@@ -10,8 +10,8 @@ pub const LOWEST: u32 = 15_000;
 pub const HIGHEST: u32 = 22_000;
 pub const LONGEST_MS: u32 = 1000;
 const FADE: usize = 30 * RATE as usize / 1000;
-/// The most samples of a recording: 1.5 s
-pub const MOST: usize = 72_000;
+/// The most samples of a recording: 10 s, 960 KB
+pub const MOST: usize = 480_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -40,6 +40,26 @@ impl Command {
         };
         words.next().is_none().then_some(command)
     }
+}
+
+/// CRC-32 of the samples as the computer reads them, low byte first: requests to the camera have arrived damaged, so the
+/// answers are checked too.
+pub fn crc32(samples: &[i16]) -> u32 {
+    const TABLE: [u32; 256] = {
+        let (mut table, mut n) = ([0; 256], 0);
+        while n < 256 {
+            let (mut c, mut bit) = (n as u32, 0);
+            while bit < 8 {
+                c = if c & 1 == 1 { c >> 1 ^ 0xEDB8_8320 } else { c >> 1 };
+                bit += 1;
+            }
+            table[n] = c;
+            n += 1;
+        }
+        table
+    };
+    let bytes = samples.iter().flat_map(|s| s.to_le_bytes());
+    !bytes.fold(!0, |c, b| c >> 8 ^ TABLE[(c as u8 ^ b) as usize])
 }
 
 /// Puts lines together from what comes.

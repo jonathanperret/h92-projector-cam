@@ -1,8 +1,9 @@
 """Letters by sound for a phone on the same network: sends them, and receives them with its microphone.
     python3 tools/letters/phone/serve.py        then open the address on the phone, and accept the warning about the certificate
 HTTPS, as browsers give no microphone without it; the certificate is made here and signed by nobody. No sound leaves the phone: only the letters
-that it found, the strength of each tone once a second, and its settings come back, and are printed. The page takes new code by itself, and keeps its audio (shell.html)."""
-import hashlib,http.server,json,os,pathlib,socket,ssl,subprocess,time
+and frames that it found, the strength of each tone once a second, and its settings come back, and are printed. The page takes new code by itself, and keeps its audio (shell.html).
+    python3 tools/letters/phone/serve.py build FOLDER        makes the page for a web server, which has no log: nothing comes back"""
+import hashlib,http.server,json,os,pathlib,socket,ssl,subprocess,sys,time
 HERE=pathlib.Path(__file__).resolve().parent; KEPT=pathlib.Path.home()/'.cache/h92-letters'; PORT=8216
 FILES={'/':('shell.html','text/html; charset=utf-8'),'/worklet.js':('worklet.js','text/javascript')}
 def address():
@@ -13,7 +14,7 @@ def certificate(ip):
         subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-keyout',str(key),'-out',str(cert),'-days','365','-subj','/CN=H92 letters',
             '-addext',f'subjectAltName=IP:{ip}','-addext','extendedKeyUsage=serverAuth'],check=True,capture_output=True)
     return cert,key
-def code(): return b'\n'.join((HERE/n).read_bytes() for n in ('decoder.js','app.js'))
+def code(log=True): return b'K.log=true;\n'*log+b'\n'.join((HERE/n).read_bytes() for n in ('ofdm.js','decoder.js','picture.js','app.js'))      # ofdm.js first: it begins with a parenthesis
 class Answer(http.server.BaseHTTPRequestHandler):
     protocol_version='HTTP/1.1'; timeout=60
     def give(s,body,kind='text/plain',status=200):
@@ -35,7 +36,11 @@ class Answer(http.server.BaseHTTPRequestHandler):
 class Server(http.server.ThreadingHTTPServer):
     daemon_threads=True
     def handle_error(s,*a): pass        # connections that the phone drops
+def build(folder):
+    folder.mkdir(parents=True); page=code(False); (folder/'code.js').write_bytes(page); (folder/'version').write_text(hashlib.sha1(page).hexdigest())
+    (folder/'index.html').write_bytes((HERE/'shell.html').read_bytes()); (folder/'worklet.js').write_bytes((HERE/'worklet.js').read_bytes())
 if __name__=='__main__':
+    if sys.argv[1:2]==['build']: sys.exit(build(pathlib.Path(sys.argv[2])))
     ip=address(); cert,key=certificate(ip); c=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); c.load_cert_chain(cert,key)
     server=Server(('0.0.0.0',PORT),Answer); server.socket=c.wrap_socket(server.socket,server_side=True,do_handshake_on_connect=False)
     print(f'https://{ip}:{PORT}/',flush=True)

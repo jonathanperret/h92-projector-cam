@@ -146,9 +146,101 @@ slots of 10 or 5 ms, 20 or 40 letters a second. A lost mark loses the line, and 
 On the camera all this takes 55 % of the processor's time, and no samples are lost (*seen*). The two
 ends hear each other in the tests, with echoes of 2 to 30 ms.
 
+### How fast: a bench on the Mac
+
+[modem.py](../../tools/modem/modem.py) plays any waveform and works on the recording afterwards: a sounding of
+the channel, or a ladder of modulations with a convolutional code. The recorder is the Mac itself (loopback),
+or the app `sweep`, which records up to 10 s and gives a CRC. **The camera has not been measured with it yet.**
+
+*Seen*, 2026-12-31, **loopback on the Mac, not the camera**: built-in speakers to built-in microphone,
+in a room with people and other sounds in the band. Peak and system volume together, in dB of full scale:
+
+| Level | Band | A tone above the noise in 40 Hz | Distortion in the band | Steps of -6 and -12 dB gave |
+|---|---|---|---|---|
+| -57 | 17 to 22 kHz | 40 to 46 dB | -8 dB of the signal | -8.2 and -16.9 |
+| -47 | 17 to 22 kHz | 48 to 56 dB | -10 dB | -1.8 and -9.7 |
+| -37 | 18 to 21.5 kHz | 61 to 70 dB | -20 to -31 dB | -5.4 to -6.5 and -11.5 to -12.9 |
+
+- 90 % of the energy of the echoes comes within 1 ms, 99 % within 12 to 15 ms; one echo is at 11.7 ms.
+- The noise alone would allow 34 kbit/s at -57; with the distortion counted as noise, some 7 to 11.
+- The gain is not steady: at -37, with the same samples played, it went from -7 to -1 dB about a second
+  after the start in four runs, and stayed at -7 in a fifth. Each run at -37 was marked as disturbed, by
+  another sound in the band or by this change itself.
+- **The distortion comes from the microphone's side** (*inferred* from this): it follows the level that
+  arrives, not the level played. At -37, the left speaker, near the microphone, gave -22 and -28 dB; the
+  right one, which arrives some 25 dB weaker, -9 to -11 dB, as -57 from both does.
+- In one ladder at -57, OFDM with DBPSK at rate 1/2 brought 1.7 kbit/s without an error, all overhead
+  counted; a sound in the band spoilt the faster ones after it.
+- Goodput in runs without a mark of a disturbance, 18 to 21.5 kHz, all overhead counted: D8PSK at rate 3/4,
+  **5203 bit/s without an error at -37, -27 and -17 alike**. Another run at -37 without a mark brought only
+  2289. 16-QAM lost blocks at each level, 64-QAM all.
+- That it does not grow is the modem's doing, not the air's: in the simulation without noise, the clipping
+  of the peaks to 6 to 9 dB, and echoes longer than the guard interval, hold the SNR of these signals at 9 to
+  22 dB. So the most that the path allows is not known, and nothing above -17 has been played.
+- Below 16 kHz, nothing that the signal caused was found up to -17, in the runs that were not too loud
+  themselves.
+
+[ofdm.js](../../tools/letters/phone/ofdm.js) has frames for a page, in a band of 3.5 kHz: DBPSK 1/2,
+DQPSK 1/2 and 3/4, D8PSK 3/4, 1316, 2500, 3571 and 5000 bit/s for 500 bytes. *Run* in simulation: these
+need 6, 11, about 14 and about 20 dB in the band. The receiver follows the clock's offset from symbol to
+symbol: a device that moves by 1 cm/s changes it by 29 ppm, and one offset for a whole frame lost most
+frames of DQPSK 3/4 at up to 100 ppm to and fro, in simulation. The band is at one of 21 places, 750 Hz or 24 carriers apart, from 3.0 to
+6.5 kHz up to 18.0 to 21.5 kHz. The receiver looks for the chirp at all of them, with one spectrum for
+each block of sound, and demodulates only where it finds one: 11 to 13 ms for each second of noise, in
+node on the Mac. How much a phone needs is not measured.
+
+Two more modes, *run* only in simulation and in headless browsers, fill 3.0 to 21.5 kHz with 591 carriers, after a
+chirp and a header at the place as for the others: DQPSK 1/2 and 3/4 wide, 9091 and 11111 bit/s for 500 bytes,
+11111 and 14286 for 1000. They are a loud hiss. At the same peak level and noise, they need about the level
+that gives 18 and 22 dB to the 3.5 kHz modes, whose limit is the echoes, not the bandwidth: D8PSK 7/8 or 16-QAM
+in 3.5 kHz would give 6300 to 6500 bit/s and need more. What is left of the last symbol repeats the code. The
+receiver takes a wide symbol from the sound by one Fourier transform, and works in pieces, so that a page can stop
+after 4 ms and go on with the next 20 ms of sound: 14 ms in all for a frame of 1000 bytes, in node on the Mac.
+Each frame's entry in the page's log has the time of its decoding and the longest call, for a phone too.
+
+The last places of the Speed slider in [the page](../../tools/letters/phone/app.js) send a text
+as such frames, of up to 1000 bytes, one place for each mode, at the place that the Frequency slider gives.
+With its microphone on, a page receives letters and frames at the same time, frames at any place, and
+shows the mode, the net rate and the SNR of a frame, also of a damaged one. A frame's peak is that of a
+letter, full scale at 0 dB; its mean power is some 5 dB lower, so a frame is weaker in the air than a
+letter at the same volume.
+
+*Seen* through the air on 31 December 2026, between a phone and the Mac, with the page's volume at 0 dB,
+at 18.0 to 21.5 kHz, lines of 20 to 30 bytes (up to 1000 bit/s net):
+
+| | Mode | Right | SNR |
+|---|---|---|---|
+| 18:17, about 30 cm apart | DQPSK 1/2 | 12 of 13 | 6 to 25 dB; the damaged one 6 dB |
+| | DBPSK 1/2 | 2 of 2 | 16 to 18 dB |
+| 18:24, distance not noted | DQPSK 1/2 | 2 of 5, and one not found | 7 to 14 dB; the damaged ones 7 and 9 dB |
+| | DBPSK 1/2 | 4 of 5 | 5 to 9 dB; the damaged one 7 dB |
+
+DQPSK 3/4 and D8PSK 3/4 have *run* only in simulation, D8PSK 3/4 also in headless browsers (Chromium and
+WebKit), whose microphone was given the page's own output. From 18:34 to 18:37 500 bytes went right at
+DBPSK 1/2 (3 of 3, 11 to 18 dB) and DQPSK 1/2 (1 of 1, 17 dB, 192 of 8076 bits corrected), and lines of
+DQPSK 1/2 from 3.0, 6.0, 8.3, 9.0 and 12.8 kHz too, at 13 to 21 dB.
+
+**Pictures** ([picture.js](../../tools/letters/phone/picture.js)): at most 320 x 240 and some 4000 bytes, in
+frames of up to 500 bytes. Each holds a run of 16 x 16 pixel units of a baseline JPEG and where it belongs,
+so a lost frame leaves its place blank; the tables, the same for each, are not sent. *Seen* on
+31 December 2026, with an earlier format, DQPSK 1/2 from 14.4 kHz: 4 of 8 parts arrived, at 11 to 14 dB; the
+damaged ones had 8 to 9 dB.
+
+**The loudest clean volume**: the page plays a sound with a period of 4096 samples, tones in groups with
+gaps between them. What the loudspeaker adds has the same period and falls into the gaps and below the band;
+the noise of the room averages out over 8 to 24 periods. Clean is 30 dB below the tones in the gaps and 40 dB
+below the band. *Seen*, 31 December 2026, on the Mac at system volume 0 dB, 18 to 21.5 kHz, from -24 to 0 dB: at
+most -51 dB in the gaps and -44 dB below the band at any step, and -65 and -62 dB or less from -6 dB up. So the
+Mac's volume has no clean limit there, and what holds the SNR of the modem's runs down does not repeat with
+the signal. The page's test itself has *run* only with simulated loudspeakers, in Chromium and WebKit. It took the
+place of one that heard any sound below 16 kHz as distortion, and gave -24 to -27 dB on the same Mac.
+
+The page is on the web too, in `sound/` beside the emulator ([site.sh](../../emulator/site.sh)). Only
+[serve.py](../../tools/letters/phone/serve.py) gives it a log.
+
 Not known yet:
 
-- how fast data can go, at which distance, and with other sounds in the room;
+- how fast data could go to the camera, at which distance, and with other sounds in the room;
 - whether the converter's input has a filter: without one, sound above 24 kHz appears mirrored below;
 - how loud the camera's tones are beside the Mac's, whose system volume comes on top.
 

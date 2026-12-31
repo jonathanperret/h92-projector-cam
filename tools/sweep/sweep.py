@@ -53,7 +53,9 @@ class Camera:
         if READY not in new: raise Trouble('the camera does not run the app sweep: nothing was sent to it')
     def ask(s,request,answer,seconds=2):
         """All requests are short: long ones have arrived damaged at high speed"""
-        s.link.put(usb_link.TEXT,request.encode()+b'\n'); end=time.monotonic()+seconds
+        s.link.put(usb_link.TEXT,request.encode()+b'\n'); return s.answer(answer,seconds,request)
+    def answer(s,answer,seconds=2,request='before'):
+        end=time.monotonic()+seconds
         while time.monotonic()<end:
             s.text+=s.link.get(usb_link.PRINTED,4096)
             while b'\n' in s.text:
