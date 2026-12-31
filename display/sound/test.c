@@ -15,10 +15,11 @@
 #define CHECK(x) \
     if (!(x)) return printf("%s:%d: not so: %s\n", __FILE__, __LINE__, #x), 1
 
-static _Atomic int changes;
+static _Atomic int changes, volumes;
 static OSStatus changed(
     AudioServerPlugInHostRef h, AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a) {
     if (o == kAudioObjectPlugInObject && a[0].mSelector == kAudioPlugInPropertyDeviceList) changes++;
+    if (o == 4 && a[0].mSelector == kAudioLevelControlPropertyScalarValue) volumes++;
     return 0;
 }
 static AudioServerPlugInHostInterface host = {.PropertiesChanged = changed};
@@ -38,6 +39,13 @@ static OSStatus get(AudioObjectID o, UInt32 what, UInt32 scope, UInt32 size, voi
 static UInt32 number(AudioObjectID o, UInt32 what) {
     UInt32 v = 0;
     return get(o, what, kAudioObjectPropertyScopeOutput, sizeof v, &v) ? 0xFFFFFFFF : v;
+}
+static OSStatus set_level(UInt32 what, Float32 v) {
+    AudioObjectPropertyAddress a = {what, kAudioObjectPropertyScopeGlobal, 0};
+    return (*d)->SetPropertyData(d, 4, 0, &a, 0, NULL, sizeof v, &v);
+}
+static Float32 level(UInt32 what, Float32 v) {
+    return get(4, what, kAudioObjectPropertyScopeGlobal, sizeof v, &v) ? 999 : v;
 }
 static int connected(void) {
     struct sockaddr_in there = {
@@ -120,8 +128,31 @@ int main(int n, char **arguments) {
     }
     CHECK(first == 0);
 
-    // The samples, more than the ring holds, at some pace, in order and without a gap
+    // The volume: low at first, silent at 0, and full for what follows
     int16_t got[24000];
+    UInt32 both[2];
+    UInt32 scalar = kAudioLevelControlPropertyScalarValue, db = kAudioLevelControlPropertyDecibelValue;
+    CHECK(get(2, kAudioObjectPropertyOwnedObjects, any, 8, both) == 0 && both[0] == 3 && both[1] == 4);
+    CHECK(get(2, kAudioObjectPropertyOwnedObjects, any, 4, both) == 0 && both[0] == 3);
+    CHECK(number(2, kAudioObjectPropertyControlList) == 4 && number(4, kAudioObjectPropertyClass) == 'vlme');
+    AudioObjectPropertyAddress a = {scalar, any, 0};
+    Boolean can;
+    CHECK((*d)->IsPropertySettable(d, 4, 0, &a, &can) == 0 && can);
+    CHECK(level(scalar, 0) == 0.5f && level(db, 0) == -20);
+    CHECK(level(kAudioLevelControlPropertyConvertScalarToDecibels, 0.25f) == -30);
+    CHECK(level(kAudioLevelControlPropertyConvertDecibelsToScalar, -30) == 0.25f);
+    play(20000, 2);
+    CHECK(recv(program, got, 2 * FRAMES * 2, MSG_WAITALL) == 2 * FRAMES * 2 && abs(got[959] - 2096) <= 1);
+    CHECK(set_level(scalar, 0) == 0);
+    play(20000, 2);
+    CHECK(recv(program, got, 2 * FRAMES * 2, MSG_WAITALL) == 2 * FRAMES * 2 && got[0] > 1900 && got[959] == 0);
+    CHECK(set_level(db, 0) == 0 && level(scalar, 0) == 1);
+    play(0, 2);
+    CHECK(recv(program, got, 2 * FRAMES * 2, MSG_WAITALL) == 2 * FRAMES * 2 && got[959] == 959);
+    for (int i = 0; i < 100 && volumes < 2; i++) usleep(10000);
+    CHECK(volumes == 2);
+
+    // The samples, more than the ring holds, at some pace, in order and without a gap
     for (int block = 0; block < 50; block += 10) {
         play(block * FRAMES, 10);
         CHECK(recv(program, got + block * FRAMES, 10 * FRAMES * 2, MSG_WAITALL) == 10 * FRAMES * 2);

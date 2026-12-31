@@ -76,17 +76,32 @@ after Apple's header `AudioServerPlugIn.h` alone. It makes the device "H92 proje
   `com.apple.security.cs.disable-library-validation`, and it checks that the signature is valid,
   apparently without asking whose it is (*read*, Darwin 25.6). That check passes for ours (*run*).
 - Any program on the Mac can connect to the port, and then gets what is played on the device.
-- The device has no volume of its own: the camera plays at its step 5 of 10.
+- The device has a volume, from -40 dB to 0, at -20 when macOS's sound server starts. The camera
+  plays at its step 2 of 10.
 
 [build.sh](../../display/sound/build.sh) builds it, [test.sh](../../display/sound/test.sh) tests the
 bundle without installing it, [install.sh](../../display/sound/install.sh) copies it to
 `/Library/Audio/Plug-Ins/HAL` and restarts `coreaudiod`, and
 [uninstall.sh](../../display/sound/uninstall.sh) takes it away. The last two ask for the password.
 
-**Only a real run can tell**: whether macOS loads the plug-in and lists the device; whether it
-chooses the device by itself when it comes; whether requests go through beside the pictures without
-gaps; how the sound is, and how far it is from the picture: the delay that the device reports, 40
-ms, is an estimate.
+**First run on the camera, 2026-12-31, 00:54** (*seen*): macOS loads the plug-in with its ad hoc
+signature, the device is there with the program, the pictures go on. **The sound was badly garbled.**
+
+- Requests of more than 128 bytes, which the driver receives by itself, were damaged at high speed:
+  a tone in pieces of 130 to 1920 bytes was, one in pieces of 96 and 128 nearly not; an app sent
+  over the link was refused twice for its CRC.
+- The driver took the flag of endpoint 0 for a packet, without the bit that says that one is there
+  ([control pipe](../hardware/soc/usb.md#control-pipe)). Now it looks at that bit. That this was the
+  cause is *inferred*: the emulator, with a *guess* of how early the flag is, breaks long requests
+  with the old driver and none with the new one (*run*). [usb_check.py](../../tools/usb_check.py)
+  tells on the camera, without a sound.
+- With small pieces the sound dropped about every 100 ms, and a request took up to 10 ms. The queue
+  running dry fits (*inferred*): at two thirds of the pace it does so about every 120 ms, and gets 40
+  ms of silence each time; at the right pace never (*run*, a unit test). The changes of the rate make
+  no gap.
+
+**Only a real run can tell**: whether macOS chooses the device by itself when it comes; how far the
+sound is from the picture: the delay that the device reports, 40 ms, is an estimate.
 
 ## First run on the camera, 2026-12-30: no picture
 

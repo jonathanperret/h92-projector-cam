@@ -188,6 +188,10 @@ yet; 5 the received packet is taken; 6 a packet was received; 8 on.
   flag 4 comes, bit 4 is 0 and the packet has gone. An empty packet is the same without data.
 - **To receive one**: set bit 5; clear bit 0; clear flag 3 and enable it; set bit 8. When flag 3
   comes with bit 6 set, read `rEP0_CNTR` and the data, then set bit 5.
+- **Flag 3 alone does not mean a packet**: the stock firmware (`0x5C74C`) and the BootROM (`0x2C24`)
+  look at bit 6 after it, and do nothing if it is 0 (*read*). A driver that did not look, and read at
+  once, got damaged data at high speed in requests of several packets (*seen*); that the flag comes
+  before the packet there is a *guess*.
 - **One packet for each opening**: when flag 3 or 4 comes, the stock firmware clears it and clears
   bit 8, before anything else (*read*, `0x10B2C`, `0x10BB4`). It takes the set-up packet's flag
   first, one flag for each interrupt, so data that come right after a set-up packet wait for the

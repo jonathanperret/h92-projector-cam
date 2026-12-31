@@ -75,6 +75,22 @@ fn pictures_and_away() {
     assert!(projection(c).is_none(), "the lamp is on");
 }
 
+/// The data of requests of all sizes, at the pace of the computer, come through whole
+#[test]
+fn long_requests() {
+    let c = &mut alone(&elf("display"));
+    let mut wrong = vec![];
+    for (i, n) in [1, 64, 96, 128, 129, 130, 256, 960, 1920, 4096].into_iter().enumerate() {
+        let d = noise(n, i as u32);
+        let done = c.m.control_out([0x41, 4, 0, 0, PICTURES, 0], &d);
+        let n = n.to_le_bytes();
+        if done.is_err() || c.m.control_in([0xC1, 4, 0, 0, PICTURES, 0, n[0], n[1]]).as_ref() != Ok(&d) {
+            wrong.push(d.len());
+        }
+    }
+    assert_eq!(wrong, [] as [usize; 0]);
+}
+
 /// A tone from the computer, in requests of 20 ms, comes out of the loudspeaker beside the pictures, without a gap
 #[test]
 fn sound() {

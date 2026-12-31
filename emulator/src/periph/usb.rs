@@ -7,6 +7,10 @@
 //! The pairs 8, 9 and 10, 11, which the maker's kit has, are not on this chip: their registers read 0, and they pass
 //! nothing. The pipe at +0x580, meant to receive sound, can be switched on, and nothing ever comes: as on the camera.
 //!
+//! GUESS, which fits what the camera did to long requests: at high speed the flag of a packet for endpoint 0 comes when the
+//! computer asks for room, some microseconds before the packet. The length and the data are then those of the packet before. Both programs of
+//! the maker look at bit 6 of `rEP0_CTRL` after the flag.
+//!
 //! GUESSES: what stops at the reset of bit 18 of +0x80 is everything but the transceiver, and the device is then
 //! disconnected; `rUDC_STALL_CTRL` reads 0; a set-up packet ends endpoint 0's stall and what it was sending; the
 //! program does not see the requests that the controller answers. Endpoint 7, of which only the program's side is read:
@@ -37,6 +41,8 @@ const DIRECTION_IN: u32 = 1;
 const SETUP_THERE: u32 = 6;
 const IN_VALID: u32 = 1 << 4;
 const OUT_VALID: u32 = 1 << 6;
+/// GUESS: the tries of the computer, 1 us each, between the flag and the packet
+const ROOM_FIRST: u8 = 8;
 const EP0_ON: u32 = 1 << 8;
 // The DMA registers
 const START: u32 = 1 << 31;
@@ -208,6 +214,8 @@ pub struct Usb {
     ep0_count: u32,
     ep0_tx: Vec<u8>,
     ep0_rx: VecDeque<u8>,
+    /// High speed: how often the computer has tried since it was told that there is room for its packet
+    asked: u8,
     setup: VecDeque<u32>,
     /// What the controller answers by itself: the data, then the status
     own: Option<Vec<u8>>,
@@ -289,6 +297,7 @@ impl Usb {
     pub fn take_setup(&mut self, d: [u8; 8]) {
         self.stalled &= !1;
         self.ep0 &= !(IN_VALID | OUT_VALID);
+        self.asked = 0;
         if (d[0], d[1]) == (1, 11) && d[2] > 7 {
             // Refused (seen), by the controller itself (inferred)
             self.own = None;
@@ -416,6 +425,14 @@ impl Usb {
             if self.ep0 & (DIRECTION_IN | OUT_VALID | EP0_ON) != EP0_ON {
                 return Answer::Nak;
             }
+            if self.high_speed && !d.is_empty() && self.asked < ROOM_FIRST {
+                if self.asked == 0 {
+                    self.flags[LINK] |= EP0_OUT;
+                }
+                self.asked += 1;
+                return Answer::Nak;
+            }
+            self.asked = 0;
             self.ep0_rx = d.iter().copied().collect();
             self.ep0_count = d.len() as u32;
             self.ep0 |= OUT_VALID;

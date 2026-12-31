@@ -12,10 +12,12 @@ use super::{Bus, Speed};
 use crate::screen::{Frame, Screen, PIXELS};
 use crate::{lamp, Micros};
 use alloc::boxed::Box;
+use alloc::vec::Vec;
 use gpcv2247f::regs::usb::*;
 use gpcv2247f::time::Instant;
 use gpcv2247f::usb::{
-    cancel_long, large_data, long_active, long_left, long_received, one_packet_at_a_time, receive_long, LONG_UNIT,
+    cancel_long, early_flags, large_data, long_active, long_left, long_received, one_packet_at_a_time, receive_long,
+    LONG_UNIT,
 };
 use usb_device::bus::UsbBusAllocator;
 use usb_device::class_prelude::*;
@@ -28,6 +30,9 @@ const LENGTH: usize = 2 * PIXELS;
 const TELL: u8 = 2;
 /// From the computer: samples, 48000 a second, signed, 16 bits, low byte first, one channel
 const SOUND: u8 = 3;
+/// For `tools/usb_check.py`. Keeps the data of the request; to the computer: gives them back, or with the value 1 the counts
+/// of [`early_flags`]
+const ECHO: u8 = 4;
 /// Bytes in one DMA. The camera was seen to take 65536 at once, and not a whole picture
 const PIECE: usize = LENGTH / 3;
 /// Without a new picture on the screen for so long, the lamp goes off
@@ -161,6 +166,7 @@ pub(crate) struct Inlet {
     interface: u8,
     parts: Option<(EndpointOut<'static, Bus>, Flow<&'static mut Frame>)>,
     speaker: Option<Speaker>,
+    echo: Vec<u8>,
     begins: u32,
     cancels: u32,
     /// At the last cancel
@@ -182,6 +188,7 @@ impl Inlet {
             interface: 0,
             parts: bus.map(parts),
             speaker: None,
+            echo: Vec::new(),
             begins: 0,
             cancels: 0,
             left: 0,
@@ -297,6 +304,13 @@ impl UsbClass<Bus> for Inlet {
                 .zip(self.state())
                 .for_each(|(to, w)| *to = w.to_le_bytes());
             x.accept_with(&answer)
+        } else if r.request == ECHO && r.value == 1 {
+            let [a, b] = early_flags().map(u32::to_le_bytes);
+            x.accept_with(&[a, b].concat())
+        } else if r.request == ECHO {
+            // SAFETY: what is sent is not changed before the next request
+            let d = unsafe { core::slice::from_raw_parts(self.echo.as_ptr(), self.echo.len()) };
+            x.accept_with_static(d)
         } else {
             x.reject()
         };
@@ -312,16 +326,21 @@ impl UsbClass<Bus> for Inlet {
         } else {
             LONG_UNIT * r.value as usize
         };
+        let with_data = |f: &mut dyn FnMut(&[u8])| {
+            if r.length > 0 {
+                f(x.data())
+            } else {
+                large_data(f)
+            }
+            true
+        };
         let good = match (r.request, &mut self.speaker) {
             (BEGIN, _) => self.begin(piece),
-            (SOUND, Some(s)) => {
-                if r.length > 0 {
-                    s.play(x.data());
-                } else {
-                    large_data(|d| s.play(d));
-                }
-                true
-            }
+            (SOUND, Some(s)) => with_data(&mut |d| s.play(d)),
+            (ECHO, _) => with_data(&mut |d| {
+                self.echo.clear();
+                self.echo.extend(d);
+            }),
             _ => false,
         };
         let _ = if good { x.accept() } else { x.reject() };

@@ -100,6 +100,24 @@ mod tests {
         assert!(l.came(ROOM - NEW, NEW).is_some());
         assert_eq!(l.came(ROOM - NEW + 1, NEW), None);
     }
+    /// Pieces of a millisecond, played in blocks of 10 ms: no gap at the right pace. Too slow by a third, the queue runs dry
+    /// every 120 ms or so, and the silence that fills it is heard as a drop
+    #[test]
+    fn small_pieces() {
+        for (percent, most, least) in [(100, 0, 0), (67, 90, 70)] {
+            let mut l = Level { mean: 0 };
+            let (mut waiting, mut gaps, mut played) = (0, 0, 0);
+            for i in 1..=6700 {
+                let then = l.came(waiting, PER_MS).unwrap();
+                gaps += (i > 1 && then.silence > 0) as i32;
+                waiting += then.silence + PER_MS;
+                while played < i * 10 / percent {
+                    (waiting, played) = (waiting.saturating_sub(10 * PER_MS), played + 1);
+                }
+            }
+            assert!((least..=most).contains(&gaps), "{gaps} gaps at {percent} %");
+        }
+    }
     /// Ten minutes with clocks that differ by more than those of computers do, and with samples that come up to 15 ms late
     #[test]
     fn follows_the_other_clock() {

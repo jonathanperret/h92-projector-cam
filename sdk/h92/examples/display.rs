@@ -67,6 +67,8 @@ fn say(h: &mut H92, state: h92::usb::State) {
 
 fn main(mut h: H92) {
     let mut pictures = h.usb.pictures();
+    // Low: the computer's volume comes on top
+    h.sound.set_volume(2);
     pictures.play_on(&mut h.sound);
     println!("main: USB connected");
     say(&mut h, pictures.state());

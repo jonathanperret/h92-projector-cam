@@ -1,12 +1,13 @@
 // The sound device "H92 projector" of macOS: a plug-in for its sound server, after CoreAudio/AudioServerPlugIn.h. It hears
 // only what macOS plays on this device. SoundDevice.h says how the samples get to the program `display`.
 //
-// Three objects: the plug-in, one device, and its stream of two channels in 32-bit floating point, the format in which macOS
-// mixes. The clock is that of the computer. All that runs on macOS's real-time thread is in `write_mix` and `zero_time`:
+// Four objects: the plug-in, one device, its volume, and its stream of two channels in 32-bit floating point, the format in
+// which macOS mixes. The clock is that of the computer. All that runs on macOS's real-time thread is in `write_mix` and `zero_time`:
 // no locks, no memory, no calls to the system but for the time.
 #include "SoundDevice.h"
 #include <CoreAudio/AudioServerPlugIn.h>
 #include <arpa/inet.h>
+#include <dispatch/dispatch.h>
 #include <mach/mach_time.h>
 #include <math.h>
 #include <poll.h>
@@ -15,13 +16,20 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-enum { PLUG_IN = kAudioObjectPlugInObject, DEVICE = 2, STREAM = 3 };
+enum { PLUG_IN = kAudioObjectPlugInObject, DEVICE = 2, STREAM = 3, VOLUME = 4 };
 enum { CHANNELS = 2 };
 // Sample frames between two time stamps: at least 10923 are asked for
 #define PERIOD 16384
 // Until a sample is heard, for programs that keep pictures and sound together, less the time that the picture takes. An
 // estimate: 10 ms here, 20 in the program, 50 on the camera, and 30 to 50 for the picture.
 #define LATENCY (H92_SOUND_RATE * 4 / 100)
+
+// ---- The volume: 0 to 1 on the slider, evenly spread over the decibels; 0 is silence
+
+#define QUIETEST (-40.0f)
+static _Atomic float volume = 0.5f; // low at first
+static float decibels(float v) { return QUIETEST * (1 - v); }
+static float slider(float db) { return fmaxf(0, fminf(1, 1 - db / QUIETEST)); }
 
 // ---- The samples on their way from macOS's thread to ours: one writer, one reader
 
@@ -34,9 +42,14 @@ static void put(const Float32 *from, UInt32 frames) {
     uint32_t free = ROOM - (w - atomic_load_explicit(&taken, memory_order_acquire));
     // Without room the newest are lost: the program does not take them, or is not there
     if (frames > free) frames = free;
+    // In small steps, which make no clicks: 10 ms from one end to the other
+    static float gain;
+    float set = atomic_load_explicit(&volume, memory_order_relaxed);
+    float wanted = set > 0 ? powf(10, decibels(set) / 20) : 0;
     for (UInt32 i = 0; i < frames; i++) {
         Float32 v = (from[2 * i] + from[2 * i + 1]) * 0.5f;
-        v = fmaxf(-1, fminf(1, v));
+        gain += fmaxf(-1 / 480.0f, fminf(1 / 480.0f, wanted - gain));
+        v = fmaxf(-1, fminf(1, v * gain));
         samples[(w + i) % ROOM] = (int16_t)lrintf(v * 32767);
     }
     atomic_store_explicit(&written, w + frames, memory_order_release);
@@ -123,6 +136,7 @@ static void *listen_forever(void *unused) {
 typedef union {
     UInt32 number;
     UInt32 numbers[4];
+    Float32 level;
     Float64 rate;
     CFStringRef text;
     AudioValueRange range;
@@ -179,10 +193,13 @@ static int device_property(const AudioObjectPropertyAddress *a, Value *v) {
     case kAudioDevicePropertyDeviceUID: return TEXT("H92 projector sound");
     case kAudioDevicePropertyModelUID: return TEXT("H92 projector");
     case kAudioObjectPropertyOwnedObjects:
+        v->numbers[0] = STREAM;
+        v->numbers[1] = VOLUME;
+        return output || a->mScope == kAudioObjectPropertyScopeGlobal ? 2 * sizeof(UInt32) : 0;
     case kAudioDevicePropertyStreams:
         v->number = STREAM;
         return output || a->mScope == kAudioObjectPropertyScopeGlobal ? sizeof(UInt32) : 0;
-    case kAudioObjectPropertyControlList: return 0;
+    case kAudioObjectPropertyControlList: return NUMBER(VOLUME);
     case kAudioDevicePropertyRelatedDevices: return NUMBER(DEVICE);
     case kAudioDevicePropertyTransportType: return NUMBER(kAudioDeviceTransportTypeVirtual);
     case kAudioDevicePropertyClockDomain: return NUMBER(0);
@@ -233,6 +250,24 @@ static int stream_property(const AudioObjectPropertyAddress *a, Value *v) {
     }
     return -1;
 }
+#define LEVEL(x) (v->level = (x), (int)sizeof(Float32))
+static int volume_property(const AudioObjectPropertyAddress *a, Value *v) {
+    switch (a->mSelector) {
+    case kAudioObjectPropertyBaseClass: return NUMBER(kAudioLevelControlClassID);
+    case kAudioObjectPropertyClass: return NUMBER(kAudioVolumeControlClassID);
+    case kAudioObjectPropertyOwner: return NUMBER(DEVICE);
+    case kAudioObjectPropertyOwnedObjects: return 0;
+    case kAudioControlPropertyScope: return NUMBER(kAudioObjectPropertyScopeOutput);
+    case kAudioControlPropertyElement: return NUMBER(kAudioObjectPropertyElementMain);
+    case kAudioLevelControlPropertyScalarValue: return LEVEL(atomic_load(&volume));
+    case kAudioLevelControlPropertyDecibelValue: return LEVEL(decibels(atomic_load(&volume)));
+    case kAudioLevelControlPropertyDecibelRange: v->range = (AudioValueRange){QUIETEST, 0}; return sizeof v->range;
+    // `get` puts the value to convert in
+    case kAudioLevelControlPropertyConvertScalarToDecibels:
+    case kAudioLevelControlPropertyConvertDecibelsToScalar: return sizeof(Float32);
+    }
+    return -1;
+}
 /// The value's size, or -1 if the object has no such property
 static int property(AudioObjectID o, const AudioObjectPropertyAddress *a, UInt32 size, const void *qualifier, Value *v) {
     memset(v, 0, sizeof *v);
@@ -240,11 +275,16 @@ static int property(AudioObjectID o, const AudioObjectPropertyAddress *a, UInt32
     case PLUG_IN: return plug_in_property(a, size, qualifier, v);
     case DEVICE: return device_property(a, v);
     case STREAM: return stream_property(a, v);
+    case VOLUME: return volume_property(a, v);
     }
     return -1;
 }
-#define KNOWN(o) ((o) == PLUG_IN || (o) == DEVICE || (o) == STREAM)
+#define KNOWN(o) ((o) == PLUG_IN || (o) == DEVICE || (o) == STREAM || (o) == VOLUME)
 
+static bool is_level(AudioObjectID o, const AudioObjectPropertyAddress *a) {
+    return o == VOLUME && (a->mSelector == kAudioLevelControlPropertyScalarValue ||
+                              a->mSelector == kAudioLevelControlPropertyDecibelValue);
+}
 static Boolean has(AudioServerPlugInDriverRef d, AudioObjectID o, pid_t p, const AudioObjectPropertyAddress *a) {
     Value v;
     return a && property(o, a, 0, NULL, &v) >= 0;
@@ -253,7 +293,7 @@ static OSStatus settable(
     AudioServerPlugInDriverRef d, AudioObjectID o, pid_t p, const AudioObjectPropertyAddress *a, Boolean *is) {
     if (!a || !is) return kAudioHardwareIllegalOperationError;
     if (!KNOWN(o)) return kAudioHardwareBadObjectError;
-    *is = false;
+    *is = is_level(o, a);
     return has(d, o, p, a) ? 0 : kAudioHardwareUnknownPropertyError;
 }
 static OSStatus size_of(AudioServerPlugInDriverRef d, AudioObjectID o, pid_t p, const AudioObjectPropertyAddress *a,
@@ -273,7 +313,7 @@ static OSStatus get(AudioServerPlugInDriverRef d, AudioObjectID o, pid_t p, cons
     Value v;
     int n = property(o, a, qualifier_size, qualifier, &v);
     if (n < 0) return kAudioHardwareUnknownPropertyError;
-    // Of a list as much as there is room for; each has one entry at most, or is a pair of numbers
+    // Of a list as many entries as there is room for
     if (room < (UInt32)n) {
         if (a->mSelector != kAudioPlugInPropertyDeviceList && a->mSelector != kAudioObjectPropertyOwnedObjects &&
             a->mSelector != kAudioDevicePropertyStreams && a->mSelector != kAudioDevicePropertyRelatedDevices &&
@@ -281,8 +321,11 @@ static OSStatus get(AudioServerPlugInDriverRef d, AudioObjectID o, pid_t p, cons
             a->mSelector != kAudioStreamPropertyAvailableVirtualFormats &&
             a->mSelector != kAudioStreamPropertyAvailablePhysicalFormats)
             return kAudioHardwareBadPropertySizeError;
-        n = 0;
+        n = a->mSelector == kAudioObjectPropertyOwnedObjects ? room / sizeof(UInt32) * sizeof(UInt32) : 0;
     }
+    if (o == VOLUME && a->mSelector == kAudioLevelControlPropertyConvertScalarToDecibels)
+        v.level = decibels(fmaxf(0, fminf(1, *(Float32 *)to)));
+    if (o == VOLUME && a->mSelector == kAudioLevelControlPropertyConvertDecibelsToScalar) v.level = slider(*(Float32 *)to);
     // The texts are constants, which need no count of their owners
     memcpy(to, &v, n);
     *size = n;
@@ -290,7 +333,24 @@ static OSStatus get(AudioServerPlugInDriverRef d, AudioObjectID o, pid_t p, cons
 }
 static OSStatus set(AudioServerPlugInDriverRef d, AudioObjectID o, pid_t p, const AudioObjectPropertyAddress *a,
     UInt32 qualifier_size, const void *qualifier, UInt32 size, const void *from) {
+    if (!a || !from) return kAudioHardwareIllegalOperationError;
     if (!KNOWN(o)) return kAudioHardwareBadObjectError;
+    if (is_level(o, a)) {
+        if (size != sizeof(Float32)) return kAudioHardwareBadPropertySizeError;
+        Float32 v = *(const Float32 *)from;
+        if (isnan(v)) return kAudioHardwareIllegalOperationError;
+        v = a->mSelector == kAudioLevelControlPropertyDecibelValue ? slider(v) : fmaxf(0, fminf(1, v));
+        // Not from within the call, in which the server may hold a lock
+        if (atomic_exchange(&volume, v) != v)
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
+              AudioObjectPropertyAddress changed[] = {
+                  {kAudioLevelControlPropertyScalarValue, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain},
+                  {kAudioLevelControlPropertyDecibelValue, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain},
+              };
+              host->PropertiesChanged(host, VOLUME, 2, changed);
+            });
+        return 0;
+    }
     return has(d, o, p, a) ? kAudioHardwareUnsupportedOperationError : kAudioHardwareUnknownPropertyError;
 }
 

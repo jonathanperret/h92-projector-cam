@@ -66,6 +66,8 @@ const DIRECTION_IN: u32 = 1;
 const SETUP_THERE: u32 = 3 << 1;
 const SEND: u32 = 1 << 3;
 const TAKEN: u32 = 1 << 5;
+/// A packet has been received
+const PACKET_THERE: u32 = 1 << 6;
 const EP0_ON: u32 = 1 << 8;
 // RUDCCS_UDC
 const SOFT_RESET: u32 = 1 << 18;
@@ -136,6 +138,8 @@ struct Control {
     last: bool,
     /// The data go to `LARGE_DATA`
     large: bool,
+    /// The flag of a packet has come, and the packet had not
+    early: bool,
 }
 
 #[derive(Default)]
@@ -158,6 +162,12 @@ struct State {
 
 /// When the computer last lost sight of the camera, in microseconds since the start
 static UNPLUGGED_AT: Mutex<Cell<u64>> = Mutex::new(Cell::new(0));
+
+/// Flags of endpoint 0 that came before their packet; those of them whose packet did not come soon after
+static EARLY: Mutex<Cell<[u32; 2]>> = Mutex::new(Cell::new([0; 2]));
+pub fn early_flags() -> [u32; 2] {
+    critical_section::with(|cs| EARLY.borrow(cs).get())
+}
 
 /// The data of a large request, and how many there are
 static LARGE_DATA: Mutex<RefCell<([u8; LARGE], usize)>> = Mutex::new(RefCell::new(([0; LARGE], 0)));
@@ -391,6 +401,7 @@ fn send_sound(d: &[u8]) {
 impl Control {
     fn of(setup: [u8; 8]) -> Control {
         Control {
+            early: false,
             ours: false,
             to_computer: setup[0] & 0x80 != 0,
             expected: u16::from_le_bytes([setup[6], setup[7]]) as usize,
@@ -515,7 +526,8 @@ impl State {
         // data of this request have come through it already, and must stay. That packet itself has no bytes
         REP0_CTRL.clear(EP0_ON);
         let brings_data = setup[0] & 0x80 == 0 && setup[6..] != [0, 0];
-        let there = brings_data && RDLCIF_UDLC.any(EP0_OUT) && REP0_CNTR.read() & 0x7F != 0;
+        let came = RDLCIF_UDLC.any(EP0_OUT) || self.control.early;
+        let there = brings_data && came && REP0_CTRL.any(PACKET_THERE) && REP0_CNTR.read() & 0x7F != 0;
         // What is left of the transfer before it
         RDLCIF_UDLC.write(if there { EP0_IN } else { EP0_IN | EP0_OUT });
         self.busy &= !1;
@@ -538,6 +550,34 @@ impl State {
         }
         self.setup = Some(setup);
         !self.control.large
+    }
+    /// Whether a packet has come to endpoint 0. The flag alone does not say so: the stock firmware (`0x5C74C`) and the BootROM
+    /// (`0x2C24`) both look at bit 6 of `rEP0_CTRL` after it. Without that bit the length and the data are those of the packet
+    /// before. The packet is waited for, some microseconds at most, and looked for again at each later event.
+    fn ep0_packet(&mut self) -> bool {
+        const LOOKS: usize = 100;
+        let flag = RDLCIF_UDLC.any(EP0_OUT);
+        if !RDLCIE_UDLC.any(EP0_OUT) || !flag && !self.control.early {
+            return false;
+        }
+        // First, so that a packet that comes from here on raises it again
+        RDLCIF_UDLC.write(EP0_OUT);
+        let mut there = REP0_CTRL.any(PACKET_THERE);
+        if !there && flag {
+            there = (0..LOOKS).any(|_| REP0_CTRL.any(PACKET_THERE));
+            critical_section::with(|cs| {
+                let [early, late] = EARLY.borrow(cs).get();
+                EARLY
+                    .borrow(cs)
+                    .set([early.wrapping_add(1), late.wrapping_add(!there as u32)]);
+            });
+        }
+        self.control.early = !there;
+        if there {
+            RDLCIE_UDLC.clear(EP0_OUT);
+            RDLCIF_UDLC.write(EP0_OUT);
+        }
+        there
     }
     /// A packet of a large request. Whether it was the last one.
     fn take_large(&mut self) -> bool {
@@ -607,7 +647,7 @@ impl State {
         // Not with a set-up packet: `usb_device` then looks at nothing else of endpoint 0, and the data of the same request,
         // which may be there already, would be lost. The flag stays up for the next call. The stock firmware takes one event
         // at a time too (`0x5C67C`)
-        if ep_setup == 0 && event(EP0_OUT) {
+        if ep_setup == 0 && self.ep0_packet() {
             REP0_CTRL.clear(EP0_ON);
             if self.control.large {
                 ep_setup |= self.take_large() as u16;
