@@ -1,6 +1,10 @@
 // The page itself. Runs again, in the same page, each time this file or decoder.js changes (shell.html)
 const SLOTS=[.12,.09,.06,.04,.03],LOWEST=18187.5,AHEAD=.15,S=K.save
 const set={text:'',volume:-50,lowest:LOWEST,pace:2}; for(const k in set) S[k]??=set[k]
+const LINES=['THE CAT IS ON THE KEYBOARD','DOLPHINS DO THIS ALL DAY','CAN YOU HEAR ME NOW?','THIS LINE TRAVELS BY AIR','BATS WOULD LOVE THIS','TEA IS READY, COME DOWN',
+  'NO CABLE, NO WI-FI, NO PROBLEM','THE MOON IS 384400 KM AWAY','ONE SMALL BEEP FOR A PHONE','WHO ATE THE LAST COOKIE?','MEET ME AT 7:30 BY THE CLOCK','IT WORKS ON MY MACHINE',
+  'KEEP CALM AND WHISTLE','2 + 2 = 4, MOST DAYS','THE DOG HEARD THAT ONE','PACK MY BOX WITH FIVE JUGS','LE CHAT DORT SUR LE CLAVIER','UN ANGE PASSE, SANS BRUIT','QUI A MANGE LE FROMAGE ?',
+  'IL PLEUT SUR LA VILLE','RENDEZ-VOUS A 8 H AU CAFE','LES CHAUVES-SOURIS ADORENT','ENCORE UN PETIT MESSAGE','LE TRAIN DE 9:42 EST PARTI']
 K.heard??=[]; K.queue??=[]; K.playing??=[]; K.until??=0
 document.getElementById('app').innerHTML=`<style>
 :root{color-scheme:light dark;--text:light-dark(#1b1b1f,#ececf1);--quiet:light-dark(#62626c,#a0a0ac);--line:light-dark(#d5d5dc,#3c3c46);--accent:light-dark(#1f66d6,#6da3ff);--on:light-dark(#fff,#10131a);--warn:light-dark(#9a4a00,#ffb163);--back:light-dark(#fff,#17171b)}
@@ -23,6 +27,7 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:.3rem 0} p{color:
 <h2>Send</h2>
 <form id="form"><input type="text" id="text" aria-label="Text to send" placeholder="Text to send" autocomplete="off" autocapitalize="characters" enterkeyhint="send">
 <button class="main">Send</button><button type="button" id="stop">Stop</button></form>
+<button id="random" style="margin-top:.5rem;width:100%">Send a random line</button>
 <div id="sent" class="letters"></div>
 <label for="volume">Volume <output id="volumeIs"></output></label><input type="range" id="volume" min="-80" max="-10">
 <label for="lowest">Frequency <output id="lowestIs"></output></label><input type="range" id="lowest" min="3187.5" max="18187.5" step="750">
@@ -81,8 +86,10 @@ function step(){
 const readable=t=>[...t.replaceAll('’',"'").normalize('NFKD').replace(/\p{M}/gu,'').toUpperCase()].map(c=>LETTERS.includes(c)?c:'?').join('')
 $('mic').onclick=async()=>{try{if(K.mic&&K.ac.state!=='running') await K.ac.resume(); else if(K.mic&&K.mic.getAudioTracks()[0].readyState==='live') deaf(); else{deaf(); await listen()}}catch(e){deaf(); tell({error:String(e)}); $('state').textContent=String(e); return} state()}
 $('clear').onclick=()=>{K.heard=[]; got()}
-$('form').onsubmit=async e=>{e.preventDefault(); const t=$('text').value; if(!t) return; S.text=$('text').value=''; try{await audio()}catch(x){tell({error:String(x)})}
+async function send(t){try{await audio()}catch(x){tell({error:String(x)})}
   K.queue.push(...readable(t)+'\n'); tell({sent:t.length+1,volume:+S.volume,lowest:+S.lowest,slot:SLOTS[S.pace]}); step()}
+$('form').onsubmit=e=>{e.preventDefault(); const t=$('text').value; if(!t) return; S.text=$('text').value=''; send(t)}
+$('random').onclick=()=>{let t; do t=LINES[Math.floor(Math.random()*LINES.length)]; while(t===K.line); send(K.line=t)}
 $('stop').onclick=()=>{K.queue.length=0; const old=K.playing,g=K.gain.gain; K.playing=[]; g.setTargetAtTime(0,K.ac.currentTime,.01); setTimeout(()=>{old.forEach(p=>p.s.stop()); K.until=0; g.cancelScheduledValues(0); g.value=level()},80); sent()}
 $('text').oninput=()=>S.text=$('text').value
 for(const k of ['volume','lowest','pace']) $(k).oninput=()=>{S[k]=+$(k).value; show(); if(k==='volume') K.gain?.gain.setTargetAtTime(level(),K.ac.currentTime,.01)}
