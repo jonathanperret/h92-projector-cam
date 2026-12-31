@@ -527,10 +527,10 @@ described so.
 | The refreshes keep one rate each, 47.9 and 45.1 Hz, where the camera's move by several Hz (*seen*); `IOC12` and `IOC13` pulse even if the panels are not set up | Programs that count on a rate, or have no set-up |
 | An external line's flag comes also while the line is switched off; line 0 follows its edge bit as line 1 does | Little |
 | A pin that nothing drives counts as 1 for the panel, and reads 0 | Little |
-| The JPEG codec and the scalers handle one pixel per clock cycle; the codec's stop is immediate | Little; the stock firmware gives up a photo after 60 s |
+| The JPEG codec handles one pixel per clock cycle; a scaler's time depends on its output alone; the codec's stop is immediate | Little; the stock firmware gives up a photo after 60 s |
 | The codec enlarges a picture to be compressed by taking the nearest pixel | Sharpness of 1080P videos |
 | The codec ends the data it compresses with the end marker; colours use the full range, as in JPEG files | Photos taken, colours |
-| The scalers interpolate linearly | Sharpness of scaled pictures |
+| The scalers interpolate linearly when they make a picture smaller too | Sharpness of scaled pictures |
 | Packed 4:2:0: Cb comes before Cr | Little: the blocks modelled here agree with each other |
 | A scaler's buffer filled in part at the end of a picture counts as full | Last strip of photos and videos |
 | 30 pictures a second from the sensor, their lines over 9/10 of that time | Pace of the preview and of videos |

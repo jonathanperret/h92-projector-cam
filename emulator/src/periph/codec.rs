@@ -15,9 +15,9 @@
 //!    firmware always sets bit 30 with it
 //! +0x2390 to +0x239C R_JPG_CLIP_START_X, _START_Y, _WIDTH, _HEIGHT: part of the picture to put out
 //! +0x23C0 R_JPG_CTRL: bit 0 compress, bit 1 decompress, bit 3 only a part of the picture, bits 9-4 sampling, bit 7
-//!    pixels in GP420, format 6 of the scalers (see pixels.rs), bits 13 and 26 decoded pixels as YUYV, bit 14 pixels to
-//!    compress as YUYV. The start bits stay set when the work is over: the driver takes the interrupt flags only while
-//!    one of them is set
+//!    pixels in GP420, format 6 of the scalers (see pixels.rs), bits 13 and 26 decoded pixels as Cr Y0 Cb Y1, bit 14
+//!    pixels to compress in the same order (GUESS). The start bits stay set when the work is over: the driver takes the
+//!    interrupt flags only while one of them is set
 //! +0x23C4 R_JPG_VLC_TOTAL_LEN: longest compressed data, +0x23CC R_JPG_VLC_ADDR: their address
 //! +0x23D0 bit 18: the pixels to compress are enlarged 1.5 times each way, to the size above; bits 15-0 their width
 //!    before (read, 0x55D18 to 0x55DA4). Videos of 1080P are made so, from 960x720
@@ -40,7 +40,7 @@ const COMPRESS: u32 = 1 << 0;
 const DECOMPRESS: u32 = 1 << 1;
 const CLIP: u32 = 1 << 3;
 const PACKED_420: u32 = 1 << 7;
-const YUYV_OUT: u32 = 1 << 13 | 1 << 26;
+const PAIRS_OUT: u32 = 1 << 13 | 1 << 26;
 const IN_PARTS: u32 = 1 << 31;
 const PART_LENGTH: u32 = 0xff_ffff;
 
@@ -318,9 +318,10 @@ impl Codec {
                 continue;
             }
             let at = d.out % ring;
-            if ctrl & YUYV_OUT != 0 {
+            if ctrl & PAIRS_OUT != 0 {
+                // Cr Y0 Cb Y1, as the scalers take it with the stock firmware's setting (seen there)
                 let line: Vec<u8> = (x0..x0 + w)
-                    .flat_map(|x| [sample(0, x, y), sample(1 + (x & 1), x & !1, y)])
+                    .flat_map(|x| [sample(2 - (x & 1), x & !1, y), sample(0, x, y)])
                     .collect();
                 bus.master_write(self.reg(0x2380) + (at * 2 * w) as u32, &line);
             } else {
@@ -369,7 +370,7 @@ impl Codec {
         let format = if self.reg(0x23c0) & PACKED_420 != 0 {
             Format::Yuv420
         } else {
-            Format::Yuyv
+            Format::VYUY
         };
         let (mut from_w, mut from_h) = (w, h);
         if self.reg(0x23d0) & ENLARGE != 0 {
@@ -492,7 +493,7 @@ mod tests {
         c.write(0x2380, RING);
         c.write(0x23d4, 9);
         c.write(0x238c, 0xc000_0000 | 64);
-        c.write(0x23c0, YUYV_OUT | 0x10 | DECOMPRESS);
+        c.write(0x23c0, PAIRS_OUT | 0x10 | DECOMPRESS);
         let (mut used, mut got) = (0, Vec::new());
         let half = 16 * 2 * W;
         loop {

@@ -8,10 +8,10 @@ use crate::{cache, mem, peripherals, TimedOut};
 /// How the pixels lie in memory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
-    /// 16 bits a pixel
+    /// 16 bits a pixel. The scalers write it, and cannot read it
     Rgb565,
-    /// Bytes Y0, Cb, Y1, Cr for two pixels
-    Yuyv,
+    /// Bytes Cr, Y0, Cb, Y1 for two pixels
+    Vyuy,
     /// Three lines of bytes for two of pixels: the luminance of the first, the chrominance of both, the luminance of the
     /// second. Width and height are even
     Gp420,
@@ -25,19 +25,19 @@ impl Format {
             _ => width * height,
         }
     }
-    /// Bits of `R_SCALER_CTRL`. Only `Yuyv` and `Gp420` are used by the stock firmware; `Rgb565` is inferred.
+    /// Bits of `R_SCALER_CTRL`.
     const fn input(self) -> u32 {
         match self {
-            Format::Rgb565 => 0,
-            Format::Yuyv => 4 << 4,
+            Format::Rgb565 => panic!("the scalers read no RGB565"),
+            Format::Vyuy => 4 << 4,
             Format::Gp420 => 6 << 16 | 4 << 4,
         }
     }
-    /// The same; the stock firmware uses `Rgb565` and `Gp420`, and `Yuyv` is inferred.
+    /// The same; the stock firmware uses `Rgb565` and `Gp420`, and `Vyuy` is inferred.
     const fn output(self) -> u32 {
         match self {
             Format::Rgb565 => 4 << 8,
-            Format::Yuyv => 0,
+            Format::Vyuy => 0,
             Format::Gp420 => 6 << 8,
         }
     }
@@ -145,7 +145,7 @@ impl Scaler {
     /// be the same.
     ///
     /// # Panics
-    /// If a slice is not [`Format::len`] long, does not start at a multiple of [`ALIGN`] bytes, or a side is more than
+    /// If `from` is RGB565, a slice is not [`Format::len`] long, does not start at a multiple of [`ALIGN`] bytes, or a side is more than
     /// [`MAX`].
     pub fn scale(
         &mut self,
@@ -349,6 +349,6 @@ mod tests {
     #[test]
     fn lengths() {
         assert_eq!(Format::Gp420.len(320, 240) * 2, 115_200);
-        assert_eq!(Format::Yuyv.len(320, 240) * 2, 153_600);
+        assert_eq!(Format::Vyuy.len(320, 240) * 2, 153_600);
     }
 }
