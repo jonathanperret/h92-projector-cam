@@ -32,9 +32,9 @@ static bool fill(int16_t *to, size_t n, void *data) {
     uint32_t at = taken;
     const uint32_t have = written - at;
     now += ((int32_t)speed - (int32_t)now) / 4;
-    /* Rather slower than a gap */
-    uint32_t step = now;
-    if (have > 2 && step * n > (have - 2) * ONE) step = (have - 2) * ONE / n;
+    /* Rather slower than a gap: never past the last sample, since `have` would then be a huge number */
+    const uint32_t most = have > 2 ? (have - 2) * ONE / n : 0;
+    const uint32_t step = now < most ? now : most;
     if (dry && have >= AGAIN) dry = false;
     if (step < SLOWEST) dry = true;
     if (silent || dry) {
