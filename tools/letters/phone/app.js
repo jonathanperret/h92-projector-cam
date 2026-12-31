@@ -140,7 +140,7 @@ async function send(t){try{await audio()}catch(x){tell({error:String(x)})}
   const mode=modeOf(S.pace)
   if(mode!==undefined){const parts=pieces(t); K.queue.push(...parts.map(frame=>({frame,mode,lowest:+S.lowest}))); tell({sent:utf8(t).length,frames:parts.length,mode:Ofdm.MODES[mode].name,volume:+S.volume,lowest:+S.lowest}); return step()}
   K.queue.push(...readable(t)+'\n'); tell({sent:t.length+1,volume:+S.volume,lowest:+S.lowest,slot:SLOTS[S.pace],stream:+S.pace>=FIRST_STREAM}); step()}
-$('form').onsubmit=e=>{e.preventDefault(); const t=$('text').value; if(!t) return; S.text=$('text').value=''; send(t)}
+$('form').onsubmit=e=>{e.preventDefault(); const t=$('text').value; if(!t) return; send(t)}
 $('random').onclick=()=>{let t; do t=LINES[Math.floor(Math.random()*LINES.length)]; while(t===K.line); send(K.line=t)}
 $('long').onclick=()=>send(LONG)
 $('stop').onclick=()=>{K.queue.length=0; K.stream=null; const old=K.playing,g=K.gain.gain; K.playing=[]; g.setTargetAtTime(0,K.ac.currentTime,.01); setTimeout(()=>{old.forEach(p=>p.s.stop()); K.until=0; g.cancelScheduledValues(0); g.value=level()},80); sent()}
