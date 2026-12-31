@@ -29,6 +29,7 @@ For the [open questions](../hardware/open-questions.md) about the hardware:
 
 | Question about | Program |
 |---|---|
+| Microphone at 48000 samples a second | The example [sweep](../../sdk/h92/examples/sweep/main.rs) with [sweep.py](../../tools/sweep/sweep.py) `--noise`: the range, the mean and the samples lost |
 | Microphone, free timers, I2C, the power unit's clock | The app `check` of the [H92 SDK](../../sdk/README.md); the example `clock` can set the clock |
 | Codec, scalers, pictures a second, 1280 x 720, white balance | [check_pictures](../../sdk/h92/examples/check_pictures.rs); for 1280 x 720 also the key Right in [viewfinder](../../sdk/h92/examples/viewfinder.rs) |
 | Sensor, codec, microphone and card at once | [Our firmware](../../sdk/firmware/README.md): a minute on the card. It prints the length and the sound samples lost; `ffprobe` tells the rate. Then its album plays the file |
@@ -39,6 +40,35 @@ For the [open questions](../hardware/open-questions.md) about the hardware:
 | USB at high speed without the stock firmware's clocks | The example `card_reader` |
 | Control requests, `CODEC1` while a picture is sent | The example `remote`, with [remote.py](../../tools/remote.py) |
 | Keys and battery | The example `hello`: the check mark alone must never show as Left and Right |
+
+## Data by sound that nobody hears: a test that is prepared
+
+**Not run on the camera yet** (2026-12-31). The question: could a computer and the camera exchange
+data by sound of 15 to 22 kHz, at which frequencies, and how far above the noise? The same run shows
+whether our own code records from the microphone, which stays an
+[open question](../hardware/open-questions.md) until then.
+
+- The app [sweep](../../sdk/h92/examples/sweep/main.rs), started in RAM, plays one short tone when
+  asked, and records at 47872 samples a second, the closest to 48000 that the clock gives. The
+  computer reads the samples from its memory over the link. Its amplitude is never above 1036 of
+  32767 (-30 dB), at volume step 2 of 10.
+- [sweep.py](../../tools/sweep/sweep.py) on a Mac first looks whether that app runs, and sends
+  nothing if not. Then it takes the noise of both microphones, and plays 15 tones from each side,
+  from 22 kHz down, 0.6 s each with fades of 30 ms. It gives a table, a chart, and PASS for a way in
+  which some tone is 10 dB above the noise in the same 40 Hz. `--noise` plays nothing; `--level -50`
+  is the level to begin with; `--dry-run` only says what it would do.
+
+*Run* in the emulator: the tones, the way of the samples to the computer, silence without the cable,
+the end when the computer asks. The analysis is tested with made-up samples
+([test_sweep.py](../../tools/sweep/test_sweep.py)). Not tried anywhere: real sound on the Mac, and
+the end after 60 s without a request.
+
+What only the camera can tell:
+
+- whether its loudspeaker, amplifier and microphone work at such frequencies at all;
+- whether the converter's input has a filter: without one, sound above 24 kHz appears mirrored below;
+- how loud the camera's -50 dB is beside the Mac's, whose system volume comes on top;
+- whether the delays fit: each recording of 0.3 s must lie within its tone.
 
 ## What our drivers do about what is not known
 
