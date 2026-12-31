@@ -10,11 +10,13 @@ const LOWEST=18187.5,STEP=750,PLACES=Array.from({length:21},(_,i)=>{const down=i
 /** The place of a lowest tone, to the nearest */
 const placeOf=lowest=>PLACES[Math.max(0,Math.min(PLACES.length-1,Math.round((LOWEST-lowest)/STEP)))]
 const band=lowest=>{const {hz}=placeOf(lowest); return [hz[0]-.5/USEFUL,hz[CARRIERS-1]+.5/USEFUL]}
-const MODES=[{name:'DBPSK 1/2',bits:1,keep:[1,1]},{name:'DQPSK 1/2',bits:2,keep:[1,1]},{name:'DQPSK 3/4',bits:2,keep:[1,1,0,1,1,0]}],MOST=2047
+const MODES=[{name:'DBPSK 1/2',bits:1,keep:[1,1]},{name:'DQPSK 1/2',bits:2,keep:[1,1]},{name:'DQPSK 3/4',bits:2,keep:[1,1,0,1,1,0]},{name:'D8PSK 3/4',bits:3,keep:[1,1,0,1,1,0]}],MOST=2047,FOLLOW=3
+// The turn of a carrier, in eighths, for the bits that it carries: neighbours differ in one bit
+const TURNS=[,[0,4],[0,2,6,4],[0,1,3,2,7,6,4,5]],COS=Float64Array.from({length:8},(_,i)=>[1,Math.SQRT1_2,0,-Math.SQRT1_2,-1,-Math.SQRT1_2,0,Math.SQRT1_2][i]),SIN=COS.map((_,i)=>COS[i+6&7])
 // Repeatable random numbers: xorshift
 function random(seed){let s=seed; return ()=>{s^=s<<13; s^=s>>>17; s^=s<<5; return s>>>0}}
 const permutation=(n,seed)=>{const r=random(seed),p=Uint32Array.from({length:n},(_,i)=>i); for(let i=n-1;i>0;i--){const j=r()%(i+1),t=p[i]; p[i]=p[j]; p[j]=t} return p}
-const REFERENCE=(()=>{const r=random(12345); return Uint8Array.from({length:CARRIERS},()=>r()>>>7&3)})()     // quarter turns
+const REFERENCE=(()=>{const r=random(12345); return Uint8Array.from({length:CARRIERS},()=>2*(r()>>>7&3))})()     // eighths of a turn, as all that follow
 const CRC32=Uint32Array.from({length:256},(_,n)=>{for(let i=0;i<8;i++) n=n&1?n>>>1^0xEDB88320:n>>>1; return n>>>0})
 const crc32=b=>{let c=~0; for(const x of b) c=c>>>8^CRC32[(c^x)&255]; return ~c>>>0}
 const crc10=(v,bits)=>{let c=v<<10; for(let i=bits+9;i>=10;i--) if(c>>>i&1) c^=0x633<<i-10; return c&1023}
@@ -34,23 +36,23 @@ function plan(length,mode){const {bits,keep}=MODES[mode],n=8*length+32,per=keep.
   const symbols=Math.ceil(coded/(bits*CARRIERS)); return {bits,keep,n,coded,symbols,room:symbols*bits*CARRIERS}}
 const duration=(length,mode)=>CHIRP+(2+plan(length,mode).symbols)*SYMBOL
 const toBits=b=>{const r=[]; for(const x of b) for(let i=7;i>=0;i--) r.push(x>>i&1); return r}
-/** Quarter turns for each symbol after the reference */
+/** The turns for each symbol after the reference */
 function symbols(bytes,mode){
-  const v=mode<<11|bytes.length,word=v<<10|crc10(v,14),head=code(Array.from({length:24},(_,i)=>word>>23-i&1),HEADER.keep),first=new Uint8Array(CARRIERS); HEADER.order.forEach((p,i)=>first[p]=2*head[i%head.length])
+  const v=mode<<11|bytes.length,word=v<<10|crc10(v,14),head=code(Array.from({length:24},(_,i)=>word>>23-i&1),HEADER.keep),first=new Uint8Array(CARRIERS); HEADER.order.forEach((p,i)=>first[p]=4*head[i%head.length])
   const {bits,keep,symbols,room}=plan(bytes.length,mode),c=crc32(bytes),white=random(777),b=code(toBits([...bytes,c>>>24,c>>>16&255,c>>>8&255,c&255]).map(x=>x^(white()>>>9&1)),keep)
   while(b.length<room) b.push(white()>>>9&1)
   const air=new Uint8Array(room); permutation(room,4242).forEach((p,i)=>air[p]=b[i]); const out=[first]
-  for(let s=0;s<symbols;s++) out.push(Uint8Array.from({length:CARRIERS},(_,k)=>{const i=(s*CARRIERS+k)*bits; return bits===1?2*air[i]:[0,1,3,2][air[i]<<1|air[i+1]]}))
+  for(let s=0;s<symbols;s++) out.push(Uint8Array.from({length:CARRIERS},(_,k)=>{const i=(s*CARRIERS+k)*bits; let v=0; for(let j=0;j<bits;j++) v=v<<1|air[i+j]; return TURNS[bits][v]}))
   return out}
 /** peaks: what the envelope's peaks are clipped to, in dB above its RMS, before the signal is limited to its carriers again */
 function encode(bytes,rate,{mode=1,peaks=5,lowest=LOWEST}={}){
   if(!(bytes.length<=MOST)||!MODES[mode]) throw new Error('too long, or no such mode')
-  const {hz:HZ,down}=placeOf(lowest),turns=symbols(bytes,mode),now=Uint8Array.from(REFERENCE),all=[Uint8Array.from(now)]; for(const t of turns){t.forEach((q,k)=>now[k]=now[k]+q&3); all.push(Uint8Array.from(now))}
+  const {hz:HZ,down}=placeOf(lowest),turns=symbols(bytes,mode),now=Uint8Array.from(REFERENCE),all=[Uint8Array.from(now)]; for(const t of turns){t.forEach((q,k)=>now[k]=now[k]+q&7); all.push(Uint8Array.from(now))}
   const M=4*Math.ceil(CARRIERS/2)*2,mid=CARRIERS>>1,cos=Float64Array.from({length:M},(_,i)=>Math.cos(2*Math.PI*i/M)),sin=Float64Array.from({length:M},(_,i)=>Math.sin(2*Math.PI*i/M)),level=Math.sqrt(CARRIERS)*10**(peaks/20)
   const ramp=Math.round(RAMP*rate),length=Math.ceil(duration(bytes.length,mode)*rate)+ramp,out=new Float32Array(length); let highest=0
   const step=HZ.map(f=>2*Math.PI*f/rate)
   all.forEach((q,s)=>{
-    const re=Float64Array.from(q,v=>[1,0,-1,0][v]),im=Float64Array.from(q,v=>[0,1,0,-1][v])
+    const re=Float64Array.from(q,v=>COS[v]),im=Float64Array.from(q,v=>SIN[v])
     for(let round=0;round<4;round++){const er=new Float64Array(CARRIERS),ei=new Float64Array(CARRIERS); let most=0
       for(let i=0;i<M;i++){let x=0,y=0; for(let k=0;k<CARRIERS;k++){const p=((k-mid)*i%M+M)%M; x+=re[k]*cos[p]-im[k]*sin[p]; y+=re[k]*sin[p]+im[k]*cos[p]}
         const a=Math.hypot(x,y); most=Math.max(most,a); if(a>level){const over=(a-level)/a/M; for(let k=0;k<CARRIERS;k++){const p=((k-mid)*i%M+M)%M; er[k]+=over*(x*cos[p]+y*sin[p]); ei[k]+=over*(y*cos[p]-x*sin[p])}}}
@@ -137,23 +139,34 @@ class Receiver{
     return [yr,yi]}
   /** 1 if the first symbol is the reference: without its phases, neighbouring carriers differ little. 0.1 or so for any other sound */
   likeness(w){const [x,y]=this.carriers(w,0,0); let re=0,im=0,u=0,v=0
-    for(let k=0;k<CARRIERS;k++){const q=REFERENCE[k],c=[1,0,-1,0][q],d=[0,1,0,-1][q],r=Math.hypot(x[k],y[k])+1e-30,a=(x[k]*c+y[k]*d)/r,b=(y[k]*c-x[k]*d)/r; if(k){re+=a*u+b*v; im+=b*u-a*v} u=a; v=b}
+    for(let k=0;k<CARRIERS;k++){const q=REFERENCE[k],c=COS[q],d=SIN[q],r=Math.hypot(x[k],y[k])+1e-30,a=(x[k]*c+y[k]*d)/r,b=(y[k]*c-x[k]*d)/r; if(k){re+=a*u+b*v; im+=b*u-a*v} u=a; v=b}
     return Math.hypot(re,im)/(CARRIERS-1)}
-  /** Clock offset from the phases between symbols, of which the data are removed by a power: 2 for DBPSK, 4 for DQPSK */
+  /** Clock offset from the phases between symbols, of which the data are removed by a power: 2 for DBPSK, 4 for DQPSK, 8 for D8PSK */
   offset(hz,pairs,power,most){let best=0,top=-1; const list=[]
     for(const [a,b] of pairs) for(let k=0;k<CARRIERS;k++){let x=b[0][k]*a[0][k]+b[1][k]*a[1][k],y=b[1][k]*a[0][k]-b[0][k]*a[1][k]; const r=Math.hypot(x,y)+1e-30,p=Math.atan2(y,x)*power; list.push([Math.sqrt(r)*Math.cos(p),Math.sqrt(r)*Math.sin(p),2*Math.PI*hz[k]*SYMBOL*power])}
     const score=e=>{let x=0; for(const [a,b,w] of list) x+=a*Math.cos(w*e)+b*Math.sin(w*e); return x}
     for(let i=-40;i<=40;i++){const v=score(i/40*most); if(v>top){top=v; best=i/40*most}} let d=most/40; for(let i=0;i<12;i++){d/=2; for(const e of [best-d,best+d]){const v=score(e); if(v>top){top=v; best=e}}} return -best}
-  /** Soft bits, positive for 0, of the differences between symbols; noise of each carrier from the distance to the decisions */
-  soften(all,bits){const pairs=all.length-1,z=[],noise=new Float64Array(CARRIERS),power=new Float64Array(CARRIERS); let total=0,signal=0
-    for(let s=1;s<=pairs;s++){const [a,b]=[all[s-1],all[s]],u=new Float64Array(CARRIERS),v=new Float64Array(CARRIERS); z.push([u,v])
-      for(let k=0;k<CARRIERS;k++){const x=b[0][k],y=b[1][k]; u[k]=x*a[0][k]+y*a[1][k]; v[k]=y*a[0][k]-x*a[1][k]
-        const q=bits===1?(u[k]>0?0:2):Math.abs(u[k])>Math.abs(v[k])?(u[k]>0?0:2):v[k]>0?1:3,C=[1,0,-1,0][q],S=[0,1,0,-1][q],ex=x-(a[0][k]*C-a[1][k]*S),ey=y-(a[0][k]*S+a[1][k]*C)
+  /** What is left of the offset at each symbol, from the few around it: a device that is moved, by 1 cm/s for 29 ppm, does not keep one. Followed from the first symbols on, as it is only known up to a turn of the data */
+  follow(hz,pairs,power,wide){
+    const sums=pairs.map(([a,b])=>{const x=new Float64Array(CARRIERS),y=new Float64Array(CARRIERS); for(let k=0;k<CARRIERS;k++){const u=b[0][k]*a[0][k]+b[1][k]*a[1][k],v=b[1][k]*a[0][k]-b[0][k]*a[1][k],r=Math.sqrt(Math.hypot(u,v)),p=Math.atan2(v,u)*power; x[k]=r*Math.cos(p); y[k]=r*Math.sin(p)} return [x,y]})
+    const out=new Float64Array(pairs.length); let e=0
+    for(let s=0;s<pairs.length;s++){const x=new Float64Array(CARRIERS),y=new Float64Array(CARRIERS); for(let i=Math.max(0,s-FOLLOW);i<=Math.min(pairs.length-1,s+FOLLOW);i++) for(let k=0;k<CARRIERS;k++){x[k]+=sums[i][0][k]; y[k]+=sums[i][1][k]}
+      // Newton's method for the phase that fits best, from where the last symbol was
+      for(let round=0;round<3;round++){let g=0,h=1e-30; for(let k=0;k<CARRIERS;k++){const w=2*Math.PI*hz[k]*SYMBOL*power,p=w*e,c=Math.cos(p),d=Math.sin(p); g+=w*(y[k]*c-x[k]*d); h+=w*w*(x[k]*c+y[k]*d)} e+=h>1?Math.max(-1e-5*wide,Math.min(1e-5*wide,g/h)):0}
+      out[s]=e}
+    return out}
+  /** Soft bits, positive for 0, of the differences between symbols, turned back by each one's `offs`; noise of each carrier from the distance to the decisions */
+  soften(all,bits,hz,offs){const pairs=all.length-1,z=[],noise=new Float64Array(CARRIERS),power=new Float64Array(CARRIERS),turns=TURNS[bits]; let total=0,signal=0
+    for(let s=1;s<=pairs;s++){const [a,b]=[all[s-1],all[s]],u=new Float64Array(CARRIERS),v=new Float64Array(CARRIERS),off=offs?offs[s-1]:0; z.push([u,v])
+      for(let k=0;k<CARRIERS;k++){const p=off&&2*Math.PI*hz[k]*SYMBOL*off,c=Math.cos(p),d=Math.sin(p),x=b[0][k]*c+b[1][k]*d,y=b[1][k]*c-b[0][k]*d; u[k]=x*a[0][k]+y*a[1][k]; v[k]=y*a[0][k]-x*a[1][k]
+        let q=0,most=-Infinity; for(const t of turns){const m=u[k]*COS[t]+v[k]*SIN[t]; if(m>most){most=m; q=t}}
+        const C=COS[q],S=SIN[q],ex=x-(a[0][k]*C-a[1][k]*S),ey=y-(a[0][k]*S+a[1][k]*C)
         noise[k]+=(ex*ex+ey*ey)/2; power[k]+=(x*x+y*y+a[0][k]**2+a[1][k]**2)/2}}
     for(let k=0;k<CARRIERS;k++) total+=noise[k]/pairs/CARRIERS
-    const soft=new Float64Array(pairs*bits*CARRIERS)
+    const soft=new Float64Array(pairs*bits*CARRIERS),near=new Float64Array(6)
     for(let k=0;k<CARRIERS;k++){const n=(noise[k]+4*total)/(pairs+4)+1e-30,h=Math.max(.05*n,power[k]/pairs-n),g=1/(n+n*n/2/h); signal+=Math.max(0,power[k]/pairs-noise[k]/pairs)
-      for(let s=0;s<pairs;s++){const i=(s*CARRIERS+k)*bits,u=z[s][0][k]*g,v=z[s][1][k]*g; if(bits===1) soft[i]=2*u; else{soft[i]=u+v; soft[i+1]=u-v}}}
+      for(let s=0;s<pairs;s++){near.fill(-Infinity); turns.forEach((t,v)=>{const m=z[s][0][k]*COS[t]+z[s][1][k]*SIN[t]; for(let j=0;j<bits;j++){const i=2*j+(v>>bits-1-j&1); if(m>near[i]) near[i]=m}})
+        for(let j=0;j<bits;j++) soft[(s*CARRIERS+k)*bits+j]=g*(near[2*j]-near[2*j+1])}}
     return {soft,snr:10*Math.log10(signal/CARRIERS/(total+1e-30)+1e-3)}}
   attempt(w,out){
     const {hz,mid,lowest}=w.place,wide=F0/mid        // the phases tell a clock's offset less exactly at a lower place
@@ -165,14 +178,14 @@ class Receiver{
       if((word&1023)!==crc10(v,14)||!MODES[mode]){this.drop(w); if(like>.35) out.push({bytes:new Uint8Array(0),mode:null,name:null,right:false,lowest,snr,corrected:0,coded:0,ppm:off*1e6,end:w.need/BASE}); return}
       Object.assign(w,{length,mode,off,plan:plan(length,mode)}); w.need=w.at+Math.ceil((CHIRP+(2+w.plan.symbols)*SYMBOL)*(1+3e-4)*BASE)+8; return}
     const {bits,keep,n,coded,symbols}=w.plan; let {off}=w,all
-    // Longer frames tell the clock better: the first symbols, then all
-    for(const part of [Math.min(symbols,12),symbols]){all=Array.from({length:part+2},(_,s)=>this.carriers(w,s,off)); off+=this.offset(hz,all.slice(1).map((b,i)=>[all[i],b]).slice(bits===1?0:1),2*bits,Math.min(3e-4,5e-5*wide))}
-    all=Array.from({length:symbols+1},(_,s)=>this.carriers(w,s+1,off)); const {soft,snr}=this.soften(all,bits),order=permutation(soft.length,4242),line=Float64Array.from({length:coded},(_,i)=>soft[order[i]])
+    // The first symbols tell the clock better than the header alone; from there it is followed
+    all=Array.from({length:Math.min(symbols,6)+2},(_,s)=>this.carriers(w,s,off)); off+=this.offset(hz,all.slice(1).map((b,i)=>[all[i],b]).slice(bits===1?0:1),1<<bits,Math.min(3e-4,5e-5*wide))
+    all=Array.from({length:symbols+1},(_,s)=>this.carriers(w,s+1,off)); const offs=this.follow(hz,all.slice(1).map((b,i)=>[all[i],b]),1<<bits,wide),{soft,snr}=this.soften(all,bits,hz,offs),order=permutation(soft.length,4242),line=Float64Array.from({length:coded},(_,i)=>soft[order[i]])
     const got=viterbi(line,n,keep),again=code(got,keep),white=random(777),bytes=new Uint8Array(n/8); let corrected=0; again.forEach((x,i)=>corrected+=x!==+(line[i]<0)); got.forEach((x,i)=>bytes[i>>3]|=(x^(white()>>>9&1))<<7-i%8)
     const body=bytes.slice(0,w.length),right=crc32(body)===(bytes[w.length]<<24|bytes[w.length+1]<<16|bytes[w.length+2]<<8|bytes[w.length+3])>>>0
     // What looked like a chirp within a good frame, there or at a place that overlaps with it
     const within=(place,at)=>right&&Math.abs(place.i-w.place.i)<5&&at<w.need-60; this.waiting=this.waiting.filter(q=>q!==w&&!within(q.place,q.at)); for(const q of this.search.places) if(q.best&&within(q.place,q.best.at/this.rate*BASE)) q.best=null
-    out.push({bytes:body,mode:w.mode,name:MODES[w.mode].name,right,lowest,snr,corrected,coded,ppm:off*1e6,end:w.need/BASE})}}
+    out.push({bytes:body,mode:w.mode,name:MODES[w.mode].name,right,lowest,snr,corrected,coded,ppm:(off+offs.reduce((a,b)=>a+b,0)/symbols)*1e6,end:w.need/BASE})}}
 const api={encode,Receiver,MODES,duration,band}
 if(typeof module!=='undefined') module.exports=api; else globalThis.Ofdm=api
 })()

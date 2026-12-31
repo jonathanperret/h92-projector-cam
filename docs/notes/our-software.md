@@ -181,14 +181,16 @@ in a room with people and other sounds in the band. Peak and system volume toget
   themselves.
 
 [ofdm.js](../../tools/letters/phone/ofdm.js) has frames for a page, in a band of 3.5 kHz: DBPSK 1/2,
-DQPSK 1/2 and 3/4, 1316, 2500 and 3571 bit/s for 500 bytes. *Run* in simulation: these need 6, 11 and
-about 14 dB in the band. The band is at one of 21 places, 750 Hz or 24 carriers apart, from 3.0 to
+DQPSK 1/2 and 3/4, D8PSK 3/4, 1316, 2500, 3571 and 5000 bit/s for 500 bytes. *Run* in simulation: these
+need 6, 11, about 14 and about 20 dB in the band. The receiver follows the clock's offset from symbol to
+symbol: a device that moves by 1 cm/s changes it by 29 ppm, and one offset for a whole frame lost most
+frames of DQPSK 3/4 at up to 100 ppm to and fro, in simulation. The band is at one of 21 places, 750 Hz or 24 carriers apart, from 3.0 to
 6.5 kHz up to 18.0 to 21.5 kHz. The receiver looks for the chirp at all of them, with one spectrum for
 each block of sound, and demodulates only where it finds one: 11 to 13 ms for each second of noise, in
 node on the Mac. How much a phone needs is not measured.
 
-The two last places of the Speed slider in [the page](../../tools/letters/phone/app.js) send a text
-as such frames, of up to 1000 bytes, the first two modes, at the place that the Frequency slider gives.
+The last places of the Speed slider in [the page](../../tools/letters/phone/app.js) send a text
+as such frames, of up to 1000 bytes, one place for each mode, at the place that the Frequency slider gives.
 With its microphone on, a page receives letters and frames at the same time, frames at any place, and
 shows the mode, the net rate and the SNR of a frame, also of a damaged one. A frame's peak is that of a
 letter, full scale at 0 dB; its mean power is some 5 dB lower, so a frame is weaker in the air than a
@@ -204,8 +206,10 @@ at 18.0 to 21.5 kHz, lines of 20 to 30 bytes (up to 1000 bit/s net):
 | 18:24, distance not noted | DQPSK 1/2 | 2 of 5, and one not found | 7 to 14 dB; the damaged ones 7 and 9 dB |
 | | DBPSK 1/2 | 4 of 5 | 5 to 9 dB; the damaged one 7 dB |
 
-The lower places have *run* only in simulation and in headless browsers (Chromium and WebKit), whose
-microphone was given the page's own output. Nothing longer than a line has gone between two devices.
+DQPSK 3/4 and D8PSK 3/4 have *run* only in simulation, D8PSK 3/4 also in headless browsers (Chromium and
+WebKit), whose microphone was given the page's own output. From 18:34 to 18:37 500 bytes went right at
+DBPSK 1/2 (3 of 3, 11 to 18 dB) and DQPSK 1/2 (1 of 1, 17 dB, 192 of 8076 bits corrected), and lines of
+DQPSK 1/2 from 3.0, 6.0, 8.3, 9.0 and 12.8 kHz too, at 13 to 21 dB.
 
 Not known yet:
 
