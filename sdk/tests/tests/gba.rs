@@ -286,6 +286,23 @@ fn a_large_cartridge_from_the_firmware() {
     assert_eq!(saved.len(), 32 * 1024);
 }
 
+/// The port's sound by itself, compiled for this computer, with a game that stops now and then (../../../gba/test/sound.c).
+#[test]
+fn sound_comes_back_after_a_stop() {
+    let gba = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gba");
+    let program = std::env::temp_dir().join(format!("gba-sound-{}", std::process::id()));
+    let mut cc = Command::new("cc");
+    cc.arg("-I")
+        .arg(gba.join("engine"))
+        .arg(gba.join("test/sound.c"))
+        .arg("-o")
+        .arg(&program);
+    assert!(cc.status().unwrap().success());
+    let done = Command::new(&program).output().unwrap();
+    std::fs::remove_file(&program).unwrap();
+    assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stdout));
+}
+
 /// The processor and the memories, by jsmolka's cartridges (<https://github.com/jsmolka/gba-tests>), if `GBA_TESTS` says
 /// where they are. They are not here because their header holds a logo that is not theirs.
 #[test]

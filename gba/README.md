@@ -176,10 +176,15 @@ which came after ARMv4T, `BLX` and `CLZ`.
   (`update_gba_wait` in `cpu.c`). The loop then runs once after each interrupt and once per
   picture, and time goes on to the next interrupt without it. Check such a loop in the game's code
   before marking it: one that waits for a timer or a line of the picture would miss it.
+- HBlank interrupts: a game that changes the picture at one line, for a dialogue box for example, may
+  ask for an interrupt at all 228 and do nothing in most. `hblank_games` in `cpu.c` lists handlers
+  whose code shows in which lines they do something; the interrupts of the other lines are left
+  out. An entry holds for one version of a game, and for these handlers only.
 - [port/files.c](port/files.c): the games, their saves, and the memory for the cartridge.
 - [port/screen.c](port/screen.c) makes 4 pixels of 3, with blending: 320 x 212.
 - [port/keys.c](port/keys.c): keys and menu. [port/sound_h92.c](port/sound_h92.c): sound, one
-  channel, 16384 samples a second.
+  channel, 16384 samples a second. A slow game's sound is played slower, with a lower
+  pitch, rather than with gaps.
 - `cargo test --release --test gba`, in [sdk/tests](../sdk/tests), builds the program and the
   cartridge in [test](test), and tries it all in the emulator from the launcher and back.
 - With `GBA_TESTS=/path/to/gba-tests`, a copy of
