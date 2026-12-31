@@ -4665,6 +4665,10 @@ bool cpu_read_savestate(const u8 *src)
   /* The mode is an index. (Invalid modes had one past the last SPSR) */
   if ((reg[CPU_MODE] & ~0x10U) > (MODE_INVALID & 0x0F))
     reg[CPU_MODE] = MODE_INVALID;
+
+  /* Changed for the H92 port: what is known of loops that wait is of another time */
+  memset(&idle, 0, sizeof(idle));
+  wait_look = true;
   return true;
 }
 

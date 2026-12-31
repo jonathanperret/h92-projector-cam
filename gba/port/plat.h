@@ -20,6 +20,12 @@ void plat_make_room(int game);
 /* The memory for the cartridge: as much as there is, but for a reserve. */
 uint8_t *plat_rom_buffer(unsigned *size);
 
+/* state.c. The whole console at one moment, in ROMS/GBA/NAME.state: one for each game. Between two pictures only.
+ * NULL if it went well, or what to tell the player. */
+void plat_find_state(int game);
+const char *plat_save_state(void);
+const char *plat_load_state(void);
+
 /* keys.c */
 /* Looks at the camera's keys: to be called every few milliseconds. The engine does it while it runs. */
 void plat_poll(void);

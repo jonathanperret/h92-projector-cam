@@ -1,0 +1,249 @@
+/* gameplaySP
+ *
+ * Copyright (C) 2023 David Guillen Fandos <david@davidgf.net>
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License as
+ * published by the Free Software Foundation; either version 2 of
+ * the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
+ */
+
+/* Changed for the H92 port: a state is as long as it needs to be, without padding, and
+ * its size is given. The sizes of the console's memories are checked before anything is
+ * read. Buttons and the adapters that join consoles are left out: the port has its own
+ * buttons, and no adapters. port/state.c makes the file. */
+
+#include "common.h"
+
+bool bson_contains_key(const u8 *srcp, const char *key, u8 keytype)
+{
+  unsigned keyl = strlen(key) + 1;
+  unsigned doclen = bson_read_u32(srcp);
+  const u8* p = &srcp[4];
+  while (*p != 0 && (p - srcp) < doclen) {
+    u8 tp = *p;
+    unsigned tlen = strlen((char*)&p[1]) + 1;
+    if (keyl == tlen && !memcmp(key, &p[1], tlen))
+      return tp == keytype;  // Found it, check type
+    p += 1 + tlen;
+    if (tp == BSON_TYPE_DOC || tp == BSON_TYPE_ARR)
+      p += bson_read_u32(p);
+    else if (tp == BSON_TYPE_BIN)
+      p += bson_read_u32(p) + 1 + 4;
+    else if (tp == BSON_TYPE_INT32)
+      p += 4;
+  }
+  return false;
+}
+
+const u8* bson_find_key(const u8 *srcp, const char *key)
+{
+  unsigned keyl = strlen(key) + 1;
+  unsigned doclen = bson_read_u32(srcp);
+  const u8* p = &srcp[4];
+  while (*p != 0 && (p - srcp) < doclen) {
+    u8 tp = *p;
+    unsigned tlen = strlen((char*)&p[1]) + 1;
+    if (keyl == tlen && !memcmp(key, &p[1], tlen))
+      return &p[tlen + 1];
+    p += 1 + tlen;
+    if (tp == BSON_TYPE_DOC || tp == BSON_TYPE_ARR)
+      p += bson_read_u32(p);
+    else if (tp == BSON_TYPE_BIN)
+      p += bson_read_u32(p) + 1 + 4;
+    else if (tp == BSON_TYPE_INT32)
+      p += 4;
+  }
+  return NULL;
+}
+
+/* Checks that every element (and those of nested documents) ends within
+ * max bytes, so that the lookups above can walk the document freely. */
+static bool bson_validate(const u8 *srcp, unsigned max, unsigned depth)
+{
+  unsigned doclen, pos = 4;
+  if (max < 5 || depth > 8)
+    return false;
+  doclen = bson_read_u32(srcp);
+  if (doclen < 5 || doclen > max || srcp[doclen - 1])
+    return false;
+
+  while (pos < doclen - 1) {
+    u8 tp = srcp[pos++];
+    unsigned skip, left;
+    const u8 *name_end = (const u8*)memchr(&srcp[pos], 0, doclen - 1 - pos);
+    if (!name_end)
+      return false;
+    pos  = (unsigned)(name_end - srcp) + 1;
+    left = doclen - 1 - pos;
+    if (left < 4)
+      return false;
+
+    if (tp == BSON_TYPE_INT32)
+      skip = 4;
+    else if (tp == BSON_TYPE_BIN) {
+      skip = bson_read_u32(&srcp[pos]);
+      if (left < 5 || skip > left - 5)
+        return false;
+      skip += 5;
+    }
+    else if (tp == BSON_TYPE_DOC || tp == BSON_TYPE_ARR) {
+      if (!bson_validate(&srcp[pos], left, depth + 1))
+        return false;
+      skip = bson_read_u32(&srcp[pos]);
+    }
+    else
+      return false;
+    pos += skip;
+  }
+  return true;
+}
+
+bool bson_read_int32(const u8 *srcp, const char *key, u32* value)
+{
+  const u8* p = srcp ? bson_find_key(srcp, key) : NULL;
+  if (!p)
+    return false;
+  *value = bson_read_u32(p);
+  return true;
+}
+
+bool bson_read_int32_array(const u8 *srcp, const char *key, u32* value, unsigned cnt)
+{
+  const u8* p = srcp ? bson_find_key(srcp, key) : NULL;
+  if (p) {
+    unsigned arrsz = bson_read_u32(p);
+    p += 4;
+    if (arrsz < 5)
+      return false;
+    arrsz = (arrsz - 5) >> 3;
+    /* Trust the caller's requested count rather than the on-disk array
+     * size: a crafted savestate could otherwise overflow the destination
+     * buffer by claiming a larger array than the caller allocated. */
+    if (arrsz != cnt)
+      return false;
+    while (arrsz--) {
+      p += 4;   // type and name
+      *value++ = bson_read_u32(p);
+      p += 4;   // value
+    }
+    return true;
+  }
+  return false;
+}
+
+bool bson_read_bytes(const u8 *srcp, const char *key, void* buffer, unsigned cnt)
+{
+  const u8* p = srcp ? bson_find_key(srcp, key) : NULL;
+  if (p) {
+    unsigned bufsz = bson_read_u32(p);
+    if (bufsz != cnt)
+      return false;
+
+    // Skip byte array type and size
+    memcpy(buffer, &p[5], cnt);
+    return true;
+  }
+  return false;
+}
+
+static bool bson_has_bytes(const u8 *doc, const char *key, u32 size)
+{
+  return bson_contains_key(doc, key, BSON_TYPE_BIN) &&
+         bson_read_u32(bson_find_key(doc, key)) == size;
+}
+
+static bool memory_sizes_fit(const u8 *src)
+{
+  const u8 *doc = bson_find_key(src, "memory");
+  return bson_has_bytes(doc, "iwram", 0x8000) &&
+         bson_has_bytes(doc, "ewram", 0x40000) &&
+         bson_has_bytes(doc, "vram", sizeof(vram)) &&
+         bson_has_bytes(doc, "oamram", sizeof(oam_ram)) &&
+         bson_has_bytes(doc, "palram", sizeof(palette_ram)) &&
+         bson_has_bytes(doc, "ioregs", sizeof(io_registers));
+}
+
+bool gba_load_state(const void* src, u32 size)
+{
+  u32 i, tmp;
+  u8* srcptr = (u8*)src;
+  if (!bson_validate(srcptr, size, 0) || bson_read_u32(srcptr) != size)
+    return false;
+
+  if (!bson_read_int32(srcptr, "info-magic", &tmp) || tmp != GBA_STATE_MAGIC)
+    return false;
+  if (!bson_read_int32(srcptr, "info-version", &tmp) || tmp != GBA_STATE_VERSION)
+    return false;
+
+  // Validate that the state file makes sense before unconditionally reading it.
+  if (!cpu_check_savestate(srcptr) ||
+      !main_check_savestate(srcptr) ||
+      !memory_check_savestate(srcptr) ||
+      !memory_sizes_fit(srcptr) ||
+      !sound_check_savestate(srcptr))
+     return false;
+
+  if (!(cpu_read_savestate(srcptr) &&
+      main_read_savestate(srcptr) &&
+      memory_read_savestate(srcptr) &&
+      sound_read_savestate(srcptr)))
+  {
+     // TODO: this should not happen if the validation above is accurate.
+     return false;
+  }
+
+  // Generate converted palette (since it is not saved)
+  for(i = 0; i < 512; i++)
+  {
+     palette_ram_converted[i] = convert_palette(eswap16(palette_ram[i]));
+  }
+
+  video_reload_counters();
+  sound_frequency_changed();  /* The state may be of a build with another rate */
+
+  /* The caller flushes the translation caches: src may be in them. */
+  instruction_count = 0;
+  reg[OAM_UPDATED] = 1;
+  memset(&reg[PAL_UPDATED], 1, 16);
+
+  return true;
+}
+
+u32 gba_save_state(void* dst)
+{
+  u8 *stptr = (u8*)dst;
+  u8 *wrptr = (u8*)dst;
+
+  // Initial bson size
+  bson_write_u32(wrptr, 0);
+
+  // Add some info fields
+  bson_write_int32(wrptr, "info-magic", GBA_STATE_MAGIC);
+  bson_write_int32(wrptr, "info-version", GBA_STATE_VERSION);
+
+  wrptr += cpu_write_savestate(wrptr);
+  wrptr += main_write_savestate(wrptr);
+  wrptr += memory_write_savestate(wrptr);
+  /* What is left, less some room for the end */
+  wrptr += sound_write_savestate(wrptr,
+      GBA_STATE_MEM_SIZE - (unsigned)(wrptr - stptr) - 64);
+
+  *wrptr++ = 0;
+
+  // Update the doc size
+  {
+    u32 size = wrptr - stptr;
+    bson_write_u32(stptr, size);
+    return size;
+  }
+}
