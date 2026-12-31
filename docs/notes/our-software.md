@@ -110,6 +110,16 @@ The third version ([code.rs](../../sdk/h92/examples/letters/code.rs) describes t
   9 dB, but most frames are lost at 10 dB at the camera.
 - For a later negotiation of frequency and speed, a frame has room for 6 more kinds, and a version.
 
+The app [chat](../../sdk/h92/examples/chat/main.rs) sends and receives single letters, as version 2
+above, to and from the page in [tools/letters/phone](../../tools/letters/phone/app.js). OK sends one
+of 24 lines, or stops it. The shutter's button and the right one (left and right, in games) choose
+slots of 120 to 5 ms, the projector's and the left one (up and down) the volume: -30 dB of full scale
+at first, -10 at most, at volume step 2. While it plays, and 150 ms after, it does not listen.
+Version 2 gave false letters: *seen*, a "4" at 12937.5 Hz and 40 ms before a text at 13687.5 Hz and
+60 ms. An echo in a slow letter looks like the mark of a fast one. Now marks and letters that overlap
+are compared by their energy and shares, and a letter waits 0.72 s for a better one. *Run* only: each
+end hears the other in the tests, with echoes of 8 to 45 ms. **Not tried on the camera.**
+
 Not known yet:
 
 - how fast data can go, at which distance, and with other sounds in the room;

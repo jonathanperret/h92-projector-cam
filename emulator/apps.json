@@ -64,6 +64,8 @@
         "say": "Lets a program at the other end of USB look at the USB controller. The screen stays dark." },
       { "id": "usb_sound_probe", "from": "example:usb_sound_probe",
         "say": "Lets a program at the other end of USB try the endpoint for sound. The screen stays dark." },
+      { "id": "chat", "from": "example:chat",
+        "say": "Sends a line by sound, at the press of OK, and shows letters that come by sound. Here the microphone hears none." },
       { "id": "letters", "from": "example:letters",
         "say": "Shows letters that a program on a computer sends by sound. Here the microphone hears none." },
       { "id": "sweep", "from": "example:sweep",

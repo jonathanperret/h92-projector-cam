@@ -78,6 +78,10 @@ name = "timers"
 test = false
 
 [[example]]
+name = "chat"
+test = false
+
+[[example]]
 name = "letters"
 test = false
 
