@@ -1,5 +1,5 @@
 //! Our firmware in the emulator. Each test leaves its pictures in `sdk/target/pictures`, to be looked at.
-use h92_app_tests::{Camera, SECOND, amplitude, built, close, empty_card, files, fill, frequency, read};
+use h92_app_tests::{Camera, SECOND, amplitude, built, close, empty_card, files, fill, frequency, read, symbol};
 use h92emu::computer::Speed;
 use h92emu::machine::Stop;
 use std::path::PathBuf;
@@ -20,24 +20,6 @@ const MS: u64 = SECOND / 1000;
 fn elf() -> &'static [u8] {
     static ELF: OnceLock<Vec<u8>> = OnceLock::new();
     ELF.get_or_init(|| std::fs::read(built("firmware", "--bin", "firmware")).unwrap())
-}
-
-/// The address of a symbol, from the ELF file's table.
-fn symbol(elf: &[u8], name: &str) -> u32 {
-    let half = |at: usize| u16::from_le_bytes(elf[at..at + 2].try_into().unwrap()) as usize;
-    let word = |at: usize| u32::from_le_bytes(elf[at..at + 4].try_into().unwrap()) as usize;
-    let section = |i: usize| word(32) + i * half(46);
-    const SYMBOLS: usize = 2;
-    let table = (0..half(48)).map(section).find(|&s| word(s + 4) == SYMBOLS).unwrap();
-    let names = word(section(word(table + 24)) + 16);
-    (word(table + 16)..word(table + 16) + word(table + 20))
-        .step_by(16)
-        .find(|&s| {
-            let at = names + word(s);
-            elf[at..].starts_with(name.as_bytes()) && elf[at + name.len()] == 0
-        })
-        .map(|s| word(s + 4) as u32)
-        .expect("no such symbol")
 }
 
 struct Firmware(Camera);

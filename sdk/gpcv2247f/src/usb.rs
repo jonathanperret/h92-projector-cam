@@ -30,7 +30,8 @@ use usb_device::{Result, UsbDirection, UsbError};
 mod long;
 
 pub use long::{
-    accept_packet, cancel_long, long_active, long_received, one_packet_at_a_time, receive_long, send_long, LONG_UNIT,
+    accept_packet, cancel_long, long_active, long_left, long_received, one_packet_at_a_time, receive_long, send_long,
+    LONG_UNIT,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -217,6 +218,7 @@ pub(crate) fn let_go() -> bool {
     for dma in [RUDC_EP12DMA, RUDC_EP7DMA] {
         dma.write(0);
     }
+    long::forget();
     // Whatever becomes of the reset, the transceiver goes off
     let _ = reset_controller();
     RUDLC_SET0.set(SOFT_DISCONNECT);
@@ -245,10 +247,24 @@ fn reset_controller() -> core::result::Result<(), TimedOut> {
 /// The transceiver's settings of the stock firmware, for high speed; what they mean is not known
 fn tune_transceiver() {
     for (register, value) in [(1, 0x3B), (0xC, 0x83), (0xE, 0x79), (0x15, 0xC), (0x16, 0), (0x18, 5)] {
-        RUDPHYI2CDR.write(register << 8 | value);
-        RUDPHYI2CCR.write(7);
-        let _ = RUDPHYI2CCR.wait_clear(1, Micros(1000));
+        // Without the settings the link may still work
+        let _ = set_transceiver_register(register, value);
     }
+}
+/// Reads a register of the transceiver, which has its own bus behind the controller. It must be on.
+pub fn transceiver_register(number: u8) -> core::result::Result<u8, TimedOut> {
+    RUDPHYI2CDR.write((number as u32) << 8);
+    transceiver_command(1 << 2)?;
+    Ok(RUDPHYI2CDR.read() as u8)
+}
+pub fn set_transceiver_register(number: u8, value: u8) -> core::result::Result<(), TimedOut> {
+    RUDPHYI2CDR.write((number as u32) << 8 | value as u32);
+    transceiver_command(1 << 2 | 1 << 1)
+}
+fn transceiver_command(what: u32) -> core::result::Result<(), TimedOut> {
+    const GO: u32 = 1;
+    RUDPHYI2CCR.write(what | GO);
+    RUDPHYI2CCR.wait_clear(GO, Micros(1000))
 }
 
 fn stop_bulk() {
@@ -462,10 +478,12 @@ impl State {
     }
     fn configure(&mut self) {
         stop_bulk();
-        RDLCIE_UDLC.clear(BULK_SENT | BULK_RECEIVED);
+        self.stop_sound();
+        // Those of endpoint 0 are left from the transfer before
+        RDLCIE_UDLC.clear(BULK_SENT | BULK_RECEIVED | EP0_IN | EP0_OUT);
+        RDLCIF_UDLC.write(EP0_IN | EP0_OUT);
         cancel_long();
         long::forget();
-        self.stop_sound();
         (self.configured, self.busy, self.waiting, self.stalled) = (true, 0, 0, [0; 2]);
         self.listen();
         self.setup = Some(SET_CONFIGURATION_1);
@@ -493,14 +511,25 @@ impl State {
         if !wanted(setup) {
             return false;
         }
+        // Endpoint 0 may still be open for the empty packet that ended the transfer before: if the processor was busy, the
+        // data of this request have come through it already, and must stay. That packet itself has no bytes
+        REP0_CTRL.clear(EP0_ON);
+        let brings_data = setup[0] & 0x80 == 0 && setup[6..] != [0, 0];
+        let there = brings_data && RDLCIF_UDLC.any(EP0_OUT) && REP0_CNTR.read() & 0x7F != 0;
         // What is left of the transfer before it
-        RDLCIF_UDLC.write(EP0_IN | EP0_OUT);
+        RDLCIF_UDLC.write(if there { EP0_IN } else { EP0_IN | EP0_OUT });
         self.busy &= !1;
         self.waiting &= !1;
+        // That a refusal ends with the next set-up packet by itself is not seen on the camera: this ends it in any case
+        if (self.stalled[0] | self.stalled[1]) & 1 != 0 {
+            RUDC_STALL_CTRL.modify(|v| v & !1 | 1 << 8);
+        }
         self.stalled = self.stalled.map(|s| s & !1);
         self.sent = false;
         self.control = Control::of(setup);
-        if !self.control.to_computer && self.control.expected > 0 {
+        if there {
+            RDLCIE_UDLC.set(EP0_OUT);
+        } else if brings_data {
             Control::listen();
         }
         critical_section::with(|cs| LARGE_DATA.borrow_ref_mut(cs).1 = 0);
@@ -564,7 +593,10 @@ impl State {
         if event(SOUND_SENT) {
             ep_in_complete |= 1 << SOUND;
         }
+        // After each packet endpoint 0 is off until the driver opens it for the next, as in the stock firmware (`0x10B2C`,
+        // `0x10BB4`): the data of a new request would else come before `listen`, which throws away what is there
         if event(EP0_IN) {
+            REP0_CTRL.clear(EP0_ON);
             self.busy &= !1;
             ep_in_complete |= 1;
             let c = &self.control;
@@ -572,7 +604,13 @@ impl State {
                 Control::listen();
             }
         }
-        if event(EP0_OUT) {
+        // Not with a set-up packet: `usb_device` then looks at nothing else of endpoint 0, and the data of the same request,
+        // which may be there already, would be lost. The flag stays up for the next call. The stock firmware takes one event
+        // at a time too (`0x5C67C`)
+        // Nor if a set-up packet has come since it was looked for: one reading of both flags tells
+        let old = RDLCIF_UDLC.read() & (SETUP | EP0_OUT) == EP0_OUT;
+        if ep_setup == 0 && old && event(EP0_OUT) {
+            REP0_CTRL.clear(EP0_ON);
             if self.control.large {
                 ep_setup |= self.take_large() as u16;
             } else {

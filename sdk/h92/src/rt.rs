@@ -257,8 +257,13 @@ fn panic(info: &PanicInfo) -> ! {
     // The panel's refresh comes as an interrupt, and those are off
     h.screen.set_in_step(false);
     let _ = h.screen.show();
+    let start = time::Instant::now();
     loop {
         system::feed_watchdog();
+        // The computer cannot ask for it then
+        if crate::usb::is_stuck() && start.elapsed() > time::Micros::from_secs(20) {
+            crate::usb::leave_for_home()
+        }
         if let Some(crate::keys::Event::Pressed(_)) = h.keys.poll() {
             exec::leave()
         }

@@ -5,7 +5,7 @@
 use super::composite::{Descriptors, Function, Kept};
 use super::{Bus, Ring};
 use crate::program::{Program, LARGEST, TAIL};
-use crate::remote;
+use crate::{remote, Micros};
 use alloc::vec::Vec;
 use gpcv2247f::usb::{large_data, LARGE};
 use usb_device::class_prelude::*;
@@ -168,6 +168,10 @@ impl Link {
     /// What the computer has sent for the app
     pub fn received(&mut self) -> &mut Ring {
         &mut self.parts.basics.received
+    }
+    /// Time since the last request
+    pub fn quiet(&self) -> Micros {
+        Micros::from_millis(10 * self.quiet)
     }
     /// What the computer wants in the place of the app, when it is time. To be called every 10 ms.
     pub fn then(&mut self) -> Option<Then> {

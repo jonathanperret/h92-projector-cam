@@ -7,6 +7,7 @@
 //! The same facts are in docs/hardware/soc/audio.md.
 //!
 //! The room has a steady tone, so that a sound can be followed from here to the card and back to the loudspeaker.
+//! A test can put other samples before it.
 //! GUESS: how loud a sample is; signed samples, since the recorder stores them in its files as they are (*run*).
 //! A recorder that gets no samples keeps a video from ending (*run*).
 use std::collections::VecDeque;
@@ -36,6 +37,8 @@ pub struct Mic {
     taken: u64,
     /// Samples taken in all, for the tone
     count: usize,
+    /// What the microphone hears before the tone goes on
+    pub first: VecDeque<i16>,
     /// Clock cycles since the last sample
     elapsed: u64,
 }
@@ -68,7 +71,9 @@ impl Mic {
         self.taken = left;
         let samples = self.count..self.count + b.samples;
         self.count = samples.end;
-        let data = samples.flat_map(|n| TONE[n % 16].to_le_bytes()).collect();
+        let data = samples
+            .flat_map(|n| self.first.pop_front().unwrap_or(TONE[n % 16]).to_le_bytes())
+            .collect();
         Some((b, data))
     }
     /// The channel was stopped by the stock firmware: what its buffers lack never comes.
