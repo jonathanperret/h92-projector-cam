@@ -2,6 +2,7 @@
 //! controller itself does with such transfers, only the camera can tell. The logic has its tests in `h92/src/usb/pictures.rs`.
 #[path = "common/link.rs"]
 mod link;
+mod pyusb;
 use h92_app_tests::{Camera, SECOND, built, elf, noise, symbol};
 use std::io::Read;
 use std::os::unix::net::UnixListener;
@@ -84,11 +85,29 @@ fn long_requests() {
         let d = noise(n, i as u32);
         let done = c.m.control_out([0x41, 4, 0, 0, PICTURES, 0], &d);
         let n = n.to_le_bytes();
-        if done.is_err() || c.m.control_in([0xC1, 4, 0, 0, PICTURES, 0, n[0], n[1]]).as_ref() != Ok(&d) {
+        if done.is_err() || c.m.control_in([0xC1, 4, 0, 1, PICTURES, 0, n[0], n[1]]).as_ref() != Ok(&d) {
             wrong.push(d.len());
         }
     }
     assert_eq!(wrong, [] as [usize; 0]);
+}
+
+/// TRIAL: the tool goes through the ways to receive
+#[test]
+#[ignore = "for the trial on the camera, longer than the others"]
+fn the_ways_to_receive() {
+    pyusb::tool(&mut alone(&elf("display")), "usb_check.py", &[]);
+}
+/// TRIAL: a way that is not heard of for 1 s ends
+#[test]
+fn back_to_the_first_way() {
+    let c = &mut alone(&elf("display"));
+    c.m.control_out([0x41, 5, 5, 0, PICTURES, 0], &[]).unwrap();
+    let state = |c: &mut Camera| c.m.control_in([0xC1, 5, 0, 0, PICTURES, 0, 16, 0]).unwrap();
+    assert_eq!(state(c)[0], 5);
+    c.m.usb_until(1.2, |_| false).unwrap();
+    let s = state(c);
+    assert_eq!((s[0], s[12]), (0, 1));
 }
 
 /// A tone from the computer, in requests of 20 ms, comes out of the loudspeaker beside the pictures, without a gap

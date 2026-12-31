@@ -91,11 +91,22 @@ garbled.**
 - Requests of more than 128 bytes, which the driver receives by itself, were damaged at high speed:
   a tone in pieces of 130 to 1920 bytes was, one in pieces of 96 and 128 nearly not; an app sent
   over the link was refused twice for its CRC.
-- The driver took the flag of endpoint 0 for a packet, without the bit that says that one is there
-  ([control pipe](../hardware/soc/usb.md#control-pipe)). Now it looks at that bit. That this was the
-  cause is *inferred*: the emulator, with a *guess* of how early the flag is, breaks long requests
-  with the old driver and none with the new one (*run*). [usb_check.py](../../tools/usb_check.py)
-  tells on the camera, without a sound.
+- A first correction, `aeb7bea`, made the driver look at the bit that says that a packet is there,
+  on the idea that the flag comes before the packet. **Refuted on the camera**, 01:23 (*seen*): no
+  flag came early, and 96 to 4096 bytes were damaged every time, 1 and 64 never.
+- With numbered words, 96 and 128 bytes came back with zeros in the first 64, and the second
+  packet right and in its place; of 192, 256 and 1920 bytes at least the first 88 were zeros
+  (*seen*). That only the last packet is right is *inferred*.
+- That check read the data back in one long answer, so the zeros could also come from the way
+  back. And the uploads that work go through our firmware at full speed: they prove nothing for
+  high speed.
+- So the driver has ten ways to receive **for one trial**, and
+  [usb_check.py](../../tools/usb_check.py) goes through them on the camera, without a sound, and
+  tells the two directions apart. Way 0, the one of `b9404a2`, with which the link stayed alive, is the one at the start, and the
+  driver goes back to it after 1 s without a good request. Afterwards one stays.
+- The trial found another fault in the emulator (*run*): a set-up packet that came between the
+  driver's two looks at the flags lost its first packet of data. Now one reading of both flags
+  decides.
 - With small pieces the sound dropped about every 100 ms, and a request took up to 10 ms. The
   queue running dry fits (*inferred*): at two thirds of the pace it does so about every 120 ms,
   and gets 40 ms of silence each time; at the right pace never (*run*, a unit test). The changes

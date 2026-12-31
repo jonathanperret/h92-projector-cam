@@ -16,8 +16,8 @@ use alloc::vec::Vec;
 use gpcv2247f::regs::usb::*;
 use gpcv2247f::time::Instant;
 use gpcv2247f::usb::{
-    cancel_long, early_flags, large_data, long_active, long_left, long_received, one_packet_at_a_time, receive_long,
-    LONG_UNIT,
+    cancel_long, large_data, long_active, long_left, long_received, one_packet_at_a_time, receive_long, trial_good,
+    trial_state, trial_way, LONG_UNIT,
 };
 use usb_device::bus::UsbBusAllocator;
 use usb_device::class_prelude::*;
@@ -30,9 +30,12 @@ const LENGTH: usize = 2 * PIXELS;
 const TELL: u8 = 2;
 /// From the computer: samples, 48000 a second, signed, 16 bits, low byte first, one channel
 const SOUND: u8 = 3;
-/// For `tools/usb_check.py`. Keeps the data of the request; to the computer: gives them back, or with the value 1 the counts
-/// of [`early_flags`]
+/// For `tools/usb_check.py`. Keeps the data of the request; to the computer: gives them back, or with a value below 0x100
+/// those from that packet of 64 bytes on
 const ECHO: u8 = 4;
+/// TRIAL: another way to receive on endpoint 0, by the low byte of the value; with the high one the processor is busy
+/// after each answer of the next 500 ms. To the computer: the way, and counts
+const WAY: u8 = 5;
 /// Bytes in one DMA. The camera was seen to take 65536 at once, and not a whole picture
 const PIECE: usize = LENGTH / 3;
 /// Without a new picture on the screen for so long, the lamp goes off
@@ -304,12 +307,15 @@ impl UsbClass<Bus> for Inlet {
                 .zip(self.state())
                 .for_each(|(to, w)| *to = w.to_le_bytes());
             x.accept_with(&answer)
-        } else if r.request == ECHO && r.value == 1 {
-            let [a, b] = early_flags().map(u32::to_le_bytes);
-            x.accept_with(&[a, b].concat())
+        } else if r.request == WAY {
+            trial_good();
+            x.accept_with(&trial_state().map(u32::to_le_bytes).concat())
         } else if r.request == ECHO {
+            trial_good();
+            let from = if r.value < 0x100 { 64 * r.value as usize } else { 0 };
+            let from = from.min(self.echo.len());
             // SAFETY: what is sent is not changed before the next request
-            let d = unsafe { core::slice::from_raw_parts(self.echo.as_ptr(), self.echo.len()) };
+            let d = unsafe { core::slice::from_raw_parts(self.echo.as_ptr().add(from), self.echo.len() - from) };
             x.accept_with_static(d)
         } else {
             x.reject()
@@ -337,7 +343,12 @@ impl UsbClass<Bus> for Inlet {
         let good = match (r.request, &mut self.speaker) {
             (BEGIN, _) => self.begin(piece),
             (SOUND, Some(s)) => with_data(&mut |d| s.play(d)),
+            (WAY, _) => {
+                trial_way(r.value as usize & 0xFF, r.value >> 8 != 0);
+                true
+            }
             (ECHO, _) => with_data(&mut |d| {
+                trial_good();
                 self.echo.clear();
                 self.echo.extend(d);
             }),
