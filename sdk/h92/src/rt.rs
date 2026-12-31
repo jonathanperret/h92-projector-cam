@@ -1,11 +1,13 @@
 //! From the first instruction to the app's `main`; exceptions; panics; the heap.
 use crate::{exec, H92};
+use core::alloc::{GlobalAlloc, Layout};
 use core::arch::global_asm;
 use core::cell::Cell;
+use core::cell::RefCell;
 use core::fmt::Write;
 use core::panic::PanicInfo;
+use core::ptr::NonNull;
 use critical_section::Mutex;
-use embedded_alloc::LlffHeap;
 use gpcv2247f::{cache, clock, dma, interrupt, regs, system, time, usb, Peripherals};
 
 // The image starts here: from the BootROM, or from the loader with the stock firmware's settings still in the chip.
@@ -104,8 +106,32 @@ extern "C" fn fault(kind: u32, at: u32) -> ! {
     panic!("{} at {at:#x}", what[kind as usize & 3])
 }
 
+/// The heap, which can grow at its end
+struct Heap(Mutex<RefCell<linked_list_allocator::Heap>>);
+
+impl Heap {
+    fn with<R>(&self, f: impl FnOnce(&mut linked_list_allocator::Heap) -> R) -> R {
+        critical_section::with(|cs| f(&mut self.0.borrow_ref_mut(cs)))
+    }
+    /// # Safety
+    /// The memory is free, and stays the heap's. What was on the heap before is forgotten.
+    unsafe fn init(&self, from: usize, size: usize) {
+        self.with(|h| h.init(from as *mut u8, size))
+    }
+}
+// SAFETY: the allocator's; interrupts are off while it works
+unsafe impl GlobalAlloc for Heap {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        self.with(|h| h.allocate_first_fit(layout))
+            .map_or(core::ptr::null_mut(), NonNull::as_ptr)
+    }
+    unsafe fn dealloc(&self, p: *mut u8, layout: Layout) {
+        self.with(|h| h.deallocate(NonNull::new_unchecked(p), layout))
+    }
+}
+
 #[global_allocator]
-static HEAP: LlffHeap = LlffHeap::empty();
+static HEAP: Heap = Heap(Mutex::new(RefCell::new(linked_list_allocator::Heap::empty())));
 
 extern "C" {
     static mut __heap_start: u8;
@@ -164,7 +190,13 @@ extern "C" fn start() -> ! {
 
 /// Bytes of the heap that are free.
 pub fn heap_free() -> usize {
-    HEAP.free()
+    HEAP.with(|h| h.free())
+}
+
+/// # Safety
+/// So many bytes behind the heap are free, and stay the heap's.
+pub(crate) unsafe fn extend_heap(by: usize) {
+    HEAP.with(|h| h.extend(by))
 }
 
 /// Ticks of 10 ms that the power key has been held.

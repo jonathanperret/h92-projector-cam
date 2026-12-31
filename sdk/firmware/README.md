@@ -358,5 +358,6 @@ All the steps, with their commands: [first-installation.md](../../docs/notes/fir
 ### Apps
 
 An app that ends does not go through the first stage: a copy of our firmware waits at the end of the
-memory, and starts again at the list of apps, whether the power key is held or not. If the app has
+memory, and starts again at the list of apps, whether the power key is held or not. An app that
+needs the copy's memory can have it: the copy is then written anew from the flash. If the app has
 damaged the copy, the camera restarts, and goes off unless the key is held.

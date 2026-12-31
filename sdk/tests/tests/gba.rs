@@ -1,9 +1,14 @@
 //! The Game Boy Advance (../../../gba), with a cartridge of our own (../../../gba/test/rom.c): what it finds in its
 //! console, picture, keys, sound, saved data, and the way back to the launcher.
 use fatfs::FatType;
-use h92_app_tests::{Camera, SECOND, amplitude, built, close, empty_card, files, fill, read, section};
+use h92_app_tests::{Camera, SECOND, amplitude, built, close, dump, empty_card, files, fill, read, section};
+use h92emu::machine::Machine;
+use h92emu::periph::sdc::Card;
 use std::path::Path;
 use std::process::Command;
+
+#[path = "common/flash.rs"]
+mod flash;
 
 const OK: u32 = 1;
 const PROJECTOR: u32 = 2;
@@ -215,6 +220,70 @@ fn a_cartridge_from_the_launcher() {
         c.m.power_key(false);
     }
     c.until_said(8 * SECOND, "launcher: 1 apps in APPS, 0 is selected\n");
+}
+
+/// From the menu of our firmware in the flash, a game of 4 MiB gets the memory of the menu's copy, so it is held whole. Its end
+/// brings the menu back as it was, without the power key: written anew from the flash. A small game leaves the copy alone.
+#[test]
+fn a_large_cartridge_from_the_firmware() {
+    let app = made("build.py", "build/gba.elf");
+    let rom = made("test/build.py", "build/test.gba");
+    let mut large = rom.clone();
+    large.resize(4 << 20, 0xFF);
+    let mut card = empty_card(40, FatType::Fat32);
+    fill(
+        &mut card,
+        &[
+            ("APPS/GBA.ELF", &app),
+            ("ROMS/GBA/large.gba", &large),
+            ("ROMS/GBA/small.gba", &rom),
+        ],
+    );
+    let mut m = Machine::from_reset(dump("bootrom.bin"), flash::image());
+    m.bus.per.sdc.card = Some(Card::new(card));
+    let mut c = Camera { m };
+    c.m.power_key(true);
+    c.until_said(4 * SECOND, "firmware ");
+    c.run(SECOND);
+    c.m.power_key(false);
+    c.run(SECOND / 5);
+    for _ in 0..4 {
+        press(&mut c, LEFT, 0.1);
+    }
+    press(&mut c, OK, 0.1);
+    c.run(SECOND);
+    let list = c.m.bus.screen.rgb();
+
+    for name in ["large", "small"] {
+        c.m.bus.per.uart.out.clear();
+        press(&mut c, OK, 0.1);
+        c.run(3 * SECOND / 2);
+        if name == "small" {
+            press(&mut c, LEFT, 0.1);
+        }
+        press(&mut c, OK, 0.1);
+        c.until_said(8 * SECOND, &format!("ROMS/GBA/{name}.sav: written"));
+        let said = c.said();
+        println!("{said}");
+        assert_eq!(said.contains("KiB more memory"), name == "large", "{said}");
+        assert!(!said.contains("in pages"), "{said}");
+        c.run(SECOND / 5);
+        c.m.hold_two([PROJECTOR, LEFT]);
+        c.run(SECOND / 5);
+        c.m.hold(None);
+        c.run(SECOND / 5);
+        c.m.bus.per.uart.out.clear();
+        c.m.power_key(true);
+        c.run(SECOND / 10);
+        c.m.power_key(false);
+        let from = c.m.cpu.steps;
+        c.until_said(4 * SECOND, "firmware ");
+        println!("{name}: back after {} ms", (c.m.cpu.steps - from) * 1000 / SECOND);
+        c.run(2 * SECOND);
+        assert!(c.m.bus.screen.rgb() == list, "{name}: not back in the list");
+    }
+    let saved = read(&files(&mut c.card().to_vec()), "ROMS/GBA/large.sav");
+    assert_eq!(saved.len(), 32 * 1024);
 }
 
 /// The processor and the memories, by jsmolka's cartridges (<https://github.com/jsmolka/gba-tests>), if `GBA_TESTS` says

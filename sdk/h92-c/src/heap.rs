@@ -108,6 +108,11 @@ pub unsafe extern "C" fn realloc(p: *mut c_void, size: usize) -> *mut c_void {
 pub extern "C" fn h92_heap_free() -> usize {
     h92::heap_free()
 }
+#[cfg(target_os = "none")]
+#[no_mangle]
+pub extern "C" fn h92_heap_take_homes() -> usize {
+    h92::exec::take_homes_memory(&crate::board::camera().flash)
+}
 
 #[cfg(test)]
 mod tests {
