@@ -1,16 +1,20 @@
 //! The camera as one USB device with several functions, all there at the same time.
 //!
-//! **To add a function**: a type with [`Function`], a field for it in [`Functions`], and a line in [`Functions::all`],
-//! which gives the order of the interfaces. Its endpoints come from the bus, in [`Functions::new`]; what the hardware
+//! **To add a function**: a type with [`Function`], and with [`Extra`] if only some apps have it, which is then the first in
+//! the order of the interfaces. Its endpoints come from the bus, when it is made; what the hardware
 //! has is in [`gpcv2247f::usb`] and `soc/usb.md`. The number of the video's second interface must stay 1, and that of the
 //! sound's second one 3: the controller looks at the settings of these.
 //!
+//! What only some apps need must not be linked into the others: so those hand a function that makes it to [`start`], as
+//! [`super::Usb::pictures`] does, and nothing here names its type.
+//!
 //! All of it runs in the USB interrupt, so nothing here may wait. What takes longer belongs in the app's own time.
 use super::link::{Link, Then};
-use super::pictures::Inlet;
 use super::{identity, interrupt, Bus, Irq, Speed};
+use crate::Micros;
 use alloc::boxed::Box;
 use alloc::vec::Vec;
+use core::any::Any;
 use core::cell::RefCell;
 use critical_section::Mutex;
 use usb_device::bus::UsbBusAllocator;
@@ -34,20 +38,39 @@ pub(crate) trait Function: UsbClass<Bus> {
     fn work(&mut self, _: &Bus) {}
 }
 
+/// A function of the apps that ask for it. Such an app ends in its home rather than in the loader.
+pub(crate) trait Extra: Function + Send {
+    /// Every 10 ms. Whether the app must end; `ends`: it does in any case. `link`: the time since its last request
+    fn is_over(&mut self, link: Micros, ends: bool) -> bool;
+    /// After each interrupt of the controller, and every 10 ms. In here, so that only the apps with such a function have the
+    /// code
+    fn after(&mut self, bus: &Bus, configured: bool, seen: &mut Seen) {
+        let settings = if configured { gpcv2247f::usb::settings() } else { 0 };
+        let anew = configured && !seen.configured;
+        let before = core::mem::replace(seen, Seen { configured, settings }).settings;
+        for i in 0..self.interfaces() {
+            let of = |s: u32| (s >> (4 * i) & 0xF) as u8;
+            if anew || of(settings) != of(before) {
+                self.setting(bus, i, of(settings));
+            }
+        }
+        self.work(bus);
+    }
+    /// For who knows its type
+    fn any(&mut self) -> &mut dyn Any;
+}
+pub(crate) type MakeExtra = fn(&'static UsbBusAllocator<Bus>) -> Box<dyn Extra>;
+
 pub(crate) struct Functions {
     pub link: Link,
-    pub pictures: Inlet,
+    pub extra: Option<Box<dyn Extra>>,
 }
 impl Functions {
-    fn new(bus: &'static UsbBusAllocator<Bus>, pictures: bool) -> Functions {
+    fn new(bus: &'static UsbBusAllocator<Bus>, extra: Option<MakeExtra>) -> Functions {
         Functions {
             link: Link::new(),
-            pictures: Inlet::new(pictures.then_some(bus)),
+            extra: extra.map(|make| make(bus)),
         }
-    }
-    /// In the order of their interfaces
-    fn all(&mut self) -> [&mut dyn Function; 2] {
-        [&mut self.pictures, &mut self.link]
     }
 }
 
@@ -178,13 +201,16 @@ impl Layout {
         }
     }
     fn of_functions(functions: &mut Functions, speed: Speed) -> Layout {
-        let mut first = 0;
-        for f in functions.all() {
-            f.place(first);
-            first += f.interfaces();
+        let Functions { link, extra } = functions;
+        if let Some(extra) = extra {
+            extra.place(0);
         }
+        link.place(extra.as_ref().map_or(0, |e| e.interfaces()));
         Layout::new(speed, [0xEF, 2, 1], |d| {
-            functions.all().iter().for_each(|f| f.describe(d))
+            if let Some(extra) = &*extra {
+                extra.describe(d);
+            }
+            link.describe(d);
         })
     }
     fn of(&self, speed: Speed) -> Vec<u8> {
@@ -201,9 +227,14 @@ pub(crate) struct Composite {
     device: UsbDevice<'static, Bus>,
     layout: Layout,
     pub functions: Functions,
-    /// As at the last look, 4 bits for each interface
-    settings: u32,
+    seen: Seen,
+}
+/// As at the last look, for the extra function
+#[derive(Default)]
+pub(crate) struct Seen {
     configured: bool,
+    /// 4 bits for each interface
+    settings: u32,
 }
 static DEVICE: Mutex<RefCell<Option<Composite>>> = Mutex::new(RefCell::new(None));
 
@@ -218,13 +249,13 @@ pub(crate) fn is_stuck() -> bool {
     critical_section::with(|cs| DEVICE.borrow(cs).try_borrow_mut().is_err())
 }
 
-/// Connects the device; it works in the interrupt from then on. `pictures`: with the endpoint for them
-pub(crate) fn start(bus: UsbBusAllocator<Bus>, speed: Speed, pictures: bool) {
+/// Connects the device; it works in the interrupt from then on. `extra` makes one more function
+pub(crate) fn start(bus: UsbBusAllocator<Bus>, speed: Speed, extra: Option<MakeExtra>) {
     let bus = Box::into_raw(Box::new(bus));
     let address = bus as usize;
     // SAFETY: it lives until `stop`, which drops all that uses it first
     let bus: &'static UsbBusAllocator<Bus> = unsafe { &*bus };
-    let mut functions = Functions::new(bus, pictures);
+    let mut functions = Functions::new(bus, extra);
     let layout = Layout::of_functions(&mut functions, speed);
     let device = identity(bus, "H92 projector camera").composite_with_iads().build();
     critical_section::with(|cs| {
@@ -233,8 +264,7 @@ pub(crate) fn start(bus: UsbBusAllocator<Bus>, speed: Speed, pictures: bool) {
             device,
             layout,
             functions,
-            settings: 0,
-            configured: false,
+            seen: Seen::default(),
         });
     });
     interrupt::listen(Irq::Usb, serve);
@@ -269,27 +299,19 @@ impl Composite {
     fn serve(&mut self) {
         loop {
             // No heap here: this also runs after a panic
-            let [pictures, link] = self.functions.all();
-            if !self.device.poll(&mut [&mut self.layout, link, pictures]) {
+            let Functions { link, extra } = &mut self.functions;
+            let more = match extra {
+                Some(extra) => self.device.poll(&mut [&mut self.layout, link, &mut **extra]),
+                None => self.device.poll(&mut [&mut self.layout, link]),
+            };
+            if !more {
                 break;
             }
         }
-        let bus = self.device.bus();
-        let configured = self.device.state() == UsbDeviceState::Configured;
-        let settings = if configured { gpcv2247f::usb::settings() } else { 0 };
-        let anew = configured && !core::mem::replace(&mut self.configured, configured);
-        self.configured = configured;
-        let before = core::mem::replace(&mut self.settings, settings);
-        let mut number = 0;
-        for f in self.functions.all() {
-            for i in number..number + f.interfaces() {
-                let of = |s: u32| (s >> (4 * i) & 0xF) as u8;
-                if anew || of(settings) != of(before) {
-                    f.setting(bus, i, of(settings));
-                }
-            }
-            number += f.interfaces();
-            f.work(bus);
+        let configured = self.configured();
+        // The link has no settings, and nothing to do here
+        if let Some(extra) = &mut self.functions.extra {
+            extra.after(self.device.bus(), configured, &mut self.seen);
         }
     }
 }
@@ -300,12 +322,14 @@ pub(crate) fn tick() {
     // Outside of `with`: these do not come back
     match with(|d| {
         d.serve();
-        let quiet = d.functions.pictures.is_over(d.functions.link.quiet());
-        let then = d.functions.link.then().or(quiet.then_some(Then::Leave(Leave::Loader)));
-        if then.is_some() {
-            d.functions.pictures.lamp_off();
+        let Functions { link, extra } = &mut d.functions;
+        let mut then = link.then();
+        if let Some(extra) = extra {
+            if extra.is_over(link.quiet(), then.is_some()) && then.is_none() {
+                then = Some(Then::Leave(Leave::Loader));
+            }
         }
-        then.map(|t| (t, d.functions.pictures.is_there()))
+        then.map(|t| (t, extra.is_some()))
     })
     .flatten()
     {

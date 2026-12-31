@@ -244,6 +244,7 @@ pub(crate) fn home_is_whole() -> bool {
     let (home, in_flash) = critical_section::with(|cs| (HOME.borrow(cs).get(), IN_FLASH.borrow(cs).get().is_some()));
     has_home() && (in_flash || home.is_some_and(|h| is_whole(&h)))
 }
+#[inline(never)] // two copies would be in every program
 fn is_whole(home: &Record) -> bool {
     Record::read().is_some_and(|r| (r.start, r.sum) == (home.start, home.sum)) && home.copy_is_whole()
 }

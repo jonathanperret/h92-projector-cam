@@ -146,6 +146,8 @@ fn run_app(c: &mut Camera, args: &[&str], most: usize) -> (bool, String) {
                 }
                 let _ = c.m.usb_out(OUT, &d[..n], 1.0);
             }
+            // Killed before it read an answer: Linux says so, macOS gives an end of file
+            Err(e) if sent > most && e.kind() == ErrorKind::ConnectionReset => c.run(SECOND / 1000),
             Err(e) => assert_eq!(e.kind(), ErrorKind::WouldBlock),
         }
         match c.m.usb_in(IN, 64, 0.001) {

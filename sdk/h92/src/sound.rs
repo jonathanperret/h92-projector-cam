@@ -305,8 +305,6 @@ struct Mixer {
     /// Of the voice started last
     last: u32,
     output: u32,
-    sum: [i32; MAX_BLOCK],
-    scratch: [i16; MAX_BLOCK],
 }
 
 impl Mixer {
@@ -315,8 +313,6 @@ impl Mixer {
             channels: [Channel::FREE; VOICES],
             last: 0,
             output: DEFAULT_RATE,
-            sum: [0; MAX_BLOCK],
-            scratch: [0; MAX_BLOCK],
         }
     }
     /// Samples in 10 ms, or a little more: whole lines of the cache.
@@ -324,13 +320,13 @@ impl Mixer {
         ((self.output / BLOCKS_PER_SECOND) as usize).next_multiple_of(8)
     }
     /// Whether there was anything to hear.
-    fn mix(&mut self, out: &mut [i16]) -> bool {
-        let sum = &mut self.sum[..out.len()];
+    fn mix(&mut self, out: &mut [i16], work: &mut Work) -> bool {
+        let sum = &mut work.sum[..out.len()];
         sum.fill(0);
         let mut any = false;
         for c in self.channels.iter_mut().filter(|c| c.id != 0) {
             any = true;
-            if !c.mix(sum, &mut self.scratch[..out.len()]) {
+            if !c.mix(sum, &mut work.scratch[..out.len()]) {
                 c.id = 0;
             }
         }
@@ -371,10 +367,28 @@ impl Mixer {
 /// Two blocks: one is played while the other is mixed.
 #[repr(C, align(16))]
 struct Blocks([[i16; MAX_BLOCK]; 2]);
+/// What the mixer needs for one block
+struct Work {
+    sum: [i32; MAX_BLOCK],
+    scratch: [i16; MAX_BLOCK],
+}
+impl Work {
+    const fn new() -> Work {
+        Work {
+            sum: [0; MAX_BLOCK],
+            scratch: [0; MAX_BLOCK],
+        }
+    }
+}
+/// Apart from [`STATE`], whose first value is not all zeros: that would put these into the program's file.
+static BUFFERS: Mutex<RefCell<(Blocks, Work)>> = Mutex::new(RefCell::new((Blocks([[0; MAX_BLOCK]; 2]), Work::new())));
+/// Where a block is
+fn block_at(block: usize) -> *const i16 {
+    critical_section::with(|cs| BUFFERS.borrow(cs).borrow().0 .0[block].as_ptr())
+}
 
 struct State {
     mixer: Mixer,
-    blocks: Blocks,
     dac: Option<Dac>,
     playing: bool,
     /// The block that comes next
@@ -389,7 +403,6 @@ struct State {
 
 static STATE: Mutex<RefCell<State>> = Mutex::new(RefCell::new(State {
     mixer: Mixer::new(),
-    blocks: Blocks([[0; MAX_BLOCK]; 2]),
     dac: None,
     playing: false,
     next: 0,
@@ -410,7 +423,10 @@ impl State {
     fn mix(&mut self, block: usize) {
         let start = Instant::now();
         let n = self.mixer.block();
-        let any = self.mixer.mix(&mut self.blocks.0[block][..n]);
+        let any = critical_section::with(|cs| {
+            let (blocks, work) = &mut *BUFFERS.borrow(cs).borrow_mut();
+            self.mixer.mix(&mut blocks.0[block][..n], work)
+        });
         self.silent = if any { 0 } else { self.silent + 1 };
         self.busy += start.elapsed().0 as u32;
         self.mixed += 1;
@@ -428,7 +444,7 @@ impl State {
         let (n, rate) = (self.mixer.block(), self.mixer.output);
         if let Some(dac) = &mut self.dac {
             // SAFETY: a block is written again only once it has been played
-            unsafe { dac.begin(self.blocks.0[0].as_ptr(), n, rate) };
+            unsafe { dac.begin(block_at(0), n, rate) };
             (self.playing, self.next) = (true, 1);
         }
     }
@@ -448,7 +464,7 @@ impl State {
         let n = self.mixer.block();
         if let Some(dac) = &mut self.dac {
             // SAFETY: as in `wake`
-            unsafe { dac.go_on(self.blocks.0[self.next].as_ptr(), n) };
+            unsafe { dac.go_on(block_at(self.next), n) };
         }
         self.next ^= 1;
         self.mix(self.next);
@@ -571,13 +587,24 @@ static SINE: [i16; 64] = [
     -8192, -8153, -8035, -7839, -7568, -7225, -6811, -6333, -5793, -5197, -4551, -3862, -3135, -2378, -1598, -803,
 ];
 
-/// The volume in the text of our firmware's settings, read as that firmware does (`Settings::from_file`).
+/// The volume in the text of our firmware's settings, read as that firmware does (`Settings::from_file`). Byte by byte: every
+/// program has this, and the functions for `str` are large.
 fn chosen(settings: &[u8]) -> Option<u8> {
-    const STEPS: [&str; 11] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
-    let lines = core::str::from_utf8(settings).ok()?.lines();
-    let volumes = lines.filter_map(|l| l.split_once('=').filter(|(name, _)| name.trim() == "volume"));
-    let mut steps = volumes.filter_map(|(_, value)| STEPS.iter().position(|s| *s == value.trim()));
-    steps.next_back().map(|s| s as u8)
+    core::str::from_utf8(settings).ok()?;
+    let mut step = None;
+    for line in settings.split(|b| *b == b'\n') {
+        let Some(at) = line.iter().position(|b| *b == b'=') else {
+            continue;
+        };
+        if line[..at].trim_ascii() == b"volume" {
+            step = match line[at + 1..].trim_ascii() {
+                [d @ b'0'..=b'9'] => Some(d - b'0'),
+                b"10" => Some(10),
+                _ => step,
+            }
+        }
+    }
+    step
 }
 
 /// The loudspeaker.
@@ -738,7 +765,7 @@ mod tests {
     }
     fn mix(m: &mut Mixer, n: usize) -> Vec<i16> {
         let mut out = vec![0; n];
-        m.mix(&mut out);
+        m.mix(&mut out, &mut Work::new());
         out
     }
 
@@ -767,7 +794,7 @@ mod tests {
         let out = mix(&mut m, 32);
         assert_eq!(out[0], 32_500);
         assert_eq!((out[19], out[20]), (32_500, 0));
-        assert!(!m.mix(&mut [0; 16]));
+        assert!(!m.mix(&mut [0; 16], &mut Work::new()));
         m.start(voice(vec![-30_000; 20], Play::at(16_000)));
         m.start(voice(vec![-30_000; 20], Play::at(16_000)));
         assert_eq!(mix(&mut m, 16)[0], i16::MIN);

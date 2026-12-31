@@ -126,7 +126,7 @@ impl Usb {
     pub fn connect(&mut self) {
         if composite::with(|_| ()).is_none() {
             let bus = self.take_bus(SPEED).expect("USB is in use");
-            composite::start(bus, SPEED, false);
+            composite::start(bus, SPEED, None);
         }
     }
     /// Connects again at high speed, the link with an endpoint for pictures beside it: see [`Pictures`]. Until the app
@@ -136,7 +136,7 @@ impl Usb {
     /// If [`Usb::bus`] or [`Usb::serial`] was called before, and [`Usb::stop`] was not.
     pub fn pictures(&mut self) -> Pictures {
         let bus = self.take_bus(Speed::High).expect("USB is in use");
-        composite::start(bus, Speed::High, true);
+        composite::start(bus, Speed::High, Some(pictures::function));
         // The controller writes to the memory by itself
         #[cfg(target_os = "none")]
         crate::exec::before_leaving(pictures::stop);

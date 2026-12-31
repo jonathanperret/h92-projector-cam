@@ -15,12 +15,13 @@
 //!
 //! A packet that should be a head and is none is left out. The vendor request 4 (`0xC1`) gives what the checks found:
 //! [`Check`].
-use super::composite::{self, Descriptors, Function};
+use super::composite::{self, Descriptors, Extra, Function};
 use super::sound::Speaker;
 use super::{Bus, Speed};
 use crate::screen::{Frame, Screen, PIXELS};
 use crate::{lamp, Micros};
 use alloc::boxed::Box;
+use core::any::Any;
 use gpcv2247f::regs::usb::*;
 use gpcv2247f::time::Instant;
 use gpcv2247f::usb::{
@@ -61,23 +62,23 @@ impl Pictures {
     /// Puts the newest picture in the place of the one that `screen` has in memory, for [`Screen::swap`]. False if none
     /// has come since the last one. Those between are left out.
     pub fn next(&mut self, screen: &mut Screen) -> bool {
-        composite::with(|d| d.functions.pictures.next(screen.place())).unwrap_or(false)
+        with(|p| p.next(screen.place())).unwrap_or(false)
     }
     /// Plays the sound that comes with them from now on. The output then has 48000 samples a second.
     pub fn play_on(&mut self, sound: &mut crate::sound::Sound) {
         let speaker = Speaker::new(sound);
-        composite::with(|d| d.functions.pictures.speaker = Some(speaker));
+        with(|p| p.speaker = Some(speaker));
     }
     /// Pictures are coming, and the lamp was lit for them.
     pub fn are_coming(&self) -> bool {
-        composite::with(|d| d.functions.pictures.is_lit()).unwrap_or(false)
+        with(|p| p.flow.lit).unwrap_or(false)
     }
     pub fn state(&self) -> State {
-        composite::with(|d| d.functions.pictures.state()).unwrap_or_default()
+        with(|p| p.state()).unwrap_or_default()
     }
     /// How many have come whole
     pub fn received(&self) -> u32 {
-        composite::with(|d| d.functions.pictures.received()).unwrap_or(0)
+        with(|p| p.flow.received).unwrap_or(0)
     }
 }
 
@@ -250,10 +251,11 @@ fn is_dark(shown: Micros) -> bool {
     shown >= DARK_AFTER
 }
 
-/// The function of the device. Without its endpoint it has no interface, and does nothing.
-pub(crate) struct Inlet {
+/// The function of the device
+struct Inlet {
     interface: u8,
-    parts: Option<(EndpointOut<'static, Bus>, Flow<&'static mut Frame>)>,
+    endpoint: EndpointOut<'static, Bus>,
+    flow: Flow<&'static mut Frame>,
     speaker: Option<Speaker>,
     head: Box<Head>,
     check: Check,
@@ -267,18 +269,24 @@ pub(crate) struct Inlet {
     last_shown: Instant,
 }
 
+/// Only [`Usb::pictures`](super::Usb::pictures) names it, so that other apps do not have all this.
+pub(super) fn function(bus: &'static UsbBusAllocator<Bus>) -> Box<dyn Extra> {
+    Box::new(Inlet::new(bus))
+}
+fn with<T>(f: impl FnOnce(&mut Inlet) -> T) -> Option<T> {
+    composite::with(|d| d.functions.extra.as_mut()?.any().downcast_mut().map(f)).flatten()
+}
+
 impl Inlet {
-    pub fn new(bus: Option<&'static UsbBusAllocator<Bus>>) -> Inlet {
+    fn new(bus: &'static UsbBusAllocator<Bus>) -> Inlet {
         // The screen's own memory changes places with these, so they are never freed
         // SAFETY: all zeros is a valid array of numbers
         let frame = || Box::leak(unsafe { Box::<Frame>::new_zeroed().assume_init() });
-        let parts = |bus: &'static UsbBusAllocator<Bus>| {
-            let endpoint = bus.alloc(Some(2.into()), EndpointType::Bulk, 512, 0);
-            (endpoint.expect("the endpoint is free"), Flow::new(frame(), frame()))
-        };
+        let endpoint = bus.alloc(Some(2.into()), EndpointType::Bulk, 512, 0);
         Inlet {
             interface: 0,
-            parts: bus.map(parts),
+            endpoint: endpoint.expect("the endpoint is free"),
+            flow: Flow::new(frame(), frame()),
             speaker: None,
             head: Box::new(Head([0; LONG_UNIT])),
             check: Check::default(),
@@ -290,43 +298,25 @@ impl Inlet {
         }
     }
     fn next(&mut self, place: &mut &'static mut Frame) -> bool {
-        let Some((_, flow)) = &mut self.parts else {
-            return false;
-        };
-        if !flow.next(place) {
+        if !self.flow.next(place) {
             return false;
         }
         self.last_shown = Instant::now();
         // Not each time: Power with the projector's key may have switched it off
-        if !core::mem::replace(&mut flow.lit, true) {
+        if !core::mem::replace(&mut self.flow.lit, true) {
             lamp::set(true);
         }
         true
     }
-    fn is_lit(&self) -> bool {
-        self.parts.as_ref().is_some_and(|(_, f)| f.lit)
-    }
-    fn received(&self) -> u32 {
-        self.parts.as_ref().map_or(0, |(_, f)| f.received)
-    }
-    /// Nothing for so long that the app must end. `link`: since its last request
-    pub fn is_over(&self, link: Micros) -> bool {
-        self.is_there() && is_over(self.last_shown.elapsed(), link)
-    }
-    /// The app has pictures, and ends in its home rather than in the loader.
-    pub fn is_there(&self) -> bool {
-        self.parts.is_some()
-    }
-    pub fn lamp_off(&mut self) {
-        if let Some((_, flow)) = &mut self.parts {
-            if core::mem::take(&mut flow.lit) {
-                lamp::set(false);
-            }
+    fn lamp_off(&mut self) {
+        if core::mem::take(&mut self.flow.lit) {
+            lamp::set(false);
         }
     }
     /// Lets the next picture in, if none is on its way. What fails is tried again by `work`.
     fn listen(&mut self) {
-        if let Some((_, f)) = self.parts.as_mut().filter(|(_, f)| f.begun && !long_active()) {
+        let f = &mut self.flow;
+        if f.begun && !long_active() {
             // SAFETY: nobody else has `coming` or `head`, and they are never freed
             let _ = unsafe {
                 let to = match f.picture {
@@ -337,10 +327,9 @@ impl Inlet {
             };
         }
     }
-    fn begin(&mut self) -> bool {
-        let Some((_, flow)) = &mut self.parts else { return false };
+    fn begin(&mut self) {
         let left = long_active().then(long_left);
-        let begin = flow.begin(left);
+        let begin = self.flow.begin(left);
         (self.check, self.checked) = (Check::default(), None);
         self.begins += 1;
         if begin == Begin::Anew {
@@ -352,13 +341,11 @@ impl Inlet {
             one_packet_at_a_time(true);
             self.listen();
         }
-        true
     }
     /// A head is there.
     fn unit(&mut self) {
-        let Some((_, flow)) = &mut self.parts else { return };
         let kind = self.head.kind();
-        flow.head(kind);
+        self.flow.head(kind);
         match kind {
             None => self.check.no_heads += 1,
             Some(Kind::Sound) => {
@@ -377,9 +364,8 @@ impl Inlet {
         }
     }
     fn check_picture(&mut self) {
-        let Some((_, flow)) = &mut self.parts else { return };
         // SAFETY: the picture is as long, and aligned for the DMA
-        let words = unsafe { core::slice::from_raw_parts(flow.coming.0.as_ptr().cast::<u32>(), LENGTH / 4) };
+        let words = unsafe { core::slice::from_raw_parts(self.flow.coming.0.as_ptr().cast::<u32>(), LENGTH / 4) };
         // Some of each packet, as the interrupt must be short
         let right = words.iter().step_by(64).all(|w| *w == self.head.word(12)) && words.last() == words.first();
         self.check.pictures += 1;
@@ -396,14 +382,13 @@ impl Inlet {
         ]
         .map(|r| r.read());
         let [a, b, c, d, e, f] = now;
-        let (piece, filled) = self.parts.as_ref().map_or((0, 0), |(_, f)| (f.due(), f.filled));
         [
             self.begins,
             self.cancels,
             self.left as u32,
-            piece as u32,
-            filled as u32,
-            self.received(),
+            self.flow.due() as u32,
+            self.flow.filled as u32,
+            self.flow.received,
             a,
             b,
             c,
@@ -416,13 +401,12 @@ impl Inlet {
 
 impl UsbClass<Bus> for Inlet {
     fn reset(&mut self) {
-        if let Some((_, flow)) = &mut self.parts {
-            (flow.begun, flow.picture, flow.filled) = (false, None, 0);
-        }
+        let f = &mut self.flow;
+        (f.begun, f.picture, f.filled) = (false, None, 0);
     }
     fn control_in(&mut self, x: ControlIn<Bus>) {
         let r = *x.request();
-        if !self.is_there() || !is_for(&r, self.interface) {
+        if !is_for(&r, self.interface) {
             return;
         }
         let _ = if r.request == TELL {
@@ -441,48 +425,59 @@ impl UsbClass<Bus> for Inlet {
     }
     fn control_out(&mut self, x: ControlOut<Bus>) {
         let r = *x.request();
-        if !self.is_there() || !is_for(&r, self.interface) {
+        if !is_for(&r, self.interface) {
             return;
         }
-        let good = r.request == BEGIN && self.begin();
-        let _ = if good { x.accept() } else { x.reject() };
+        let _ = if r.request == BEGIN {
+            self.begin();
+            x.accept()
+        } else {
+            x.reject()
+        };
     }
     fn endpoint_out(&mut self, _: EndpointAddress) {
-        let Some((endpoint, flow)) = &mut self.parts else {
-            return;
-        };
         if long_received().is_some() {
-            if flow.picture.is_none() {
+            if self.flow.picture.is_none() {
                 self.unit();
-            } else if flow.piece() {
+            } else if self.flow.piece() {
                 self.check_picture();
             }
         } else {
             // A packet from before the request: it would keep the queue
-            let _ = endpoint.read(&mut [0; 512]);
+            let _ = self.endpoint.read(&mut [0; 512]);
         }
         self.listen();
     }
 }
 impl Function for Inlet {
     fn interfaces(&self) -> u8 {
-        self.is_there() as u8
+        1
     }
     fn place(&mut self, first: u8) {
         self.interface = first;
     }
     fn describe(&self, d: &mut Descriptors) {
-        if let Some((endpoint, _)) = &self.parts {
-            let largest = if d.speed() == Speed::High { 512 } else { 64 };
-            d.interface(self.interface, 0, CLASS);
-            d.endpoint(endpoint, largest, 0, &[]);
-        }
+        let largest = if d.speed() == Speed::High { 512 } else { 64 };
+        d.interface(self.interface, 0, CLASS);
+        d.endpoint(&self.endpoint, largest, 0, &[]);
     }
     fn work(&mut self, _: &Bus) {
         self.listen();
         if is_dark(self.last_shown.elapsed()) {
             self.lamp_off();
         }
+    }
+}
+impl Extra for Inlet {
+    fn is_over(&mut self, link: Micros, ends: bool) -> bool {
+        let over = ends || is_over(self.last_shown.elapsed(), link);
+        if over {
+            self.lamp_off();
+        }
+        over
+    }
+    fn any(&mut self) -> &mut dyn Any {
+        self
     }
 }
 
