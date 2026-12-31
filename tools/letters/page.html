@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Letters by sound</title>
+<style>
+:root{color-scheme:light dark;--text:light-dark(#1b1b1f,#ececf1);--quiet:light-dark(#62626c,#a0a0ac);--line:light-dark(#d5d5dc,#3c3c46);--accent:light-dark(#1f66d6,#6da3ff);--warn:light-dark(#9a4a00,#ffb163)}
+body{font:17px/1.5 system-ui,sans-serif;color:var(--text);background:light-dark(#fff,#17171b);max-width:36rem;margin:3rem auto;padding:0 1.25rem}
+h1{font-size:1.5rem;margin:0 0 1.5rem}
+form{display:flex;gap:.6rem}
+input[type=text]{flex:1;min-width:0;font:inherit;padding:.6rem .7rem;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit}
+button{font:inherit;padding:.6rem 1rem;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;cursor:pointer}
+button[type=submit]{background:var(--accent);border-color:var(--accent);color:light-dark(#fff,#10131a)}
+button:disabled{opacity:.45;cursor:default}
+#sent{font:1.6rem/1.4 ui-monospace,monospace;min-height:2.8rem;margin:1.2rem 0;overflow-wrap:anywhere;white-space:pre-wrap}
+#sent .now{background:var(--accent);color:light-dark(#fff,#10131a);border-radius:3px} #sent .next{color:var(--quiet)}
+label{display:flex;justify-content:space-between;margin-top:1.4rem} output{font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--accent);margin:.4rem 0}
+p{color:var(--quiet);margin:.2rem 0} #heard{min-height:3rem} .warn{color:var(--warn)}
+</style>
+<h1>Letters by sound</h1>
+<form id="form"><input type="text" id="text" aria-label="Text to send" placeholder="Text to send" autocomplete="off" autofocus>
+<button type="submit">Send</button><button type="button" id="stop" disabled>Stop</button></form>
+<div id="sent" aria-live="off"></div>
+<label for="volume">Volume <output id="volumeIs"></output></label>
+<input type="range" id="volume" min="-80" max="-20" step="1" value="-57">
+<p>The computer's own volume comes on top. At its full volume, -57 dB is what the camera has heard well.</p>
+<label for="lowest">Frequency <output id="lowestIs"></output></label>
+<input type="range" id="lowest" min="500" max="18500" step="187.5" value="18187.5">
+<label for="speed">Speed <output id="speedIs"></output></label>
+<input type="range" id="speed" min="0.25" max="3" step="0.25" value="1">
+<p id="heard"></p>
+<button type="button" id="back">What the camera listens to</button>
+<script>
+// The code of letters.py, and of sdk/h92/examples/letters/code.rs
+const LETTERS=' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:;!?\'"-+*/=()@#%&_<>$[]|\n',MARK=[2,5,7,0,4,3],SLOT=.06,FADE=.01,LOWEST=18187.5,STEP=187.5
+function times(a,b){let p=a*(b&1)^(a<<1)*(b>>1&1)^(a<<2)*(b>>2&1); for(const bit of [4,3]) if(p>>bit&1) p^=0b1011<<bit-3; return p}
+function slots(letter,lowest){const n=LETTERS.indexOf(letter); return [...MARK,...[0,1,2,3,4].map(i=>((n>>3^times(n&7,i))+3*i)%8)].map((v,i)=>lowest+STEP*(2*v+i%2)).concat(0)}
+function readable(t){return [...t.replaceAll('’',"'").normalize('NFKD').replace(/\p{M}/gu,'').toUpperCase()].map(c=>LETTERS.includes(c)?c:'?').join('')}
+function samples(letter,lowest,rate,speed=1){
+  const n=Math.round(SLOT/speed*rate),fade=Math.round(FADE/Math.max(1,speed)*rate),r=new Float32Array(12*n)
+  slots(letter,lowest).forEach((hz,s)=>{for(let i=0;i<n;i++) r[s*n+i]=(1-Math.cos(Math.PI*Math.min(i,n-1-i,fade)/fade))/2*Math.sin(2*Math.PI*hz*i/rate)})
+  return r}
+if(typeof document!=='undefined'){
+  const $=id=>document.getElementById(id),AHEAD=.15
+  let audio,gain,queue=[],playing=[],until=0,timer
+  const level=()=>10**($('volume').value/20)
+  function show(){
+    const low=+$('lowest').value,k=hz=>(hz/1000).toFixed(1)
+    $('volumeIs').value=$('volume').value+' dB'; $('lowestIs').value=`${k(low)} to ${k(low+15*STEP)} kHz`
+    const speed=+$('speed').value,fits=low===LOWEST&&speed===1
+    $('speedIs').value=(speed/12/SLOT).toFixed(1)+' letters a second'
+    $('heard').textContent=fits?'The camera listens to this. Hardly anybody hears it.':'The camera does not follow this yet: it shows nothing.'+(low<15000?' You will hear these tones.':'')
+    $('heard').className=fits?'':'warn'; $('back').disabled=fits
+  }
+  function draw(){
+    const now=audio?audio.currentTime:0; playing=playing.filter(p=>p.end>now)
+    const done=[],part=(t,c)=>{if(!t) return; const s=document.createElement('span'); s.className=c; s.textContent=t.replaceAll('\n','↵'); done.push(s)}
+    part(playing.length?playing[0].c:'','now'); part(playing.slice(1).map(p=>p.c).join('')+queue.join(''),'next')
+    $('sent').replaceChildren(...done)
+    const busy=playing.length+queue.length>0; $('stop').disabled=!busy
+    if(!busy){clearInterval(timer); timer=0}
+  }
+  // One letter ahead, so that the sliders of frequency and speed count from the next one on
+  function step(){
+    while(queue.length&&until<audio.currentTime+AHEAD){
+      const c=queue.shift(),d=samples(c,+$('lowest').value,audio.sampleRate,+$('speed').value),b=audio.createBuffer(1,d.length,audio.sampleRate); b.copyToChannel(d,0)
+      const s=audio.createBufferSource(); s.buffer=b; s.connect(gain)
+      const at=Math.max(until,audio.currentTime+.05); s.start(at); until=at+b.duration; playing.push({c,s,end:until})
+    }
+    draw()
+  }
+  $('form').onsubmit=async e=>{e.preventDefault()
+    if(!$('text').value) return
+    if(!audio){audio=new AudioContext({sampleRate:48000}); gain=audio.createGain(); gain.gain.value=level(); gain.connect(audio.destination)}
+    queue.push(...readable($('text').value)+'\n'); $('text').value=''
+    await audio.resume(); timer||=setInterval(step,30); step()}
+  $('stop').onclick=()=>{queue=[]; const t=audio.currentTime; gain.gain.setTargetAtTime(0,t,.01)
+    const old=playing; playing=[]; setTimeout(()=>{old.forEach(p=>p.s.stop()); until=0; gain.gain.cancelScheduledValues(0); gain.gain.value=level()},80); draw()}
+  $('volume').oninput=()=>{show(); gain?.gain.setTargetAtTime(level(),audio.currentTime,.01)}
+  $('lowest').oninput=$('speed').oninput=show; $('back').onclick=()=>{$('lowest').value=LOWEST; $('speed').value=1; show()}
+  show()
+  // Reloads itself when this file changes, but not while it sends. Text and sliders stay
+  const keep=['text','volume','lowest','speed']
+  for(const id of keep){const v=sessionStorage.getItem(id); if(v!==null) $(id).value=v} show()
+  let first; setInterval(async()=>{try{const v=await(await fetch('/version')).text(); first??=v
+    if(v!==first&&!timer){keep.forEach(id=>sessionStorage.setItem(id,$(id).value)); location.reload()}}catch{}},700)
+}
+</script>
+</html>
