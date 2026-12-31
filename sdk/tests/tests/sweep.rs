@@ -5,7 +5,7 @@ use h92_app_tests::{Camera, SECOND, amplitude, built};
 
 #[path = "../../h92/examples/sweep/tones.rs"]
 mod tones;
-use tones::{CEILING, Command, Lines, MOST, tone};
+use tones::{CEILING, Command, Lines, MOST, crc32, tone};
 
 const RATE: f64 = tones::RATE as f64;
 const VOLUME: u32 = 0xC00E_002C;
@@ -39,6 +39,14 @@ fn never_louder_than_the_ceiling() {
     let highest = |t: Vec<i16>| t.iter().map(|s| s.unsigned_abs()).max().unwrap() as u32;
     assert!(highest(tone(15_000, 32_767, 600)) <= CEILING);
     assert_eq!(tone(15_000, 100, 9_999).len(), 48_000);
+}
+#[test]
+fn the_crc_is_the_usual_one() {
+    let text: Vec<i16> = b"12345678"
+        .chunks(2)
+        .map(|b| i16::from_le_bytes([b[0], b[1]]))
+        .collect();
+    assert_eq!(crc32(&text), 0x9AE0_DAAF);
 }
 #[test]
 fn what_is_no_request() {
@@ -117,11 +125,14 @@ fn the_app_with_a_computer() {
     let at = (n[0] as u32).to_le_bytes();
     c.m.control_out([0x41, 0x14, 0, 0, 0, 0], &at).unwrap();
     let mut bytes = vec![];
-    for place in [0u8, 16] {
-        let part = c.m.control_in([0xC1, 0x15, place, 0, 0, 0, 0, 16]).unwrap();
+    for (place, length) in [(0u8, [0, 16]), (16, [0, 16]), (32, [0x80, 5])] {
+        let part =
+            c.m.control_in([0xC1, 0x15, place, 0, 0, 0, length[0], length[1]])
+                .unwrap();
         bytes.extend(part);
     }
     let samples: Vec<i16> = bytes.chunks(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+    assert_eq!((samples.len(), crc32(&samples) as i64), (4800, n[7]));
     // The emulated tone comes back every 16 samples at any rate: none is missing or doubled, between the blocks either
     assert!(samples.contains(&8192) && samples.windows(17).all(|w| w[0] == w[16]));
 

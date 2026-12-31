@@ -1,5 +1,5 @@
 //! Plays short, very quiet tones of 15 to 22 kHz, and records, as `tools/sweep/sweep.py` on the computer asks: can the
-//! two exchange data by sound that nobody hears?
+//! two exchange data by sound that nobody hears? `tools/modem/modem.py` uses it as a recorder, of 10 s at most.
 //!
 //! It plays nothing by itself. Each tone ends by itself after a second at most, earlier if the computer goes away, and none
 //! is louder than [`tones::CEILING`] at the volume [`VOLUME`]. The projector stays off. `remote.py leave`, Power, or a
@@ -82,6 +82,7 @@ fn record(h: &mut H92, samples: &mut [i16]) {
         Ok(listening) => listening,
         Err(e) => return println!("failed: the microphone does not start: {e:?}"),
     };
+    println!("recording");
     let (mut settle, mut n, mut last) = (SETTLE, 0, Instant::now());
     while n < samples.len() {
         let new = if settle > 0 {
@@ -110,6 +111,6 @@ fn record(h: &mut H92, samples: &mut [i16]) {
         .iter()
         .fold((i16::MAX, i16::MIN), |(l, h), s| (l.min(*s), h.max(*s)));
     let mean = samples.iter().map(|s| *s as i64).sum::<i64>() / samples.len() as i64;
-    let at = samples.as_ptr() as usize;
-    println!("recorded {at} {n} {rate} {lost} {low} {high} {mean}");
+    let (at, crc) = (samples.as_ptr() as usize, tones::crc32(samples));
+    println!("recorded {at} {n} {rate} {lost} {low} {high} {mean} {crc}");
 }
