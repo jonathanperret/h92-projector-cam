@@ -109,8 +109,17 @@ void plat_keep_save(bool now) {
 
 /* ---- The cartridge. The heap keeps enough for the H92 SDK's own needs and the engine's lists. */
 
+enum { PAGE = 32 * 1024, RESERVE = 160 * 1024 };
+
+void plat_make_room(int game) {
+    h92_file *f;
+    if (h92_file_open(&f, plat_game_path(game), H92_READ)) return; /* The engine will find that too */
+    const uint64_t size = h92_file_size(f);
+    h92_file_close(f);
+    if (size + RESERVE > h92_heap_free()) printf("%u KiB more memory\n", (unsigned)h92_heap_take_homes() / 1024);
+}
+
 uint8_t *plat_rom_buffer(unsigned *size) {
-    enum { PAGE = 32 * 1024, RESERVE = 160 * 1024 };
     const size_t left = h92_heap_free();
     size_t n = left > RESERVE ? (left - RESERVE) / PAGE * PAGE : 0;
     if (n > 32 * 1024 * 1024) n = 32 * 1024 * 1024;

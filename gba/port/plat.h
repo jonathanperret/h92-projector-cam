@@ -15,6 +15,8 @@ void plat_load_save(int game);
 /* To be called for each picture: writes the saved data a moment after the game has. `now`: at once. */
 void plat_keep_save(bool now);
 
+/* For a game that does not fit in the free memory: gets more, if there is any to get. Before plat_rom_buffer. */
+void plat_make_room(int game);
 /* The memory for the cartridge: as much as there is, but for a reserve. */
 uint8_t *plat_rom_buffer(unsigned *size);
 

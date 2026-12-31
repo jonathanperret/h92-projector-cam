@@ -88,8 +88,9 @@ The file has the format of other emulators: 32, 64 or 128 KiB, or 512 bytes or 8
 - The emulated console is not exact to the clock cycle, and a few games depend on that. A write of
   16 or 32 bits to a cartridge's RAM, which has 8, does nothing. Reading the BIOS gives other values
   than on the console.
-- A cartridge of up to 4 MiB is held in memory. A larger one, up to 32 MiB, is read from the card
-  piece by piece while it plays, with short stops when a new scene begins.
+- A cartridge of up to 4 MiB is held in memory, if the program was started from our firmware in the
+  flash or without a menu; the launcher as an app leaves a little less. A larger one, up to 32 MiB,
+  is read from the card piece by piece while it plays, with short stops when a new scene begins.
 - Of the saves, those in RAM and in flash are tested, those in EEPROM are not; nor is a cartridge's
   clock.
 

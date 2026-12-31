@@ -8,6 +8,8 @@
 //!
 //! The projector stays as it is from the home to the app and back, but for one that a computer has switched on.
 //!
+//! An app that needs the copy's memory too can have it, if the home came from the flash: [`take_homes_memory`].
+//!
 //! Without a home, or when the copy is found damaged, the camera restarts with the program in its flash.
 use crate::program::{Program, TAIL};
 use core::cell::Cell;
@@ -71,6 +73,8 @@ fn sum(d: &[u32]) -> u32 {
 }
 
 static HOME: Mutex<Cell<Option<Record>>> = Mutex::new(Cell::new(None));
+/// Where the flash has the home, once an app has taken the memory of the copy
+static IN_FLASH: Mutex<Cell<Option<&'static [u8]>>> = Mutex::new(Cell::new(None));
 static IS_HOME: Mutex<Cell<bool>> = Mutex::new(Cell::new(false));
 static RETURNED: Mutex<Cell<Option<u32>>> = Mutex::new(Cell::new(None));
 /// The program before this one was the home, or an app that has come back to it.
@@ -141,6 +145,56 @@ pub fn has_home() -> bool {
     critical_section::with(|cs| HOME.borrow(cs).get().is_some() && !IS_HOME.borrow(cs).get())
 }
 
+/// For an app that needs more memory: the home's copy goes, and the heap gets its place. Gives how many bytes that is; 0 if
+/// nothing has changed, because there is no home, or because the flash does not hold the same program, byte for byte.
+///
+/// The app ends as before, and the home comes back as before: from the flash, which takes some 0.3 s longer. As long
+/// does this call. An app that is started from this one cannot go back to the home: the camera restarts after it.
+pub fn take_homes_memory(flash: &crate::flash::Flash) -> usize {
+    let Some(home) = critical_section::with(|cs| HOME.borrow(cs).get()).filter(|_| has_home()) else {
+        return 0;
+    };
+    if critical_section::with(|cs| IN_FLASH.borrow(cs).get().is_some()) {
+        return 0;
+    }
+    // SAFETY: `begin` has found the copy there, and nothing changes it before the heap gets it, below
+    let copy = unsafe { core::slice::from_raw_parts(home.start as *const u8, home.length as usize) };
+    let programs = versions::Part::SLOTS.map(|s| versions::program(flash.contents(), s));
+    let Some((_, there)) = programs.into_iter().flatten().find(|(_, p)| is_copy(copy, p)) else {
+        return 0;
+    };
+    // SAFETY: apps do not write the flash's slots; it is there as long as the camera is on
+    let there = unsafe { core::slice::from_raw_parts(there.as_ptr(), there.len()) };
+    critical_section::with(|cs| IN_FLASH.borrow(cs).set(Some(there)));
+    // SAFETY: the copy begins where the heap ends, and `leave` does not read it any more before it has written it anew
+    unsafe { crate::rt::extend_heap(home.length as usize) };
+    home.length as usize
+}
+/// Whether this is the copy of a program: its length is a multiple of 16, with zeros behind the program.
+fn is_copy(copy: &[u8], program: &[u8]) -> bool {
+    let Some((same, rest)) = copy.split_at_checked(program.len()) else {
+        return false;
+    };
+    let pieces = same.chunks(0x4000).zip(program.chunks(0x4000));
+    rest.len() < 16
+        && rest.iter().all(|b| *b == 0)
+        && pieces.into_iter().all(|(a, b)| {
+            system::feed_watchdog();
+            a == b
+        })
+}
+/// Writes the home's copy again, from the flash. Nothing of the app may run any more.
+fn bring_copy_back(home: &Record, program: &[u8]) {
+    // SAFETY: the place was the copy's, and then the heap's, which nothing uses now
+    let copy = unsafe { core::slice::from_raw_parts_mut(home.start as *mut u8, home.length as usize) };
+    let (same, rest) = copy.split_at_mut(program.len());
+    for (to, from) in same.chunks_mut(0x4000).zip(program.chunks(0x4000)) {
+        system::feed_watchdog();
+        to.copy_from_slice(from);
+    }
+    rest.fill(0);
+}
+
 /// Whether a program of this SDK ran just before, which leaves the screen set up.
 pub(crate) fn goes_on() -> bool {
     critical_section::with(|cs| GOES_ON.borrow(cs).get())
@@ -187,10 +241,13 @@ pub fn replace(program: Program) -> ! {
 /// Ends the app: goes back to the home that it came from, or restarts the camera.
 pub fn leave() -> ! {
     let home = critical_section::with(|cs| HOME.borrow(cs).get().filter(|_| !IS_HOME.borrow(cs).get()));
+    quiet();
+    if let (Some(home), Some(program)) = (&home, critical_section::with(|cs| IN_FLASH.borrow(cs).get())) {
+        bring_copy_back(home, program);
+    }
     // The app may have written where it must not
     let home =
         home.filter(|h| Record::read().is_some_and(|r| (r.start, r.sum) == (h.start, h.sum)) && h.copy_is_whole());
-    quiet();
     let Some(home) = home else { crate::restart() };
     let state = Record::read().map_or(0, |r| r.state);
     Record {
