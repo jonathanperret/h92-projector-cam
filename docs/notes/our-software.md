@@ -41,12 +41,24 @@ For the [open questions](../hardware/open-questions.md) about the hardware:
 | Control requests, `CODEC1` while a picture is sent | The example `remote`, with [remote.py](../../tools/remote.py) |
 | Keys and battery | The example `hello`: the check mark alone must never show as Left and Right |
 
-## Data by sound that nobody hears: a test that is prepared
+## Data by sound that nobody hears
 
-**Not run on the camera yet** (2026-12-31). The question: could a computer and the camera exchange
-data by sound of 15 to 22 kHz, at which frequencies, and how far above the noise? The same run shows
-whether our own code records from the microphone, which stays an
-[open question](../hardware/open-questions.md) until then.
+The question: could a computer and the camera exchange
+data by sound of 15 to 22 kHz, at which frequencies, and how far above the noise?
+
+**On the camera**, 2026-12-31, one run at each level (*seen*): tones from 18 kHz up go both ways,
+and the owner heard nothing at the lower level, from 15 kHz up. No data have been sent yet.
+
+| Level, volume of the Mac | Camera to Mac | Mac to camera |
+|---|---|---|
+| -50 dB, 22 % (-34 dB), 15 to 22 kHz | 12 dB above the noise at 16.5 kHz, at most 8 elsewhere | Not found: 2 dB at most |
+| -40 dB, 54 % (-17 dB), 18 to 22 kHz | 9 to 15 dB, at all nine tones | 10 to 19 dB from 18 to 21 kHz; 3 and 5 at 21.5 and 22 kHz |
+
+- So our own code records sound with the microphone: the Mac's tones were in its samples, at
+  their frequencies, and stood out only once played louder. 47872.3 samples a second, none lost.
+- The first recording after a start had samples from -11453 to 10478 with nothing playing, the
+  later ones from -27 to 489 and 35 to 489: probably the converter settling (*inferred*).
+- Above 20 kHz the tones were as clear from the camera as below.
 
 - The app [sweep](../../sdk/h92/examples/sweep/main.rs), started in RAM, plays one short tone when
   asked, and records at 47872 samples a second, the closest to 48000 that the clock gives. The
@@ -60,15 +72,14 @@ whether our own code records from the microphone, which stays an
 
 *Run* in the emulator: the tones, the way of the samples to the computer, silence without the cable,
 the end when the computer asks. The analysis is tested with made-up samples
-([test_sweep.py](../../tools/sweep/test_sweep.py)). Not tried anywhere: real sound on the Mac, and
+([test_sweep.py](../../tools/sweep/test_sweep.py)). Not tried anywhere:
 the end after 60 s without a request.
 
-What only the camera can tell:
+Not known yet:
 
-- whether its loudspeaker, amplifier and microphone work at such frequencies at all;
+- how fast data could go, at which distance, and with other sounds in the room;
 - whether the converter's input has a filter: without one, sound above 24 kHz appears mirrored below;
-- how loud the camera's -50 dB is beside the Mac's, whose system volume comes on top;
-- whether the delays fit: each recording of 0.3 s must lie within its tone.
+- how loud the camera's tones are beside the Mac's, whose system volume comes on top.
 
 ## What our drivers do about what is not known
 
