@@ -4,8 +4,38 @@ const SLOTS=[.12,.09,.06,.04,.03,.02,.015,.01,.005,.01,.005],FIRST_STREAM=9,RATE
 const FRAMES=typeof Ofdm==='undefined'?[]:Ofdm.MODES.map((_,i)=>i),LAST=SLOTS.length-1,modeOf=pace=>FRAMES[pace-SLOTS.length],FRAME=1000,utf8=t=>new TextEncoder().encode(t)
 const PICTURE=255,PICTURE_BYTES=4000,PART=494
 const netOf=(bytes,mode)=>Math.round(8*bytes/Ofdm.duration(bytes,mode))
-// 500 bytes
-const LONG=`The house martins came back on the ninth of April, two days later than last year. By noon the first pair was carrying mud from the edge of the pond to the old nest under the roof. The cat watched all of it from the garden wall and did nothing. In the evening it rained, and the pond filled up again. My neighbour says that they fly here from the south of Africa, eight thousand kilometres, and find the same house every time. I often miss the right door after a walk to the baker, and he's next door.`
+const TALES=["The house martins came back on the ninth of April, two days later than last year.",
+  "The cat watched all of it from the garden wall and did nothing.",
+  "In the evening it rained, and the pond filled up again.",
+  "I often miss the right door after a walk to the baker.",
+  "My neighbour grows tomatoes on the roof and gives most of them away.",
+  "The last bus leaves at 23:40, and it is never on time.",
+  "Somebody left a red umbrella on the platform three weeks ago.",
+  "A bat can hear a moth walk on a leaf.",
+  "The clock in the kitchen is seven minutes fast, and we all know it.",
+  "Nobody has found the other blue sock.",
+  "The lighthouse keeper read the same novel every winter.",
+  "There was snow on the hills this morning, but none in town.",
+  "My aunt plays the accordion, mostly at night.",
+  "The bakery sells out of walnut bread before nine.",
+  "We counted 14 boats from the end of the pier.",
+  "The dog next door barks at the moon, but only when it is full.",
+  "An octopus has three hearts and no patience.",
+  "The piano has been out of tune since the move.",
+  "It took four people and a rope to bring the sofa up the stairs.",
+  "The train stopped in a field for an hour, and nobody complained.",
+  "He keeps every ticket from every film that he has seen.",
+  "The old bridge hums when the wind comes from the west.",
+  "Two crows have learned to open the bin behind the school.",
+  "She wrote the recipe on the back of an envelope and lost it.",
+  "The library smells of dust, paper and a little of coffee.",
+  "On Sundays the whole street smells of roast chicken.",
+  "The river was so low that we could see the old road.",
+  "Our teacher could draw a perfect circle without a compass.",
+  "The lift is broken again, so the cat takes the stairs with us.",
+  "A whale's song can cross half an ocean."]
+/** Sentences in a new order each time, as many as make 500 bytes exactly */
+function tale(){for(;;){const left=[...TALES]; let t=''; while(t.length<500){const next=left.splice(Math.floor(Math.random()*left.length),1)[0]; t+=(t&&' ')+next} if(t.length===500) return t}}
 const set={text:'',volume:0,lowest:LOWEST,pace:2}; for(const k in set) S[k]??=set[k]
 S.pace=Math.min(S.pace,LAST+FRAMES.length)
 if(!K.full){K.full=true; S.volume=0}      // pages that were open when the slider ended at -10
@@ -169,7 +199,7 @@ async function send(t){try{await audio()}catch(x){tell({error:String(x)})}
   K.queue.push(...readable(t)+'\n'); tell({sent:t.length+1,volume:+S.volume,lowest:+S.lowest,slot:SLOTS[S.pace],stream:+S.pace>=FIRST_STREAM}); step()}
 $('form').onsubmit=e=>{e.preventDefault(); const t=$('text').value; if(!t) return; send(t)}
 $('random').onclick=()=>{let t; do t=LINES[Math.floor(Math.random()*LINES.length)]; while(t===K.line); send(K.line=t)}
-$('long').onclick=()=>send(LONG)
+$('long').onclick=()=>send(tale())
 // The audio starts at the tap: a browser may refuse it once the picture has been chosen
 $('picture').onclick=()=>{audio().catch(()=>{}); $('file').value=''; $('file').click()}
 $('file').onchange=async()=>{const file=$('file').files[0]; if(!file) return
