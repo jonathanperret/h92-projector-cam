@@ -1,5 +1,5 @@
 // node tools/letters/phone/test.js : the sender into the decoder, with noise, an echo, a clock error and a random start
-const {LETTERS,Decoder,samples,streamed}=require('./decoder.js')
+const {LETTERS,Decoder,samples,streamed,probe,Distortion,clean,PERIOD}=require('./decoder.js')
 let seed=7; const random=()=>(seed=(seed*1103515245+12345)%2147483648)/2147483648
 const gauss=()=>Math.sqrt(-2*Math.log(random()+1e-12))*Math.cos(2*Math.PI*random())
 function run(text,lowest,slot,rate,level,clock=1,delay=.012,stream=false){
@@ -18,5 +18,10 @@ for(const slot of [.03,.015,.01,.005]) for(const delay of [.004,.008,.018,.03]){
   if(got!=='THE 7 FOXES? A&B'){console.log('  echo',delay*1000,'ms, slots of',slot*1000,'ms:',JSON.stringify(got)); bad+=h.some((l,i)=>l.letter&&!'THE 7 FOXES? A&B'.includes(l.letter))}}
 for(const slot of [.01,.005]) for(const delay of [.004,.008,.012,.018]){const text='THE 7 FOXES? A&B PACK MY BOX WITH FIVE DOZEN JUGS 0123456789\n',h=run(text,18187.5,slot,48000,level(slot<.01?36:30),1.0001,delay,true),got=h.map(l=>l.letter??'#').join(''),off=[...text].filter((c,i)=>got[i]!==c).length
   console.log(off?'  off by '+off:'right','stream,',slot*1000,'ms, echo',delay*1000,'ms',off?JSON.stringify(got):''); bad+=off>6}
+// The test for distortion: a loudspeaker that is clean or not, in a silent room and with somebody talking in it
+for(const band of [[18000,21500],[3000,21500]]) for(const talk of [0,1]) for(const [cube,wanted] of [[0,true],[.6,false]]){const p=probe(48000,band),d=new Distortion(p); let phase=0,verdict=null
+  for(let i=0;d.count<32&&!(d.count>=8&&(verdict=clean(d.result()))!==null);){const x=new Float32Array(960); for(let j=0;j<960;j++,i++){const v=p.x[i%PERIOD]; let e=gauss()*.002; phase+=2*Math.PI*(140+30*Math.sin(i/9000))/48000
+    if(talk) for(let h=1;h<12;h++) e+=Math.sin(h*phase)/h*.1*(1+Math.sin(i/4000)); x[j]=.3*(v-cube*v*v*v)+e} d.add(x)}
+  const right=verdict===wanted; bad+=!right; console.log(right?'right':'WRONG',`${cube?'distorted':'clean'} loudspeaker${talk?', talk':''}, from ${band[0]/1000} kHz:`,verdict,d.count,'periods')}
 const none=run('',18187.5,.06,48000,0).length; const d=new Decoder(48000); let n=0; const t=Date.now(); for(let i=0;i<750;i++) n+=d.add(Float32Array.from({length:960},()=>gauss()*.001)).length
 bad+=n+none>0; console.log(n+none?'WRONG':'right','noise alone, 15 s:',n,'letters;',`${Date.now()-t} ms for it`); console.log(bad?'FAIL':'PASS',Date.now()-started,'ms'); process.exit(bad?1:0)

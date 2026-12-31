@@ -83,11 +83,49 @@ class Waterfall{
     if(c<=150){e.forEach((x,t)=>this.noise[t]+=x/100+1e-14); return}
     e.forEach((x,t)=>{this.noise[t]=Math.max(1e-14,this.noise[t]*(x>this.noise[t]?1.003:.997)); e[t]=x/this.noise[t]}); if(this.rows.length<400) this.rows.push(e)}
 }
-/** What rows of the waterfall tell of a sound that was played: the energy of the letters' tones, and of all below 16 kHz, the medians, in dB */
-function measured(rows){const mid=a=>10*Math.log10(a.sort((x,y)=>x-y)[a.length>>1]+1e-14),sum=(e,a,b)=>e.subarray(a,b).reduce((x,y)=>x+y,0)
-  return {tones:mid(rows.map(e=>sum(e,80,96))),below:mid(rows.map(e=>sum(e,0,69)))}}
-/** The loudest of the levels tried that brings less than 3 dB to what the room has below 16 kHz; null if the microphone hears no tones */
-function cleanest(room,tried){let best=null
-  for(const t of tried){if(t.below-room.below>=3) break; if(t.tones-room.tones>10) best=t.level}
-  return best}
-if(typeof module!=='undefined') module.exports={LETTERS,Decoder,Waterfall,samples,streamed,measured,cleanest}
+/** A test sound for distortion: a period of 4096 samples, peak 1, of tones with random phases in groups of 12, with gaps of 12 between the groups, as
+ *  strong against its peak as a frame of ofdm.js. Played again and again, all that the loudspeaker adds has the same period and falls into the gaps and
+ *  below the band, always with the same phase; the noise of the room does not, and averages out */
+const PERIOD=4096
+function fft(re,im){
+  const n=re.length; for(let i=1,j=0;i<n;i++){let b=n>>1; for(;j&b;b>>=1) j^=b; j^=b; if(i<j){[re[i],re[j]]=[re[j],re[i]]; [im[i],im[j]]=[im[j],im[i]]}}
+  for(let size=2;size<=n;size*=2){const h=size/2,a=-2*Math.PI/size; for(let k=0;k<h;k++){const c=Math.cos(a*k),s=Math.sin(a*k)
+    for(let i=k;i<n;i+=size){const j=i+h,x=re[j]*c-im[j]*s,y=re[j]*s+im[j]*c; re[j]=re[i]-x; im[j]=im[i]-y; re[i]+=x; im[i]+=y}}}}
+function probe(rate,[from,to]){
+  const first=Math.ceil(from*PERIOD/rate),last=Math.floor(to*PERIOD/rate),tones=[],gaps=[],below=[]
+  for(let k=first;k<=last;k++){const at=(k-first)%24; if(at<12) tones.push(k); else if(at>14&&at<21&&k+3<last) gaps.push(k)}
+  for(let k=Math.ceil(500*PERIOD/rate);k<first-60;k++) below.push(k)
+  let seed=5; const phase=tones.map(()=>2*Math.PI*((seed=(seed*1103515245+12345)%2147483648)/2147483648)); let x
+  // The phases that keep the peak low: clip, take the phases of that, again
+  for(let round=0;;round++){
+    const re=new Float64Array(PERIOD),im=new Float64Array(PERIOD); tones.forEach((k,i)=>{re[k]=Math.cos(phase[i]); im[k]=-Math.sin(phase[i])}); fft(re,im); x=re
+    const peak=x.reduce((a,v)=>Math.max(a,Math.abs(v)),0); if(round===60){x=Float32Array.from(x,v=>v/peak); break}
+    const limit=1.35*Math.sqrt(tones.length/2),a=x.map(v=>Math.max(-limit,Math.min(limit,v))),b=new Float64Array(PERIOD); fft(a,b); tones.forEach((k,i)=>phase[i]=Math.atan2(b[k],a[k]))}
+  return {x,tones,gaps,below}}
+/** What a loudspeaker adds to that sound, from whole periods of what the microphone hears. In dB against the tones, each of them the power of a line in
+ *  the gaps, `inside`, or of all below the band, `below`. `sure` is how far noise can move the power, as a share of the tones' */
+class Distortion{
+  constructor({tones,gaps,below}){Object.assign(this,{tones,gaps,below,left:[],count:0,re:new Float64Array(PERIOD),im:new Float64Array(PERIOD),power:new Float64Array(PERIOD)})}
+  add(samples){
+    for(const s of samples) this.left.push(s)
+    for(;this.left.length>=2*PERIOD;this.left.splice(0,PERIOD)){      // a Hann window of two periods: the tones stay out of the gaps, even when the clock is a little off
+      const a=new Float64Array(PERIOD),b=new Float64Array(PERIOD); for(let i=0;i<2*PERIOD;i++) a[i%PERIOD]+=this.left[i]*(.5-.5*Math.cos(Math.PI*i/PERIOD))
+      fft(a,b); for(let k=0;k<PERIOD/2;k++){this.re[k]+=a[k]; this.im[k]+=b[k]; this.power[k]+=a[k]*a[k]+b[k]*b[k]} this.count++}}
+  /** The power of a line's mean over the periods, and how much of it noise makes. Windows that overlap by half share 1/6 of their noise */
+  line(k){const n=this.count,p=(this.re[k]**2+this.im[k]**2)/n/n,c=1+(n-1)/n/3; return [p,Math.max(0,this.power[k]/n-p)*c/(n-c)]}
+  /** All below the band, each line counted by how quiet it is: talk and fans fill some of them, distortion all */
+  quiet(){
+    const all=this.below.map(k=>this.line(k)),floor=all.reduce((a,[,v])=>a+v,0)/all.length/1e3+1e-30
+    let w=0,same=0,spread=0; for(let i=0;i<all.length;i+=16){      // the weight from 16 lines together, as that of one alone would favour those where chance made the noise small
+      const some=all.slice(i,i+16),v=some.reduce((a,[,v])=>a+v,0)/some.length,c=1/(v+floor); for(const [p,v] of some){w+=c; same+=c*(p-v); spread+=(c*v)**2}} return {same:same/w*all.length,spread:3*Math.sqrt(spread)/w*all.length}}
+  result(){
+    const n=this.count,of=lines=>{let same=0,noise=0,spread=0,all=0; for(const k of lines){const [p,v]=this.line(k); same+=p-v; noise+=v; spread+=v*v; all+=this.power[k]/n} return {same,noise,all,spread:3*Math.sqrt(spread)}}
+    const t=of(this.tones),i=of(this.gaps),b=this.quiet(),part=(d,share)=>({value:Math.max(0,d.same)*share/t.same,sure:d.spread*share/t.same}),dB=v=>10*Math.log10(v+1e-9)
+    const inside=part(i,this.tones.length/this.gaps.length),below=this.below.length?part(b,1):{value:0,sure:0}
+    return {heard:dB(t.same/(t.noise+1e-30)),still:t.same/t.all,inside,below,insideDB:dB(inside.value),belowDB:dB(below.value)}}}
+/** Whether the loudspeaker is clean: true, false, or null while noise hides it. Clean is 30 dB below the tones in the gaps, where frames of 3.5 kHz need
+ *  some 22 dB in all, and 40 dB below the band, where people hear it */
+function clean({inside,below}){
+  const bad=(p,most)=>p.value-p.sure>most,good=(p,most)=>p.value+p.sure<most
+  return bad(inside,1e-3)||bad(below,1e-4)?false:good(inside,1e-3)&&good(below,1e-4)?true:null}
+if(typeof module!=='undefined') module.exports={LETTERS,Decoder,Waterfall,samples,streamed,probe,Distortion,clean,PERIOD}

@@ -2,7 +2,7 @@
 const SLOTS=[.12,.09,.06,.04,.03,.02,.015,.01,.005,.01,.005],FIRST_STREAM=9,RATES=SLOTS.map((s,i)=>1/s/(i<FIRST_STREAM?12:5)),LOWEST=18187.5,AHEAD=.15,S=K.save
 // The places after the letters: a text goes as frames of ofdm.js, in the mode of this number. None while the server does not give that file yet
 const FRAMES=typeof Ofdm==='undefined'?[]:Ofdm.MODES.map((_,i)=>i),LAST=SLOTS.length-1,modeOf=pace=>FRAMES[pace-SLOTS.length],FRAME=1000,utf8=t=>new TextEncoder().encode(t)
-const PICTURE=255,PICTURE_BYTES=4000,PART=494
+const PICTURE_BYTES=4000,PART=500
 const netOf=(bytes,mode)=>Math.round(8*bytes/Ofdm.duration(bytes,mode))
 const TALES=["The house martins came back on the ninth of April, two days later than last year.",
   "The cat watched all of it from the garden wall and did nothing.",
@@ -56,7 +56,7 @@ button.main{background:var(--accent);border-color:var(--accent);color:var(--on)}
 #got{border:1px solid var(--line);border-radius:8px;padding:.5rem .7rem;height:9rem;box-sizing:border-box;overflow:auto}
 #state{height:4.35em;line-height:1.45;overflow:hidden;font-variant-numeric:tabular-nums} #state span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} #state .long{white-space:normal}
 #sent{height:2.1rem;overflow:hidden;white-space:nowrap}
-#got img{display:block;max-width:100%;max-height:7rem}
+#got .picture{display:block;width:auto;height:7rem;max-width:100%;object-fit:contain;margin:0;border-radius:0;image-rendering:auto;background:repeating-linear-gradient(45deg,#8883 0 6px,#8881 6px 12px)}
 canvas{width:100%;height:170px;display:block;margin-top:.6rem;border-radius:6px 6px 0 0;background:#0b1020;image-rendering:pixelated}
 #scale{position:relative;height:1.3rem;font-size:.8rem;color:var(--quiet)} #scale span{position:absolute;transform:translateX(-50%)} label{display:flex;justify-content:space-between;margin-top:1rem} output{font-variant-numeric:tabular-nums}
 input[type=range]{width:100%;accent-color:var(--accent);margin:.3rem 0} p{color:var(--quiet);margin:.2rem 0;font-size:.95rem} .warn{color:var(--warn)}
@@ -93,10 +93,11 @@ async function listen(){
   K.source.connect(K.ear); K.ear.connect(mute); mute.connect(ac.destination); K.decoder=null; attach()
   const {echoCancellation,noiseSuppression,autoGainControl,sampleRate}=K.mic.getAudioTracks()[0].getSettings(); K.given={echoCancellation,noiseSuppression,autoGainControl,sampleRate,audio:ac.sampleRate}; tell({microphone:K.given})}
 function deaf(){K.mic?.getTracks().forEach(t=>t.stop()); K.source?.disconnect(); K.ear?.disconnect(); K.mic=K.ear=K.source=null}
-let decoder,frames,water,peak=0,longest=0
+let decoder,frames,water,peak=0,heardRaw=null      // heardRaw takes the samples during find(),longest=0
 function attach(){
   decoder=new Decoder(K.ac.sampleRate); water=new Waterfall(K.ac.sampleRate); frames=FRAMES.length?new Ofdm.Receiver(K.ac.sampleRate,{budget:4}):null; longest=0
   K.ear.port.onmessage=({data})=>{for(const x of data) peak=Math.max(peak,Math.abs(x))
+    if(K.finding){water.add(data); heardRaw?.(data); return}
     water.add(data); const began=performance.now(),found=frames?.add(data)??[]; longest=Math.max(longest,performance.now()-began); for(const f of found) framed(f)
     for(const h of decoder.add(data)){h.own=K.ac.currentTime<K.until+.4; h.at=performance.now(); K.heard.push(h); K.heard=K.heard.slice(-400); got(); tell({heard:{letter:h.letter,lowest:h.lowest,slot:h.slot,stream:h.stream,above:h.above,own:h.own}})}}}
 if(K.ear) attach()
@@ -107,24 +108,23 @@ function framed(f){
   // What sounded like a letter in a wide frame, which fills the letters' frequencies too
   if(Ofdm.MODES[f.mode]?.wide){const from=performance.now()-1000*Ofdm.duration(f.bytes.length,f.mode)-400; K.heard=K.heard.filter(l=>!(l.at>from))}
   K.heard.push({frame:h}); K.heard=K.heard.slice(-400); got(); tell({frame:{...h,text:text&&[...text].slice(0,300).join(''),ppm:Math.round(f.ppm),right:f.right,ms:Math.round(10*f.ms)/10,longest:Math.round(10*longest)/10}}); longest=0}      // ms: its decoding; longest: the longest call since the frame before
-/** A picture: a JPEG file in parts, each a frame of its own: PICTURE, which no UTF-8 text contains, 3 bytes of the file's hash, the part's number, how
- *  many there are, data. The same picture sent again fills in the parts that are missing */
+/** A part of a picture (picture.js) is drawn where it belongs as soon as it is there; what is missing stays blank. The same picture sent again fills it in */
 function part({bytes:b,...f}){
-  const id=b.slice(1,4).join(),number=b[4],count=b[5],p=K.pictures.get(id)??{parts:[]},own=K.ac.currentTime<K.until+.4; K.pictures.set(id,p)
-  p.parts[number]=b.slice(6); let whole=0; while(p.parts[whole]) whole++
-  const have=p.parts.filter(Boolean).length,h={picture:id,have,count,mode:f.name,lowest:f.lowest,net:netOf(b.length,f.mode),snr:Math.round(10*f.snr)/10,corrected:f.corrected,coded:f.coded,own}
-  // Shown once it is loaded: the first part alone may be no picture yet, for which a browser has a broken one
-  if(whole){const img=new Image(),url=URL.createObjectURL(new Blob(p.parts.slice(0,whole),{type:'image/jpeg'})),done=()=>URL.revokeObjectURL(url); img.onerror=done
-    img.onload=()=>{done(); if(whole>=(p.shown??0)&&img.naturalWidth){p.shown=whole; p.img=img; got()}}; img.src=url}
+  const id='p'+b.slice(1,4).join(),number=b[4],count=b[5],across=b[6],own=K.ac.currentTime<K.until+.4; let p=K.pictures.get(id)
+  if(!p){const c=document.createElement('canvas'); c.width=16*across; c.height=16*b[7]; c.className='picture'; K.pictures.set(id,p={parts:new Set(),canvas:c})}
+  if(!p.parts.has(number)){p.parts.add(number); const img=new Image(),url=URL.createObjectURL(new Blob([pictureFile(b)],{type:'image/jpeg'})),first=b[9]*256+b[10],g=p.canvas.getContext('2d')
+    img.onload=()=>{for(let i=0;i<b[11];i++) g.drawImage(img,16*i,0,16,16,(first+i)%across*16,Math.floor((first+i)/across)*16,16,16); URL.revokeObjectURL(url)}; img.src=url}
+  const h={picture:id,have:p.parts.size,count,mode:f.name,lowest:f.lowest,net:netOf(b.length,f.mode),snr:Math.round(10*f.snr)/10,corrected:f.corrected,coded:f.coded,own}
   const e=K.heard.find(e=>e.frame?.picture===id); if(e) e.frame=h; else K.heard.push({frame:h})
   got(); tell({picture:{...h,part:number+1,ppm:Math.round(f.ppm)}})}
-/** A picture made small enough for some seconds of sound: the largest of these that is not over PICTURE_BYTES */
-async function small(img,wide,high){
-    let blob; for(const side of [320,240,180,120]) for(const quality of [.6,.4,.25]){
-      const f=Math.min(1,side/Math.max(wide,high)),c=document.createElement('canvas'); c.width=Math.max(1,Math.round(wide*f)); c.height=Math.max(1,Math.round(high*f))
-      const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.imageSmoothingQuality='high'; g.drawImage(img,0,0,c.width,c.height)
-      blob=await new Promise(r=>c.toBlob(r,'image/jpeg',quality)); if(blob.size<=PICTURE_BYTES) return new Uint8Array(await blob.arrayBuffer())}
-    return new Uint8Array(await blob.arrayBuffer())}
+/** A picture made small enough for some seconds of sound: as large and as good as PICTURE_BYTES allow. Its sides are cut to whole units of 16 pixels */
+function small(img,wide,high){
+  let parts; for(const side of [320,240,160]){
+    const f=Math.min(1,side/Math.max(wide,high)),across=Math.max(1,Math.round(wide*f/16)),down=Math.max(1,Math.round(high*f/16)),c=document.createElement('canvas'),g=c.getContext('2d'); c.width=16*across; c.height=16*down
+    const z=Math.max(c.width/wide,c.height/high); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.imageSmoothingQuality='high'; g.drawImage(img,(c.width-wide*z)/2,(c.height-high*z)/2,wide*z,high*z)
+    const units=transformed(g.getImageData(0,0,c.width,c.height).data,across,down)
+    for(const quality of side>160?[80,70,60,50,40,32,25]:[60,40,25,15,8]){parts=pictureParts(units,across,down,quality,PART); if(parts.reduce((a,p)=>a+p.length,0)<=PICTURE_BYTES) return parts}}
+  return parts}
 /** A landscape with somebody in it, another one each time */
 function scene(){
   const c=document.createElement('canvas'),g=c.getContext('2d'),R=(a,b)=>a+Math.random()*(b-a),one=a=>a[Math.floor(Math.random()*a.length)]; c.width=320; c.height=240
@@ -139,7 +139,7 @@ function scene(){
 const bandOf=(lowest,mode)=>Ofdm.band(lowest??LOWEST,mode).map(hz=>(hz/1000).toFixed(1)).join(' to ')+' kHz'
 const about=f=>`${f.mode??'Unreadable header'}${f.net===null?'':`, ${f.net} bit/s net`}, SNR ${f.snr.toFixed(0)} dB`
 function shown(h){const f=h.frame; if(!f) return [span(h.letter??'■',h.letter===null?'bad':h.own?'own':'')]
-  if(f.picture) return [K.pictures.get(f.picture)?.img??'',span(`Picture, ${f.have} of ${f.count} parts, ${about(f)}\n`,'tag')]
+  if(f.picture) return [K.pictures.get(f.picture)?.canvas??'',span(`Picture, ${f.have} of ${f.count} parts, ${about(f)}\n`,'tag')]
   return [span((f.text??'■ damaged frame')+'\n',f.text===null?'bad':f.own?'own':''),span(about(f)+'\n','tag')]}
 // What the microphone hears of the tones, for the log: one spectrum a second, while there are any
 every(()=>{if(!K.mic||!water?.count) return; const all=water.spectrum(),top=Math.max(...all.slice(80)),noise=10*Math.log10(Math.max(...water.noise.slice(80))+1e-14)
@@ -162,21 +162,33 @@ function flow(){
   const rows=water?.rows.splice(0); if(!rows?.length) return
   const n=Math.min(rows.length,400); paint.drawImage(fall,0,0,960,400-n,0,n,960,400-n)
   rows.slice(-n).forEach((row,i)=>row.forEach((e,t)=>{paint.fillStyle=SHADES[Math.max(0,Math.min(40,Math.round(10*Math.log10(e+1e-9))-7))]; paint.fillRect(t*10,n-1-i,10,1)}))}
-/** Plays the letters' fastest tones, without a mark, so that nobody takes them for letters, in steps from -30 dB up to full scale, and stops at the
- *  first that adds something below 16 kHz: distortion and clicks, which people hear */
+/** Plays the test sound of probe() in the band in use, in steps from -24 dB up to full scale, and stops at the first where the microphone hears distortion.
+ *  Noise of the room only makes a step longer */
 async function find(){
-  if(!K.mic||K.finding) return void($('found').textContent=K.finding?'':'Turn the microphone on first.')
-  if(K.playing.length+K.queue.length) return void($('found').textContent='After the letters have been sent.')
-  K.finding=true; const ac=K.ac,wait=ms=>new Promise(r=>setTimeout(r,ms)),tried=[]; let rows=[],node; const hear=water; hear.onrow=e=>rows.push(e)
-  const say=t=>$('found').textContent=t, d=[]; for(let i=0;i<28;i++) d.push(...streamed('HELLOWORLD123?'[i%14],11+5*i,LOWEST,ac.sampleRate,.005)); const buffer=ac.createBuffer(1,d.length,ac.sampleRate); buffer.getChannelData(0).set(d)
+  if(K.finding){K.finding=false; return}
+  if(!K.mic) return void($('found').textContent='Turn the microphone on first.')
+  if(K.playing.length+K.queue.length) return void($('found').textContent='After what is under way has been sent.')
+  const ac=K.ac,wait=ms=>new Promise(r=>setTimeout(r,ms)),tried=[],say=t=>$('found').textContent=t,low=+S.lowest,mode=modeOf(S.pace),band=mode!==undefined?Ofdm.band(low,mode):[low-200,low+15*STEP+200]
+  const sound=probe(ac.sampleRate,band),buffer=ac.createBuffer(1,PERIOD,ac.sampleRate),node=ac.createBufferSource(),g=ac.createGain(); buffer.getChannelData(0).set(sound.x); node.buffer=buffer; node.loop=true; g.gain.value=0; node.connect(g); g.connect(ac.destination)
+  K.finding=true; $('find').textContent='Stop the test'; let end='',top=0
   try{
-    say('Listening to the room.'); rows=[]; await wait(700); const room=measured(rows)
-    for(let level=-30;level<=0;level+=3){say(`Trying ${level} dB.`); const g=ac.createGain(); g.gain.value=10**(level/20); g.connect(ac.destination); node=ac.createBufferSource(); node.buffer=buffer; node.connect(g); node.start()
-      await wait(320); rows=[]; await wait(330); tried.push({level,...measured(rows)}); await wait(300); if(tried.at(-1).below-room.below>=3) break}
-    const best=cleanest(room,tried),last=tried.at(-1); tell({found:best,room,tried:tried.map(t=>[t.level,Math.round(10*(t.tones-room.tones))/10,Math.round(10*(t.below-room.below))/10])})
-    if(best===null) say(last.below-room.below>=3?'Already the quietest step adds sound below 16 kHz. Is the room quiet?':'The microphone does not hear the tones. Turn the volume of the device up.')
-    else{S.volume=best; show(); if(K.gain) K.gain.gain.value=level(); say(best===0?'Clean up to full scale: 0 dB.':`Clean up to ${best} dB. Above, it adds sound below 16 kHz.`)}
-  }catch(e){say(String(e))} finally{K.finding=false; hear.onrow=null; try{node?.stop()}catch{}}}
+    node.start()
+    for(let level=-24;level<=0&&!end&&K.finding;level+=3) for(let again=0;;again++){
+      say(`Trying ${level} dB.`); g.gain.setTargetAtTime(10**(level/20),ac.currentTime,.01); await wait(450)
+      const d=new Distortion(sound); let p=0,verdict=null,given=0; heardRaw=x=>{given++; d.add(x); for(const v of x) p=Math.max(p,Math.abs(v))}
+      for(let last=0,idle=0;K.finding&&d.count<24;){await wait(100); idle=given===last?idle+1:0; last=given; if(idle>15||!K.mic) throw new Error('The microphone has stopped.'); if(d.count>=8&&(verdict=clean(d.result()))!==null) break}
+      heardRaw=null; if(!K.finding) break
+      const q=d.result(),faint=q.heard<10
+      if(!faint&&(q.still<.8&&again<2||verdict===false&&!again)) continue      // moved, or a gap in the sound; or distortion, to be sure of it
+      tried.push({level,inside:Math.round(q.insideDB),below:Math.round(q.belowDB),still:Math.round(100*q.still)/100,heard:Math.round(q.heard),periods:d.count,peak:Math.round(100*p)/100,verdict,faint}); top=p
+      if(!faint&&q.still<.8) end='moved'; else if(!faint&&verdict===false) end='distorted'; 
+      break}
+    if(!K.finding) return say('Stopped.')
+    const good=tried.filter(t=>!t.faint&&t.verdict&&t.still>=.8).at(-1),last=tried.at(-1),hidden=!end&&!good&&tried.some(t=>!t.faint),worst=t=>Math.min(-t.inside,-t.below); tell({found:good?.level??null,end:hidden?'noise':end,band:band.map(Math.round),tried})
+    const why={distorted:`At ${last.level} dB distortion is only ${worst(last)} dB below the signal${top>.97?', but the microphone itself is overloaded':''}.`,noise:'The room is too loud to tell. Bring the microphone closer, or turn the volume of the device up.',moved:'Then the sound was cut or the device moved: keep it still.'}[hidden?'noise':end]??''
+    if(good){S.volume=good.level; show(); if(K.gain) K.gain.gain.value=level(); say(`Clean up to ${good.level} dB${end?'. '+why:good!==last?'. Louder, the room hides it.':`, full scale: distortion ${worst(good)} dB below the signal.`}`)}
+    else say(why||'The microphone does not hear the test sound. Turn the volume of the device up.')
+  }catch(e){say(String(e.message??e))} finally{K.finding=false; heardRaw=null; $('find')&&($('find').textContent='Find the loudest clean volume'); g.gain.setTargetAtTime(0,ac.currentTime,.01); node.stop(ac.currentTime+.1)}}
 K.stop.push(()=>{K.finding=false})
 function show(){
   for(const k of ['text','volume','lowest','pace']) if($(k).value!==String(S[k])) $(k).value=S[k]
@@ -216,11 +228,9 @@ $('file').onchange=async()=>{const file=$('file').files[0]; if(!file) return
   const img=new Image(),url=URL.createObjectURL(file); img.src=url
   try{await img.decode(); await picture(img,img.naturalWidth,img.naturalHeight)}catch(e){tell({error:String(e)}); $('sent').textContent='This picture could not be read.'}finally{URL.revokeObjectURL(url)}}
 async function picture(img,wide,high){
-  try{await audio(); const b=await small(img,wide,high); let hash=5381; for(const x of b) hash=(hash*33+x)%16777216
-    // Letters cannot carry a picture: at their speeds it goes as DQPSK 1/2
-    const mode=modeOf(S.pace)??1,count=Math.ceil(b.length/PART)
-    for(let i=0;i<count;i++) K.queue.push({frame:Uint8Array.of(PICTURE,hash>>16,hash>>8&255,hash&255,i,count,...b.subarray(i*PART,(i+1)*PART)),label:`[picture ${i+1}/${count}] `,mode,lowest:+S.lowest})
-    tell({sentPicture:b.length,frames:count,mode:Ofdm.MODES[mode].name,volume:+S.volume,lowest:+S.lowest}); step()
+  try{await audio(); const parts=small(img,wide,high),mode=modeOf(S.pace)??1      // letters cannot carry a picture: at their speeds it goes as DQPSK 1/2
+    parts.forEach((frame,i)=>K.queue.push({frame,label:`[picture ${i+1}/${parts.length}] `,mode,lowest:+S.lowest}))
+    tell({sentPicture:parts.reduce((a,p)=>a+p.length,0),quality:parts[0][8],frames:parts.length,mode:Ofdm.MODES[mode].name,volume:+S.volume,lowest:+S.lowest}); step()
   }catch(e){tell({error:String(e)}); $('sent').textContent='The picture could not be sent.'}}
 $('stop').onclick=()=>{K.queue.length=0; K.stream=null; const old=K.playing,g=K.gain.gain; K.playing=[]; g.setTargetAtTime(0,K.ac.currentTime,.01); setTimeout(()=>{old.forEach(p=>p.s.stop()); K.until=0; g.cancelScheduledValues(0); g.value=level()},80); sent()}
 $('text').oninput=()=>S.text=$('text').value

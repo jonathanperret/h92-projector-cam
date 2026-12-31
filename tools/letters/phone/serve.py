@@ -13,7 +13,7 @@ def certificate(ip):
         subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-keyout',str(key),'-out',str(cert),'-days','365','-subj','/CN=H92 letters',
             '-addext',f'subjectAltName=IP:{ip}','-addext','extendedKeyUsage=serverAuth'],check=True,capture_output=True)
     return cert,key
-def code(): return b'\n'.join((HERE/n).read_bytes() for n in ('ofdm.js','decoder.js','app.js'))      # ofdm.js first: it begins with a parenthesis
+def code(): return b'\n'.join((HERE/n).read_bytes() for n in ('ofdm.js','decoder.js','picture.js','app.js'))      # ofdm.js first: it begins with a parenthesis
 class Answer(http.server.BaseHTTPRequestHandler):
     protocol_version='HTTP/1.1'; timeout=60
     def give(s,body,kind='text/plain',status=200):
