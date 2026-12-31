@@ -121,6 +121,9 @@ u32 function_cc execute_arm_uncached(u32 cycles);
  * second is for a store that stops the CPU or changes when the next event is. */
 u32 function_cc update_gba_dynarec(int remaining_cycles);
 u32 function_cc update_gba_halt(int remaining_cycles);
+/* Changed for the H92 port: the same at the start of a loop that waits for an
+ * interrupt. Without one since the last rounds, it goes on to the next. */
+u32 function_cc update_gba_wait(int remaining_cycles);
 
 /* Whether the dynarecs translate code at an address: in the BIOS, RAM and ROM.
  * They leave the rest to execute_arm_uncached. For a while that can include the
@@ -189,6 +192,9 @@ extern u8 *ram_translation_ptr;
 #define MAX_TRANSLATION_GATES 8
 
 extern u32 idle_loop_target_pc;
+/* Changed for the H92 port: idle_loop_target_pc is the start of a loop in Thumb
+ * code, and all that this loop looks at only changes in interrupts */
+extern bool idle_loop_waits;
 extern u32 translation_gate_targets;
 extern u32 translation_gate_target_pc[MAX_TRANSLATION_GATES];
 

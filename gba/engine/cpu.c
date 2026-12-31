@@ -1826,11 +1826,18 @@ cpu_alert_type check_interrupt(void)
 
 /* Checks for pending IRQs and raises them. This changes the CPU mode
  * which means that it must be called with a valid CPU state. */
+/* Changed for the H92 port: for update_gba_wait. Whether a loop that waits has
+ * to look again, as an interrupt came or it has not looked in this frame */
+bool idle_loop_waits = false;
+static bool wait_look = true;
+
 u32 check_and_raise_interrupts(void)
 {
   /* Check any IRQ flag pending, IME and CPSR-IRQ enabled */
   if (cpu_has_interrupt())
   {
+    wait_look = true;
+
     /* Value after the FIQ returns, should be improved */
     reg[REG_BUS_VALUE] = 0xe55ec002;
 
@@ -2558,6 +2565,38 @@ u32 function_cc update_gba_dynarec(int remaining_cycles)
 u32 function_cc update_gba_halt(int remaining_cycles)
 {
   return update_gba(idle_cancel(remaining_cycles));
+}
+
+/* Changed for the H92 port. A round of the loop that found work to do may have
+ * left some for the next one: another follows if it took longer than this. */
+#define WAIT_ROUND 1024
+
+u32 function_cc update_gba_wait(int remaining_cycles)
+{
+  static u32 look_time;
+  u32 result, now;
+
+  remaining_cycles = idle_cancel(remaining_cycles);
+  now = cpu_ticks + execute_cycles - remaining_cycles;
+  if(wait_look || now - look_time > WAIT_ROUND)
+  {
+    wait_look = false;
+    look_time = now;
+    if(remaining_cycles >= 0)
+      return remaining_cycles;
+    /* An event is due: the loop is run after it, or after its interrupt */
+    result = update_gba(remaining_cycles);
+    if(completed_frame(result) || pc_changed(result))
+      wait_look = true;
+    return result;
+  }
+
+  /* As if the CPU stopped until the next interrupt */
+  result = update_gba(MIN(remaining_cycles, 0));
+  while(!completed_frame(result) && !pc_changed(result))
+    result = update_gba(0);
+  wait_look = true;
+  return result;
 }
 #endif
 

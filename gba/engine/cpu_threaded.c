@@ -3464,7 +3464,21 @@ bool translate_block_thumb(u32 pc, bool ram_region)
 
   while(pc != block_end_pc)
   {
+#ifdef H92
+    /* Changed for the H92 port */
+    const bool waits = idle_loop_waits && pc == idle_loop_target_pc;
+    if(waits)
+    {
+      generate_cycle_update();
+    }
+#endif
     block_data[block_data_position].block_offset = translation_ptr;
+#ifdef H92
+    if(waits)
+    {
+      generate_wait_gate();
+    }
+#endif
     thumb_base_cycles();
 
     if (pc == cheat_master_hook)
