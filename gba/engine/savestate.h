@@ -100,8 +100,9 @@ bool bson_read_bytes(const u8 *srcp, const char *key, void* buffer, unsigned cnt
 #define GBA_STATE_MAGIC                       0x06BAC0DE
 #define GBA_STATE_VERSION                     0x00010004
 
-bool gba_load_state(const void *src);
-void gba_save_state(void *dst);
+/* Changed for the H92 port: with the size, see savestate.c */
+bool gba_load_state(const void *src, u32 size);
+u32 gba_save_state(void *dst);
 
 #endif
 

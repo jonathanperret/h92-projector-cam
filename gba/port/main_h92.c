@@ -36,7 +36,7 @@ static void show_keys(void) {
     words(148, "Projector, Left      up, down", 0xC618);
     words(161, "Shutter, Right       left, right", 0xC618);
     words(174, "OK, Power            A, B", 0xC618);
-    words(187, "Projector and Left   Start, Select, L, R, lamp, end", 0xC618);
+    words(187, "Projector and Left   Start, Select, L, R and more", 0xC618);
     words(200, "Power for 3 s        ends at once", 0xC618);
 }
 
@@ -81,6 +81,7 @@ static bool load(int game) {
     plat_start_sound();
     memcpy(bios_rom, open_gba_bios_rom, sizeof open_gba_bios_rom);
     plat_load_save(game);
+    plat_find_state(game);
     if (!gamepak_buffer_count || load_gamepak(NULL, plat_game_path(game), FEAT_AUTODETECT, FEAT_DISABLE, SERIAL_MODE_DISABLED))
         return false;
     if (gamepak_mini_materialized) dynarec_enable = 0;

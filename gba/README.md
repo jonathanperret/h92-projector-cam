@@ -3,7 +3,7 @@
 Plays Game Boy Advance games from the card on the camera and its projector, with sound and saved
 games. It is [gpSP](https://github.com/libretro/gpsp) on the [H92 SDK for C](../sdk/h92-c).
 
-**It has run in the [emulator](../emulator) only, not on a camera yet.**
+**It runs on the camera and in the [emulator](../emulator).**
 
 ⚠️ **A build older than commit `05d5df1` damages the card when it saves a game**, and files can be
 lost. Build again, and replace the app on your card.
@@ -61,6 +61,7 @@ The next key after Projector and Left does this:
 | Right | R |
 | Shutter | Back to the game |
 | Power | Ends the program |
+| Projector and Left together again | A second menu: OK saves the state, Right loads it |
 | Power and Projector together | Projector on or off; the menu stays |
 
 In other programs Power and Projector switch the projector at any time. Here they are B and up while
@@ -79,11 +80,19 @@ when the menu opens. So wait for a second after saving before you hold Power or 
 off.
 The file has the format of other emulators: 32, 64 or 128 KiB, or 512 bytes or 8 KiB for EEPROM.
 
+A state is the whole console at one moment, to go on from there later, wherever the game is. Each
+game has one, `ROMS/GBA/NAME.state`, about 400 KiB; saving again replaces it. The program refuses a
+damaged file and a state of another cartridge, and the game then goes on as it was. What the game
+itself saved, in `NAME.sav`, is not in the state and stays as it is when one is loaded. A
+cartridge's clock goes on from the time of the state. States of other emulators do not work here,
+nor these there, and a later version of this program may refuse them: use the game's own way to
+save for what must last.
+
 ## What is missing
 
 - Some games that save to RAM never get past a white, silent screen. The cause is not known; other
   games with such saves work. Most games start: of 21 of 4 to 32 MiB, 19 do, with correct pictures.
-- Save states, cheats, and all that joins two consoles. Tilt sensors and the like.
+- Cheats, and all that joins two consoles. Tilt sensors and the like.
 - Speed in heavy games: below.
 - The emulated console is not exact to the clock cycle, and a few games depend on that. A write of
   16 or 32 bits to a cartridge's RAM, which has 8, does nothing. Reading the BIOS gives other values
@@ -182,7 +191,10 @@ which came after ARMv4T, `BLX` and `CLZ`.
   out. An entry holds for one version of a game, and for these handlers only.
 - [port/files.c](port/files.c): the games, their saves, and the memory for the cartridge.
 - [port/screen.c](port/screen.c) makes 4 pixels of 3, with blending: 320 x 212.
-- [port/keys.c](port/keys.c): keys and menu. [port/sound_h92.c](port/sound_h92.c): sound, one
+- [port/state.c](port/state.c): save states. There is no memory left for one, so it lies where the
+  translated code is, which is translated again afterwards. If what the engine writes into a state
+  changes its meaning, raise `GBA_STATE_VERSION`.
+- [port/keys.c](port/keys.c): keys and menus. [port/sound_h92.c](port/sound_h92.c): sound, one
   channel, 16384 samples a second. A slow game's sound is played slower, with a lower
   pitch, rather than with gaps.
 - `cargo test --release --test gba`, in [sdk/tests](../sdk/tests), builds the program and the
@@ -202,7 +214,9 @@ which came after ARMv4T, `BLX` and `CLZ`.
   This waits for 8 s, takes a picture, presses Start, waits, presses A three times and so on;
   without arguments it lists the steps. It writes the pictures and the saved game, and prints the
   pace, the sound's peak and the functions that take the most time. `--sav` gives the game a saved
-  one to begin with, `--date` sets the clock. The keys are pressed whatever the screen shows, so
+  one to begin with, `--date` sets the clock. The step `save` writes the state to `/tmp/game.state`,
+  and `--state /tmp/game.state` lets a later run begin there: the way to measure one scene without
+  playing up to it each time. The keys are pressed whatever the screen shows, so
   look at the pictures: a run without an error does not mean that the game works. With `--live
   FOLDER`, `python3 gba/play/watch.py FOLDER` shows the screens of running games in the browser.
 

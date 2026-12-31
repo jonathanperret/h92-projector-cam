@@ -6,7 +6,8 @@
  *   OK                   A
  *   Power                B
  *   Projector and Left   stops the game and shows a menu, where the next key is Start, Select, L or R in the game,
- *                        for as long as it is held, or ends the game
+ *                        for as long as it is held, or ends the game.
+ *                        Both again: a second menu, to save and load the state
  *
  * Up and B are often pressed together in games. So these two keys do not switch the projector while one plays, as they do
  * in other programs, but only in the menu. */
@@ -44,15 +45,26 @@ void plat_forget_keys(void) {
     ignored = h92_keys_held();
 }
 
-static const struct { int key; u16 button; const char *text; } menu[] = {
+enum { TOGETHER_MS = 120, BOTH = 100 /* Projector and Left, beside the H92 SDK's keys */ };
+
+typedef struct { int key; u16 button; const char *text; } line;
+static const line menu[] = {
     { H92_KEY_OK, BUTTON_START, "OK         Start" },
     { H92_KEY_PROJECTOR, BUTTON_SELECT, "Projector  Select" },
     { H92_KEY_LEFT, BUTTON_L, "Left       L" },
     { H92_KEY_RIGHT, BUTTON_R, "Right      R" },
     { H92_KEY_SHUTTER, 0, "Shutter    Back to the game" },
     { H92_KEY_POWER, 0, "Power      End the game" },
+    { BOTH, 0, "Projector+Left   Save, load" },
+    { 0, 0, "Projector+Power  Lamp" },
 };
-enum { LINES = sizeof menu / sizeof *menu, TOGETHER_MS = 120 };
+static const line states[] = {
+    { H92_KEY_OK, 0, "OK         Save the state" },
+    { H92_KEY_RIGHT, 0, "Right      Load the state" },
+    { H92_KEY_SHUTTER, 0, "Shutter    Back to the game" },
+    { H92_KEY_POWER, 0, "Power      End the game" },
+};
+#define COUNT(lines) (int)(sizeof(lines) / sizeof *(lines))
 
 /* The key and the button that the menu has given, until the key is let go. */
 static int menu_key;
@@ -61,39 +73,72 @@ static u16 menu_button;
 /* The next key. Projector may be the first of the two that switch the projector: then it is none. */
 static int menu_choice(void) {
     const bool lamp = h92_projector_is_on();
+    const uint32_t both = BIT(H92_KEY_PROJECTOR) | BIT(H92_KEY_LEFT);
     int key;
-    /* The two keys that opened the menu are let go first */
+    /* The keys that opened the menu are let go first */
     while (!(key = plat_key()) || ignored) h92_sleep_ms(4);
-    if (key == H92_KEY_PROJECTOR)
+    if (key == H92_KEY_PROJECTOR || key == H92_KEY_LEFT)
         for (const uint32_t start = h92_millis(); h92_millis() - start < TOGETHER_MS; h92_sleep_ms(4)) {
             plat_poll();
             if (h92_projector_is_on() != lamp) return 0;
+            if ((h92_keys_held() & both) == both) return BOTH;
         }
     return key;
+}
+
+static void box(int lines) {
+    h92_fill(15, 40, 290, 20 + 20 * lines, 0x0000);
+}
+
+/* Shows the lines and waits for the key of one of them. */
+static const line *choose(const line *lines, int count) {
+    box(count);
+    for (int i = 0; i < count; i++) h92_text(25, 50 + 20 * i, lines[i].text, 0xFFFF, true);
+    h92_show();
+    plat_forget_keys();
+    for (;;) {
+        const int key = menu_choice();
+        for (int i = 0; key && i < count; i++)
+            if (lines[i].key == key) return &lines[i];
+    }
+}
+
+static void tell(const char *text, const char *more) {
+    plat_clear();
+    box(2);
+    h92_text(25, 50, text, 0xFFFF, true);
+    h92_text(25, 70, more, 0xFFFF, true);
+    h92_show();
+}
+
+static void keep_or_load(bool load) {
+    tell(load ? "Loading the state" : "Saving the state", "");
+    const char *const problem = load ? plat_load_state() : plat_save_state();
+    if (!problem) return;
+    tell(problem, "OK         Back to the game");
+    plat_forget_keys();
+    while (plat_key() != H92_KEY_OK) h92_sleep_ms(4);
 }
 
 static bool show_menu(void) {
     plat_pause_sound(true);
     plat_keep_save(true);
-    h92_fill(15, 40, 290, 40 + 20 * LINES, 0x0000);
-    for (int i = 0; i < LINES; i++) h92_text(25, 50 + 20 * i, menu[i].text, 0xFFFF, true);
-    h92_text(25, 50 + 20 * LINES, "Projector+Power  Lamp", 0xFFFF, true);
-    h92_show();
-    plat_forget_keys();
     h92_projector_keys(true);
-    int key;
-    while (!(key = menu_choice())) {}
+    const line *chosen = choose(menu, COUNT(menu));
+    if (chosen->key == BOTH) {
+        plat_clear();
+        chosen = choose(states, COUNT(states));
+        if (chosen->key == H92_KEY_OK || chosen->key == H92_KEY_RIGHT) keep_or_load(chosen->key == H92_KEY_RIGHT);
+    }
     h92_projector_keys(false);
     plat_clear();
-    for (int i = 0; i < LINES; i++)
-        if (menu[i].key == key) {
-            menu_key = key;
-            menu_button = menu[i].button;
-        }
     plat_forget_keys();
-    ignored &= ~BIT(key);
+    menu_key = chosen->key;
+    menu_button = chosen->button;
+    /* Start and the like are down for as long as their key */
+    if (menu_button) ignored &= ~BIT(menu_key);
     plat_pause_sound(false);
-    return key != H92_KEY_POWER;
+    return chosen->key != H92_KEY_POWER;
 }
 
 static void give(u32 keys) {
