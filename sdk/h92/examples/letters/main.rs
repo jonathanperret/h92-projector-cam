@@ -1,4 +1,5 @@
-//! Shows letters that come by sound of 18 to 21 kHz, from `tools/letters/letters.py` on a computer. No cable is needed.
+//! Shows letters that come by sound, from `tools/letters/letters.py` or `page.html` on a computer. No cable is needed. It finds
+//! the frequency and the speed by itself.
 //!
 //! It plays nothing, and the projector stays off. A red box is a letter that was damaged on the way. Each letter is also printed.
 //! Power or `remote.py leave` ends it.
@@ -80,18 +81,22 @@ fn main(mut h: H92) {
         }
     };
     let mut decoder = Box::new(code::Decoder::new(listening.millihertz()));
-    let (mut block, mut lost) = ([0; 480], 0);
+    let mut block = [0; 480];
+    let (mut busy, mut second) = (Micros(0), Instant::now());
     println!("listens");
     while h.keys.poll() != Some(Event::Pressed(Key::Power)) {
         let n = listening.read(&mut block);
-        let mut new = false;
-        decoder.add(&block[..n], |letter| {
+        let (mut new, start) = (false, Instant::now());
+        decoder.add(&block[..n], |heard| {
             new = true;
-            match letter {
-                Some(b'\n') => println!("letter: new line"),
-                Some(letter) => println!("letter: {}", letter as char),
-                None => println!("letter: damaged"),
-            }
+            let letter = heard.letter;
+            let name = match letter {
+                Some(b'\n') => "new line".into(),
+                Some(letter) => String::from(letter as char),
+                None => "damaged".into(),
+            };
+            let (hz, tenth) = (heard.lowest / 10, heard.lowest % 10);
+            println!("letter: {name}, from {hz}.{tenth} Hz, slots of {} ms", heard.slot_ms);
             if letter == Some(b'\n') || rows.last().is_none_or(|r| r.len() == COLUMNS) {
                 rows.push(vec![]);
             }
@@ -105,9 +110,13 @@ fn main(mut h: H92) {
         if new {
             show(&mut h.screen, &rows);
         }
-        if listening.lost() != lost {
-            lost = listening.lost();
-            println!("{lost} samples lost so far");
+        if n > 0 {
+            busy = Micros(busy.0 + start.elapsed().0);
+        }
+        let passed = second.elapsed();
+        if passed >= Micros::from_secs(1) {
+            println!("load {} %, {} samples lost", 100 * busy.0 / passed.0, listening.lost());
+            (busy, second) = (Micros(0), Instant::now());
         }
     }
     drop(listening);

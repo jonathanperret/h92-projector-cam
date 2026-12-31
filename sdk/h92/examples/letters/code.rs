@@ -1,33 +1,57 @@
-//! Letters by sound of 18 to 21 kHz: what the app `letters` makes of the microphone's samples. Without the camera, so that the
-//! test can run it on the computer. `tools/letters/letters.py` sends them, and holds the same code.
+//! Letters by sound: what the app `letters` makes of the microphone's samples. Without the camera, so that the test can run it
+//! on the computer. `tools/letters/letters.py` and `page.html` send them, and hold the same code.
 //!
-//! - One tone at a time, in slots of 60 ms. There are 16 tones, in two sets of 8 that take turns, so that the echo of one slot
-//!   is not taken for the tone of the next.
+//! - One tone at a time, in slots of the same length. There are 16 tones, in two sets of 8 that take turns, so that the echo of
+//!   one slot is not taken for the tone of the next.
 //! - A letter is a start mark of 6 tones, 5 tones for its 6 bits, and a slot of silence.
 //! - The 5 tones are the values at five places of a line over the field of 8 elements: two letters have one tone in common at
 //!   most. The letter is chosen by all five together. If a second one is nearly as good, it is damaged.
+//! - The lowest tone is at one of [`SHIFTS`] places, and the slots have one of the lengths [`SLOTS`]. The mark of each letter
+//!   tells which: all are looked for at the same time.
+use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 /// In the order of their numbers
 pub const LETTERS: &[u8; 64] = b" ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:;!?'\"-+*/=()@#%&_<>$[]|\n";
-const TONES: usize = 16;
-/// Thousandths of a hertz
-const LOWEST: u64 = 18_187_500;
+/// Thousandths of a hertz: all tones are multiples of it
 const STEP: u64 = 187_500;
-/// In blocks of 10 ms: a slot, and the part of it that counts
-const SLOT: u64 = 6;
-const WINDOW: usize = 5;
+/// The lowest tone of all, 3187.5 Hz, in such steps
+const FIRST_TONE: usize = 17;
+/// Places for the lowest tone, 750 Hz from each other, up to 18187.5 Hz
+pub const SHIFTS: usize = 21;
+const SHIFT: usize = 4;
+const TONES: usize = SHIFT * (SHIFTS - 1) + 16;
+/// Lengths of a slot, in blocks of 10 ms. All but one block of it count
+pub const SLOTS: [usize; 5] = [3, 4, 6, 9, 12];
 const MARK: [usize; 6] = [2, 5, 7, 0, 4, 3];
 const PLACES: usize = 5;
-/// The share that the mark's tones have of the energy of their sets, on average, at least
-const MARK_SHARE: f32 = 0.39;
-/// By how much the best letter must be ahead of the second best, in the sum of five such shares
-const AHEAD: f32 = 0.8;
+/// 1 as a share: of a tone in the energy of its set
+const WHOLE: u32 = 1 << 16;
+/// The sum of the shares of a mark's tones, at least; and that of a mark after which a damaged letter is worth telling
+const MARK_SUM: u32 = 6 * WHOLE / 100 * 42;
+const SURE: u32 = 6 * WHOLE / 100 * 58;
+/// By how much the best letter must be ahead of the second best, in the sum of five shares
+const AHEAD: u32 = WHOLE / 10 * 8;
 /// Blocks left out at the start, while the converter settles, and those that then give the first idea of the noise
-const SETTLE: u64 = 50;
-const FIRST: u64 = 100;
-/// Blocks that are kept, more than a mark
-const KEPT: usize = 40;
+const SETTLE: usize = 50;
+const FIRST: usize = 100;
+/// Blocks in the window in which the noise is measured
+const NOISE_WINDOW: usize = 5;
+/// The largest factor for the noise: that for an amplitude of 1
+const MOST: u32 = 16 << 24;
+/// Blocks for which sums are kept: more than the longest window; and more than the longest mark
+const KEPT: usize = 16;
+const AHEAD_OF_NOW: usize = 64;
+
+/// What was heard
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Heard {
+    /// `None`: damaged
+    pub letter: Option<u8>,
+    /// The lowest tone, in tenths of a hertz
+    pub lowest: u32,
+    pub slot_ms: u32,
+}
 
 /// The product in the field of 8 elements, where x^3 = x + 1.
 fn times(a: usize, b: usize) -> usize {
@@ -56,155 +80,302 @@ fn sine() -> [i16; 1024] {
     })
 }
 
-enum State {
-    /// Looks for a mark. The best so far: how strong, and its last block
-    Mark(Option<(f32, u64)>),
-    /// The last block of the slot at this place, and the sums of the shares for each letter
-    Letter(u64, usize, Vec<f32>),
+type Complex = (i32, i32);
+
+/// Turns `z` back by `turn`, of which 1024 are a whole turn.
+#[inline(always)]
+fn turned((re, im): Complex, sine: &[i16; 1024], turn: usize) -> Complex {
+    let (c, s) = (sine[(turn + 256) & 1023] as i64, sine[turn & 1023] as i64);
+    let (re, im) = (re as i64, im as i64);
+    (((re * c + im * s) >> 14) as i32, ((im * c - re * s) >> 14) as i32)
+}
+
+/// The Fourier transform, in place, of 512 numbers.
+fn transform(z: &mut [Complex; 512], sine: &[i16; 1024]) {
+    for i in 0..512usize {
+        let j = i.reverse_bits() >> (usize::BITS - 9);
+        if i < j {
+            z.swap(i, j);
+        }
+    }
+    let mut half = 1;
+    while half < 512 {
+        for part in z.chunks_exact_mut(2 * half) {
+            let (low, high) = part.split_at_mut(half);
+            for (k, (a, b)) in low.iter_mut().zip(high).enumerate() {
+                let t = if k == 0 { *b } else { turned(*b, sine, k * (512 / half)) };
+                (*a, *b) = ((a.0 + t.0, a.1 + t.1), (a.0 - t.0, a.1 - t.1));
+            }
+        }
+        half *= 2;
+    }
+}
+
+/// A mark that seems to end with a block
+#[derive(Clone, Copy)]
+struct Mark {
+    slot: usize,
+    shift: usize,
+    share: u32,
+    strength: u32,
+    end: usize,
+}
+/// A letter under way
+struct Letter {
+    mark: Mark,
+    place: usize,
+    /// The last block of the slot at this place
+    end: usize,
+    /// Of the shares, for each letter
+    sums: Vec<u32>,
 }
 
 pub struct Decoder {
-    sine: [i16; 1024],
+    sine: Box<[i16; 1024]>,
     millihertz: u64,
-    /// The last four samples; those of the block under way, without what is low in them
-    before: [i32; 4],
+    /// The last two samples; those of the block under way, without what is low in them
+    before: [i32; 2],
     block: Vec<i32>,
-    blocks: u64,
+    /// How many blocks are over; the samples of this one, and those up to its end
+    blocks: usize,
+    length: usize,
     samples: u64,
+    z: Box<[Complex; 512]>,
+    /// For each tone: the place in the transform, and the phase now and its step
+    bins: [usize; TONES],
     phases: [u32; TONES],
     steps: [u32; TONES],
-    /// The last blocks: the amplitudes of the tones, and their energies in the window that ends there
-    parts: [[(f32, f32); TONES]; WINDOW],
-    energies: [[f32; TONES]; KEPT],
-    noise: [f32; TONES],
-    state: State,
-    /// No mark ends before this block: one letter's tones are not taken for the next one's mark
-    earliest: u64,
+    /// Sums of the tones' amplitudes since the start, which may overflow: only differences count
+    sums: Box<[[Complex; TONES]; KEPT]>,
+    /// From the tones' amplitudes to multiples of the noise's, with 24 bits of fraction, times 16
+    factors: [u32; TONES],
+    first: [u64; TONES],
+    /// For the blocks to come: the shares and the strengths of the marks that would end there, as far as they are known
+    marks: Vec<[[(u32, u32); SHIFTS]; SLOTS.len()]>,
+    best: Option<Mark>,
+    letter: Option<Letter>,
+    /// The end of the last letter: its tones belong to no other mark
+    last: usize,
 }
 
 impl Decoder {
     /// For so many thousandths of samples a second.
     pub fn new(millihertz: u64) -> Decoder {
-        let step = |i| (((LOWEST + STEP * i as u64) << 32) / millihertz) as u32;
+        let tone = |i: usize| STEP * (FIRST_TONE + i) as u64;
         Decoder {
-            sine: sine(),
+            sine: Box::new(sine()),
             millihertz,
-            before: [0; 4],
+            before: [0; 2],
             block: Vec::with_capacity(512),
             blocks: 0,
-            samples: 0,
+            length: (millihertz / 100_000) as usize,
+            samples: millihertz / 100_000,
+            z: Box::new([(0, 0); 512]),
+            bins: core::array::from_fn(|i| ((tone(i) * 1024 + millihertz / 2) / millihertz) as usize),
             phases: [0; TONES],
-            steps: core::array::from_fn(step),
-            parts: [[(0.0, 0.0); TONES]; WINDOW],
-            energies: [[0.0; TONES]; KEPT],
-            noise: [0.0; TONES],
-            state: State::Mark(None),
-            earliest: 0,
+            steps: core::array::from_fn(|i| ((tone(i) << 32) / millihertz) as u32),
+            sums: Box::new([[(0, 0); TONES]; KEPT]),
+            factors: [MOST; TONES],
+            first: [0; TONES],
+            marks: alloc::vec![[[(0, 0); SHIFTS]; SLOTS.len()]; AHEAD_OF_NOW],
+            best: None,
+            letter: None,
+            last: 0,
         }
     }
-    /// Takes the next samples. `tell` gets each letter, or `None` for one that is damaged.
-    pub fn add(&mut self, samples: &[i16], mut tell: impl FnMut(Option<u8>)) {
+    /// Takes the next samples. `tell` gets each letter.
+    pub fn add(&mut self, samples: &[i16], mut tell: impl FnMut(Heard)) {
         for s in samples {
             let x = *s as i32;
-            let [a, b, c, d] = self.before;
-            self.before = [x, a, b, c];
-            // Four differences: 13 times as much at 19 kHz, and next to nothing of voices and hum
-            self.block.push(x - 4 * a + 6 * b - 4 * c + d);
-            self.samples += 1;
-            if self.samples == (self.blocks + 1) * self.millihertz / 100_000 {
-                if let Some(letter) = self.block_over() {
-                    tell(letter)
+            let [a, b] = self.before;
+            self.before = [x, a];
+            // Two differences: little is left of voices and hum, which would reach the high tones; the noise at 3 kHz, 28 dB
+            // lower than at 20 kHz then, is still more than what the high noise adds there
+            self.block.push(x - 2 * a + b);
+            if self.block.len() == self.length {
+                if let Some(heard) = self.block_over() {
+                    tell(heard)
                 }
                 self.blocks += 1;
+                let ends = (self.blocks as u64 + 1) * self.millihertz / 100_000;
+                self.length = (ends - self.samples) as usize;
+                self.samples = ends;
                 self.block.clear();
             }
         }
     }
 
-    fn block_over(&mut self) -> Option<Option<u8>> {
-        let now = self.blocks;
-        for tone in 0..TONES {
-            let (mut phase, step) = (self.phases[tone], self.steps[tone]);
-            let (mut re, mut im) = (0i64, 0i64);
-            for s in &self.block {
-                let i = (phase >> 22) as usize;
-                re += *s as i64 * self.sine[i & 1023] as i64;
-                im += *s as i64 * self.sine[(i + 256) & 1023] as i64;
-                phase = phase.wrapping_add(step);
-            }
-            self.phases[tone] = phase;
-            self.parts[now as usize % WINDOW][tone] = ((re >> 14) as f32, (im >> 14) as f32);
+    /// Adds the amplitudes of all tones in the block to the sums: by one transform of 1024 samples, the block and zeros. A tone is at
+    /// most half a place, 23 Hz, from one of the transform: 0.8 dB are lost at most.
+    fn add_tones(&mut self) {
+        let (now, sine) = (self.blocks, &*self.sine);
+        self.z.fill((0, 0));
+        for (z, pair) in self.z.iter_mut().zip(self.block.chunks(2)) {
+            *z = (pair[0], pair.get(1).copied().unwrap_or(0));
         }
-        let energies = core::array::from_fn(|tone| {
-            let parts = self.parts.iter().map(|p| p[tone]);
-            let (re, im) = parts.fold((0.0, 0.0), |(a, b), (re, im)| (a + re, b + im));
-            re * re + im * im
-        });
-        self.energies[now as usize % KEPT] = energies;
+        transform(&mut self.z, sine);
+        let before = self.sums[(now + KEPT - 1) % KEPT];
+        let length = self.block.len() as u32;
+        for (tone, sum) in self.sums[now % KEPT].iter_mut().enumerate() {
+            let bin = self.bins[tone];
+            // The even samples were the real part, the odd ones the imaginary part
+            let (a, b) = (self.z[bin], self.z[512 - bin]);
+            let even = ((a.0 + b.0) >> 1, (a.1 - b.1) >> 1);
+            let odd = turned(((a.1 + b.1) >> 1, (b.0 - a.0) >> 1), sine, bin);
+            let all = (even.0 + odd.0, even.1 + odd.1);
+            let part = turned(all, sine, (self.phases[tone] >> 22) as usize);
+            *sum = (before[tone].0.wrapping_add(part.0), before[tone].1.wrapping_add(part.1));
+            self.phases[tone] = self.phases[tone].wrapping_add(self.steps[tone].wrapping_mul(length));
+        }
+    }
+    /// The energy of each tone in the last blocks, as a multiple of the noise, with 8 bits of fraction.
+    fn energies(&self, window: usize) -> [u32; TONES] {
+        let new = &self.sums[self.blocks % KEPT];
+        let old = &self.sums[(self.blocks + KEPT - window) % KEPT];
+        // The noise has as much more energy as the window is longer
+        let by_window = ((NOISE_WINDOW << 16) / window) as u64;
+        core::array::from_fn(|i| {
+            let part = |new: i32, old: i32| {
+                let part = (new.wrapping_sub(old) as i64 * self.factors[i] as i64) >> 24;
+                part.clamp(-2048, 2048) as i32
+            };
+            let (re, im) = (part(new[i].0, old[i].0), part(new[i].1, old[i].1));
+            (((re * re + im * im) as u64 * by_window) >> 16) as u32
+        })
+    }
+
+    fn block_over(&mut self) -> Option<Heard> {
+        self.add_tones();
+        let now = self.blocks;
         if now < SETTLE {
             return None;
         }
         if now < SETTLE + FIRST {
-            for (noise, e) in self.noise.iter_mut().zip(energies) {
-                // Never 0, for a microphone that gives nothing
-                *noise += e / FIRST as f32 + 1.0;
-            }
+            self.first_noise(now + 1 == SETTLE + FIRST);
             return None;
         }
-        for (noise, e) in self.noise.iter_mut().zip(energies) {
-            // Follows the median, which tones that come and go hardly move: tenfold in 8 s
-            *noise *= if e > *noise { 1.003 } else { 0.997 };
+        let energies = self.energies(NOISE_WINDOW);
+        for (factor, e) in self.factors.iter_mut().zip(energies) {
+            // Follows the median, which tones that come and go hardly move: tenfold in energy in 8 s
+            let change = (*factor >> 9) - (*factor >> 11) + 1;
+            *factor = if e > 256 {
+                (*factor - change).max(16)
+            } else {
+                (*factor + change).min(MOST)
+            };
         }
-        match &mut self.state {
-            State::Mark(_) if now >= self.earliest => self.look_for_mark(now),
-            State::Mark(_) => {}
-            State::Letter(end, ..) if now < *end => {}
-            State::Letter(end, place, sums) => {
-                let (at, mut sums) = (*place, core::mem::take(sums));
-                let next = *end + SLOT;
-                let shares = self.shares(now, at % 2);
-                for (letter, sum) in sums.iter_mut().enumerate() {
-                    *sum += shares[value(letter, at)];
-                }
-                if at + 1 < PLACES {
-                    self.state = State::Letter(next, at + 1, sums);
-                    return None;
-                }
-                self.state = State::Mark(None);
-                let best = (0..64).fold(0, |b, i| if sums[i] > sums[b] { i } else { b });
-                let clear = (0..64).all(|i| i == best || sums[best] - sums[i] > AHEAD);
-                if clear {
-                    self.earliest = now + SLOT * MARK.len() as u64;
-                }
-                return Some(clear.then_some(LETTERS[best]));
+        let mut heard = None;
+        for (slot, blocks) in SLOTS.iter().enumerate() {
+            let e = self.energies(blocks - 1);
+            self.add_to_marks(slot, &e);
+            if self
+                .letter
+                .as_ref()
+                .is_some_and(|l| l.mark.slot == slot && l.end == now)
+            {
+                heard = self.slot_over(&e);
             }
         }
-        None
+        self.look_for_mark();
+        self.marks[now % AHEAD_OF_NOW] = [[(0, 0); SHIFTS]; SLOTS.len()];
+        heard
     }
 
-    /// The share of each tone of a set in the energy of the set, in the window that ends with this block.
-    fn shares(&self, block: u64, set: usize) -> [f32; 8] {
-        let e = &self.energies[block as usize % KEPT];
-        let of: [f32; 8] = core::array::from_fn(|i| e[2 * i + set] / self.noise[2 * i + set]);
-        let sum = of.iter().sum::<f32>() + 1e-9;
-        of.map(|e| e / sum)
+    /// The mean energy of the first blocks.
+    fn first_noise(&mut self, last: bool) {
+        let new = &self.sums[self.blocks % KEPT];
+        let old = &self.sums[(self.blocks + KEPT - NOISE_WINDOW) % KEPT];
+        for tone in 0..TONES {
+            let re = new[tone].0.wrapping_sub(old[tone].0) as i64;
+            let im = new[tone].1.wrapping_sub(old[tone].1) as i64;
+            self.first[tone] += (re * re + im * im) as u64 / FIRST as u64;
+            if last {
+                let amplitude = self.first[tone].isqrt().max(1);
+                self.factors[tone] = (((16u64 << 24) / amplitude) as u32).clamp(16, MOST);
+            }
+        }
     }
-    fn look_for_mark(&mut self, now: u64) {
-        let State::Mark(mut best) = self.state else { return };
-        let (mut share, mut strength) = (0.0, 0.0);
-        for (i, value) in MARK.iter().enumerate() {
-            let block = now - SLOT * (MARK.len() - 1 - i) as u64;
-            share += self.shares(block, i % 2)[*value];
-            let tone = 2 * value + i % 2;
-            strength += self.energies[block as usize % KEPT][tone] / self.noise[tone];
+
+    /// The window that ends now can be that of any tone of a mark.
+    fn add_to_marks(&mut self, slot: usize, e: &[u32; TONES]) {
+        for shift in 0..SHIFTS {
+            let e = &e[SHIFT * shift..][..16];
+            // The factor from energies to shares, for each set
+            let factor = [0, 1].map(|set| {
+                let sum: u32 = e[set..].iter().step_by(2).sum();
+                (1u32 << 31) / (sum + 1)
+            });
+            for (i, value) in MARK.iter().enumerate() {
+                let end = self.blocks + SLOTS[slot] * (MARK.len() - 1 - i);
+                let energy = e[2 * value + i % 2];
+                let (share, strength) = &mut self.marks[end % AHEAD_OF_NOW][slot][shift];
+                *share += ((energy as u64 * factor[i % 2] as u64) >> 15) as u32;
+                *strength += energy;
+            }
         }
-        // The shares are alike for some blocks; the tones are strongest where the slots are met
-        if share > MARK_SHARE * MARK.len() as f32 && best.is_none_or(|(s, _)| strength > s) {
-            best = Some((strength, now));
+    }
+    /// Goes on while a letter is under way: part of a mark can look like a faster one, until the whole mark is there and has the
+    /// larger shares.
+    fn look_for_mark(&mut self) {
+        let now = self.blocks;
+        let least = self.letter.as_ref().map_or(MARK_SUM, |l| l.mark.share);
+        for (slot, shifts) in self.marks[now % AHEAD_OF_NOW].iter().enumerate() {
+            if now < self.last + SLOTS[slot] * MARK.len() {
+                continue;
+            }
+            for (shift, (share, strength)) in shifts.iter().enumerate() {
+                // Of one kind, the strongest is where the slots are met; of two kinds, the one with the larger shares is right
+                let better = |b: Mark| match (b.slot, b.shift) == (slot, shift) {
+                    true => *strength > b.strength,
+                    false => *share > b.share,
+                };
+                if *share > least && self.best.is_none_or(better) {
+                    self.best = Some(Mark {
+                        slot,
+                        shift,
+                        share: *share,
+                        strength: *strength,
+                        end: now,
+                    });
+                }
+            }
         }
-        self.state = match best {
-            Some((_, end)) if now >= end + SLOT / 2 => State::Letter(end + SLOT, 0, alloc::vec![0.0; 64]),
-            _ => State::Mark(best),
-        };
+        if let Some(mark) = self.best.filter(|m| now >= m.end + SLOTS[m.slot] / 2) {
+            self.best = None;
+            self.letter = Some(Letter {
+                mark,
+                place: 0,
+                end: mark.end + SLOTS[mark.slot],
+                sums: alloc::vec![0; 64],
+            });
+        }
+    }
+
+    /// The end of a slot of a letter, with the energies in its window.
+    fn slot_over(&mut self, e: &[u32; TONES]) -> Option<Heard> {
+        let Letter { mark, place, end, sums } = self.letter.as_mut()?;
+        let set = e[SHIFT * mark.shift..][*place % 2..].iter().step_by(2).take(8);
+        let sum = set.clone().map(|e| *e as u64).sum::<u64>() + 1;
+        let shares: Vec<u32> = set.map(|e| (*e as u64 * WHOLE as u64 / sum) as u32).collect();
+        for (letter, sum) in sums.iter_mut().enumerate() {
+            *sum += shares[value(letter, *place)];
+        }
+        (*end, *place) = (*end + SLOTS[mark.slot], *place + 1);
+        if *place < PLACES {
+            return None;
+        }
+        let best = (0..64).fold(0, |b, i| if sums[i] > sums[b] { i } else { b });
+        let clear = (0..64).all(|i| i == best || sums[best] - sums[i] > AHEAD);
+        let mark = *mark;
+        self.letter = None;
+        if clear {
+            (self.last, self.best) = (self.blocks, None);
+        }
+        // Noise alone looks like a weak mark now and then
+        (clear || mark.share > SURE).then(|| Heard {
+            letter: clear.then_some(LETTERS[best]),
+            lowest: (STEP * (FIRST_TONE + SHIFT * mark.shift) as u64 / 100) as u32,
+            slot_ms: 10 * SLOTS[mark.slot] as u32,
+        })
     }
 }

@@ -17,20 +17,21 @@ def times(a,b):
     for bit in 4,3:
         if p>>bit&1: p^=0b1011<<bit-3
     return p
-def slots(letter):
+def slots(letter,lowest=18187.5):
     """The tones of a letter in Hz, 0 for silence"""
     n=LETTERS.index(letter); values=[*MARK,*(((n>>3^times(n&7,i))+3*i)%8 for i in range(5))]
-    return [18187.5+187.5*(2*v+i%2) for i,v in enumerate(values)]+[0]
+    return [lowest+187.5*(2*v+i%2) for i,v in enumerate(values)]+[0]
 def readable(text):
     """What can be sent of it: capitals, no accents, ? for the rest"""
     plain=unicodedata.normalize('NFKD',text.replace('’',"'")).upper()
     return ''.join(c if c in LETTERS else '?' for c in plain if not unicodedata.combining(c))
-def samples(text,level,rate=48000):
-    n,fade,top,r=round(SLOT*rate),round(FADE*rate),10**(level/20),array.array('f')
+def samples(text,level,rate=48000,lowest=18187.5,slot=SLOT):
+    """The camera follows other places of the lowest tone and other lengths of the slots too: code.rs"""
+    n,fade,top,r=round(slot*rate),round(FADE*min(1,slot/SLOT)*rate),10**(level/20),array.array('f')
     gain=[top*(1-math.cos(math.pi*min(i,n-1-i,fade)/fade))/2 for i in range(n)]
-    made={hz:array.array('f',[g*math.sin(2*math.pi*hz*i/rate) for i,g in enumerate(gain)]) for hz in {hz for c in set(text) for hz in slots(c)}}
+    made={hz:array.array('f',[g*math.sin(2*math.pi*hz*i/rate) for i,g in enumerate(gain)]) for hz in {hz for c in set(text) for hz in slots(c,lowest)}}
     for c in text:
-        for hz in slots(c): r+=made[hz]
+        for hz in slots(c,lowest): r+=made[hz]
     return r
 def main(a):
     p=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
