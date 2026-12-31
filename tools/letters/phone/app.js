@@ -99,7 +99,7 @@ K.stop.push(()=>{K.finding=false})
 function show(){
   for(const k of ['text','volume','lowest','pace']) if($(k).value!==String(S[k])) $(k).value=S[k]
   const k=hz=>(hz/1000).toFixed(1),low=+S.lowest,slot=SLOTS[S.pace]
-  $('volumeIs').value=S.volume+' dB'; $('lowestIs').value=`${k(low)} to ${k(low+15*STEP)} kHz`; $('paceIs').value=RATES[S.pace].toFixed(1)+' letters a second'
+  $('volumeIs').value=S.volume+' dB'; $('lowestIs').value=`${k(low)} to ${k(low+15*STEP)} kHz`; $('paceIs').value=`${Math.round(1000*slot)} ms${S.pace>=FIRST_STREAM?' stream':''}, ${RATES[S.pace].toFixed(1)} letters a second`
   $('hint').textContent='Silent mode off, and the volume of the device itself at its maximum.'+(slot<.03?' The camera does not follow this speed: phones and browsers with this page do.':'')+(low<15000?' You will hear these tones.':''); $('hint').className=low<15000?'warn':''}
 function sent(){
   const now=K.ac?.currentTime??0; K.playing=K.playing.filter(p=>p.end>now); const nl=t=>t.replaceAll('\n','↵')
