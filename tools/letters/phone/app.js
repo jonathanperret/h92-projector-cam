@@ -36,7 +36,7 @@ const TALES=["The house martins came back on the ninth of April, two days later 
   "A whale's song can cross half an ocean."]
 /** Sentences in a new order each time, as many as make 500 bytes exactly */
 function tale(){for(;;){const left=[...TALES]; let t=''; while(t.length<500){const next=left.splice(Math.floor(Math.random()*left.length),1)[0]; t+=(t&&' ')+next} if(t.length===500) return t}}
-const set={text:'',volume:0,lowest:LOWEST,pace:2}; for(const k in set) S[k]??=set[k]
+const set={text:'',volume:0,lowest:LOWEST,pace:SLOTS.length-1}; for(const k in set) S[k]??=set[k]
 S.pace=Math.min(S.pace,LAST+FRAMES.length)
 if(!K.full){K.full=true; S.volume=0}      // pages that were open when the slider ended at -10
 const LINES=['THE CAT IS ON THE KEYBOARD','DOLPHINS DO THIS ALL DAY','CAN YOU HEAR ME NOW?','THIS LINE TRAVELS BY AIR','BATS WOULD LOVE THIS','TEA IS READY, COME DOWN',
@@ -94,21 +94,28 @@ async function listen(){
   K.source.connect(K.ear); K.ear.connect(mute); mute.connect(ac.destination); K.decoder=null; attach()
   const {echoCancellation,noiseSuppression,autoGainControl,sampleRate}=K.mic.getAudioTracks()[0].getSettings(); K.given={echoCancellation,noiseSuppression,autoGainControl,sampleRate,audio:ac.sampleRate}; tell({microphone:K.given})}
 function deaf(){K.mic?.getTracks().forEach(t=>t.stop()); K.source?.disconnect(); K.ear?.disconnect(); K.mic=K.ear=K.source=null}
-let decoder,frames,water,peak=0,heardRaw=null      // heardRaw takes the samples during find(),longest=0
+let decoder,frames,water,peak=0,longest=0,heardRaw=null      // heardRaw takes the samples during find()
 function attach(){
   decoder=new Decoder(K.ac.sampleRate); water=new Waterfall(K.ac.sampleRate); frames=FRAMES.length?new Ofdm.Receiver(K.ac.sampleRate,{budget:4}):null; longest=0
   K.ear.port.onmessage=({data})=>{for(const x of data) peak=Math.max(peak,Math.abs(x))
     if(K.finding){water.add(data); heardRaw?.(data); return}
     water.add(data); const began=performance.now(),found=frames?.add(data)??[]; longest=Math.max(longest,performance.now()-began); for(const f of found) framed(f)
-    for(const h of decoder.add(data)){h.own=K.ac.currentTime<K.until+.4; h.at=performance.now(); K.heard.push(h); K.heard=K.heard.slice(-400); got(); tell({heard:{letter:h.letter,lowest:h.lowest,slot:h.slot,stream:h.stream,above:h.above,own:h.own}})}}}
+    for(const h of decoder.add(data)){h.own=K.ac.currentTime<K.until+.4; h.at=performance.now(); keep(h); tell({heard:{letter:h.letter,lowest:h.lowest,slot:h.slot,stream:h.stream,above:h.above,own:h.own}})}}}
 if(K.ear) attach()
+/** Into the box, on a new line after a silence and between letters and frames. When more than LOG characters are kept, whole lines go, the oldest first */
+const LOG=30000,sizeOf=h=>h.frame?(h.frame.text?.length??0)+60:1,ends=h=>!!h.frame||h.letter==='\n'
+function keep(h){
+  const last=K.heard.at(-1); if(last&&!ends(last)&&(h.frame||h.at-last.at>1000+24*h.slot)) K.heard.push({letter:'\n',own:last.own,at:h.at})
+  K.heard.push(h); let over=K.heard.reduce((a,h)=>a+sizeOf(h),0)-LOG
+  if(over>0){let n=0; while(n<K.heard.length-1&&(over>0||!ends(K.heard[n-1]))) over-=sizeOf(K.heard[n++]); for(const {frame} of K.heard.splice(0,n)) if(frame?.picture) K.pictures.delete(frame.picture)}
+  got()}
 /** A frame, right or damaged, goes to the same box as the letters */
 function framed(f){
   if(f.right&&f.bytes[0]===PICTURE) return part(f)
   const text=f.right?new TextDecoder().decode(f.bytes):null,own=K.ac.currentTime<K.until+.4,h={text,mode:f.name,lowest:f.lowest,net:f.mode===null?null:netOf(f.bytes.length,f.mode),snr:Math.round(10*f.snr)/10,bytes:f.bytes.length,corrected:f.corrected,coded:f.coded,own}
   // What sounded like a letter in a wide frame, which fills the letters' frequencies too
   if(Ofdm.MODES[f.mode]?.wide){const from=performance.now()-1000*Ofdm.duration(f.bytes.length,f.mode)-400; K.heard=K.heard.filter(l=>!(l.at>from))}
-  K.heard.push({frame:h}); K.heard=K.heard.slice(-400); got(); tell({frame:{...h,text:text&&[...text].slice(0,300).join(''),ppm:Math.round(f.ppm),right:f.right,ms:Math.round(10*f.ms)/10,longest:Math.round(10*longest)/10}}); longest=0}      // ms: its decoding; longest: the longest call since the frame before
+  keep({frame:h}); tell({frame:{...h,text:text&&[...text].slice(0,300).join(''),ppm:Math.round(f.ppm),right:f.right,ms:Math.round(10*f.ms)/10,longest:Math.round(10*longest)/10}}); longest=0}      // ms: its decoding; longest: the longest call since the frame before
 /** A part of a picture (picture.js) is drawn where it belongs as soon as it is there; what is missing stays blank. The same picture sent again fills it in */
 function part({bytes:b,...f}){
   const id='p'+b.slice(1,4).join(),number=b[4],count=b[5],across=b[6],own=K.ac.currentTime<K.until+.4; let p=K.pictures.get(id)
@@ -116,8 +123,8 @@ function part({bytes:b,...f}){
   if(!p.parts.has(number)){p.parts.add(number); const img=new Image(),url=URL.createObjectURL(new Blob([pictureFile(b)],{type:'image/jpeg'})),first=b[9]*256+b[10],g=p.canvas.getContext('2d')
     img.onload=()=>{for(let i=0;i<b[11];i++) g.drawImage(img,16*i,0,16,16,(first+i)%across*16,Math.floor((first+i)/across)*16,16,16); URL.revokeObjectURL(url)}; img.src=url}
   const h={picture:id,have:p.parts.size,count,mode:f.name,lowest:f.lowest,net:netOf(b.length,f.mode),snr:Math.round(10*f.snr)/10,corrected:f.corrected,coded:f.coded,own}
-  const e=K.heard.find(e=>e.frame?.picture===id); if(e) e.frame=h; else K.heard.push({frame:h})
-  got(); tell({picture:{...h,part:number+1,ppm:Math.round(f.ppm)}})}
+  const e=K.heard.find(e=>e.frame?.picture===id); if(e){e.frame=h; got()} else keep({frame:h})
+  tell({picture:{...h,part:number+1,ppm:Math.round(f.ppm)}})}
 /** A picture made small enough for some seconds of sound: as large and as good as PICTURE_BYTES, and PICTURE_SECONDS in this mode, allow. Its sides are cut to whole units of 16 pixels */
 function small(img,wide,high,mode){
   for(const side of [320,240,160,112,80]){
@@ -140,7 +147,7 @@ function scene(){
 // A frame that the page kept from before they had places was at the highest
 const bandOf=(lowest,mode)=>Ofdm.band(lowest??LOWEST,mode).map(hz=>(hz/1000).toFixed(1)).join(' to ')+' kHz'
 const about=f=>`${f.mode??'Unreadable header'}${f.net===null?'':`, ${f.net} bit/s net`}, SNR ${f.snr.toFixed(0)} dB`
-function shown(h){const f=h.frame; if(!f) return [span(h.letter??'■',h.letter===null?'bad':h.own?'own':'')]
+function shown(h){const f=h.frame
   if(f.picture) return [K.pictures.get(f.picture)?.canvas??'',span(`Picture, ${f.have} of ${f.count} parts, ${about(f)}\n`,'tag')]
   return [span((f.text??'■ damaged frame')+'\n',f.text===null?'bad':f.own?'own':''),span(about(f)+'\n','tag')]}
 // What the microphone hears of the tones, for the log: one spectrum a second, while there are any
@@ -148,7 +155,14 @@ every(()=>{if(!K.mic||!water?.count) return; const all=water.spectrum(),top=Math
   if(water.count>150&&top>noise+15) tell({spectrum:all,own:K.ac.currentTime<K.until+1.2,on:/iPhone/.test(navigator.userAgent)?'iPhone':'other'})},1000)
 // A letter shows at once. The few that prove to be echoes of a slower one go again
 every(()=>{const n=K.heard.length; K.heard=K.heard.filter(h=>!h.lost); if(K.heard.length<n) got()},50)
-function got(){$('got').replaceChildren(...K.heard.flatMap(shown)); $('got').scrollTop=1e6}
+/** Once for each frame of the screen at most. It stays at the end, unless somebody has scrolled up to read */
+let due=false
+function got(){if(!due){due=true; requestAnimationFrame(()=>{due=false; draw()})}}
+function draw(){
+  const box=$('got'),top=box.scrollTop,end=box.scrollHeight-top-box.clientHeight<30,all=[]; let run=null
+  for(const h of K.heard){if(h.frame){all.push(...shown(h)); run=null; continue}
+    const c=h.letter===null?'bad':h.own?'own':'',t=h.letter??'■'; if(run?.className===c) run.t.push(t); else{all.push(run=span('',c)); run.t=[t]}}      // letters alike share an element
+  for(const e of all) if(e.t) e.textContent=e.t.join(''); box.replaceChildren(...all); box.scrollTop=end?1e6:top}
 function state(){
   const on=!!K.mic,asleep=on&&(K.ac.state!=='running'||K.mic.getAudioTracks()[0].readyState!=='live')
   $('mic').textContent=!on?'Turn the microphone on':asleep?'Wake the microphone up':'Turn the microphone off'; $('mic').className=on&&!asleep?'':'main'
@@ -197,7 +211,7 @@ function show(){
   const k=hz=>(hz/1000).toFixed(1),low=+S.lowest,slot=SLOTS[S.pace],mode=modeOf(S.pace),wide=mode!==undefined&&Ofdm.MODES[mode].wide
   $('picture').disabled=$('choose').disabled=mode===undefined; $('picture').textContent=mode===undefined?'Too slow for a picture':'Send random picture'
   $('volumeIs').value=S.volume+' dB'; $('lowestIs').value=mode!==undefined?bandOf(low,mode):`${k(low)} to ${k(low+15*STEP)} kHz`; $('paceIs').value=mode!==undefined?`${Ofdm.MODES[mode].name}${wide?'':' frames'}, up to ${netOf(FRAME,mode)} bit/s`:`${Math.round(1000*slot)} ms${S.pace>=FIRST_STREAM?' stream':''}, ${RATES[S.pace].toFixed(1)} letters a second`
-  $('hint').textContent='Silent mode off, and the volume of the device itself at its maximum.'+(mode!==undefined?' The camera does not follow frames.':slot<.03?' The camera does not follow this speed: phones and browsers with this page do.':'')+(wide?' This speed is a loud hiss, whatever the frequency above.':low<15000?' You will hear these tones.':''); $('hint').className=wide||low<15000?'warn':''}
+  $('hint').textContent='Silent mode off, and the volume of the device itself at its maximum.'+(mode!==undefined?' The cameras do not follow frames.':slot<.03&&low<LOWEST?' The cameras follow this speed only at the highest frequency.':'')+(wide?' This speed is a loud hiss, whatever the frequency above.':low<15000?' You will hear these tones.':''); $('hint').className=wide||low<15000?'warn':''}
 function sent(){
   const now=K.ac?.currentTime??0; K.playing=K.playing.filter(p=>p.end>now); const nl=t=>t.replaceAll('\n','↵')
   $('sent').replaceChildren(span(nl(K.playing[0]?.c??''),'now'),span(nl(K.playing.slice(1).map(p=>p.c).join('')+K.queue.map(e=>e.label??e.frame??e).join('')),'next')); $('stop').disabled=!(K.playing.length+K.queue.length)}
