@@ -68,7 +68,7 @@ input[type=range]{width:100%;accent-color:var(--accent);margin:.3rem 0} p{color:
 <form id="form"><input type="text" id="text" aria-label="Text to send" placeholder="Text to send" autocomplete="off" autocapitalize="characters" enterkeyhint="send">
 <button class="main">Send</button><button type="button" id="stop">Stop</button></form>
 <div style="display:flex;gap:.5rem;margin-top:.5rem"><button id="random" style="flex:1">Send random line</button><button id="long" style="flex:1">Send 500 bytes</button></div>
-<button id="picture" style="width:100%;margin-top:.5rem">Send a picture</button><input type="file" id="file" accept="image/*" hidden>
+<div style="display:flex;gap:.5rem;margin-top:.5rem"><button id="picture" style="flex:1">Send random picture</button><button id="choose">Choose…</button></div><input type="file" id="file" accept="image/*" hidden>
 <div id="sent" class="letters"></div>
 <label for="volume">Volume <output id="volumeIs"></output></label><input type="range" id="volume" min="-80" max="0">
 <button id="find" style="width:100%">Find the loudest clean volume</button><p id="found" style="height:2.9em;overflow:hidden"></p>
@@ -117,15 +117,22 @@ function part({bytes:b,...f}){
   const e=K.heard.find(e=>e.frame?.picture===id); if(e) e.frame=h; else K.heard.push({frame:h})
   got(); tell({picture:{...h,part:number+1,ppm:Math.round(f.ppm)}})}
 /** A picture made small enough for some seconds of sound: the largest of these that is not over PICTURE_BYTES */
-async function small(file){
-  const img=new Image(),url=URL.createObjectURL(file); let blob
-  try{img.src=url; await img.decode()
-    for(const side of [320,240,180,120]) for(const quality of [.6,.4,.25]){
-      const f=Math.min(1,side/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas'); c.width=Math.max(1,Math.round(img.naturalWidth*f)); c.height=Math.max(1,Math.round(img.naturalHeight*f))
+async function small(img,wide,high){
+    let blob; for(const side of [320,240,180,120]) for(const quality of [.6,.4,.25]){
+      const f=Math.min(1,side/Math.max(wide,high)),c=document.createElement('canvas'); c.width=Math.max(1,Math.round(wide*f)); c.height=Math.max(1,Math.round(high*f))
       const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.imageSmoothingQuality='high'; g.drawImage(img,0,0,c.width,c.height)
       blob=await new Promise(r=>c.toBlob(r,'image/jpeg',quality)); if(blob.size<=PICTURE_BYTES) return new Uint8Array(await blob.arrayBuffer())}
-    return new Uint8Array(await blob.arrayBuffer())
-  }finally{URL.revokeObjectURL(url)}}
+    return new Uint8Array(await blob.arrayBuffer())}
+/** A landscape with somebody in it, another one each time */
+function scene(){
+  const c=document.createElement('canvas'),g=c.getContext('2d'),R=(a,b)=>a+Math.random()*(b-a),one=a=>a[Math.floor(Math.random()*a.length)]; c.width=320; c.height=240
+  const [high,low,ground]=one([['#2f7fd8','#cfe9ff',110],['#38246b','#ff9a5c',265],['#0b1436','#35508f',215],['#f0709a','#ffe3a8',20],['#5fb6b0','#f3f7d9',150]]),sky=g.createLinearGradient(0,0,0,190)
+  sky.addColorStop(0,high); sky.addColorStop(1,low); g.fillStyle=sky; g.fillRect(0,0,320,240)
+  g.fillStyle='#fff6c8'; g.beginPath(); g.arc(R(40,280),R(35,85),R(14,28),0,7); g.fill()
+  for(let i=0;i<3;i++){const a=R(8,24),l=R(35,80),p=R(0,6),y=125+i*32; g.fillStyle=`hsl(${ground} 45% ${52-i*13}%)`; g.beginPath(); g.moveTo(0,240); for(let x=0;x<=320;x+=4) g.lineTo(x,y+a*Math.sin(x/l+p)); g.lineTo(320,240); g.fill()}
+  g.textAlign='center'; const put=(t,x,y,size)=>{g.font=`${size}px system-ui`; g.fillText(t,x,y)}
+  for(let i=0;i<3;i++) put(one([...'🌲🌳🌴🌵🏠⛺🏰']),R(25,295),R(150,185),R(26,42))
+  put(one([...'🎈🚁🦅🛸🦋🚀']),R(50,270),R(50,95),R(28,40)); put(one([...'🐈🐕🦊🐘🦒🐢🐧🦖🐄🦔🐙🦩🚲🚜🤖']),R(80,240),225,R(75,105)); return c}
 // A frame that the page kept from before they had places was at the highest
 const bandOf=(lowest,mode)=>Ofdm.band(lowest??LOWEST,mode).map(hz=>(hz/1000).toFixed(1)).join(' to ')+' kHz'
 const about=f=>`${f.mode??'Unreadable header'}${f.net===null?'':`, ${f.net} bit/s net`}, SNR ${f.snr.toFixed(0)} dB`
@@ -201,14 +208,18 @@ $('form').onsubmit=e=>{e.preventDefault(); const t=$('text').value; if(!t) retur
 $('random').onclick=()=>{let t; do t=LINES[Math.floor(Math.random()*LINES.length)]; while(t===K.line); send(K.line=t)}
 $('long').onclick=()=>send(tale())
 // The audio starts at the tap: a browser may refuse it once the picture has been chosen
-$('picture').onclick=()=>{audio().catch(()=>{}); $('file').value=''; $('file').click()}
+$('choose').onclick=()=>{audio().catch(()=>{}); $('file').value=''; $('file').click()}
+$('picture').onclick=()=>picture(scene(),320,240)
 $('file').onchange=async()=>{const file=$('file').files[0]; if(!file) return
-  try{const b=await small(file); await audio(); let hash=5381; for(const x of b) hash=(hash*33+x)%16777216
+  const img=new Image(),url=URL.createObjectURL(file); img.src=url
+  try{await img.decode(); await picture(img,img.naturalWidth,img.naturalHeight)}catch(e){tell({error:String(e)}); $('sent').textContent='This picture could not be read.'}finally{URL.revokeObjectURL(url)}}
+async function picture(img,wide,high){
+  try{await audio(); const b=await small(img,wide,high); let hash=5381; for(const x of b) hash=(hash*33+x)%16777216
     // Letters cannot carry a picture: at their speeds it goes as DQPSK 1/2
     const mode=modeOf(S.pace)??1,count=Math.ceil(b.length/PART)
     for(let i=0;i<count;i++) K.queue.push({frame:Uint8Array.of(PICTURE,hash>>16,hash>>8&255,hash&255,i,count,...b.subarray(i*PART,(i+1)*PART)),label:`[picture ${i+1}/${count}] `,mode,lowest:+S.lowest})
     tell({sentPicture:b.length,frames:count,mode:Ofdm.MODES[mode].name,volume:+S.volume,lowest:+S.lowest}); step()
-  }catch(e){tell({error:String(e)}); $('sent').textContent='This picture could not be read.'}}
+  }catch(e){tell({error:String(e)}); $('sent').textContent='The picture could not be sent.'}}
 $('stop').onclick=()=>{K.queue.length=0; K.stream=null; const old=K.playing,g=K.gain.gain; K.playing=[]; g.setTargetAtTime(0,K.ac.currentTime,.01); setTimeout(()=>{old.forEach(p=>p.s.stop()); K.until=0; g.cancelScheduledValues(0); g.value=level()},80); sent()}
 $('text').oninput=()=>S.text=$('text').value
 for(const k of ['volume','lowest','pace']) $(k).oninput=()=>{S[k]=+$(k).value; show(); if(k==='volume') K.gain?.gain.setTargetAtTime(level(),K.ac.currentTime,.01)}
