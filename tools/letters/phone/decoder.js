@@ -1,6 +1,8 @@
 // Letters by sound: the code of sdk/h92/examples/letters/code.rs, which describes it, with floating-point numbers
 const LETTERS=' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:;!?\'"-+*/=()@#%&_<>$[]|\n',MARK=[2,5,7,0,4,3],STEP=187.5
-const SHIFTS=21,BLOCKS=[2,4,6,8,12,16,24,36,48]  // places of the lowest tone, 750 Hz apart from 3187.5 Hz; blocks of 2.5 ms in a slot
+const SHIFTS=21,BLOCKS=[2,4,6,8,12,16,24,36,48,2,4]  // places of the lowest tone, 750 Hz apart from 3187.5 Hz; blocks of 2.5 ms in a slot
+// The last two kinds are streams: one mark, another one, for a whole line; then 5 tones for each letter without a pause, up to the new line
+const STREAMS=9,MARK2=[6,1,3,5,0,2],markOf=k=>k<STREAMS?MARK:MARK2
 // A letter waits so long: the mark of the slowest kind may show that it was a part of a slower letter
 const HOLD=6*48,PER=400,KEPT=64,RING=256,WINDOW=BLOCKS.map(b=>Math.round(b*5/6))   // blocks a second; the part of a slot that counts. The camera follows slots of 30 ms and more
 function times(a,b){let p=a*(b&1)^(a<<1)*(b>>1&1)^(a<<2)*(b>>2&1); for(const bit of [4,3]) if(p>>bit&1) p^=0b1011<<bit-3; return p}
@@ -9,6 +11,13 @@ function samples(letter,lowest,rate,slot){
   const n=Math.round(slot*rate),fade=Math.round(.01*Math.min(1,slot/.06)*rate),r=new Float32Array(12*n)
   ;[...MARK,...VALUES[LETTERS.indexOf(letter)]].forEach((v,s)=>{const w=2*Math.PI*(lowest+STEP*(2*v+s%2))/rate
     for(let i=0;i<n;i++) r[s*n+i]=(1-Math.cos(Math.PI*Math.min(i,n-1-i,fade)/fade))/2*Math.sin(w*i)})
+  return r}
+/** The next letter of a stream, whose first slot has this number in its line; the first one brings the mark, the new line a silence */
+function streamed(letter,number,lowest,rate,slot){
+  const n=Math.round(slot*rate),fade=Math.round(.01*slot/.06*rate),values=VALUES[LETTERS.indexOf(letter)].map((v,i)=>[v,number+i])
+  if(!number) values.forEach(v=>v[1]+=6),values.unshift(...MARK2.map((v,i)=>[v,i]))
+  const r=new Float32Array((values.length+(letter==='\n'?4:0))*n)
+  values.forEach(([v,at],s)=>{const w=2*Math.PI*(lowest+STEP*(2*v+at%2))/rate; for(let i=0;i<n;i++) r[s*n+i]=(1-Math.cos(Math.PI*Math.min(i,n-1-i,fade)/fade))/2*Math.sin(w*i)})
   return r}
 class Decoder{
   constructor(rate){
@@ -37,7 +46,7 @@ class Decoder{
     BLOCKS.forEach((blocks,k)=>{
       const e=this.energies(WINDOW[k]); for(let t=0;t<T;t++) e[t]*=20/WINDOW[k]/this.noise[t]
       for(let h=0;h<SHIFTS;h++){const sum=[0,0]; for(let i=0;i<16;i++) sum[i%2]+=e[4*h+i]
-        MARK.forEach((v,i)=>{const m=this.marks[(now+blocks*(5-i))%RING],at=2*(k*SHIFTS+h),x=e[4*h+2*v+i%2]; m[at]+=x/(sum[i%2]+.004); m[at+1]+=x})}
+        markOf(k).forEach((v,i)=>{const m=this.marks[(now+blocks*(5-i))%RING],at=2*(k*SHIFTS+h),x=e[4*h+2*v+i%2]; m[at]+=x/(sum[i%2]+.004); m[at+1]+=x})}
       const l=this.letter; if(l&&l.k===k&&l.end===now) this.slot(e)})
     this.look(); this.marks[now%RING].fill(0)}
   /** An echo in a slow letter can look like the mark of a fast one: of marks and letters that overlap, the one with the most energy, and the least beside it, is right */
@@ -47,14 +56,16 @@ class Decoder{
         if(share<=6*.42||b&&score<=b.score||this.letter&&score<=this.letter.score) continue
         if(this.held.some(l=>!l.lost&&l.end>begin&&l.score>=score)) continue
         this.best={k,h,share,strength,score,end:now,begin}}})
-    const b=this.best; if(b&&now>=b.end+(BLOCKS[b.k]>>1)){this.best=null; this.letter={...b,place:0,end:b.end+BLOCKS[b.k],sums:new Float64Array(64)}
+    const b=this.best; if(b&&now>=b.end+(BLOCKS[b.k]>>1)){this.best=null; this.letter={...b,place:0,number:0,poor:0,end:b.end+BLOCKS[b.k],sums:new Float64Array(64)}
       for(const l of this.held) if(l.end>b.begin) l.lost=true}}
-  slot(e){const l=this.letter; let sum=.004; for(let v=0;v<8;v++) sum+=e[4*l.h+2*v+l.place%2]
-    VALUES.forEach((v,n)=>l.sums[n]+=e[4*l.h+2*v[l.place]+l.place%2]/sum); l.end+=BLOCKS[l.k]
+  slot(e){const l=this.letter; let sum=.004; for(let v=0;v<8;v++) sum+=e[4*l.h+2*v+(l.place+l.number)%2]
+    VALUES.forEach((v,n)=>l.sums[n]+=e[4*l.h+2*v[l.place]+(l.place+l.number)%2]/sum); l.end+=BLOCKS[l.k]
     if(++l.place<5) return
     let best=0; l.sums.forEach((s,i)=>{if(s>l.sums[best]) best=i})
-    const clear=l.sums.every((s,i)=>i===best||l.sums[best]-s>.8); this.letter=null
-    if(clear||l.share>6*.58) this.held.push({letter:clear?LETTERS[best]:null,lowest:STEP*(17+4*l.h),slot:2.5*BLOCKS[l.k],above:Math.round(10*Math.log10(l.strength/6)),score:l.score,end:this.now})}
+    const clear=l.sums.every((s,i)=>i===best||l.sums[best]-s>.8),stream=l.k>=STREAMS; this.letter=null
+    if(stream){l.poor=clear?0:l.poor+1; if(LETTERS[best]!=='\n'&&l.poor<4&&l.number<5*300) this.letter={...l,place:0,number:l.number+5,sums:new Float64Array(64)}
+      if(l.poor===4){for(const h of this.held.slice(-3)) h.lost=true; return}}
+    if(clear||l.share>6*.58) this.held.push({letter:clear?LETTERS[best]:null,lowest:STEP*(17+4*l.h),slot:2.5*BLOCKS[l.k],stream,above:Math.round(10*Math.log10(l.strength/6)),score:l.score,end:this.now})}
 }
 /** For the waterfall: every 10 ms the energy of each tone in the last 20 ms, as a multiple of its noise. From the samples as they are, by a
  *  smooth (Blackman) window: the blocks of the decoder have hard edges, by which a strong tone would show at all frequencies */
@@ -70,4 +81,4 @@ class Waterfall{
     if(c<=150){e.forEach((x,t)=>this.noise[t]+=x/100+1e-14); return}
     e.forEach((x,t)=>{this.noise[t]=Math.max(1e-14,this.noise[t]*(x>this.noise[t]?1.003:.997)); e[t]=x/this.noise[t]}); if(this.rows.length<400) this.rows.push(e)}
 }
-if(typeof module!=='undefined') module.exports={LETTERS,Decoder,Waterfall,samples}
+if(typeof module!=='undefined') module.exports={LETTERS,Decoder,Waterfall,samples,streamed}
