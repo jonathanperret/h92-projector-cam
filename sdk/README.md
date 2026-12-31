@@ -451,6 +451,7 @@ if h92::usb::is_connected() { .. }       // a computer has answered: not a charg
 h.usb.disk(&mut h.card, end);            // in the link's place, which comes back after it
 h.usb.stop();                            // when the cable has gone
 h92::usb::restart_to_loader();           // the same as when the computer asks for it
+h92::usb::leave_for_home();              // the menu that started the app, or else the loader
 h92::usb::start_own_loader();            // the H92 SDK's loader, whatever the flash holds
 h92::usb::restart_to_download_mode();    // the BootROM's USB mode
 ```

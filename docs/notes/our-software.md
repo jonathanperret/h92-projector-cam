@@ -29,6 +29,7 @@ For the [open questions](../hardware/open-questions.md) about the hardware:
 
 | Question about | Program |
 |---|---|
+| Microphone at 48000 samples a second | The example [sweep](../../sdk/h92/examples/sweep/main.rs) with [sweep.py](../../tools/sweep/sweep.py) `--noise`: the range, the mean and the samples lost |
 | Microphone, free timers, I2C, the power unit's clock | The app `check` of the [H92 SDK](../../sdk/README.md); the example `clock` can set the clock |
 | Codec, scalers, pictures a second, 1280 x 720, white balance | [check_pictures](../../sdk/h92/examples/check_pictures.rs); for 1280 x 720 also the key Right in [viewfinder](../../sdk/h92/examples/viewfinder.rs) |
 | Sensor, codec, microphone and card at once | [Our firmware](../../sdk/firmware/README.md): a minute on the card. It prints the length and the sound samples lost; `ffprobe` tells the rate. Then its album plays the file |
@@ -39,6 +40,117 @@ For the [open questions](../hardware/open-questions.md) about the hardware:
 | USB at high speed without the stock firmware's clocks | The example `card_reader` |
 | Control requests, `CODEC1` while a picture is sent | The example `remote`, with [remote.py](../../tools/remote.py) |
 | Keys and battery | The example `hello`: the check mark alone must never show as Left and Right |
+
+## Data by sound that nobody hears
+
+The question: could a computer and the camera exchange
+data by sound of 15 to 22 kHz, at which frequencies, and how far above the noise?
+
+**On the camera**, 2026-12-31, one run at each level (*seen*): tones from 18 kHz up go both ways,
+and the owner heard nothing at the lower level, from 15 kHz up.
+
+| Level, volume of the Mac | Camera to Mac | Mac to camera |
+|---|---|---|
+| -50 dB, 22 % (-34 dB), 15 to 22 kHz | 12 dB above the noise at 16.5 kHz, at most 8 elsewhere | Not found: 2 dB at most |
+| -40 dB, 54 % (-17 dB), 18 to 22 kHz | 9 to 15 dB, at all nine tones | 10 to 19 dB from 18 to 21 kHz; 3 and 5 at 21.5 and 22 kHz |
+
+- So our own code records sound with the microphone: the Mac's tones were in its samples, at
+  their frequencies, and stood out only once played louder. 47872.3 samples a second, none lost.
+- The first recording after a start had samples from -11453 to 10478 with nothing playing, the
+  later ones from -27 to 489 and 35 to 489: probably the converter settling (*inferred*).
+- Above 20 kHz the tones were as clear from the camera as below.
+
+- The app [sweep](../../sdk/h92/examples/sweep/main.rs), started in RAM, plays one short tone when
+  asked, and records at 47872 samples a second, the closest to 48000 that the clock gives. The
+  computer reads the samples from its memory over the link. Its amplitude is never above 1036 of
+  32767 (-30 dB), at volume step 2 of 10.
+- [sweep.py](../../tools/sweep/sweep.py) on a Mac first looks whether that app runs, and sends
+  nothing if not. Then it takes the noise of both microphones, and plays 15 tones from each side,
+  from 22 kHz down, 0.6 s each with fades of 30 ms. It gives a table, a chart, and PASS for a way in
+  which some tone is 10 dB above the noise in the same 40 Hz. `--noise` plays nothing; `--level -50`
+  is the level to begin with; `--dry-run` only says what it would do.
+
+*Run* in the emulator: the tones, the way of the samples to the computer, silence without the cable,
+the end when the computer asks. The analysis is tested with made-up samples
+([test_sweep.py](../../tools/sweep/test_sweep.py)). Not tried anywhere:
+the end after 60 s without a request.
+
+The app [letters](../../sdk/h92/examples/letters/main.rs) shows text that a computer sends by sound of
+18 to 21 kHz. [page.html](../../tools/letters/page.html), served by
+[page.py](../../tools/letters/page.py), is the other end;
+[letters.py](../../tools/letters/letters.py) sends only. Three versions so far:
+
+1. Each letter by itself, 1.4 a second. *Seen* on 2026-12-31, at the first try: HELLO, 5 of 5, at
+   -40 dB with the system volume at 54 % (-17 dB). Then about 223 letters in 13 minutes, of which 23
+   were damaged, many in bursts, and at least one was missed without a mark. It also ran without
+   the cable.
+2. The app follows the page's frequency (21 places from 3 to 18 kHz) and speed (0.7 to 2.8 letters a
+   second) by itself. *Seen* the same day: a word in slots of 60 ms and two in slots of 30 ms, all
+   right, with 31 to 32 % of the processor's time and no sample lost. No lower frequency was tried.
+   It is in the history, at commit cb8a5b1.
+3. Frames, confirmed by sound. *Run* only: both ends' own code against each other through a made-up
+   room, and the app in the emulator. **Not tried on the camera.**
+
+The third version ([code.rs](../../sdk/h92/examples/letters/code.rs) describes the code):
+
+- A frame has up to 52 letters: a start mark of 12 tones, a kind and a version, a number, the length,
+  the letters, a CRC of 12 bits, and 6 check words of a Reed-Solomon code, which repair up to 5
+  damaged letters. They cost 0.9 s a frame. Slots of 30 ms, none of them silent: 6.7 letters a second
+  within a frame.
+- The camera answers a whole frame after 250 ms, with a frame without letters in slots of 60 ms,
+  2.8 s. It plays nothing else, and ignores what it hears while it plays. The page listens for up to
+  1.2 s longer than that takes, for the delays of the browser (a guess, not measured), then sends the
+  frame again, 4 times in all. A frame that comes twice is confirmed twice and shown once.
+- The longest frame lasts 9.8 s. A slot is right within 5 ms, so the clocks may differ by 0.05 %;
+  the tests have 0.02 %.
+- In the simulation, with an echo of half the strength after 23 ms, and nothing sent twice from 10 dB
+  above the noise at the camera and 6 dB at the computer: 20 letters take 8.8 s (2.3 a second), 100
+  take 26.4 s (3.8 a second), confirmations counted. At 7 dB at the camera, most frames are lost.
+- Slots of 20 ms with 40 ms for the confirmations: 6.1 and 18.1 s (3.3 and 5.5 a second) at 13 dB and
+  9 dB, but most frames are lost at 10 dB at the camera.
+- For a later negotiation of frequency and speed, a frame has room for 6 more kinds, and a version.
+
+The app [chat](../../sdk/h92/examples/chat/main.rs) sends and receives single letters, as version 2
+above, to and from the page in [tools/letters/phone](../../tools/letters/phone/app.js). OK sends one
+of 24 lines, or stops it. The shutter's button and the right one (left and right, in games) choose
+the speed, the projector's and the left one (up and down) the volume. It has 20 places of its own,
+whatever the volume in our firmware's settings: steps of 2.5 dB from -27.5 dB to full scale at step
+2 of the output amplifier, then full scale at steps 3 to 10. It starts at place 14, full scale at
+step 4. How many dB a step of the amplifier is, is not known. While it plays, and 150 ms after, it
+does not listen.
+
+It plays 96000 samples a second. With 48000 the owner heard the distortion above place 15 (31
+December 2026). *Seen* with the Mac's microphone, whose page logs a spectrum each second: from place
+10 to 20 the tones stayed at the same level, while the third harmonics, folded at 48 kHz, went from
+4 dB below them to 5 dB above. With 96000, in dB as that microphone has them:
+
+| Place | Tones | Third harmonics | Fifth |
+|---|---|---|---|
+| 10 | -11 | -13 | -8 |
+| 12 | -7 | -11 | -14 |
+| 14 | 1 | -20 | -18 |
+| 16 | 2 | -19 | -12 |
+| 18 | 4 | -19 | -11 |
+| 20 | 3 | -13 | -3 |
+
+Up to place 12, sounds of the room are in the figures.
+Version 2 gave false letters: *seen*, a "4" at 12937.5 Hz and 40 ms before a text at 13687.5 Hz and
+60 ms. An echo in a slow letter looks like the mark of a fast one. Now marks and letters that overlap
+are compared by their energy and shares, and a letter that shows at once goes
+again if a better mark comes within 0.72 s.
+
+It receives slots of 30 ms and more at all 21 places, and shorter ones, down to 5 ms (16.7 letters a
+second), only with 18187.5 Hz as the lowest tone. Those 16 tones are measured one by one each 2.5 ms.
+The fastest are streams: one mark for a whole line, then 5 tones for each letter without a pause, in
+slots of 10 or 5 ms, 20 or 40 letters a second. A lost mark loses the line, and there is no repair.
+On the camera all this takes 55 % of the processor's time, and no samples are lost (*seen*). The two
+ends hear each other in the tests, with echoes of 2 to 30 ms.
+
+Not known yet:
+
+- how fast data can go, at which distance, and with other sounds in the room;
+- whether the converter's input has a filter: without one, sound above 24 kHz appears mirrored below;
+- how loud the camera's tones are beside the Mac's, whose system volume comes on top.
 
 ## What our drivers do about what is not known
 

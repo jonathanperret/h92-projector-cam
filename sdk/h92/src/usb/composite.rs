@@ -293,7 +293,7 @@ pub(crate) fn tick() {
     })
     .flatten()
     {
-        Some(Then::Leave(Leave::Loader)) => super::restart_to_loader(),
+        Some(Then::Leave(Leave::Loader)) => super::leave_as_asked(),
         Some(Then::Leave(Leave::DownloadMode)) => super::restart_to_download_mode(),
         #[cfg(target_os = "none")]
         Some(Then::Start(program)) => {

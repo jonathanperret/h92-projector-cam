@@ -238,6 +238,16 @@ pub fn replace(program: Program) -> ! {
     unsafe { jump(image.as_mut_ptr(), length as u32, entry) }
 }
 
+/// Whether [`leave`] would find the home whole: the app may have written where it must not. This reads all of the copy, unless
+/// it comes from the flash.
+pub(crate) fn home_is_whole() -> bool {
+    let (home, in_flash) = critical_section::with(|cs| (HOME.borrow(cs).get(), IN_FLASH.borrow(cs).get().is_some()));
+    has_home() && (in_flash || home.is_some_and(|h| is_whole(&h)))
+}
+fn is_whole(home: &Record) -> bool {
+    Record::read().is_some_and(|r| (r.start, r.sum) == (home.start, home.sum)) && home.copy_is_whole()
+}
+
 /// Ends the app: goes back to the home that it came from, or restarts the camera.
 pub fn leave() -> ! {
     let home = critical_section::with(|cs| HOME.borrow(cs).get().filter(|_| !IS_HOME.borrow(cs).get()));
@@ -246,8 +256,7 @@ pub fn leave() -> ! {
         bring_copy_back(home, program);
     }
     // The app may have written where it must not
-    let home =
-        home.filter(|h| Record::read().is_some_and(|r| (r.start, r.sum) == (h.start, h.sum)) && h.copy_is_whole());
+    let home = home.filter(is_whole);
     let Some(home) = home else { crate::restart() };
     let state = Record::read().map_or(0, |r| r.state);
     Record {

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Letters by sound</title>
+<div id="app"></div>
+<p id="broken" style="color:#c00;font:15px system-ui;padding:0 20px"></p>
+<script>
+// Stays loaded: only the code (decoder.js and app.js) is exchanged when it changes. What must outlive that is in K: the audio, the
+// microphone, the letters under way. The app adds to K.stop what it has to undo
+const K=window.K={stop:[],save:{}}; let version=''
+async function follow(){
+  try{
+    const v=await(await fetch('version',{cache:'no-store'})).text()
+    if(v!==version){
+      const code=await(await fetch('code.js',{cache:'no-store'})).text(); version=v
+      const start=new Function('K',code)                       // a syntax error leaves the old code running
+      for(const f of K.stop.splice(0)) try{f()}catch{}
+      document.getElementById('broken').textContent=''; start(K)
+    }
+  }catch(e){if(!(e instanceof TypeError&&/fetch|load|network/i.test(e.message))) document.getElementById('broken').textContent='New code: '+e}
+  setTimeout(follow,1000)
+}
+follow()
+</script>
+</html>

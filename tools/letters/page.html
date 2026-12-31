@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Letters by sound</title>
+<style>
+:root{color-scheme:light dark;--text:light-dark(#1b1b1f,#ececf1);--quiet:light-dark(#62626c,#a0a0ac);--line:light-dark(#d5d5dc,#3c3c46);--accent:light-dark(#1f66d6,#6da3ff);--warn:light-dark(#9a4a00,#ffb163)}
+body{font:17px/1.5 system-ui,sans-serif;color:var(--text);background:light-dark(#fff,#17171b);max-width:36rem;margin:3rem auto;padding:0 1.25rem}
+h1{font-size:1.5rem;margin:0 0 1.5rem}
+form{display:flex;gap:.6rem}
+input[type=text]{flex:1;min-width:0;font:inherit;padding:.6rem .7rem;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit}
+button{font:inherit;padding:.6rem 1rem;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;cursor:pointer}
+button[type=submit]{background:var(--accent);border-color:var(--accent);color:light-dark(#fff,#10131a)}
+button:disabled{opacity:.45;cursor:default}
+#state{min-height:1.5em;margin:1rem 0 0} #state.on::before{content:"";display:inline-block;width:.7em;height:.7em;border-radius:50%;background:var(--accent);margin-right:.5em}
+ul{list-style:none;padding:0;margin:.8rem 0 0} li{display:flex;gap:1rem;justify-content:space-between;padding:.45rem 0;border-top:1px solid var(--line)}
+li span:first-child{font-family:ui-monospace,monospace;overflow-wrap:anywhere;min-width:0} li span:last-child{color:var(--quiet);text-align:right;flex:none;max-width:55%}
+li.received span:last-child{color:light-dark(#19713a,#76cf95)} li.lost span:last-child{color:var(--warn)}
+label{display:flex;justify-content:space-between;margin-top:1.4rem} output{font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--accent);margin:.4rem 0}
+p{color:var(--quiet);margin:.2rem 0} .warn{color:var(--warn)}
+</style>
+<h1>Letters by sound</h1>
+<form id="form"><input type="text" id="text" aria-label="Text to send" placeholder="Text to send" autocomplete="off" autofocus>
+<button type="submit">Send</button><button type="button" id="stop" disabled>Stop</button></form>
+<p id="state" role="status"></p>
+<p id="problem" class="warn"></p>
+<ul id="list"></ul>
+<label for="volume">Volume <output id="volumeIs"></output></label>
+<input type="range" id="volume" min="-80" max="-20" step="1" value="-57">
+<p>The computer's own volume comes on top. At its full volume, -57 dB is what the camera has heard well.</p>
+<p>For now, the frequency is fixed at 18.2 to 21 kHz and the speed at 6.7 letters a second, plus the time of the confirmations.</p>
+<p>The page listens only while it waits for the camera's confirmation. It keeps no sound, and sends none anywhere.</p>
+<script>
+// The same code as sdk/h92/examples/letters/code.rs, which describes it
+const LETTERS=' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:;!?\'"-+*/=()@#%&_<>$[]|\n',LOWEST=18187.5,STEP=187.5,TONES=16,PLACES=5
+const MOST=52,VERSION=1,TEXT=0,CONFIRMATION=1,GAP=.25
+const TO_CAMERA={mark:[2,7,4,3,0,5,7,6,5,1,1,0],slot:3,checks:6},TO_COMPUTER={mark:[5,0,7,1,6,4,0,2,3,3,4,7],slot:6,checks:2}
+function times(a,b){let p=a*(b&1)^(a<<1)*(b>>1&1)^(a<<2)*(b>>2&1); for(const bit of [4,3]) if(p>>bit&1) p^=0b1011<<bit-3; return p}
+const value=(word,slot)=>((word>>3^times(word&7,slot%PLACES))+3*slot)%8
+function crc(words){let c=0xfff; for(const w of words){c^=w<<6; for(let i=0;i<6;i++) c=(c<<1^(c>>11&1)*0x80f)&0xfff} return c}
+function product(a,b){let p=0; for(let bit=5;bit>=0;bit--){p<<=1; p^=0x43*(p>>6)^a*(b>>bit&1)} return p}
+function complete(words,lost,checks){
+  for(const i of lost) words[i]=0
+  const power=n=>{let p=1; for(let i=0;i<n%63;i++) p=product(p,2); return p}
+  const rows=Array.from({length:checks},(_,j)=>[...lost.map(i=>power(i*j)),words.reduce((s,w,i)=>s^product(w,power(i*j)),0)])
+  lost.forEach((_,c)=>{
+    let inverse=1; for(let i=0;i<62;i++) inverse=product(inverse,rows[c][c])
+    const row=rows[c]=rows[c].map(x=>product(x,inverse))
+    rows.forEach((other,j)=>{const by=other[c]; if(j!==c) other.forEach((_,i)=>other[i]^=product(row[i],by))})})
+  lost.forEach((i,c)=>words[i]=rows[c][lost.length])
+  return rows.slice(lost.length).every(r=>r[lost.length]===0)}
+function wordsOf({kind,number,letters},checks){
+  const w=[kind<<3|VERSION,number,letters.length,...letters],c=crc(w); w.push(c>>6,c&63)
+  const lost=Array.from({length:checks},(_,i)=>w.length+i); w.push(...lost.map(()=>0)); complete(w,lost,checks); return w}
+function frameOf(heard,checks){
+  const order=heard.map((_,i)=>i).sort((a,b)=>heard[a].ahead-heard[b].ahead)
+  for(let n=0;n<checks;n++){
+    const w=heard.map(h=>h.word),end=w.length-checks-2
+    if(complete(w,order.slice(0,n),checks)&&crc(w.slice(0,end))===(w[end]<<6|w[end+1])&&(w[0]&7)===VERSION&&w[2]===end-3)
+      return {kind:w[0]>>3,number:w[1],letters:w.slice(3,end)}
+  }
+  return null}
+const secondsOf=(letters,way)=>(12+PLACES*(5+letters+way.checks))*way.slot/100
+/// At full scale
+function samplesOf(frame,way,rate){
+  const n=Math.round(way.slot*rate/100),fade=Math.round(Math.min(way.slot,6)*rate/600)
+  const values=[...way.mark,...wordsOf(frame,way.checks).flatMap((w,i)=>[0,1,2,3,4].map(p=>value(w,i*PLACES+p)))],r=new Float32Array(values.length*n)
+  values.forEach((v,s)=>{const hz=LOWEST+STEP*(2*v+s%2); for(let i=0;i<n;i++) r[s*n+i]=(1-Math.cos(Math.PI*Math.min(i,n-1-i,fade)/fade))/2*Math.sin(2*Math.PI*hz*i/rate)})
+  return r}
+/// Takes samples from -1 to 1; `add` gives the frames that came whole. Its noise is the median of what it has heard so far, since it begins only when an answer is due
+class Decoder{
+  constructor(way,rate){Object.assign(this,{way,rate,before:[0,0,0,0],block:[],blocks:0,end:Math.floor(rate/100),samples:0,energies:[],parts:[],best:null,receiving:null,begun:false})
+    this.phases=new Float64Array(TONES); this.steps=Array.from({length:TONES},(_,i)=>2*Math.PI*(LOWEST+STEP*i)/rate); this.history=Array.from({length:TONES},()=>[])}
+  add(samples){const frames=[]
+    for(const s of samples){const x=s*32768,[a,b,c,d]=this.before; this.before=[x,a,b,c]
+      this.block.push(x-4*a+6*b-4*c+d)
+      if(++this.samples===this.end){const f=this.over(); if(f) frames.push(f); this.blocks++; this.end=Math.floor((this.blocks+1)*this.rate/100); this.block=[]}}
+    return frames}
+  over(){
+    const now=this.blocks,{slot,mark}=this.way
+    this.parts.push(this.steps.map((step,t)=>{let re=0,im=0,p=this.phases[t]; for(const s of this.block){re+=s*Math.sin(p); im+=s*Math.cos(p); p+=step} this.phases[t]=p%(2*Math.PI); return [re,im]}))
+    if(this.parts.length>slot-1) this.parts.shift()
+    this.energies.push(this.steps.map((_,t)=>{let re=0,im=0; for(const p of this.parts){re+=p[t][0]; im+=p[t][1]} return re*re+im*im}))
+    // The first blocks have the converter's start in them
+    if(now<5) return null
+    this.noise=this.history.map((h,t)=>{const e=this.energies[now][t]; let lo=0,hi=h.length; while(lo<hi){const m=lo+hi>>1; h[m]<e?lo=m+1:hi=m} h.splice(lo,0,e); return h[h.length>>1]+1})
+    if(this.receiving) return this.receive(now)
+    if(now<20+slot*mark.length) return null
+    let share=0,strength=0
+    mark.forEach((v,i)=>{const b=now-slot*(mark.length-1-i),t=2*v+i%2; share+=this.shares(b,i%2)[v]; strength+=this.energies[b][t]/this.noise[t]})
+    if(share>.33*mark.length&&!(this.best?.strength>=strength)) this.best={strength,end:now}
+    if(this.best&&now>=this.best.end+(slot>>1)){this.receiving={end:this.best.end+slot,slot:0,sums:Array(64).fill(0),words:[]}; this.best=null}
+    return null}
+  shares(block,set){const e=this.energies[block],of=[0,1,2,3,4,5,6,7].map(i=>e[2*i+set]/this.noise[2*i+set]),sum=of.reduce((a,b)=>a+b,1e-9); return of.map(x=>x/sum)}
+  receive(now){
+    const r=this.receiving; if(now<r.end) return null
+    const shares=this.shares(now,r.slot%2); for(let w=0;w<64;w++) r.sums[w]+=shares[value(w,r.slot)]
+    r.end+=this.way.slot; if(++r.slot%PLACES) return null
+    let best=0; r.sums.forEach((s,i)=>{if(s>r.sums[best]) best=i})
+    const begun=r.words.length>=3; r.words.push({word:best,ahead:r.sums[best]-Math.max(...r.sums.filter((_,i)=>i!==best))}); r.sums.fill(0)
+    this.receiving=null
+    if(r.words.filter(w=>w.ahead<.5).length>(begun?2*this.way.checks:1)) return null
+    if(r.words.length>2){
+      const letters=r.words[2].word; if(letters>MOST) return null
+      if(r.words.length===5+letters+this.way.checks) return frameOf(r.words,this.way.checks)}
+    this.receiving=r; return null}
+}
+function readable(t){return [...t.replaceAll('’',"'").normalize('NFKD').replace(/\p{M}/gu,'').toUpperCase()].map(c=>LETTERS.includes(c)?c:'?').join('')}
+/// Beyond the gap and the confirmation itself: the browser's delays both ways, and the camera's
+const TRIES=4,ALLOWED=1.2,PAUSE=.3
+/// Sends a text, frame by frame; false if one was not confirmed. The number goes up only with a confirmation, so that a text that is sent
+/// once more after a failure is not shown twice. `io`: rate; play(samples) and pause(seconds) wait for their end; hear(seconds, take) gives
+/// samples to `take` until that is true, and then is true itself; stopped(); tell(state, from, to, try)
+async function converse(text,state,io){
+  for(let from=0;from<text.length;from+=MOST){
+    const part=text.slice(from,from+MOST),frame={kind:TEXT,number:state.number,letters:[...part].map(c=>LETTERS.indexOf(c))},sound=samplesOf(frame,TO_CAMERA,io.rate),to=from+part.length
+    let good=false
+    for(let n=1;n<=TRIES&&!good;n++){
+      io.tell('sending',from,to,n); await io.play(sound); if(io.stopped()) return false
+      io.tell('waiting',from,to,n); const decoder=new Decoder(TO_COMPUTER,io.rate)
+      good=await io.hear(GAP+secondsOf(0,TO_COMPUTER)+ALLOWED,s=>decoder.add(s).some(f=>f.kind===CONFIRMATION&&f.number===frame.number&&!f.letters.length))
+      if(io.stopped()) return false}
+    if(!good){io.tell('lost',from,to,TRIES); return false}
+    state.number=state.number+1&63; io.tell('received',from,to,0); await io.pause(PAUSE)}
+  return true}
+if(typeof document!=='undefined'){
+  const $=id=>document.getElementById(id),wait=seconds=>new Promise(r=>setTimeout(r,seconds*1000))
+  // Gives the samples of the microphone in blocks
+  const TAP="registerProcessor('tap',class extends AudioWorkletProcessor{process(i){if(i[0][0]) this.port.postMessage(i[0][0].slice()); return true}})"
+  const state={number:+(sessionStorage.getItem('number')??Math.floor(Math.random()*64))}
+  let audio,gain,mic,queue=[],busy=false,stopped=false,abort=()=>{}
+  const level=()=>10**($('volume').value/20)
+  const say=(text,on=false)=>{$('state').textContent=text; $('state').className=on?'on':''}
+  const mark=(item,name,text)=>{item.row.className=name; item.row.lastChild.textContent=text}
+  function show(){$('volumeIs').value=$('volume').value+' dB'; $('stop').disabled=!busy}
+  async function open(){
+    if(!audio){audio=new AudioContext({sampleRate:48000}); gain=audio.createGain(); gain.gain.value=level(); gain.connect(audio.destination)
+      await audio.audioWorklet.addModule(URL.createObjectURL(new Blob([TAP],{type:'text/javascript'})))}
+    await audio.resume()
+    const wanted={echoCancellation:false,noiseSuppression:false,autoGainControl:false}
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{...wanted,sampleRate:48000,channelCount:1}})
+    const track=stream.getAudioTracks()[0],given=track.getSettings(),wrong=Object.keys(wanted).filter(k=>given[k]!==false).map(k=>k.replace(/[A-Z]/g,c=>' '+c.toLowerCase())+(given[k]?' is on':' is unknown'))
+    if(given.sampleRate!==48000) wrong.push(`it gives ${given.sampleRate??'an unknown number of'} samples a second, not 48000`)
+    if(audio.sampleRate!==48000) wrong.push(`the page works with ${audio.sampleRate} samples a second, not 48000`)
+    $('problem').textContent=wrong.length?`The microphone “${track.label}” is not as it should be, so confirmations may be missed: ${wrong.join('; ')}.`:''
+    mic={stream,track,source:audio.createMediaStreamSource(stream),delay:given.latency??0}; track.enabled=false}
+  function close(){mic?.source.disconnect(); mic?.stream.getTracks().forEach(t=>t.stop()); mic=null}
+  const io={get rate(){return audio.sampleRate},stopped:()=>stopped,pause:wait,
+    async play(sound){const b=audio.createBuffer(1,sound.length,audio.sampleRate),s=audio.createBufferSource(); b.copyToChannel(sound,0); s.buffer=b; s.connect(gain)
+      gain.gain.cancelScheduledValues(0); gain.gain.value=level()
+      await new Promise(r=>{s.onended=r; abort=()=>{gain.gain.setTargetAtTime(0,audio.currentTime,.01); setTimeout(()=>s.stop(),80)}; s.start(audio.currentTime+.05)}); abort=()=>{}
+      // What the browser has not yet given to the loudspeaker
+      if(!stopped) await wait(Math.min(.5,audio.outputLatency||0))},
+    async hear(seconds,take){const tap=new AudioWorkletNode(audio,'tap'),silent=audio.createGain(); silent.gain.value=0
+      mic.track.enabled=true; mic.source.connect(tap).connect(silent).connect(audio.destination); say('Listening for the confirmation',true)
+      let heard=0,all=(seconds+mic.delay)*audio.sampleRate
+      const good=await new Promise(r=>{
+        // If the microphone gives nothing at all
+        const late=setTimeout(()=>r(false),(seconds+mic.delay+2)*1000),end=v=>{clearTimeout(late); r(v)}
+        abort=()=>end(false); tap.port.onmessage=({data})=>{if(take(data)) end(true); else if((heard+=data.length)>=all) end(false)}})
+      abort=()=>{}; tap.port.onmessage=null; mic.source.disconnect(); tap.disconnect(); silent.disconnect(); mic.track.enabled=false; say('')
+      if(!heard&&!stopped) $('problem').textContent='The microphone gives no samples. Is it off, or in use?'
+      return good},
+    tell(what,from,to,n){const item=queue[0],part=item.text.length>MOST?`, ${Math.floor(from/MOST)+1} of ${Math.ceil(item.text.length/MOST)}`:'',again=n>1?` again, try ${n} of ${TRIES}`:''
+      if(what==='sending'){mark(item,'','sending'+again+part); say('Sending')}
+      if(what==='waiting') mark(item,'','waiting for the confirmation'+(n>1?`, try ${n} of ${TRIES}`:'')+part)
+      if(what==='received'){sessionStorage.setItem('number',state.number); if(to===item.text.length) mark(item,'received','received')}
+      if(what==='lost') mark(item,'lost',`not received${part}: no answer in ${TRIES} tries`)}}
+  async function run(){
+    if(busy) return
+    busy=true; stopped=false; show()
+    try{
+      await open()
+      while(queue.length&&!stopped){
+        const item=queue[0],good=await converse(item.text,state,io)
+        if(stopped) mark(item,'lost','stopped')
+        else if(!good){$('problem').textContent='No answer. Is the app Letters on the camera, in the version that confirms? Is the volume high enough?'; $('text').value||=item.typed}
+        queue.shift()}
+    }catch(e){
+      $('problem').textContent=e.name==='NotAllowedError'?'The browser did not allow the microphone, so the page cannot hear a confirmation. Nothing more is sent.':`Stopped: ${e.message}`
+      stopped=true}
+    if(stopped) queue.splice(0).forEach(i=>mark(i,'lost','not sent'))
+    close(); busy=false; say(''); show()}
+  $('form').onsubmit=e=>{e.preventDefault()
+    const typed=$('text').value; if(!typed) return
+    const row=document.createElement('li'),text=document.createElement('span'); text.textContent=readable(typed); row.append(text,document.createElement('span')); $('list').prepend(row)
+    const item={typed,text:readable(typed)+'\n',row}; mark(item,'','waiting to be sent'); queue.push(item); $('text').value=''; $('problem').textContent=''; run()}
+  $('stop').onclick=()=>{stopped=true; abort()}
+  $('volume').oninput=()=>{show(); gain?.gain.setTargetAtTime(level(),audio.currentTime,.01)}
+  // Reloads itself when this file changes, but not while it sends. Text and volume stay
+  const keep=['text','volume']
+  for(const id of keep){const v=sessionStorage.getItem(id); if(v!==null) $(id).value=v} show()
+  let first; setInterval(async()=>{try{const v=await(await fetch('/version')).text(); first??=v
+    if(v!==first&&!busy){keep.forEach(id=>sessionStorage.setItem(id,$(id).value)); location.reload()}}catch{}},700)
+}
+</script>
+</html>
