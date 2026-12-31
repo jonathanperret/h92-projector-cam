@@ -2,6 +2,7 @@
     PY=$(python3 tools/modem/modem.py python)      an environment outside of the repository, made if missing: numpy and pyusb
     $PY tools/modem/modem.py sounding --simulate   the channel of the simulation: no sound, no recording
     $PY tools/modem/modem.py sounding --loopback   the Mac's speakers to its own microphone
+    $PY tools/modem/modem.py sounding --camera     the Mac's speakers to the camera, on which the app `sweep` runs (sdk/h92/examples/sweep)
     $PY tools/modem/modem.py ladder --loopback     modulations of growing rate, one after the other
         --level DB     peak in dB of full scale. If not given, -57 less the system volume
         --band LOW HIGH in Hz, 17000 22000 if not given        --speaker both|left|right
@@ -142,14 +143,32 @@ def print_ladder(r,where):
     print('  Net and goodput count the preamble, the guard, the FEC and the CRC. The capacity is that of the SNR measured on this burst, distortion included')
     if r['disturbed']: print(f"  DISTURBED: {r['disturbed']}. Once more")
     if a:=r.get('below'): print(f"  Below 16 kHz: at most {a['worst_db']:+.1f} dB more than in the silence before and after. "+('CLEAN' if a['clean'] else 'NOT CLEAN, or the room was loud all the time: once more, or a step back'))
+def of_camera(x,o,band):
+    """The camera records while the Mac plays. Take your turn first (tools/camqueue)"""
+    import zlib,numpy as np
+    sys.path.insert(0,HERE+'/../sweep'); import sweep
+    d=devices(); s=state(); base=s.get('base',d['db'])
+    if d['muted'] or d['db']<base-.01: remember(stopped='the speakers are muted, or their volume was turned down'); s=state()
+    if s.get('stopped'): sys.exit(f"EMERGENCY STOP: {s['stopped']}. Nothing sounds until the word resume is given")
+    remember(base=base)
+    if why:=objection(x,o.level,d['db'],band,True,None): sys.exit(why)
+    seconds=len(x)/48000+.5
+    if seconds>10: sys.exit(f'refused: {seconds:.1f} s, and the camera records 10 s')
+    try:
+        camera=sweep.Camera(sweep.usb_link.Link(wait=3)); n=round(seconds*47872); camera.ask(f'r {n}','recording'); play(x,o.level+d['db'],d['db'],o.speaker,0,False)
+        at,count,rate,lost,low,high,mean,crc=[int(q) for q in camera.answer('recorded',4)]; b=camera.link.read(at,(2*count+3)&~3)[:2*count]
+    except (sweep.Trouble,sweep.usb_link.Refused,OSError,RuntimeError) as e: sys.exit(f'STOPPED: {e}')
+    if zlib.crc32(b)!=crc: sys.exit('STOPPED: the samples arrived damaged')
+    print(f"The camera: {count} samples at {rate/1000:.1f} a second, {lost} lost, from {low} to {high}, mean {mean}; CRC right"); return np.frombuffer(b,'<i2')/32768,rate/1000
 def record(x,o,band):
     """Samples, their rate, a label, and whether the part below 16 kHz is there"""
     import numpy as np,dsp
     if o.replay:
         with np.load(o.replay) as d: return d['x'].astype(float),float(d['rate']),str(d['where'])+', once more',False
     if o.simulate: return dsp.simulate(x*10**(o.volume/20),47872.34,spread=o.spread/1000,ppm=40 if o.ppm is None else o.ppm,bonus=o.bonus),47872.34,f'SIMULATION, delay spread {o.spread:g} ms',False
-    y=loopback(x,o,band); rate=48000.; where='LOOPBACK on the Mac, not the camera'
-    if o.ppm: y=dsp.at(y,np.arange(int(len(y)*(1+min(0,o.ppm*1e-6))))*(1-o.ppm*1e-6)); where+=f', with {o.ppm:g} ppm made afterwards'
+    if o.camera: (y,rate),where=of_camera(x,o,band),'from the Mac to the camera'
+    else: y=loopback(x,o,band); rate=48000.; where='LOOPBACK on the Mac, not the camera'
+    if o.ppm and not o.camera: y=dsp.at(y,np.arange(int(len(y)*(1+min(0,o.ppm*1e-6))))*(1-o.ppm*1e-6)); where+=f', with {o.ppm:g} ppm made afterwards'
     if o.keep:
         os.makedirs(TEMPORARY,exist_ok=True); file=f'{TEMPORARY}/{o.what}-{time.strftime("%H%M%S")}.npz'
         np.savez(file,x=dsp.bandpass(y,dsp.Band(16000,23000)).astype('f4'),rate=rate,where=where,level=o.level,volume=o.volume,band=[band.low,band.high]); print(f'Kept, 16 to 23 kHz only: {file}\n  again: --replay {file}; delete it when done')
@@ -176,11 +195,11 @@ def save(r,o,band,what):
 RUNS={'sounding':sounding,'ladder':ladder}
 def options(a):
     p=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter); p.add_argument('what',choices=[*RUNS,'python','resume'])
-    for n in 'simulate','loopback','dry-run','keep': p.add_argument('--'+n,action='store_true')
+    for n in 'simulate','loopback','camera','dry-run','keep': p.add_argument('--'+n,action='store_true')
     p.add_argument('--level',type=float); p.add_argument('--band',type=int,nargs=2,default=(17000,22000)); p.add_argument('--speaker',choices=('both','left','right'),default='both')
     p.add_argument('--ppm',type=float); p.add_argument('--burst',action='append',help='a candidate, KIND:BITS:USEFUL:GUARD:RATE:PAPR:SECONDS: mfsk, dpsk or qam; ms; dB; several times'); p.add_argument('--replay'); p.add_argument('--spread',type=float,default=5,help='of the simulation, in ms'); p.add_argument('--bonus',type=float,default=0,help='of the simulation: dB less noise than at the camera')
-    o=p.parse_args(a); o.camera=False
-    if o.what in RUNS and not (o.simulate or o.loopback or o.replay): p.error('--simulate, --loopback or --replay FILE')
+    o=p.parse_args(a)
+    if o.what in RUNS and o.simulate+o.loopback+o.camera+bool(o.replay)!=1: p.error('one of --simulate, --loopback, --camera and --replay FILE')
     return o
 def main(a):
     o=options(a)
@@ -190,10 +209,10 @@ def main(a):
     band=dsp.Band(*o.band); o.volume=0.
     if o.replay:
         with np.load(o.replay) as d: o.level,o.volume,band=float(d['level']),float(d['volume']),dsp.Band(*(int(q) for q in d['band']))
-    elif o.loopback:
+    elif o.loopback or o.camera:
         d=devices(); o.volume=d['db']; print(f"{d['speakers']} to {d['microphone']}, volume {d['volume']*100:.0f} % ({d['db']:g} dB), microphone gain {d.get('gain')} dB. Neither is changed. "+('Both have the same clock' if d['same_clock'] else 'Two clocks'))
     if o.level is None: o.level=min(-30.,USUAL-o.volume)
-    if o.dry_run: o.simulate,o.loopback=True,False; print('Dry run: what follows is the simulation; nothing is played or recorded')
+    if o.dry_run: o.simulate,o.loopback,o.camera=True,False,False; print('Dry run: what follows is the simulation; nothing is played or recorded')
     try: RUNS[o.what](o,band)
     except dsp.Trouble as e: sys.exit(f'STOPPED: {e}')
 if __name__=='__main__': main(sys.argv[1:])
