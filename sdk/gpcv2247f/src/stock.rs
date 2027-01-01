@@ -11,7 +11,7 @@ const IMAGE_SIZE: usize = 0xB_5400;
 struct Change(usize, u32, u32);
 /// `notes/firmware.md`, "Restart with a computer on the cable"
 const CHANGES: &[Change] = &[
-    // Stay on as if the power key were held: the branch is always taken
+    // Stay on as if the power button were held: the branch is always taken
     Change(0x2_02B0, 0x1A00_0005, 0xEA00_0005),
     // While USB is in use, the card's task leaves the card alone: it would mount it, and make folders, under the computer
     Change(0x2_45CC, 0x1A00_0002, 0x1A00_00FA),
@@ -71,7 +71,7 @@ pub fn is_there(crc: impl FnOnce(&[u8]) -> u32) -> bool {
     holds(UNLOCKED.0, UNLOCKED.1) && CHANGES.iter().all(|c| holds(c.0, c.1)) && WHOLE.contains(&crc(image))
 }
 
-/// Starts it as if the power key were held.
+/// Starts it as if the power button were held.
 ///
 /// # Safety
 /// It must be there ([`is_there`]), and nothing may work beside the processor any more: no interrupt, DMA or timer.

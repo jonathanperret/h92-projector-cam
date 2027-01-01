@@ -1,6 +1,6 @@
 [package]
 name = "games-kit"
-description = "What the games share and no hardware sees: fixed point, polygons, letters, the keys and their icons"
+description = "What the games share and no hardware sees: fixed point, polygons, letters, the buttons and their icons"
 version.workspace = true
 edition = "2024"
 publish.workspace = true

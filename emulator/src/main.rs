@@ -18,7 +18,7 @@ mod window;
 
 const USAGE: &str = "\
 h92emu [options]
-Opens a window with the camera's picture, sound and keys, at the camera's speed, until it is closed or the camera
+Opens a window with the camera's picture, sound and buttons, at the camera's speed, until it is closed or the camera
 goes off. With an option marked * it runs without a window, as fast as it can, and stops at --limit; also when there
 is no display.
   --flash FILE       flash image (default: dumps/flash.bin)
@@ -46,12 +46,12 @@ is no display.
   --summary MODE     table of register accesses at the end: off, unmodelled (default; in the window, off), all
   --date DATE        date and time at power-on, YYYY-MM-DDTHH:MM[:SS] (default 2026-01-01T00:00)
   --power N          value of the power inputs, 0xD0000068 bits 2-0 (default 1; a guess, see README);
-                     in the window bit 0 is the power key's
+                     in the window bit 0 is the power button's
   --computer         with bit 2 of --power: a computer at the other end of the USB cable, not a charger
   --battery N        what the battery reads (default 512, full; the stock firmware switches off below 415)
 * --press N:B:T      hold button B (its code: 2, 8, 7, 1 or 12; 9 = power) from instruction N, for T; may be repeated,
                      and two may be held at once
-* --release-power N  let go of the power key at instruction N
+* --release-power N  let go of the power button at instruction N
 * --screen FILE      write the last picture sent to the display to FILE (PPM)
 * --projection FILE  the same for what the projector shows at the end; no file if it is off. Button 2 held for 0.9 s
                      of the camera (65M instructions) switches it
@@ -63,8 +63,8 @@ is no display.
 * --save-card FILE   the same for the card
 What the code sends to the serial port goes to standard output, everything else to standard error.";
 
-/// The power key's code in the stock firmware (table at 0xB1288); it is on its own input
-const POWER_KEY: u32 = 9;
+/// The power button's code in the stock firmware (table at 0xB1288); it is on its own input
+const POWER_BUTTON: u32 = 9;
 
 fn fail(m: &str) -> ! {
     eprintln!("{m}");
@@ -517,7 +517,7 @@ fn press(s: &str) -> Press {
         fail("--press wants N:B:T")
     };
     let code = count(code) as u32;
-    if code != POWER_KEY && !BUTTONS.contains(&code) {
+    if code != POWER_BUTTON && !BUTTONS.contains(&code) {
         fail(&format!("--press: no button {code}"));
     }
     let from = count(from);
@@ -533,13 +533,13 @@ fn set_buttons(m: &mut Machine, presses: &[Press], power: u32, release: u64) -> 
     let now = m.cpu.steps;
     let held = |p: &&Press| (p.from..p.to).contains(&now);
     let held = presses.iter().filter(held).map(|p| p.code);
-    let (power_key, others): (Vec<u32>, Vec<u32>) = held.partition(|c| *c == POWER_KEY);
+    let (power_button, others): (Vec<u32>, Vec<u32>) = held.partition(|c| *c == POWER_BUTTON);
     let mut others = others
         .iter()
         .filter_map(|c| BUTTONS.iter().position(|b| b == c));
     (m.bus.per.adc.button, m.bus.per.adc.second) = (others.next(), others.next());
     m.bus.per.sys.power = if now >= release { power & !1 } else { power };
-    if !power_key.is_empty() {
+    if !power_button.is_empty() {
         m.bus.per.sys.power |= 1;
     }
     presses

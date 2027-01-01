@@ -1,12 +1,13 @@
 //! A trial of the BootROM's USB mode, `1b3f:8006`, which repairs a flash (`h92::usb::restart_to_download_mode`). Nothing is written to
-//! the flash, and no key is needed:
+//! the flash, and no button is needed:
 //!
 //! 1. The screen shows how the chip is, for `LOOK` seconds.
 //! 2. The mode comes for `TRIAL` seconds with its loop in this app, so that the app can go on and say what it saw.
 //! 3. If the computer has set the device up, the real mode follows `NEXT` seconds later: it stays until the camera is switched
-//!    off (RESET, then the power key). If not, the report stays for `REPORT` seconds, then the stock firmware's disk comes back.
+//!    off (RESET, then the power button). If not, the report stays for `REPORT` seconds, then the stock firmware's disk
+//!    comes back.
 //!
-//! From the report the check mark leaves for the real mode at once, any other key for the disk.
+//! From the report the check mark leaves for the real mode at once, any other button for the disk.
 #![no_std]
 #![no_main]
 use embedded_graphics::mono_font::{ascii::FONT_10X20, MonoTextStyle};
@@ -37,11 +38,11 @@ fn word(at: u32) -> u32 {
     // SAFETY: registers and memories that can be read without effect
     unsafe { (at as *const u32).read_volatile() }
 }
-/// The next key, for so long
-fn key(h: &mut H92, seconds: u32) -> Option<Key> {
+/// The next button, for so long
+fn button(h: &mut H92, seconds: u32) -> Option<Button> {
     let start = Instant::now();
     while start.elapsed() < Micros::from_secs(seconds as _) {
-        if let Some(Event::Pressed(k)) = h.keys.poll() {
+        if let Some(Event::Pressed(k)) = h.buttons.poll() {
             return Some(k);
         }
     }
@@ -70,7 +71,7 @@ fn main(mut h: H92) {
         println!("The trial before the restart stopped at step {step}, and the watchdog ended it");
     }
     show(&mut h, &text);
-    key(&mut h, LOOK);
+    button(&mut h, LOOK);
     show(&mut h, &format!("2. Trial: 1b3f:8006 should\nbe on USB for {TRIAL} s"));
     sleep(Micros::from_millis(200));
     // The link would answer the computer in the BootROM's place
@@ -83,14 +84,14 @@ fn main(mut h: H92) {
             show(
                 &mut h,
                 &format!(
-                    "3. Trial: STOPPED\nstep {} turns {}\nat {:x}\nfrom {:x}\n\nDisk in {STOPPED} s, or by a key",
+                    "3. Trial: STOPPED\nstep {} turns {}\nat {:x}\nfrom {:x}\n\nDisk in {STOPPED} s, or by a button",
                     s.progress >> 16,
                     s.progress & 0xFFFF,
                     s.at,
                     s.link
                 ),
             );
-            key(&mut h, STOPPED);
+            button(&mut h, STOPPED);
             h92::usb::restart_to_loader()
         }
     };
@@ -111,11 +112,11 @@ fn main(mut h: H92) {
         r.turns,
     );
     show(&mut h, &text);
-    match key(&mut h, wait) {
-        Some(Key::Ok) => {}
+    match button(&mut h, wait) {
+        Some(Button::Ok) => {}
         None if good => {}
         _ => h92::usb::restart_to_loader(),
     }
-    show(&mut h, "4. BootROM: 1b3f:8006\nuntil RESET, then power key");
+    show(&mut h, "4. BootROM: 1b3f:8006\nuntil RESET, then power button");
     h92::usb::restart_to_download_mode()
 }

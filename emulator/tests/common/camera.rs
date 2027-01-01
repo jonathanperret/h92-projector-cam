@@ -71,7 +71,7 @@ impl Camera {
             left -= 0.03;
         }
     }
-    /// Holds the power key until the home menu shows
+    /// Holds the power button until the home menu shows
     pub fn switch_on(&mut self) {
         self.out.clear();
         self.m.bus.per.sys.power |= 1;
@@ -80,7 +80,7 @@ impl Camera {
         self.run_to("home : start", 6.0);
         self.run(1.0);
     }
-    /// Holds the power key until the stock firmware switches off
+    /// Holds the power button until the stock firmware switches off
     pub fn switch_off(&mut self) {
         self.m.bus.per.sys.power |= 1;
         self.run(1.5);

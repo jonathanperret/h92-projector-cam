@@ -47,7 +47,7 @@ one program that runs as root; the others talk to it. It passes only a short lis
 that read, and word writes to a few RAM addresses.
 
 [tools/remote.py](tools/remote.py) drives an app of the [H92 SDK](sdk/README.md), without the
-broker: it reads the screen, presses keys, shows pictures and sets the clock.
+broker: it reads the screen, presses buttons, shows pictures and sets the clock.
 
 For an app in a folder of its own, the command `h92` does all this without a clone of this
 repository: [sdk/README.md](sdk/README.md#from-a-project-of-your-own).
@@ -57,7 +57,7 @@ Sessions that share the camera take turns with
 
 ## Reference, for programmers
 
-- [Hardware reference](docs/hardware/README.md): registers, pins, screen, keys, and the
+- [Hardware reference](docs/hardware/README.md): registers, pins, screen, buttons, and the
   [open questions](docs/hardware/open-questions.md); also
   [as web pages, with a search](https://code.jonathanperret.net/h92-projector-cam/reference/)
 - [Emulator](emulator/README.md): runs the stock firmware, also

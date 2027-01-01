@@ -32,7 +32,7 @@ struct tm *localtime(const time_t *t) {
 
 static void words(int y, const char *text, uint16_t colour) { h92_text(10, y, text, colour, false); }
 
-static void show_keys(void) {
+static void show_buttons(void) {
     words(148, "Projector, Left      up, down", 0xC618);
     words(161, "Shutter, Right       left, right", 0xC618);
     words(174, "OK, Power            A, B", 0xC618);
@@ -43,7 +43,7 @@ static void show_keys(void) {
 static int choose(int games) {
     enum { SHOWN = 6 };
     int at = 0, first = 0;
-    plat_forget_keys();
+    plat_forget_buttons();
     for (;;) {
         if (at < first) first = at;
         if (at >= first + SHOWN) first = at - SHOWN + 1;
@@ -54,15 +54,15 @@ static int choose(int games) {
             if (i == at) h92_fill(0, 8 + 22 * (i - first), H92_WIDTH, 22, H92_RGB(0, 60, 140));
             h92_text(10, 9 + 22 * (i - first), name, 0xFFFF, true);
         }
-        show_keys();
+        show_buttons();
         words(222, games > 1 ? "Projector, Left: choose   OK: start   Power: end" : "OK: start    Power: end", 0xFFFF);
         h92_show();
-        int key;
-        while (!(key = plat_key())) h92_sleep_ms(4);
-        if (key == H92_KEY_PROJECTOR || key == H92_KEY_SHUTTER) at = at ? at - 1 : games - 1;
-        if (key == H92_KEY_LEFT || key == H92_KEY_RIGHT) at = at + 1 < games ? at + 1 : 0;
-        if (key == H92_KEY_OK) return at;
-        if (key == H92_KEY_POWER) return -1;
+        int button;
+        while (!(button = plat_button())) h92_sleep_ms(4);
+        if (button == H92_BUTTON_PROJECTOR || button == H92_BUTTON_SHUTTER) at = at ? at - 1 : games - 1;
+        if (button == H92_BUTTON_LEFT || button == H92_BUTTON_RIGHT) at = at + 1 < games ? at + 1 : 0;
+        if (button == H92_BUTTON_OK) return at;
+        if (button == H92_BUTTON_POWER) return -1;
     }
 }
 
@@ -92,8 +92,8 @@ static void run(void) {
     /* A Game Boy Advance shows 16777216 / 280896 pictures a second */
     enum { PICTURE_US = 16743, MOST_SKIPPED = 4, LATE = 5 * PICTURE_US };
     plat_clear();
-    plat_forget_keys();
-    h92_projector_keys(false);
+    plat_forget_buttons();
+    h92_projector_buttons(false);
     plat_pause_sound(false);
     uint64_t due = h92_micros() + PICTURE_US;
     unsigned skipped = 0;

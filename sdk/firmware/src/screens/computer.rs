@@ -2,7 +2,7 @@
 use super::*;
 use crate::art;
 use crate::draw::{Area, PictureSize, W};
-use h92::keys::Key;
+use h92::buttons::Button;
 
 enum State {
     /// Drawn first, since nothing else happens while the card is lent
@@ -40,7 +40,7 @@ impl Screen for Computer {
     }
     fn input(&mut self, input: Input, _: &mut Context) -> Action {
         match input {
-            Input::Press(Key::Ok | Key::Left) => Action::Back,
+            Input::Press(Button::Ok | Button::Left) => Action::Back,
             _ => Action::None,
         }
     }

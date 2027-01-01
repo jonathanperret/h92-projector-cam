@@ -99,7 +99,7 @@ fn frame(to: &mut impl DrawTarget<Color = Rgb565>, title: &str, hint: &str) {
     );
 }
 
-/// The battery at the top right, by [`h92::keys::Keys::battery_level`].
+/// The battery at the top right, by [`h92::buttons::Buttons::battery_level`].
 pub fn battery(to: &mut impl DrawTarget<Color = Rgb565>, level: Option<u8>) {
     let (x, y) = (WIDTH - 38, 8);
     let colour = if level.unwrap_or(0) == 0 { LOW } else { PALE };

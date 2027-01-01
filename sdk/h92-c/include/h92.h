@@ -2,12 +2,12 @@
  *
  * The program is `int main(void)`. It has the whole camera: the stock firmware does not run beside it. When it returns,
  * whoever started it comes back: the launcher, or else the camera restarts with the program in its flash. So it does at
- * any time when the power key is held for 3 seconds.
+ * any time when the power button is held for 3 seconds.
  *
  * There are no threads. Call these functions from the program only, never from an interrupt (the `fill` of a sound,
  * the `call` of a timer).
  * What is wrong and can be noticed (a bad address, a block freed twice, a failed assert) stops the program with a
- * message on the screen; a key then ends it. */
+ * message on the screen; a button then ends it. */
 #ifndef H92_H
 #define H92_H
 #include <stdbool.h>
@@ -69,43 +69,43 @@ void h92_screen_invert(bool on);
 /* The lamp and its fan. Do not look into the lens. */
 void h92_projector(bool on);
 bool h92_projector_is_on(void);
-/* Power and the projector's key, pressed together (at most 0.1 s apart), switch the projector in every app. The app does
- * not get that press: if it has got the projector's key already, that key is let go, and nothing more comes of the two
+/* Power and the projector's button, pressed together (at most 0.1 s apart), switch the projector in every app. The app does
+ * not get that press: if it has got the projector's button already, that button is let go, and nothing more comes of the two
  * until both are up. A press of Power alone comes 0.1 s late for this, or when it is let go. False: not so, for an app
- * that needs the two keys together. */
-void h92_projector_keys(bool on);
+ * that needs the two buttons together. */
+void h92_projector_buttons(bool on);
 /* The blue LED below the power button. */
 void h92_led(bool on);
 
-/* ---- Keys. Any two are seen at once, and the power key with them. But for one pair: the shutter with RIGHT counts as the
- * shutter alone. The third of three keys is not seen until another goes up. */
+/* ---- Buttons. Any two are seen at once, and the power button with them. But for one pair: the shutter with RIGHT counts as the
+ * shutter alone. The third of three buttons is not seen until another goes up. */
 
 enum {
-    H92_KEY_NONE = 0,
-    H92_KEY_PROJECTOR = 1, /* left, top: a projection screen. Up, in games */
-    H92_KEY_LEFT = 2,      /* left, middle: a triangle. Down, in games */
-    H92_KEY_POWER = 3,     /* left, bottom. Held for 3 seconds, it always restarts the camera */
-    H92_KEY_SHUTTER = 4,   /* right, top: a camera. Left, in games */
-    H92_KEY_RIGHT = 5,     /* right, middle: a triangle. Right, in games */
-    H92_KEY_OK = 6,        /* right, bottom: a check mark */
+    H92_BUTTON_NONE = 0,
+    H92_BUTTON_PROJECTOR = 1, /* left, top: a projection screen. Up, in games */
+    H92_BUTTON_LEFT = 2,      /* left, middle: a triangle. Down, in games */
+    H92_BUTTON_POWER = 3,     /* left, bottom. Held for 3 seconds, it always restarts the camera */
+    H92_BUTTON_SHUTTER = 4,   /* right, top: a camera. Left, in games */
+    H92_BUTTON_RIGHT = 5,     /* right, middle: a triangle. Right, in games */
+    H92_BUTTON_OK = 6,        /* right, bottom: a check mark */
 };
 typedef struct {
-    int key;
+    int button;
     bool pressed;     /* false: let go */
     uint32_t held_ms; /* how long it was held, when it is let go */
 } h92_event;
 
-/* What has changed since the last call; false: nothing. Call it often, at least every 20 ms: it never waits. The keys
+/* What has changed since the last call; false: nothing. Call it often, at least every 20 ms: it never waits. The buttons
  * are looked at only here and in the two functions that wait. */
-bool h92_key_event(h92_event *event);
-/* The key that is held, the last to go down if there are several, as of the last h92_key_event, and for how long. */
-int h92_key_held(void);
-uint32_t h92_key_held_ms(void);
-/* All that are held, a bit for each: h92_keys_held() & 1 << H92_KEY_LEFT. */
-uint32_t h92_keys_held(void);
-/* Waits until a key is pressed; until none is held. */
-int h92_key_wait(void);
-void h92_key_wait_released(void);
+bool h92_button_event(h92_event *event);
+/* The button that is held, the last to go down if there are several, as of the last h92_button_event, and for how long. */
+int h92_button_held(void);
+uint32_t h92_button_held_ms(void);
+/* All that are held, a bit for each: h92_buttons_held() & 1 << H92_BUTTON_LEFT. */
+uint32_t h92_buttons_held(void);
+/* Waits until a button is pressed; until none is held. */
+int h92_button_wait(void);
+void h92_button_wait_released(void);
 
 /* ---- Sound: up to 12 voices at a time, mixed in an interrupt every 10 ms. What is started is heard within 30 ms.
  *
@@ -275,7 +275,7 @@ h92_date h92_date_from_seconds(int64_t seconds);
  *
  * Without any of these functions, every app has a link to the computer from its start:
  * tools/usb_link.py shows what it prints and ends it, tools/remote.py reads its screen and presses
- * its keys. The first call of any of them ends the link and starts the serial port: the computer
+ * its buttons. The first call of any of them ends the link and starts the serial port: the computer
  * sees one device go and another come.
  *
  * Nothing here waits for the computer. When the port is opened at 1200 bauds and closed, a loader starts, ready for the
@@ -295,7 +295,7 @@ size_t h92_usb_room(void);
 
 /* ---- Battery */
 
-/* As measured when no key was held: 495 and more is full, below 415 the stock firmware switches off. */
+/* As measured when no button was held: 495 and more is full, below 415 the stock firmware switches off. */
 int h92_battery_raw(void);
 /* In the stock firmware's steps, 0 to 5; -1 when it is empty: switch off. */
 int h92_battery_level(void);

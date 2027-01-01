@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Runs a heavy command, a build or a test, when the Mac has room for it: two at a time, for all sessions and agents.
-    python3 tools/heavy.py cargo test -q --test keys      waits for a free slot, then runs the command
+    python3 tools/heavy.py cargo test -q --test buttons   waits for a free slot, then runs the command
     python3 tools/heavy.py                                who has the slots
 The command gets 3 cores: CARGO_BUILD_JOBS and RUST_TEST_THREADS are set to 3. Its exit code is passed on.
 A command started by one that has a slot runs in that slot. A slot is free again as soon as its command ends, or is killed.

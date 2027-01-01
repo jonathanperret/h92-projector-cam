@@ -88,10 +88,10 @@ fn work(w: &mut Writer) -> Result<bool, Error> {
 fn main(mut h: H92) {
     say(
         &mut h,
-        "This erases and writes\n4 KiB of the flash,\nat 0x7FC000.\n\nOK: do it\nany other key: leave",
+        "This erases and writes\n4 KiB of the flash,\nat 0x7FC000.\n\nOK: do it\nany other button: leave",
     );
-    h.keys.wait_released();
-    if h.keys.wait() != Key::Ok {
+    h.buttons.wait_released();
+    if h.buttons.wait() != Button::Ok {
         say(&mut h, "Nothing was written.");
         return;
     }
@@ -128,10 +128,10 @@ fn main(mut h: H92) {
     say(
         &mut h,
         &format!(
-            "{result}\nThe rest is {}.\n\nPress a key.",
+            "{result}\nThe rest is {}.\n\nPress a button.",
             if same { "unchanged" } else { "CHANGED" }
         ),
     );
-    h.keys.wait_released();
-    h.keys.wait();
+    h.buttons.wait_released();
+    h.buttons.wait();
 }

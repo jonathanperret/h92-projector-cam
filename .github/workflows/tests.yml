@@ -152,7 +152,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - what: keys and a door
+          - what: buttons and a door
             option: ''
           - what: all nine maps
             option: --tour

@@ -1,4 +1,4 @@
-//! Takes a photo with OK or the camera's key, and shows it for a while. It makes no sound.
+//! Takes a photo with OK or the camera's button, and shows it for a while. It makes no sound.
 #![no_std]
 #![no_main]
 use embedded_graphics::primitives::Rectangle;
@@ -24,7 +24,7 @@ fn main(mut h: H92) {
 
 fn step(h: &mut H92) -> Result<(), Error> {
     h.screen.show_rows(h.sensor.next_frame(&mut h.i2c)?)?;
-    if !matches!(h.keys.poll(), Some(Event::Pressed(Key::Ok | Key::Shutter))) {
+    if !matches!(h.buttons.poll(), Some(Event::Pressed(Button::Ok | Button::Shutter))) {
         return Ok(());
     }
     let start = Instant::now();

@@ -2269,7 +2269,7 @@ fn alarm_state(m: &mut Machine) -> (Vec<u8>, u32) {
 #[test]
 fn extrtc() {
     let mut c = disk_mode("extrtc");
-    // Nothing of the stock firmware uses the window in disk mode, with no key pressed
+    // Nothing of the stock firmware uses the window in disk mode, with no button pressed
     c.m.bus.log.entries.clear();
     c.run(3.0);
     let log = &c.m.bus.log.entries;

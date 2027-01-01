@@ -45,10 +45,10 @@ pub fn menu() -> Grid {
     Grid::new(&ENTRIES, 3)
 }
 
-/// What a key does, at the bottom: its sign, then a word. Gives the place after it.
-fn hint(c: &mut Canvas, x: i32, key: Picture, words: &str) -> i32 {
+/// What a button does, at the bottom: its sign, then a word. Gives the place after it.
+fn hint(c: &mut Canvas, x: i32, button: Picture, words: &str) -> i32 {
     let y = H - 20;
-    c.picture(key, PictureSize::Small, x + 9, y, GREY);
+    c.picture(button, PictureSize::Small, x + 9, y, GREY);
     c.text(&art::TEXT, x + 24, y - art::TEXT.height / 2, words, WHITE)
 }
 fn hint_width(words: &str) -> i32 {
@@ -59,7 +59,7 @@ fn hints(c: &mut Canvas, all: &[(Picture, &str)]) {
     const GAP: i32 = 28;
     let width: i32 = all.iter().map(|h| hint_width(h.1) + GAP).sum::<i32>() - GAP;
     let mut x = (crate::draw::W - width) / 2;
-    for (key, words) in all {
-        x = hint(c, x, *key, words) + GAP;
+    for (button, words) in all {
+        x = hint(c, x, *button, words) + GAP;
     }
 }

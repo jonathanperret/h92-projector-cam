@@ -30,7 +30,7 @@ const SETTLE: usize = 2400;
 
 fn main(mut h: H92) {
     h.projector.off();
-    h.keys.set_projector_keys(false);
+    h.buttons.set_projector_buttons(false);
     usb::leave_for_home_when_asked();
     h.sound.set_volume(VOLUME);
     h.sound.set_output_rate(RATE);
@@ -44,7 +44,7 @@ fn main(mut h: H92) {
     let mut samples = vec![0; MOST];
     let mut lines = Lines::default();
     let (mut asked, mut said) = (Instant::now(), Instant::now());
-    while asked.elapsed() < IDLE && h.keys.poll() != Some(Event::Pressed(Key::Power)) {
+    while asked.elapsed() < IDLE && h.buttons.poll() != Some(Event::Pressed(Button::Power)) {
         if !usb::is_connected() {
             h.sound.stop_all();
         }

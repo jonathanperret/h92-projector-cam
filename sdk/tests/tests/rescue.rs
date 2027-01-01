@@ -56,7 +56,7 @@ fn running(flash: Vec<u8>) -> Camera {
     let mut m = Machine::app(dump("bootrom.bin"), flash, &app).unwrap();
     m.bus.per.uart.echo = false;
     m.bus.per.flash.timed = true;
-    m.power_key(false);
+    m.power_button(false);
     m.plug_in_computer();
     let mut c = Camera { m };
     assert_eq!(product(&c.m.enumerated(2.0).unwrap()), RESCUE);
@@ -209,7 +209,7 @@ fn writing_cut_short() {
         // The version that is whole starts
         let mut m = Machine::from_reset(dump("bootrom.bin"), cut.clone());
         m.bus.per.uart.echo = false;
-        m.power_key(true);
+        m.power_button(true);
         m.plug_in_computer();
         assert_eq!(product(&m.enumerated(5.0).unwrap()), APP);
         let c = &mut running(cut);
@@ -254,9 +254,9 @@ fn from_the_stock_disk_and_back() {
     m.bus.per.sdc.card = Some(h92emu::periph::sdc::Card::new(
         h92emu::cardimage::with_files(&[]).unwrap(),
     ));
-    m.power_key(true);
+    m.power_button(true);
     assert_eq!(m.run_for(1.5), Stop::Limit);
-    m.power_key(false);
+    m.power_button(false);
     assert_eq!(m.run_for(4.0), Stop::Limit);
     m.plug_in_computer();
     let c = &mut Camera { m };
@@ -392,14 +392,14 @@ fn whole() -> Vec<u8> {
     };
     IMAGE.get_or_init(make).clone()
 }
-/// From the reset, with the power key pressed for 1.5 s and perhaps another one held
-fn switched_on(flash: Vec<u8>, key: Option<u32>, cable: bool) -> Camera {
+/// From the reset, with the power button pressed for 1.5 s and perhaps another one held
+fn switched_on(flash: Vec<u8>, button: Option<u32>, cable: bool) -> Camera {
     let mut m = Machine::from_reset(dump("bootrom.bin"), flash);
     m.bus.per.flash.set_identity(&dump("flash-identity.bin")).unwrap();
     m.bus.per.uart.echo = false;
     m.bus.per.flash.timed = true;
-    m.power_key(true);
-    m.hold(key);
+    m.power_button(true);
+    m.hold(button);
     if cable {
         m.plug_in_computer();
     }
@@ -427,13 +427,13 @@ fn by_the_check_mark() {
     let flash = whole();
     let c = &mut switched_on(flash.clone(), Some(CHECK_MARK), true);
     assert_eq!(seen(c, 3.0), [RESCUE]);
-    c.m.power_key(false);
+    c.m.power_button(false);
     assert!(rescue(c, &["status"]).contains("whole in the flash"));
     untouched(c, &flash);
 
     let c = &mut switched_on(flash.clone(), None, false);
     assert_eq!(seen(c, 1.5), [""; 0]);
-    c.m.power_key(false);
+    c.m.power_button(false);
     c.run(5 * SECOND);
     c.m.hold(Some(CHECK_MARK));
     c.run(SECOND * 3 / 10);
@@ -453,7 +453,7 @@ fn from_a_broken_flash() {
     }
     let c = &mut switched_on(flash, None, true);
     assert_eq!(seen(c, 3.0), [RESCUE]);
-    c.m.power_key(false);
+    c.m.power_button(false);
     let text = rescue(c, &["write", &update()]);
     assert!(text.contains("written, and read back"), "{text}");
     rescue(c, &["restart"]);
@@ -469,7 +469,7 @@ fn the_link_of_our_firmware() {
     let flash = whole();
     let c = &mut switched_on(flash.clone(), None, false);
     assert_eq!(seen(c, 1.5), [""; 0]);
-    c.m.power_key(false);
+    c.m.power_button(false);
     c.run(5 * SECOND);
     assert!(c.m.bus.screen.rgb().iter().any(|v| *v != 0), "the screen is black");
     for _ in 0..2 {
@@ -502,7 +502,7 @@ fn a_trial_beside_the_stock_firmware() {
     let flash = std::fs::read(new).unwrap();
     let c = &mut switched_on(flash.clone(), Some(CHECK_MARK), true);
     assert_eq!(seen(c, 3.0), [RESCUE]);
-    c.m.power_key(false);
+    c.m.power_button(false);
     c.m.hold(None);
     let text = rescue(c, &["status"]);
     assert!(text.contains("whole in the flash") && text.contains("not laid out for our firmware"));

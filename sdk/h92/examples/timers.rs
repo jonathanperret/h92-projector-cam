@@ -1,4 +1,4 @@
-//! Timers: one makes the blue LED blink, another counts. The power key ends it.
+//! Timers: one makes the blue LED blink, another counts. The power button ends it.
 #![no_std]
 #![no_main]
 use core::cell::{Cell, RefCell};
@@ -29,7 +29,7 @@ fn count() {
 fn main(h: H92) {
     let H92 {
         mut screen,
-        mut keys,
+        mut buttons,
         led,
         timers: [mut slow, mut fast, _],
         ..
@@ -38,7 +38,7 @@ fn main(h: H92) {
     slow.every(Micros::from_millis(500), blink).expect("within its range");
     fast.at_hz(1000, count).expect("within its range");
     let style = MonoTextStyle::new(&FONT_10X20, Rgb565::WHITE);
-    while !matches!(keys.poll(), Some(Event::Pressed(Key::Power))) {
+    while !matches!(buttons.poll(), Some(Event::Pressed(Button::Power))) {
         let ms = critical_section::with(|cs| MILLISECONDS.borrow(cs).get());
         screen.clear(Rgb565::BLACK).ok();
         Text::new(

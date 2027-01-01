@@ -1,4 +1,4 @@
-//! The microphone: a bar shows how loud it is; the check mark records a second and plays it. The power key ends it.
+//! The microphone: a bar shows how loud it is; the check mark records a second and plays it. The power button ends it.
 #![no_std]
 #![no_main]
 use embedded_graphics::mono_font::{ascii::FONT_10X20, MonoTextStyle};
@@ -32,12 +32,12 @@ fn show(screen: &mut Screen, text: &str, swing: u32) {
 fn main(mut h: H92) {
     let mut block = [0; 1600];
     loop {
-        // The meter, until a key is pressed
+        // The meter, until a button is pressed
         let mut listening = h.microphone.listen(RATE).expect("the microphone starts");
         let mut n = 0;
-        let key = loop {
-            match h.keys.poll() {
-                Some(Event::Pressed(key)) => break key,
+        let button = loop {
+            match h.buttons.poll() {
+                Some(Event::Pressed(button)) => break button,
                 _ if n < block.len() => n += listening.read(&mut block[n..]),
                 _ => {
                     n = 0;
@@ -47,9 +47,9 @@ fn main(mut h: H92) {
             }
         };
         drop(listening);
-        match key {
-            Key::Power => return,
-            Key::Ok => record(&mut h),
+        match button {
+            Button::Power => return,
+            Button::Ok => record(&mut h),
             _ => {}
         }
     }

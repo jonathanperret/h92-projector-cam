@@ -10,12 +10,12 @@ mod camera {
     use firmware::avi::{self, Avi, Sink};
     use firmware::board::{AppFile, Board, Cable, FileError, Files, Lens, Reading, Recorder, Speaker};
     use firmware::photo::{self, Effect, Size};
+    use h92::buttons::Event;
     use h92::card;
     use h92::chip::system;
     use h92::exec;
     use h92::flash::{self, Writer};
     use h92::image::{self, fit, jpeg_size};
-    use h92::keys::Event;
     use h92::microphone::Listening;
     use h92::prelude::*;
     use h92::program::Program;
@@ -38,7 +38,7 @@ mod camera {
         unsafe { core::ptr::addr_of!(FROM_FLASH).read_volatile() != 0 }
     }
 
-    /// The power key must still be held at this time, as in the stock firmware.
+    /// The power button must still be held at this time, as in the stock firmware.
     const HELD_AT_START: Micros = Micros::from_millis(300);
     /// How long the last picture stays
     const FAREWELL: Micros = Micros::from_millis(700);
@@ -254,18 +254,18 @@ mod camera {
         fn now(&self) -> Micros {
             Micros(Instant::now().as_micros())
         }
-        fn key(&mut self) -> Option<Event> {
-            // A computer can look and press keys, as long as there is a cable
+        fn button(&mut self) -> Option<Event> {
+            // A computer can look and press buttons, as long as there is a cable
             if h92::external_power() {
                 self.h.usb.connect();
             } else {
                 self.h.usb.stop();
             }
             // The camera's live picture leaves few turns in a second
-            self.h.keys.poll_settled()
+            self.h.buttons.poll_settled()
         }
         fn battery(&self) -> u16 {
-            self.h.keys.battery_raw()
+            self.h.buttons.battery_raw()
         }
         fn cable(&self) -> Cable {
             match h92::external_power() {
@@ -317,8 +317,8 @@ mod camera {
         }
         fn start_app(&mut self, path: &str, state: u32) {
             self.h.projector.off();
-            // The app must not find the key held
-            self.h.keys.wait_released();
+            // The app must not find the button held
+            self.h.buttons.wait_released();
             let why = match self.h.card.mount() {
                 Ok(fs) => h92_launcher::start(&fs, path, state),
                 Err(e) => e.into(),
@@ -350,14 +350,16 @@ mod camera {
             h92::usb::restart_to_download_mode()
         }
         fn lend_card(&mut self) -> bool {
-            let H92 { usb, card, keys, .. } = &mut self.h;
+            let H92 { usb, card, buttons, .. } = &mut self.h;
             let mut with_cable = Instant::now();
             let why = usb.disk(card, || {
                 if h92::external_power() {
                     with_cable = Instant::now();
                 }
-                let key = matches!(keys.poll(), Some(Event::Pressed(_)));
-                key || with_cable.elapsed() > LEND_ALONE || keys.battery_level().is_none() && !h92::external_power()
+                let button = matches!(buttons.poll(), Some(Event::Pressed(_)));
+                button
+                    || with_cable.elapsed() > LEND_ALONE
+                    || buttons.battery_level().is_none() && !h92::external_power()
             });
             println!("card lent: {why:?}");
             why != DiskEnd::InUse
@@ -445,7 +447,7 @@ mod camera {
     impl Speaker for Camera {
         fn open(&mut self, rate: u32) {
             Speaker::close(self);
-            // As it is in the file, but for what the keys' sounds need
+            // As it is in the file, but for what the buttons' sounds need
             let output = rate.max(avi::RATE);
             if self.h.sound.output_rate() != output {
                 self.h.sound.set_output_rate(output);
@@ -548,13 +550,13 @@ mod camera {
         // Not on the way back from an app
         if from_flash() && exec::returned().is_none() {
             while Instant::now().as_micros() < HELD_AT_START.0 {}
-            if !system::power_key() {
+            if !system::power_button() {
                 go_dark(&mut h);
                 system::stand_by()
             }
         }
-        // The projector's key does it alone here, held for 0.9 s
-        h.keys.set_projector_keys(false);
+        // The projector's button does it alone here, held for 0.9 s
+        h.buttons.set_projector_buttons(false);
         let mut camera = Camera {
             speaker: None,
             film: None,
@@ -567,7 +569,7 @@ mod camera {
         let mut app = App::new(&mut camera);
         while app.step(&mut camera) == State::Running {}
         println!("switching off");
-        let empty = camera.h.keys.battery_level().is_none();
+        let empty = camera.h.buttons.battery_level().is_none();
         sleep(if empty { FAREWELL_EMPTY } else { FAREWELL });
         go_dark(&mut camera.h);
         system::stand_by()

@@ -47,9 +47,9 @@ fn every_crossing_can_be_reached_and_left() {
         }
     }
 }
-/// Twenty minutes of random keys: no overflow, nobody in a wall, always something to do.
+/// Twenty minutes of random buttons: no overflow, nobody in a wall, always something to do.
 #[test]
-fn random_keys() {
+fn random_buttons() {
     let mut b: Box<Pixels> = vec![0u8; WIDTH * HEIGHT].try_into().unwrap();
     let mut r = 12345u32;
     let (mut rides, mut most, mut caught) = (0, 0, 0);
@@ -340,7 +340,7 @@ fn portrait() {
     let light = |i: usize| windup_core::palette::colour(row[i]).0;
     assert!(light(0) < 70 && light(47) > 185, "{} {}", light(0), light(47));
 }
-/// Nothing moves with no key held: the postman stops at once, the fastest car within a second and a half.
+/// Nothing moves with no button held: the postman stops at once, the fastest car within a second and a half.
 #[test]
 fn letting_go_stops() {
     let mut g = game(11, true);

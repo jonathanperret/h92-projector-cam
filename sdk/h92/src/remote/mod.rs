@@ -1,15 +1,16 @@
-//! What a program on the computer can do with any app while the camera's USB link is there: read the screen, press keys, show
+//! What a program on the computer can do with any app while the camera's USB link is there: read the screen, press buttons, show
 //! pictures of its own, set the clock. `tools/remote.py` is that program.
 //!
-//! The app needs to do nothing for it, and notices nothing: [`crate::screen::Screen`] and [`crate::keys::Keys`] do their part.
-//! What takes long, or needs a driver of the app's, waits until the app looks at its keys: it is then at work with none.
+//! The app needs to do nothing for it, and notices nothing: [`crate::screen::Screen`] and [`crate::buttons::Buttons`] do their
+//! part. What takes long, or needs a driver of the app's, waits until the app looks at its buttons: it is then at work with
+//! none.
 //!
 //! | `bRequest` | Way | `wValue` | Data |
 //! |---|---|---|---|
 //! | [`STATUS`] | in | 0 | 28 bytes, see [`State::status`] |
 //! | [`PICTURE`] | in | Place of a pixel, halved | Pixels from there on, packed ([`runs`]), in the order of [`Frame`] |
 //! | [`TAKE`] | out | 1, or 0 to forget it | None. Keeps the app's last picture for [`PICTURE`] |
-//! | [`KEYS`] | out | 0 | A bit for each key, 0, milliseconds (2 bytes) |
+//! | [`BUTTONS`] | out | 0 | A bit for each button, 0, milliseconds (2 bytes) |
 //! | [`FILE`] | out | 0 | Length, 4 bytes, of a JPEG file that follows |
 //! | [`DATA`] | out | Place in the file | A part of it |
 //! | [`SHOW`] | out | 1, or 0 for the app's screen | None. The file must be whole |
@@ -19,14 +20,14 @@
 //! | [`SET_TIME`] | out | 0 | Milliseconds since 1970, 8 bytes, in the camera's time zone |
 //!
 //! Numbers have their low byte first. What is not in this table, too long, or out of range is refused. **After [`QUIET`]
-//! without one of these requests, or when the cable goes, all is as if there had been no computer**: no key is held, the
+//! without one of these requests, or when the cable goes, all is as if there had been no computer**: no button is held, the
 //! app's screen is back, and the lamp is off if the computer had switched it on.
 mod fingers;
 mod runs;
 
+use crate::buttons::{Button, Event};
 use crate::clock::{Clock, ClockError, DateTime};
 use crate::image::{self, jpeg_size, Images, Pixels};
-use crate::keys::{Event, Key};
 use crate::lamp;
 use crate::screen::{Frame, HEIGHT, PIXELS, WIDTH};
 use crate::{Instant, Micros};
@@ -40,7 +41,7 @@ use gpcv2247f::{display, Peripherals};
 const STATUS: u8 = 0x20;
 const PICTURE: u8 = 0x21;
 const TAKE: u8 = 0x22;
-const KEYS: u8 = 0x23;
+const BUTTONS: u8 = 0x23;
 const FILE: u8 = 0x30;
 const DATA: u8 = 0x31;
 const SHOW: u8 = 0x32;
@@ -53,7 +54,7 @@ const SET_TIME: u8 = 0x42;
 const ANSWER: usize = 4096;
 /// Without a word from the computer for so long, it is gone
 const QUIET: Micros = Micros::from_secs(3);
-/// The longest time for a key, and the longest file: places in it have 16 bits
+/// The longest time for a button, and the longest file: places in it have 16 bits
 const LONGEST_PRESS: u16 = 10_000;
 const LONGEST_FILE: usize = 0x1_0000;
 /// In seconds since 1970: [`TIME`] has 4 bytes
@@ -92,9 +93,9 @@ struct State {
     /// The same, kept
     last: Option<Instant>,
     fingers: Fingers,
-    /// The key that the app sees held; key events that it has had
+    /// The button that the app sees held; button events that it has had
     /// A bit for each, as in `fingers`
-    app_keys: u8,
+    app_buttons: u8,
     events: u16,
     battery: u16,
     taken: Taken,
@@ -169,7 +170,7 @@ impl State {
             asked: None,
             last: None,
             fingers: Fingers::default(),
-            app_keys: 0,
+            app_buttons: 0,
             events: 0,
             battery: 0,
             taken: Taken::None,
@@ -212,9 +213,9 @@ impl State {
     }
 
     /// Numbers of 4 bytes: pictures, changes, milliseconds since the last change, milliseconds since the start. Of 2: the
-    /// battery as in [`crate::keys::Keys::battery_raw`], key events. Of 1: `board`, more flags (1 the computer's picture is shown, 2 a
-    /// picture is kept, 4 a job waits or runs), its trouble, keys held by the computer, the keys that the app
-    /// sees, 0, 0, 0.
+    /// battery as in [`crate::buttons::Buttons::battery_raw`], button events. Of 1: `board`, more flags (1 the computer's
+    /// picture is shown, 2 a picture is kept, 4 a job waits or runs), its trouble, buttons held by the computer, the buttons
+    /// that the app sees, 0, 0, 0.
     fn status(&self, now: Instant, board: u8) -> [u8; 28] {
         let now = Micros(now.as_micros());
         let mut b = [0; 28];
@@ -232,7 +233,7 @@ impl State {
         b[21] = self.cover.is_some() as u8 | (!matches!(self.taken, Taken::None) as u8) << 1 | (busy as u8) << 2;
         b[22] = self.trouble as u8;
         b[23] = self.fingers.held(now);
-        b[24] = self.app_keys;
+        b[24] = self.app_buttons;
         b
     }
 
@@ -248,9 +249,9 @@ impl State {
                     _ => Taken::None,
                 };
             }
-            (KEYS, &[keys, 0, low, high]) => {
+            (BUTTONS, &[buttons, 0, low, high]) => {
                 let time = u16::from_le_bytes([low, high]);
-                return time <= LONGEST_PRESS && self.fingers.press(keys, Micros::from_millis(time as u64), now);
+                return time <= LONGEST_PRESS && self.fingers.press(buttons, Micros::from_millis(time as u64), now);
             }
             (FILE, &[a, b, c, d]) => {
                 let length = u32::from_le_bytes([a, b, c, d]) as usize;
@@ -338,7 +339,7 @@ impl State {
 #[cfg_attr(not(target_os = "none"), allow(dead_code))] // called by the runtime
 pub(crate) fn tick() {
     with(|s| {
-        // The app, or the owner's key, has switched it off since
+        // The app, or the owner's button, has switched it off since
         s.lamp &= board() & LAMP_ON != 0;
         if s.asked
             .is_some_and(|at| at.elapsed() > QUIET || !crate::external_power())
@@ -348,7 +349,7 @@ pub(crate) fn tick() {
     });
 }
 
-/// The app looks at its keys, so it has no other driver at work: the time for what needs one.
+/// The app looks at its buttons, so it has no other driver at work: the time for what needs one.
 pub(crate) fn turn() {
     if let Some(work) = critical_section::with(|cs| WORK.borrow(cs).get()) {
         work()
@@ -463,30 +464,30 @@ pub(crate) fn about_to_change(new: &Frame, old: &Frame) {
     }
 }
 
-/// The keys that the computer holds, a bit for each by its place in [`crate::keys::Key`].
+/// The buttons that the computer holds, a bit for each by its place in [`crate::buttons::Button`].
 pub(crate) fn pressed(now: Instant) -> u8 {
     with(|s| s.fingers.held(Micros(now.as_micros()))).unwrap_or_default()
 }
-/// What the app gets from its keys.
-pub(crate) fn key_event(event: Event) {
+/// What the app gets from its buttons.
+pub(crate) fn button_event(event: Event) {
     let now = Micros(Instant::now().as_micros());
     with(|s| {
         s.events = s.events.wrapping_add(1);
         match event {
-            Event::Pressed(key) => {
-                s.fingers.seen(key, now);
-                s.app_keys |= 1 << key as u8;
+            Event::Pressed(button) => {
+                s.fingers.seen(button, now);
+                s.app_buttons |= 1 << button as u8;
             }
-            Event::Released(key, _) => s.app_keys &= !(1 << key as u8),
+            Event::Released(button, _) => s.app_buttons &= !(1 << button as u8),
         }
     });
 }
-/// A key has done its work without the app, which gets no event of it. For the computer both have come, down and up.
-pub(crate) fn seen_without_app(key: Key) {
+/// A button has done its work without the app, which gets no event of it. For the computer both have come, down and up.
+pub(crate) fn seen_without_app(button: Button) {
     let now = Micros(Instant::now().as_micros());
     with(|s| {
         s.events = s.events.wrapping_add(2);
-        s.fingers.seen(key, now);
+        s.fingers.seen(button, now);
     });
 }
 pub(crate) fn battery(value: u16) {

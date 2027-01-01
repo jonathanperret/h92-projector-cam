@@ -40,6 +40,6 @@ fn main(mut h: H92) {
     }
     println!("end");
     loop {
-        h.keys.poll();
+        h.buttons.poll();
     }
 }

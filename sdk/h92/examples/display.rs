@@ -78,7 +78,7 @@ fn main(mut h: H92) {
     println!("main: second text, with the projector's refresh");
     let mut said = Instant::now();
     let mut show: Option<Show> = None;
-    while h.keys.poll() != Some(Event::Pressed(Key::Power)) {
+    while h.buttons.poll() != Some(Event::Pressed(Button::Power)) {
         if !h.screen.is_busy() && pictures.next(&mut h.screen) {
             h.screen.swap().unwrap();
             let s = show.get_or_insert_with(|| Show::new(pictures.received() - 1));

@@ -23,7 +23,7 @@ pin `ADIN0`, channels 1 to 5 are `IOC0` to `IOC4`. The *Generalplus SDK* has thi
 2. On interrupt `0x3D`, if bits 5:4 are 0 (no error) and bit 7 is 1, write 1 to bit 15 to clear it.
 3. Read `R_ADC_MADC_DATA` (+0x8) and shift it right by 4.
 
-The camera's buttons and battery are on channel 0: [buttons](../camera/keys.md).
+The camera's buttons and battery are on channel 0: [buttons](../camera/buttons.md).
 
 Registers from +0x40 belong to the [microphone](audio.md#microphone).
 

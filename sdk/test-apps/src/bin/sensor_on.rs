@@ -16,7 +16,7 @@ fn main(mut h: H92) {
         // From here on the driver is not dropped: only `exec` can stop it
         let picture = h.sensor.next_frame(&mut h.i2c).unwrap();
         h.screen.show_rows(picture).unwrap();
-        if h.keys.poll() == Some(Event::Pressed(Key::Ok)) {
+        if h.buttons.poll() == Some(Event::Pressed(Button::Ok)) {
             let next = h.card.mount().unwrap().open("APPS/HELLO.ELF").unwrap();
             h92::exec::start(Program::read(next).unwrap(), 0);
         }

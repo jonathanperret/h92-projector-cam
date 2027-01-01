@@ -16,7 +16,7 @@ pub fn prepare() {
     dma::reset_all();
     time::stop_all();
     system::start_watchdog();
-    // The supply, for when the power key is let go. The BootROM has done it; in the emulator an app starts without it
+    // The supply, for when the power button is let go. The BootROM has done it; in the emulator an app starts without it
     regs::system::R_SYSTEM_POWER_CTRL0.set(1);
     clock::set_144_mhz();
     clock::enable_peripherals();

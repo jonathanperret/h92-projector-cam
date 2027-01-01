@@ -36,7 +36,8 @@ pub struct Adc {
     /// was still rising some ms after the reset; from when on is not known
     level: f64,
 }
-/// Seconds. Seen: 9.7 ms when all the keys are let go; with a key, by the conductances (`docs/hardware/camera/keys.md`)
+/// Seconds. Seen: 9.7 ms when all the buttons are let go; with a button, by the conductances
+/// (`docs/hardware/camera/buttons.md`)
 const TIME_CONSTANT: f64 = 9.7e-3;
 
 impl Default for Adc {
@@ -72,7 +73,7 @@ impl Adc {
     pub fn settle(&mut self) {
         (self.on, self.level) = (true, f64::from(self.value()));
     }
-    /// The input goes to its value exponentially, the faster the more its keys conduct.
+    /// The input goes to its value exponentially, the faster the more its buttons conduct.
     pub fn advance(&mut self, cycles: u64, hz: u64) {
         if !self.on {
             return;
@@ -122,7 +123,7 @@ impl Adc {
 mod tests {
     use super::*;
 
-    /// The values of the camera, tools/key_pairs.py
+    /// The values of the camera, tools/button_pairs.py
     #[test]
     fn pairs() {
         let seen = [

@@ -13,7 +13,7 @@ const LEFT: u32 = 7;
 const RIGHT: u32 = 8;
 const SHUTTER: u32 = 12;
 const OK: u32 = 1;
-const KEY: u32 = 1;
+const BUTTON: u32 = 1;
 const CABLE: u32 = 4;
 const MS: u64 = SECOND / 1000;
 
@@ -64,24 +64,24 @@ impl Firmware {
     fn end(&mut self, ms: u64) -> Stop {
         self.0.m.run(ms * MS, &[], |_| {})
     }
-    fn press(&mut self, keys: &[u32]) {
-        for key in keys {
-            self.0.m.hold(Some(*key));
+    fn press(&mut self, buttons: &[u32]) {
+        for button in buttons {
+            self.0.m.hold(Some(*button));
             self.run(80);
             self.0.m.hold(None);
             self.run(200);
         }
     }
-    fn hold(&mut self, key: u32, ms: u64) {
-        self.0.m.hold(Some(key));
+    fn hold(&mut self, button: u32, ms: u64) {
+        self.0.m.hold(Some(button));
         self.run(ms);
         self.0.m.hold(None);
         self.run(100);
     }
     fn power(&mut self, ms: u64) {
-        self.0.m.power_key(true);
+        self.0.m.power_button(true);
         self.run(ms);
-        self.0.m.power_key(false);
+        self.0.m.power_button(false);
         self.run(100);
     }
     fn picture(&self, name: &str) -> Vec<u8> {
@@ -121,7 +121,7 @@ fn home_menu_and_its_eight_entries() {
     f.press(&[SHUTTER]);
     assert!(f.picture("camera") != seen[0]);
     f.power(200);
-    assert!(f.picture("home-0") == seen[0], "the power key goes back");
+    assert!(f.picture("home-0") == seen[0], "the power button goes back");
 }
 
 #[test]
@@ -157,7 +157,7 @@ fn settings_in_two_languages() {
 }
 
 #[test]
-fn projector_key() {
+fn projector_button() {
     let mut f = Firmware::app();
     f.hold(PROJECTOR, 400);
     assert!(!f.projects());
@@ -169,33 +169,33 @@ fn projector_key() {
 }
 
 #[test]
-fn power_key_switches_off_with_the_projector_dark() {
+fn power_button_switches_off_with_the_projector_dark() {
     let mut f = Firmware::app();
     f.hold(PROJECTOR, 1000);
     assert!(f.projects());
-    f.0.m.power_key(true);
+    f.0.m.power_button(true);
     f.run(1100);
     f.picture("bye");
     assert!(!f.projects(), "the lamp goes out at once");
-    // The key keeps the supply, and holding it longer does not restart the camera
+    // The button keeps the supply, and holding it longer does not restart the camera
     f.run(4000);
-    f.0.m.power_key(false);
+    f.0.m.power_button(false);
     assert_eq!(f.end(500), Stop::Off);
 }
 
 #[test]
 fn from_the_flash_a_short_tap_does_not_start() {
-    let mut f = Firmware::start(true, KEY);
+    let mut f = Firmware::start(true, BUTTON);
     f.run(100);
-    f.0.m.power_key(false);
+    f.0.m.power_button(false);
     assert_eq!(f.end(1000), Stop::Off);
 }
 
 #[test]
-fn from_the_flash_the_held_key_starts_and_a_longer_hold_does_not_switch_off() {
-    let mut f = Firmware::start(true, KEY);
+fn from_the_flash_the_held_button_starts_and_a_longer_hold_does_not_switch_off() {
+    let mut f = Firmware::start(true, BUTTON);
     f.run(4000);
-    f.0.m.power_key(false);
+    f.0.m.power_button(false);
     f.run(300);
     f.power(1100);
     assert_eq!(f.end(2000), Stop::Off);
@@ -203,16 +203,16 @@ fn from_the_flash_the_held_key_starts_and_a_longer_hold_does_not_switch_off() {
 
 #[test]
 fn charger() {
-    let mut f = Firmware::start(true, KEY | CABLE);
+    let mut f = Firmware::start(true, BUTTON | CABLE);
     f.run(2600);
     f.0.m.bus.per.sys.power = CABLE;
     f.picture("home-on-charger");
     f.hold(PROJECTOR, 1000);
     assert!(f.projects());
-    // Off with the charger in: dark, until the key restarts the camera
+    // Off with the charger in: dark, until the button restarts the camera
     f.power(1100);
     f.run(4000);
-    f.0.m.bus.per.sys.power = KEY | CABLE;
+    f.0.m.bus.per.sys.power = BUTTON | CABLE;
     assert_eq!(f.end(4000), Stop::Reset);
 }
 
@@ -231,7 +231,7 @@ fn tools() {
     f.press(&[LEFT, LEFT, LEFT, OK]);
     f.picture("tools");
     f.press(&[OK]);
-    // From 5: 5 x 8 =, along the keys on the screen
+    // From 5: 5 x 8 =, along the pads on the screen
     f.press(&[OK, RIGHT, RIGHT, OK, LEFT, LEFT, PROJECTOR, OK]);
     f.press(&[LEFT, LEFT, PROJECTOR, OK]);
     f.picture("calculator");
@@ -302,9 +302,9 @@ fn settings_in_the_flash() {
 fn the_stock_firmwares_flash_is_never_written() {
     let mut m = h92_app_tests::stock_firmware();
     m.bus.per.uart.echo = false;
-    m.power_key(true);
+    m.power_button(true);
     m.run_for(1.5);
-    m.power_key(false);
+    m.power_button(false);
     m.run_for(4.0);
     // What the stock firmware itself has written
     let (before, erases, programs) = {
@@ -330,17 +330,17 @@ fn the_stock_firmwares_flash_is_never_written() {
     f.picture("update-from-ram");
     f.press(&[RIGHT; 4]);
     f.press(&[OK, RIGHT, RIGHT]);
-    f.0.m.power_key(true);
+    f.0.m.power_button(true);
     f.run(2500);
-    f.0.m.power_key(false);
+    f.0.m.power_button(false);
     let _ = f.end(1000);
     let flash = &f.0.m.bus.per.flash;
     assert!(flash.data == before);
     assert_eq!((flash.erases, flash.programs), (erases, programs));
 }
 
-/// An app starts from the list and comes back to it: also when our firmware came from the flash, where the power key must be
-/// held at the start, and on a charger.
+/// An app starts from the list and comes back to it: also when our firmware came from the flash, where the power button
+/// must be held at the start, and on a charger.
 #[test]
 fn apps() {
     let hello = std::fs::read(built("h92", "--example", "hello")).unwrap();
@@ -355,9 +355,9 @@ fn apps() {
         ),
     ];
     for flash in [false, true] {
-        let mut f = Firmware::with(Some(card(&apps)), flash, KEY);
+        let mut f = Firmware::with(Some(card(&apps)), flash, BUTTON);
         f.run(500);
-        f.0.m.power_key(false);
+        f.0.m.power_button(false);
         f.run(500);
         f.press(&[LEFT, LEFT, LEFT, LEFT, OK]);
         f.run(1000);
@@ -367,7 +367,7 @@ fn apps() {
         f.press(&[OK]);
         f.run(1500);
         assert!(f.picture("app-runs") != list);
-        // `hello` ends with this key
+        // `hello` ends with this button
         f.power(200);
         f.run(2000);
         assert!(f.picture("apps-back") == list, "not back in the list");
@@ -546,32 +546,32 @@ fn photos() {
     Firmware(Camera { m }).picture("camera-in-the-stock-album");
 }
 
-/// The stock firmware with this card, after these keys
-fn stock_with(card: Vec<u8>, keys: &[u32]) -> h92emu::machine::Machine {
-    stock_with_card(h92emu::periph::sdc::Card::new(card), keys)
+/// The stock firmware with this card, after these buttons
+fn stock_with(card: Vec<u8>, buttons: &[u32]) -> h92emu::machine::Machine {
+    stock_with_card(h92emu::periph::sdc::Card::new(card), buttons)
 }
-fn stock_with_card(card: h92emu::periph::sdc::Card, keys: &[u32]) -> h92emu::machine::Machine {
+fn stock_with_card(card: h92emu::periph::sdc::Card, buttons: &[u32]) -> h92emu::machine::Machine {
     let mut m = h92_app_tests::stock_firmware();
     m.bus.per.sdc.card = Some(card);
-    m.power_key(true);
+    m.power_button(true);
     m.run_for(1.2);
-    m.power_key(false);
+    m.power_button(false);
     m.run_for(4.0);
-    stock_keys(&mut m, keys);
+    stock_buttons(&mut m, buttons);
     m
 }
-fn stock_keys(m: &mut h92emu::machine::Machine, keys: &[u32]) {
-    for key in keys {
-        m.hold(Some(*key));
+fn stock_buttons(m: &mut h92emu::machine::Machine, buttons: &[u32]) {
+    for button in buttons {
+        m.hold(Some(*button));
         m.run_for(0.15);
         m.hold(None);
         m.run_for(1.5);
     }
 }
 fn stock_home(m: &mut h92emu::machine::Machine) {
-    m.power_key(true);
+    m.power_button(true);
     m.run_for(0.15);
-    m.power_key(false);
+    m.power_button(false);
     m.run_for(1.5);
 }
 
@@ -661,7 +661,7 @@ fn a_video_with_sound() {
     let said = f.0.said();
     println!("{said}\n{shown} pictures on the screen in a second while it records");
     assert!(shown >= 8 && said.contains(" 0 sound samples lost"));
-    // The power key ends the next one
+    // The power button ends the next one
     f.press(&[OK]);
     f.run(1500);
     f.power(200);
@@ -720,7 +720,7 @@ fn a_video_with_sound() {
     stock.picture("video-played-by-the-stock-album");
     let rate = stock.0.m.bus.per.sound_rate().unwrap() as f64;
     let sound = stock.0.m.take_sound();
-    // The tone of the room, and not the key's
+    // The tone of the room, and not the button's
     let played = &sound[sound.len() / 2..];
     assert!(amplitude(played, 1000.0, rate) > 100.0, "{rate} Hz");
 }
@@ -789,10 +789,10 @@ fn the_whole_picture() {
     m.run_for(1.0);
     let mut stock = Firmware(Camera { m });
     stock.picture("whole-stock-photo");
-    stock_keys(&mut stock.0.m, &[LEFT]);
+    stock_buttons(&mut stock.0.m, &[LEFT]);
     stock.picture("whole-stock-photo-2");
     stock_home(&mut stock.0.m);
-    stock_keys(&mut stock.0.m, &[RIGHT, OK, OK]);
+    stock_buttons(&mut stock.0.m, &[RIGHT, OK, OK]);
     stock.picture("whole-stock-video");
 }
 
@@ -842,18 +842,18 @@ fn the_album_with_the_stock_firmwares_files() {
     let empty = h92emu::cardimage::with_files(&[]).unwrap();
     let mut m = stock_with(empty, &[OK]);
     m.run_for(3.0);
-    stock_keys(&mut m, &[SHUTTER]);
+    stock_buttons(&mut m, &[SHUTTER]);
     m.run_for(3.0);
     stock_home(&mut m);
-    stock_keys(&mut m, &[RIGHT, OK]);
+    stock_buttons(&mut m, &[RIGHT, OK]);
     m.run_for(3.0);
-    stock_keys(&mut m, &[SHUTTER]);
+    stock_buttons(&mut m, &[SHUTTER]);
     m.run_for(3.5);
-    stock_keys(&mut m, &[SHUTTER]);
+    stock_buttons(&mut m, &[SHUTTER]);
     m.run_for(2.0);
     stock_home(&mut m);
     // Album, My photos, the photo's star
-    stock_keys(&mut m, &[RIGHT, OK, OK, OK]);
+    stock_buttons(&mut m, &[RIGHT, OK, OK, OK]);
     let mut stock = Firmware(Camera { m });
     stock.picture("album-stock-star");
     stock_home(&mut stock.0.m);
@@ -975,13 +975,13 @@ fn the_album_with_other_files() {
 fn the_album_with_a_photo_of_48m() {
     let empty = h92emu::cardimage::with_files(&[]).unwrap();
     let mut m = stock_with(empty, &[RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, OK]);
-    stock_keys(&mut m, &[RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, OK]);
-    stock_keys(&mut m, &[RIGHT; 8]);
-    stock_keys(&mut m, &[OK]);
+    stock_buttons(&mut m, &[RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, OK]);
+    stock_buttons(&mut m, &[RIGHT; 8]);
+    stock_buttons(&mut m, &[OK]);
     stock_home(&mut m);
-    stock_keys(&mut m, &[RIGHT, OK]);
+    stock_buttons(&mut m, &[RIGHT, OK]);
     m.run_for(2.0);
-    stock_keys(&mut m, &[SHUTTER]);
+    stock_buttons(&mut m, &[SHUTTER]);
     m.run_for(3.0);
     let stock = Firmware(Camera { m });
     let mut after = stock.0.card().to_vec();
@@ -1056,7 +1056,7 @@ fn music() {
     let near = |rate: u64, wanted: u64| rate.abs_diff(wanted) < wanted / 200;
     assert!(near(f.0.m.bus.per.sound_rate().unwrap(), 44_100));
     let expected = decoded(&long);
-    // From a moment at which the click of the key and the rise of the volume are over
+    // From a moment at which the click of the button and the rise of the volume are over
     let (from, count) = (22_050, 44_100);
     let start = expected[from..from + 64].to_vec();
     let at = sound
@@ -1183,7 +1183,7 @@ fn formatting_a_card() {
         // Our photo in the stock firmware's album, then one of its own
         let mut m = stock_with_card(sized(used), &[]);
         m.run_for(2.0);
-        stock_keys(&mut m, &[RIGHT, RIGHT, OK, OK]);
+        stock_buttons(&mut m, &[RIGHT, RIGHT, OK, OK]);
         m.run_for(1.0);
         let stock = Firmware(Camera { m });
         stock.picture(&format!("format-stock-{gib}"));
@@ -1191,9 +1191,9 @@ fn formatting_a_card() {
         stock_home(&mut m);
         stock_home(&mut m);
         stock_home(&mut m);
-        stock_keys(&mut m, &[LEFT, LEFT, OK]);
+        stock_buttons(&mut m, &[LEFT, LEFT, OK]);
         m.run_for(2.0);
-        stock_keys(&mut m, &[SHUTTER]);
+        stock_buttons(&mut m, &[SHUTTER]);
         m.run_for(3.0);
         let stock = Firmware(Camera { m });
         stock.picture(&format!("format-stock-camera-{gib}"));

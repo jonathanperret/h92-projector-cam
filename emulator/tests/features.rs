@@ -92,9 +92,9 @@ fn charger_and_computer() {
     assert_eq!(c.go(5.0), Stop::Off);
 }
 
-/// Switched off with the charger in, the chip waits for the key, and the watchdog then restarts it.
+/// Switched off with the charger in, the chip waits for the button, and the watchdog then restarts it.
 #[test]
-fn key_restarts_a_camera_on_its_charger() {
+fn button_restarts_a_camera_on_its_charger() {
     let mut c = Camera::new(DATE, None);
     c.m.bus.per.sys.power = CHARGER;
     c.run(1.0);

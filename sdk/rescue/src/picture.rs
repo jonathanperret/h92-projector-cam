@@ -14,7 +14,7 @@ use gpcv2247f::peripherals;
 #[allow(dead_code)] // one of its commands is for apps
 mod panel;
 
-const TEXT: &str = "Rescue\n\nOn the computer:\ntools/rescue.py\n\nPower key: leave\nHeld for 3 s: BootROM";
+const TEXT: &str = "Rescue\n\nOn the computer:\ntools/rescue.py\n\nPower button: leave\nHeld for 3 s: BootROM";
 const WIDTH: usize = 320;
 const HEIGHT: usize = 240;
 

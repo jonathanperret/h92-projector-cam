@@ -20,7 +20,7 @@ files and display replaced by models), which gave the same results.
 the stock firmware's main state, once; in state 0 (start-up) or 2 (main screen) it calls `0x722bc`,
 which opens the file and keeps the handle at `0xd1a2c`. If the file opens, an event sends the
 start-up code (`0x23e14`) or the main screen (`0x20c80`) to state 10, the updater at `0x72518`. No
-key press or confirmation is asked for.
+button press or confirmation is asked for.
 
 **With USB plugged in**, the update does not start at power-on: it appears to start only when the
 camera is started without USB (*seen* by the owner). The code has no explicit test for this. It is
@@ -113,8 +113,8 @@ A name that starts with `S` is opened in `C:\STICKER\`, any other in `C:\PHOTO\`
 
 **Use**, with a card in:
 
-- The photo player (`0x27fbc`) shows one of two star icons, for a photo in the list or not. Key code
-  `0x2001` adds the photo to the list or removes it. In the emulator button 1 does it (*run*).
+- The photo player (`0x27fbc`) shows one of two star icons, for a photo in the list or not. Button
+  code `0x2001` adds the photo to the list or removes it. In the emulator button 1 does it (*run*).
 - My favorites (`0x3f7c0`) shows the photos in the list. Its Delete removes the record, not the
   photo.
 - Deleting a photo in the photo player does not touch the list, so its record stays, and My
@@ -411,19 +411,19 @@ three times and came back to normal, so they share them. With the projector on, 
 Choices of its software, not properties of the chip or the board. The words *seen*, *read* and *run*
 are used [as in the hardware reference](../hardware/README.md#how-far-to-trust-it).
 
-### The keys
+### The buttons
 
-With v the [value of the ADC](../hardware/camera/keys.md), up to 1400 there is no key. Above, v -
+With v the [value of the ADC](../hardware/camera/buttons.md), up to 1400 there is no button. Above, v -
 1400 gives the code, by the tables at `0xB1290` and `0xB12A8` (*read*): up to 500 code 2, 1000 code
-8, 1500 code 7, 2000 code 1, 2500 code 12. The power key is code 9. Codes 1 and 7 are the closest to
-a limit, 38 and 73 above it. A key counts after three equal readings (*read*, `0x203E0`).
+8, 1500 code 7, 2000 code 1, 2500 code 12. The power button is code 9. Codes 1 and 7 are the closest
+to a limit, 38 and 73 above it. A button counts after three equal readings (*read*, `0x203E0`).
 
-A key held for 90 ticks of 10 ms sends its code with `0x4000` added, once (*read*, `0x71544`).
+A button held for 90 ticks of 10 ms sends its code with `0x4000` added, once (*read*, `0x71544`).
 
 In the home menu 7 goes back, 8 forward, 1 opens, 12 opens the camera (*run*). The games' own start
-screens draw the keys beside what they do: the projector's sign for up, the camera's for down, the
-triangles for left and right; in the box-pushing game code 2 moves up, 12 down, 7 left and 8 right
-(*run*).
+screens draw the buttons beside what they do: the projector's sign for up, the camera's for down,
+the triangles for left and right; in the box-pushing game code 2 moves up, 12 down, 7 left and 8
+right (*run*).
 
 The battery icon has steps at 435, 455, 465, 485 and 495. Below 415 the camera shuts down (*read*,
 `0x206E0`), with "No Power" on the screen (*run*).
@@ -431,17 +431,17 @@ The battery icon has steps at 435, 455, 465, 485 and 495. Below 415 the camera s
 ### The projector
 
 - Code 2 held for 0.9 s turns `IOC6` over (*read*, *run*, *seen*); a short press does not. A third
-  party's manual for the "Usteetic H92" describes the same: hold the projector key for a few seconds
-  (from a search engine's summary; the page did not open).
+  party's manual for the "Usteetic H92" describes the same: hold the projector button for a few
+  seconds (from a search engine's summary; the page did not open).
 - It refuses in its first 5 s (`0x20FE8`), and in Camera and Video (`0x20F50`); entering these
   switches the projector off. So does the shutdown (`0x239A4`).
-- Connected to a computer, on the USB screen, the key works as usual: the projection shows that
+- Connected to a computer, on the USB screen, the button works as usual: the projection shows that
   screen, the USB logo with "SS" (*seen*, *run*).
 - With a charger (*read* only, `0x2140C`, `0x2AA74`): connecting it while the projector is on, or
-  holding the key later, leads to the charging mode, which starts by writing 0 to the pin.
-- After 120 s without a key (`0x20E68`; *read*, *run*), the screen's light (`IOC5`) goes out and the
-  projector stays on; a key lights the screen again (*seen*, on the USB screen). The time-out that
-  switches the camera off, 5 minutes at first, holds while it projects too (*run*).
+  holding the button later, leads to the charging mode, which starts by writing 0 to the pin.
+- After 120 s without a button (`0x20E68`; *read*, *run*), the screen's light (`IOC5`) goes out and
+  the projector stays on; a button lights the screen again (*seen*, on the USB screen). The time-out
+  that switches the camera off, 5 minutes at first, holds while it projects too (*run*).
 - One table of set-up commands and one stream of pictures serve both panels. Switching the projector
   writes to no other register, but for lighting the screen (*read*, *run*).
 
@@ -454,9 +454,9 @@ camera it is lit while the camera is on, and goes off for a moment when a photo 
 ### The charger
 
 Without a set-up packet in 2 s after a cable came, the battery icon moves, or when the camera was
-switched on with the cable in, "Charging..." shows until a key is pressed (*run*). A bus reset alone
-does not count as a computer. On the camera (*seen*): plugged into a charger while off, it stays off
-and the red LED lights. Switched on, it shows "Charging..."
+switched on with the cable in, "Charging..." shows until a button is pressed (*run*). A bus reset
+alone does not count as a computer. On the camera (*seen*): plugged into a charger while off, it
+stays off and the red LED lights. Switched on, it shows "Charging..."
 ([photo](../../photos/charging-screen-power-led.jpg)); to the eye its background is black, as in the
 emulator: the blue in the photo comes from the photo. Switched off again, the screen goes dark and
 the red LED stays on.
@@ -465,26 +465,27 @@ the red LED stays on.
 
 To switch off, it clears bit 0 of
 [`R_SYSTEM_POWER_CTRL0`](../hardware/soc/clocks-power.md#switching-off-and-on-again) (`0x98634`),
-slows the CPU to 22.5 MHz, and waits. If it still runs, with a charger in or the power key held, it
-waits for the key for 21 looks of 2.7 ms in a row, sets the watchdog to period 3 and loops until
-that restarts the chip (*read*, *run*). On the camera, plugged into a charger while off, switched on
-and then off again, the power key starts it once more with the charger still in (*seen*). Whether it
-also does when the charger came while the camera was on is
+slows the CPU to 22.5 MHz, and waits. If it still runs, with a charger in or the power button held,
+it waits for the button for 21 looks of 2.7 ms in a row, sets the watchdog to period 3 and loops
+until that restarts the chip (*read*, *run*). On the camera, plugged into a charger while off,
+switched on and then off again, the power button starts it once more with the charger still in
+(*seen*). Whether it also does when the charger came while the camera was on is
 [open](../hardware/open-questions.md#chip).
 
-At start it goes on only if the power key is held 0.3 s after power-on, or if the alarm is enabled
-in register `0x50` of the power unit (*read*, `0x20298`). **The alarm therefore does not switch the
-camera on**, as far as its code shows: the start of the clocks clears `0x50` and `0x40` first
-(`0x142D4` to `0x14304`), so the camera is off again after 0.4 s (*run*). The maker's driver notes
-the wake-up in a variable before it clears them (*Generalplus SDK*), which this test does not use.
-On the camera nothing lit up at the time of an alarm left on (*seen*, 2026-12-30), as the code has
-it. The chip itself does start: with a test version of our firmware in the flash, which stays on
-without the power key, the alarm switched the camera on with `0x06` in register `0x50`, and not with
-`0x02` (*seen*, 2026-12-31, [photo](../../photos/alarm-switches-camera-on.jpg)). The page it showed:
-flags `0x06`, enable `0x06`, 0.7 s after the alarm. In the second run the flag was read afterwards:
-`0x02`, so the alarm had come. That camera then started as its cable was plugged in, without the
-key. After a restart by the rescue program (`rescue.py restart`), with the cable in and no key held,
-that same version did not come up, twice, and the power key was needed (*seen*); why is not known.
+At start it goes on only if the power button is held 0.3 s after power-on, or if the alarm is
+enabled in register `0x50` of the power unit (*read*, `0x20298`). **The alarm therefore does not
+switch the camera on**, as far as its code shows: the start of the clocks clears `0x50` and `0x40`
+first (`0x142D4` to `0x14304`), so the camera is off again after 0.4 s (*run*). The maker's driver
+notes the wake-up in a variable before it clears them (*Generalplus SDK*), which this test does not
+use. On the camera nothing lit up at the time of an alarm left on (*seen*, 2026-12-30), as the code
+has it. The chip itself does start: with a test version of our firmware in the flash, which stays on
+without the power button, the alarm switched the camera on with `0x06` in register `0x50`, and not
+with `0x02` (*seen*, 2026-12-31, [photo](../../photos/alarm-switches-camera-on.jpg)). The page it
+showed: flags `0x06`, enable `0x06`, 0.7 s after the alarm. In the second run the flag was read
+afterwards: `0x02`, so the alarm had come. That camera then started as its cable was plugged in,
+without the button. After a restart by the rescue program (`rescue.py restart`), with the cable in
+and no button held, that same version did not come up, twice, and the power button was needed
+(*seen*); why is not known.
 
 The watchdog is fed by the audio task (`0x6531C`, priority 1, the most urgent) at each turn of a
 loop, 50 ms apart at most (*read*, *run*). The task that answers USB commands has priority 11
@@ -539,10 +540,10 @@ to be ready (*inferred*); on the camera, how long that takes was not measured.
 
 ## Restart with a computer on the cable
 
-After a reset, with a cable in and the power key up, the stock firmware switches itself off
-(*run*; *read*, `0x20298` to `0x202C8`): it stays on only if the key is held, or for an alarm. So
+After a reset, with a cable in and the power button up, the stock firmware switches itself off
+(*run*; *read*, `0x20298` to `0x202C8`): it stays on only if the button is held, or for an alarm. So
 a program that restarts the chip does not bring the disk back by itself. The branch at `0x202B0`
-is the test of the key. A program can copy the stock firmware's image from the flash's window to
+is the test of the button. A program can copy the stock firmware's image from the flash's window to
 address 0 itself, as the BootROM does, write `0xEA000005` ("always") there in the copy, and jump
 to 0: the disk comes back with nobody at the camera (*run*).
 
@@ -584,7 +585,7 @@ Without the stock firmware in the flash there is nothing to copy.
 
 | Place | Word | New | Effect |
 |---|---|---|---|
-| `0x202B0` | `0x1A000005` | `0xEA000005` | Stays on as if the power key were held |
+| `0x202B0` | `0x1A000005` | `0xEA000005` | Stays on as if the power button were held |
 | `0x245CC` | `0x1A000002` | `0x1A0000FA` | The card's task leaves the card alone while USB is in use |
 | `0x2A7E8` | `0xE2504002` | `0xE3500002` | Is the card ready? |
 | `0x2A7EC` | `0x13A04001` | `0x12866001` | If not, counts the look |
@@ -602,7 +603,7 @@ stage are for a sound that would come another way):
 
 | Place | Word | New | Effect |
 |---|---|---|---|
-| `0x65B0C` | `0xE59F0328` | `0xE3A00000` | The player of files, `0x65AF0`, returns 0 and plays nothing: keys, start, music. Nothing was sent for a photo and the voices of the alphabet either |
+| `0x65B0C` | `0xE59F0328` | `0xE3A00000` | The player of files, `0x65AF0`, returns 0 and plays nothing: buttons, start, music. Nothing was sent for a photo and the voices of the alphabet either |
 | `0x65B10` | `0xEB000745` | `0xEA000021` | The same |
 | `0x19320` | `0xE3A01010` | `0xE3A01000` | Volume 0 at the set-up, instead of 16 |
 | `0x197DC` | `0xE1820000` | `0xE1A00002` | Volume 0 whatever is asked for: `0x197C8` is the only other writer (*read*) |

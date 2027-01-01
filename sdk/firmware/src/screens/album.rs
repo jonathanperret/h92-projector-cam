@@ -9,7 +9,7 @@ use crate::favourites::{self, Favourites};
 use crate::film::Film;
 use crate::names::{self, PHOTOS, VIDEOS};
 use alloc::vec::Vec;
-use h92::keys::Key;
+use h92::buttons::Button;
 
 static ENTRIES: [Entry; 3] = [
     entry(
@@ -37,7 +37,7 @@ pub fn menu() -> Grid {
 
 /// Where the stock firmware puts the videos that it makes of photos
 const CREATIONS: &str = "Myvideo";
-/// The slide show starts by itself after this time without a key, as in the stock firmware
+/// The slide show starts by itself after this time without a button, as in the stock firmware
 const SHOW_AFTER: Micros = Micros::from_secs(20);
 const SHOW_EACH: Micros = Micros::from_secs(5);
 const PASS_OVER: Micros = Micros::from_millis(200);
@@ -86,13 +86,13 @@ struct Album {
     favourites: Option<Favourites>,
     /// The bars are shown
     info: bool,
-    /// The last key
+    /// The last button
     touched: Micros,
-    /// The slide show: when the next one comes, and whether a key has started it
+    /// The slide show: when the next one comes, and whether a button has started it
     show: Option<(Micros, bool)>,
     /// To delete it? What is chosen
     asks: Option<bool>,
-    /// The key that is down has done its work
+    /// The button that is down has done its work
     deaf: bool,
 }
 
@@ -112,7 +112,7 @@ impl Album {
             touched: Micros(0),
             show: None,
             asks: None,
-            // The key that has opened it is still down
+            // The button that has opened it is still down
             deaf: true,
         })
     }
@@ -335,8 +335,8 @@ impl Screen for Album {
         }
         if let Some(yes) = self.asks {
             match input {
-                Input::Press(Key::Left | Key::Right) => self.asks = Some(!yes),
-                Input::Press(Key::Ok) => {
+                Input::Press(Button::Left | Button::Right) => self.asks = Some(!yes),
+                Input::Press(Button::Ok) => {
                     self.asks = None;
                     self.deaf = true;
                     if yes {
@@ -348,16 +348,16 @@ impl Screen for Album {
             return Action::Draw;
         }
         match input {
-            Input::Press(Key::Left) | Input::Repeat(Key::Left) => self.go(-1),
-            Input::Press(Key::Right) | Input::Repeat(Key::Right) => self.go(1),
+            Input::Press(Button::Left) | Input::Repeat(Button::Left) => self.go(-1),
+            Input::Press(Button::Right) | Input::Repeat(Button::Right) => self.go(1),
             // Not when it goes down: held, it asks whether to delete
-            Input::Click(Key::Ok) => match self.kind {
+            Input::Click(Button::Ok) => match self.kind {
                 Kind::Videos if self.load == Load::Broken => return Action::Say(|t| t.not_played),
                 Kind::Videos => return Action::Open(Box::new(Player::new(self.items()[self.at].path()))),
                 _ => return self.toggle_star(cx),
             },
-            Input::Hold(Key::Ok) => self.asks = Some(false),
-            Input::Press(Key::Shutter) if self.kind != Kind::Videos && self.items().len() > 1 => {
+            Input::Hold(Button::Ok) => self.asks = Some(false),
+            Input::Press(Button::Shutter) if self.kind != Kind::Videos && self.items().len() > 1 => {
                 self.show = Some((cx.now + SHOW_EACH, true));
                 self.info = false;
             }

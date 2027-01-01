@@ -6,6 +6,6 @@ use h92::prelude::*;
 h92::entry!(main);
 
 fn main(mut h: H92) {
-    while h.keys.wait() != Key::Projector {}
+    while h.buttons.wait() != Button::Projector {}
     h92::usb::restart_to_loader()
 }

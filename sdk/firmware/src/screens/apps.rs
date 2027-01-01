@@ -6,7 +6,7 @@ use crate::board::{AppFile, FileError};
 use crate::draw::{Area, PictureSize, W};
 use crate::input::step_of;
 use alloc::vec::Vec;
-use h92::keys::Key;
+use h92::buttons::Button;
 
 enum List {
     /// Not read yet; true once the screen has said so
@@ -88,11 +88,11 @@ impl Screen for Apps {
             return Action::Draw;
         }
         match input {
-            Input::Press(Key::Ok) if self.apps()[self.chosen].works => {
+            Input::Press(Button::Ok) if self.apps()[self.chosen].works => {
                 self.starts = 1;
                 Action::Draw
             }
-            Input::Press(Key::Ok) => Action::Say(|t| t.app_fails),
+            Input::Press(Button::Ok) => Action::Say(|t| t.app_fails),
             _ => Action::None,
         }
     }

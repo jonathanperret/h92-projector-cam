@@ -1,8 +1,8 @@
 //! The picture: the ground from tiles, then everything that stands on it as polygons, seen from above. What is higher is nearer to the
 //! eye: buildings lean away from the middle.
 use crate::album::{Album, PORTRAIT};
+use crate::buttons;
 use crate::game::{Car, Driver, Game, SPRING, Screen, along};
-use crate::keys;
 use crate::palette::*;
 use crate::town::{Building, TILE, tile};
 use core::fmt::Write;
@@ -671,18 +671,22 @@ impl Game {
                 );
                 let help = if self.french {
                     [
-                        line(format_args!("{} avance   {} freine, recule", keys::GO, keys::STOP)),
-                        line(format_args!("{} {}  tourner", keys::LEFT, keys::RIGHT)),
-                        line(format_args!("{}  monter, descendre", keys::CAR)),
-                        line(format_args!("{}  sinon : bille / klaxon", keys::ACTION)),
+                        line(format_args!(
+                            "{} avance   {} freine, recule",
+                            buttons::GO,
+                            buttons::STOP
+                        )),
+                        line(format_args!("{} {}  tourner", buttons::LEFT, buttons::RIGHT)),
+                        line(format_args!("{}  monter, descendre", buttons::CAR)),
+                        line(format_args!("{}  sinon : bille / klaxon", buttons::ACTION)),
                         line(format_args!("Le désordre attire les robots !")),
                     ]
                 } else {
                     [
-                        line(format_args!("{} go   {} stop, back", keys::GO, keys::STOP)),
-                        line(format_args!("{} {}  turn", keys::LEFT, keys::RIGHT)),
-                        line(format_args!("{}  in and out of a car", keys::CAR)),
-                        line(format_args!("{}  or else marble / horn", keys::ACTION)),
+                        line(format_args!("{} go   {} stop, back", buttons::GO, buttons::STOP)),
+                        line(format_args!("{} {}  turn", buttons::LEFT, buttons::RIGHT)),
+                        line(format_args!("{}  in and out of a car", buttons::CAR)),
+                        line(format_args!("{}  or else marble / horn", buttons::ACTION)),
                         line(format_args!("Mess calls the vacuums!")),
                     ]
                 };
@@ -691,15 +695,15 @@ impl Game {
                     centred(self.album, b, s.str(), 62 + i as i32 * 17, false, CREAM);
                 }
                 if self.clock / 32 % 3 != 0 {
-                    let s = line(format_args!("{} {}", keys::ACTION, self.tr("to start", "jouer")));
+                    let s = line(format_args!("{} {}", buttons::ACTION, self.tr("to start", "jouer")));
                     centred(self.album, b, s.str(), 170, false, MINT);
                 }
                 let s = line(format_args!(
                     "{} {} : {}   {} pause",
-                    keys::GO,
-                    keys::STOP,
+                    buttons::GO,
+                    buttons::STOP,
                     self.tr("français", "English"),
-                    keys::POWER
+                    buttons::POWER
                 ));
                 centred(self.album, b, s.str(), 190, false, CREAM2);
                 if self.camera {
@@ -712,7 +716,7 @@ impl Game {
                     centred(
                         self.album,
                         b,
-                        line(format_args!("{} {what}", keys::PORTRAIT)).str(),
+                        line(format_args!("{} {what}", buttons::PORTRAIT)).str(),
                         147,
                         false,
                         HEART,
@@ -727,9 +731,9 @@ impl Game {
                 centred(self.album, b, self.tr("PAUSE", "PAUSE"), 90, true, HEART);
                 let s = line(format_args!(
                     "{} {}   {} {}",
-                    keys::ACTION,
+                    buttons::ACTION,
                     self.tr("go on", "reprendre"),
-                    keys::POWER,
+                    buttons::POWER,
                     self.tr("leave", "quitter")
                 ));
                 centred(self.album, b, s.str(), 114, false, WHITE);
@@ -766,14 +770,14 @@ impl Game {
                     false,
                     CREAM,
                 );
-                let title = line(format_args!("{} {}", keys::POWER, self.tr("title", "titre")));
+                let title = line(format_args!("{} {}", buttons::POWER, self.tr("title", "titre")));
                 centred(self.album, b, title.str(), 134, false, CREAM2);
                 if self.album.portrait {
                     stamp(self.album, b, 222, 66);
                 }
                 let again = line(format_args!(
                     "{} {}",
-                    keys::ACTION,
+                    buttons::ACTION,
                     self.tr("wind up again", "remonter")
                 ));
                 centred(self.album, b, again.str(), 154, false, MINT);

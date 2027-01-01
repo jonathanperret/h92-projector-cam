@@ -9,25 +9,25 @@ use std::sync::OnceLock;
 mod flash;
 use flash::{RESCUE, SLOTS, crc32, firmware, image, made, made_as, target};
 
-/// Key codes of the stock firmware
+/// Button codes of the stock firmware
 const PROJECTOR: u32 = 2;
 const RIGHT: u32 = 8;
 /// The BootROM's USB loop (read)
 const USB_LOOP: u32 = 0xF000_37A8;
 const STAGE: usize = 0x7F_C000;
 
-/// The camera switched on with this flash, the power key held for 1.5 s, and `key` for 1 s.
-fn switch_on(flash: Vec<u8>, key: Option<u32>) -> Machine {
+/// The camera switched on with this flash, the power button held for 1.5 s, and `button` for 1 s.
+fn switch_on(flash: Vec<u8>, button: Option<u32>) -> Machine {
     let mut m = Machine::from_reset(dump("bootrom.bin"), flash);
     // Without it the stock firmware does less
     m.bus.per.flash.set_identity(&dump("flash-identity.bin")).unwrap();
     m.bus.per.uart.echo = false;
-    m.power_key(true);
-    m.hold(key);
+    m.power_button(true);
+    m.hold(button);
     assert_eq!(m.run_for(1.0), Stop::Limit);
     m.hold(None);
     assert_eq!(m.run_for(0.5), Stop::Limit);
-    m.power_key(false);
+    m.power_button(false);
     assert_eq!(m.run_for(4.5), Stop::Limit);
     m
 }
@@ -84,18 +84,18 @@ fn the_newest_starts() {
     let mut flash = image();
     let m = switch_on(flash.clone(), None);
     assert_eq!((runs(&m, "ours"), m.bus.per.flash.erases), (Runs::Ours, 0));
-    // With one program only, the key changes nothing
+    // With one program only, the button changes nothing
     let one = made_as("image-one", "image", &["--one"], Some(firmware()));
     assert!(one[SLOTS[1]..RESCUE].iter().all(|b| *b == 0xFF));
     let m = switch_on(one, Some(PROJECTOR));
-    assert_eq!(runs(&m, "one-key"), Runs::Ours);
+    assert_eq!(runs(&m, "one-button"), Runs::Ours);
     second(&mut flash, 0);
     assert_eq!(runs(&switch_on(flash.clone(), None), "newest"), Runs::Ours);
     let m = switch_on(flash.clone(), Some(PROJECTOR));
     assert_eq!(runs(&m, "older"), Runs::Stock);
-    // Any other key has no effect
+    // Any other button has no effect
     let m = switch_on(flash.clone(), Some(RIGHT));
-    assert_eq!(runs(&m, "other-key"), Runs::Ours);
+    assert_eq!(runs(&m, "other-button"), Runs::Ours);
     second(&mut flash, 3);
     assert_eq!(runs(&switch_on(flash, None), "newest-2"), Runs::Stock);
 }
@@ -114,7 +114,7 @@ fn a_damaged_program_is_passed_over() {
     // Its record blank, as when the writing was cut short
     flash[SLOTS[1]..SLOTS[1] + 0x1000].fill(0xFF);
     assert_eq!(runs(&switch_on(flash, None), "blank"), Runs::Ours);
-    // The older one, asked for by the key
+    // The older one, asked for by the button
     let mut flash = whole;
     flash[SLOTS[0] + 0x2_0000] ^= 1;
     let m = switch_on(flash, Some(PROJECTOR));
@@ -134,9 +134,9 @@ fn a_full_replacement() {
         m.bus.per.uart.echo = false;
         let date = parse_date("2027-08-09T10:11:12").unwrap();
         m.bus.per.pmu.set_seconds(counter_seconds(date).unwrap());
-        m.power_key(true);
+        m.power_button(true);
         m.run_for(2.0);
-        m.power_key(false);
+        m.power_button(false);
         m.run_for(1.0);
         std::fs::write(target(&format!("boot-{name}.ppm")), m.bus.screen.ppm()).unwrap();
         m.bus.screen.rgb()
@@ -152,9 +152,9 @@ fn nothing_whole_leads_to_usb() {
     let usb = |flash: Vec<u8>| {
         let mut m = Machine::from_reset(dump("bootrom.bin"), flash);
         m.bus.per.uart.echo = false;
-        m.power_key(true);
+        m.power_button(true);
         assert_eq!(m.run(400_000_000, &[USB_LOOP], |_| {}), Stop::Breakpoint(USB_LOOP));
-        m.power_key(false);
+        m.power_button(false);
         m
     };
     let mut flash = image();
@@ -192,9 +192,9 @@ fn rehearse(elf: &[u8]) -> Machine {
 /// On, up to the home menu, then through it to the first song of the card, which plays for a second
 fn play_music(m: &mut Machine) {
     m.insert_card(&[song()]).unwrap();
-    m.power_key(true);
+    m.power_button(true);
     assert_eq!(m.run_for(1.5), Stop::Limit);
-    m.power_key(false);
+    m.power_button(false);
     assert_eq!(m.run_for(4.5), Stop::Limit);
     open_music(m);
 }
@@ -203,9 +203,9 @@ fn play_music(m: &mut Machine) {
 #[test]
 fn rehearsal_with_the_flash() {
     let mut m = rehearse(&flash_rehearsal());
-    m.power_key(true);
+    m.power_button(true);
     assert_eq!(m.run_for(1.5), Stop::Limit);
-    m.power_key(false);
+    m.power_button(false);
     assert_eq!(m.run_for(4.5), Stop::Limit);
     assert_eq!(runs(&m, "rehearsal-flash"), Runs::Stock);
     assert_eq!(m.bus.per.flash.erases, 0);
@@ -216,13 +216,13 @@ fn rehearsal_with_the_flash() {
     assert_loud(&mut m);
 }
 
-/// The damaged version is passed over, ours starts, with the key held too. The flash is not even read.
+/// The damaged version is passed over, ours starts, with the button held too. The flash is not even read.
 #[test]
 fn rehearsal() {
-    for key in [None, Some(PROJECTOR)] {
+    for button in [None, Some(PROJECTOR)] {
         let mut m = rehearse(&our_rehearsal());
         m.bus.per.flash.data.fill(0);
-        m.hold(key);
+        m.hold(button);
         assert_eq!(m.run_for(1.0), Stop::Limit);
         m.hold(None);
         assert_eq!(m.run_for(3.0), Stop::Limit);
@@ -239,7 +239,7 @@ fn rehearsal_with_a_damaged_flash() {
     flash[0x200 + 0x8_0000] ^= 1;
     let mut m = Machine::from_reset(dump("bootrom.bin"), flash);
     m.bus.per.uart.echo = false;
-    m.power_key(true);
+    m.power_button(true);
     m.start_app(&elf).unwrap();
     assert_eq!(m.run(400_000_000, &[USB_LOOP], |_| {}), Stop::Breakpoint(USB_LOOP));
 }
@@ -258,14 +258,14 @@ enum Goes {
     /// To the BootROM's USB mode
     BootRom,
 }
-fn goes(flash: Vec<u8>, key: Option<u32>, cable: bool, adc: bool) -> (Goes, u64) {
+fn goes(flash: Vec<u8>, button: Option<u32>, cable: bool, adc: bool) -> (Goes, u64) {
     const CABLE: u32 = 4;
     let rescue = flash[RESCUE + 0x100..][..0x100].to_vec();
     let mut m = Machine::from_reset(dump("bootrom.bin"), flash);
     m.bus.per.uart.echo = false;
     m.bus.per.adc.dead = !adc;
-    m.power_key(true);
-    m.hold(key);
+    m.power_button(true);
+    m.hold(button);
     if cable {
         m.bus.per.sys.power |= CABLE;
     }
@@ -285,30 +285,31 @@ fn without_rescue(mut flash: Vec<u8>) -> Vec<u8> {
     flash
 }
 
-/// From the power-on to the first instruction of the program at address 0, in seconds, and for how long the power key must
-/// be held for it to stay on.
-fn times(flash: &[u8], key: Option<u32>) -> (f64, f64) {
+/// From the power-on to the first instruction of the program at address 0, in seconds, and for how long the power
+/// button must be held for it to stay on.
+fn times(flash: &[u8], button: Option<u32>) -> (f64, f64) {
     let mut m = Machine::from_reset(dump("bootrom.bin"), flash.to_vec());
     m.bus.per.uart.echo = false;
-    m.power_key(true);
-    m.hold(key);
+    m.power_button(true);
+    m.hold(button);
     m.bus.per.sys.power |= 4;
     assert_eq!(m.run(400_000_000, &[USB_LOOP, 0], |_| {}), Stop::Breakpoint(0));
     let begins = m.cpu.steps as f64 * 2.0 / 144e6;
     let stays = |tenths: u32| {
         let mut m = Machine::from_reset(dump("bootrom.bin"), flash.to_vec());
         m.bus.per.uart.echo = false;
-        m.power_key(true);
-        m.hold(key);
+        m.power_button(true);
+        m.hold(button);
         assert_eq!(m.run_for(tenths as f64 / 10.0), Stop::Limit);
-        m.power_key(false);
+        m.power_button(false);
         m.run_for(3.0) == Stop::Limit
     };
     let held = (1..30).find(|t| stays(*t)).expect("it always goes off");
     (begins, held as f64 / 10.0)
 }
 
-/// The power key need not be held for longer than people do, also when the newer version is damaged and the first stage reads two.
+/// The power button need not be held for longer than people do, also when the newer version is damaged and the first
+/// stage reads two.
 #[test]
 fn how_long_a_start_takes() {
     let whole = image();
@@ -317,7 +318,7 @@ fn how_long_a_start_takes() {
     damaged[SLOTS[1] + 0x5000] ^= 1;
     for (flash, most) in [(whole, 1.0), (damaged, 1.5)] {
         let (begins, held) = times(&flash, None);
-        println!("starts after {begins:.2} s, stays on with the key held for {held} s");
+        println!("starts after {begins:.2} s, stays on with the button held for {held} s");
         assert!(held <= most);
     }
 }
@@ -343,10 +344,10 @@ fn the_check_mark_leads_to_the_repair() {
     let mut other = good.clone();
     other[RESCUE + 12] ^= 4;
     assert_eq!(goes(other, Some(CHECK_MARK), true, true).0, Goes::BootRom);
-    // No cable; another key; no key
+    // No cable; another button; no button
     assert_eq!(goes(good.clone(), Some(CHECK_MARK), false, true).0, Goes::Version);
-    for key in [None, Some(PROJECTOR), Some(RIGHT), Some(7), Some(12)] {
-        assert_eq!(goes(good.clone(), key, true, true).0, Goes::Version, "{key:?}");
+    for button in [None, Some(PROJECTOR), Some(RIGHT), Some(7), Some(12)] {
+        assert_eq!(goes(good.clone(), button, true, true).0, Goes::Version, "{button:?}");
     }
     // A converter that does not answer costs little time
     let (_, usual) = goes(good.clone(), None, true, true);
@@ -354,7 +355,7 @@ fn the_check_mark_leads_to_the_repair() {
     assert!(to == Goes::Version && steps < usual + 10_000_000, "{usual} {steps}");
 }
 
-/// No version is whole: the rescue program, without a key or a cable. It runs as after any start.
+/// No version is whole: the rescue program, without a button or a cable. It runs as after any start.
 #[test]
 fn nothing_whole_leads_to_the_repair() {
     let mut flash = image();
@@ -392,7 +393,7 @@ fn the_usb_mode_stays() {
     for held in [0.0, 10.0] {
         let mut m = Machine::from_reset(dump("bootrom.bin"), without_rescue(image()));
         m.bus.per.uart.echo = false;
-        m.power_key(true);
+        m.power_button(true);
         m.hold(Some(1));
         m.bus.per.sys.power |= 4;
         assert_eq!(
@@ -404,7 +405,7 @@ fn the_usb_mode_stays() {
         assert_eq!(m.run(400_000_000, &[USB_LOOP], |_| {}), Stop::Breakpoint(USB_LOOP));
         m.run_for(held);
         m.hold(None);
-        m.power_key(false);
+        m.power_button(false);
         // A mark where the first stage would be loaded again
         m.bus.sdram[FIRST_STAGE as usize..][..4].fill(0xA5);
         assert_eq!(m.run_for(35.0), Stop::Limit);
@@ -420,7 +421,7 @@ fn the_usb_mode_stays() {
 fn the_computer_sees_the_bootrom() {
     let mut m = Machine::from_reset(dump("bootrom.bin"), without_rescue(image()));
     m.bus.per.uart.echo = false;
-    m.power_key(true);
+    m.power_button(true);
     m.hold(Some(CHECK_MARK));
     m.plug_in_computer();
     assert_eq!(m.enumerated(5.0).unwrap().id(), (0x1b3f, 0x8006));
@@ -429,9 +430,9 @@ fn the_computer_sees_the_bootrom() {
     m.bus.per.uart.echo = false;
     m.insert_card(&[song()]).unwrap();
     m.plug_in_computer();
-    m.power_key(true);
+    m.power_button(true);
     m.run_for(1.5);
-    m.power_key(false);
+    m.power_button(false);
     assert_eq!(m.enumerated(8.0).unwrap().id(), (0x1b3f, 0x8301));
     m.hold(Some(CHECK_MARK));
     let damaged = made_as("rehearse-seen", "rehearse", &["--damaged-rescue"], Some(firmware()));
@@ -471,7 +472,7 @@ fn the_check_mark_while_it_runs_without_a_rescue() {
     m.plug_in_computer();
     assert_eq!(m.enumerated(5.0).unwrap().id(), (0x1b3f, 0x8006));
     std::fs::write(target("boot-repair.ppm"), m.bus.screen.ppm()).unwrap();
-    // It stays when the key is let go
+    // It stays when the button is let go
     m.hold(None);
     m.run_for(3.0);
     assert_eq!(m.bus.per.usb.host.device.as_ref().unwrap().id(), (0x1b3f, 0x8006));
@@ -506,8 +507,8 @@ fn a_trial_beside_the_stock_firmware() {
         assert!(new == old || i == 0 || i * 0x1000 >= RESCUE, "sector {i:#x}");
     }
     assert!(flash[0x60..RESCUE] == stock[0x60..RESCUE]);
-    for key in [None, Some(PROJECTOR)] {
-        let m = switch_on(flash.clone(), key);
+    for button in [None, Some(PROJECTOR)] {
+        let m = switch_on(flash.clone(), button);
         assert_eq!(runs(&m, "trial"), Runs::Stock);
         assert_eq!(m.bus.per.flash.erases, 0);
     }

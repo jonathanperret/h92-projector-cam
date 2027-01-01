@@ -2,7 +2,7 @@
 //!
 //! ```ignore
 //! h.sensor.start(&mut h.i2c, Size::Middle)?;
-//! while h.keys.poll() != Some(Event::Pressed(Key::Ok)) {
+//! while h.buttons.poll() != Some(Event::Pressed(Button::Ok)) {
 //!     h.screen.show_rows(h.sensor.next_frame(&mut h.i2c)?)?;
 //! }
 //! let file = h.sensor.take_photo(90)?;

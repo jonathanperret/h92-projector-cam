@@ -1,7 +1,7 @@
 //! The battery's steps, steadied: the reading trembles, and falls for a moment when the lamp goes on.
 use h92::Micros;
 
-/// The stock firmware's steps, and the value below which it switches off (`docs/hardware/camera/keys.md`)
+/// The stock firmware's steps, and the value below which it switches off (`docs/hardware/camera/buttons.md`)
 const STEPS: [u16; 5] = [435, 455, 465, 485, 495];
 const EMPTY: u16 = 415;
 /// A change must last this long to count.

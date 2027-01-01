@@ -92,7 +92,7 @@ fn ask(c: &mut Camera, request: &str, answer: &str) -> String {
 fn app() -> Camera {
     let elf = std::fs::read(built("h92", "--example", "sweep")).unwrap();
     let mut c = Camera::with_app(None, &elf);
-    c.m.power_key(false);
+    c.m.power_button(false);
     c.m.plug_in_computer();
     c.m.enumerated(3.0).unwrap();
     c.until_said(2 * SECOND, "sweep 1 ready\n");

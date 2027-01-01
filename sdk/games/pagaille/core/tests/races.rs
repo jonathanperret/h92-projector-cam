@@ -1,4 +1,4 @@
-//! The circuits can be driven, the commentators' lines fit in their box, and no key brings the game down.
+//! The circuits can be driven, the commentators' lines fit in their box, and no button brings the game down.
 use games_kit::{HEIGHT, Held, Pixels, WIDTH};
 use pagaille_core::{Game, Mode, Race, Screen, talk, tracks::TRACKS, vehicles::KINDS, world::World};
 
@@ -111,9 +111,9 @@ fn lines_fit() {
     }
 }
 
-/// Keys at random for a long time, with overflow checks, and pictures from wherever that leads.
+/// Buttons at random for a long time, with overflow checks, and pictures from wherever that leads.
 #[test]
-fn random_keys() {
+fn random_buttons() {
     let mut b = picture();
     for seed in 1..=8u32 {
         let mut g = Box::new(Game::new(seed * 77));
@@ -178,7 +178,7 @@ fn a_cup_from_start_to_ham() {
     }
 }
 
-/// Which key somebody with one finger would press.
+/// Which button somebody with one finger would press.
 fn finger(g: &Game) -> u8 {
     let r = &g.race.racers[0];
     let road = &g.world.road;
@@ -192,7 +192,7 @@ fn finger(g: &Game) -> u8 {
 }
 
 #[test]
-fn one_key_at_a_time_is_enough() {
+fn one_button_at_a_time_is_enough() {
     let mut b = picture();
     for track in 0..TRACKS.len() {
         let mut g = Box::new(Game::new(3));
@@ -205,13 +205,13 @@ fn one_key_at_a_time_is_enough() {
         g.step(Held(Held::OK));
         g.draw(&mut b);
         assert_eq!((g.screen, g.track), (Screen::Race, track));
-        let (mut t, mut key, mut boosted) = (0, 0, 0);
+        let (mut t, mut button, mut boosted) = (0, 0, 0);
         while g.screen == Screen::Race {
-            // a new key eight times a second at most, as people do
+            // a new button eight times a second at most, as people do
             if t % 8 == 0 {
-                key = finger(&g);
+                button = finger(&g);
             }
-            g.step(Held(key));
+            g.step(Held(button));
             boosted += g.race.racers[0].boosting as u32;
             t += 1;
             if t % 1024 == 0 {
@@ -233,13 +233,13 @@ fn one_key_at_a_time_is_enough() {
 }
 
 #[test]
-fn the_power_key_leads_out() {
+fn the_power_button_leads_out() {
     let mut b = picture();
     let mut g = Box::new(Game::new(3));
-    let mut press = |g: &mut Game, key: u8| {
+    let mut press = |g: &mut Game, button: u8| {
         g.draw(&mut b);
         (0..30).for_each(|_| g.step(Held(0)));
-        g.step(Held(key));
+        g.step(Held(button));
         g.draw(&mut b);
         g.screen
     };

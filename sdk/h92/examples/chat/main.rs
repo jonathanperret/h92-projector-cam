@@ -180,7 +180,7 @@ fn show(screen: &mut Screen, text: &Letters, pace: usize, volume: usize) {
 
 fn main(mut h: H92) {
     h.projector.off();
-    h.keys.set_projector_keys(false);
+    h.buttons.set_projector_buttons(false);
     let others = h.sound.volume();
     h.sound.set_output_rate(OUTPUT_RATE);
     usb::leave_for_home_when_asked();
@@ -206,13 +206,13 @@ fn main(mut h: H92) {
     println!("listens");
     loop {
         let mut pressed = true;
-        match h.keys.poll() {
-            Some(Event::Pressed(Key::Power)) => break,
-            Some(Event::Pressed(Key::Shutter)) => pace = pace.saturating_sub(1),
-            Some(Event::Pressed(Key::Right)) => pace = (pace + 1).min(PACES.len() - 1),
-            Some(Event::Pressed(Key::Projector)) => volume = (volume + 1).min(VOLUMES.len() - 1),
-            Some(Event::Pressed(Key::Left)) => volume = volume.saturating_sub(1),
-            Some(Event::Pressed(Key::Ok)) => match line.take() {
+        match h.buttons.poll() {
+            Some(Event::Pressed(Button::Power)) => break,
+            Some(Event::Pressed(Button::Shutter)) => pace = pace.saturating_sub(1),
+            Some(Event::Pressed(Button::Right)) => pace = (pace + 1).min(PACES.len() - 1),
+            Some(Event::Pressed(Button::Projector)) => volume = (volume + 1).min(VOLUMES.len() - 1),
+            Some(Event::Pressed(Button::Left)) => volume = volume.saturating_sub(1),
+            Some(Event::Pressed(Button::Ok)) => match line.take() {
                 Some(line) => {
                     println!("stopped");
                     line.voice.stop();

@@ -42,7 +42,7 @@ what they saved, from run to run: `--card-file` is needed only the first time.
 
 It starts with a list of the games. Projector and Left choose one, OK starts it.
 
-| Key | In the game |
+| Button | In the game |
 |---|---|
 | Projector, Left | Up, down |
 | Shutter, Right | Left, right |
@@ -51,9 +51,9 @@ It starts with a list of the games. Projector and Left choose one, OK starts it.
 | Projector and Left together | Stops the game and shows a menu |
 | Power, 3 s | Ends the program: back to the launcher, or the camera restarts |
 
-The next key after Projector and Left does this:
+The next button after Projector and Left does this:
 
-| Key | In the menu |
+| Button | In the menu |
 |---|---|
 | OK | Start |
 | Projector | Select |
@@ -67,13 +67,13 @@ The next key after Projector and Left does this:
 In other programs Power and Projector switch the projector at any time. Here they are B and up while
 a game plays, which games need together, so they do it only in the menu and in the list of games.
 
-Start, Select, L and R stay down in the game for as long as the key is held.
+Start, Select, L and R stay down in the game for as long as the button is held.
 
-The camera sees two keys at a time, and Power with them: two directions, or one with A, and B with
-any of these. A game that needs B held for 3 seconds ends: where B is for running, let it go now and
-then. Games that need L or R in the middle of the action are awkward, since the menu stops them each
-time. Those that wait for the player, and those that need only the directions, A and B, suit the
-camera best.
+The camera sees two buttons at a time, and Power with them: two directions, or one with A, and B
+with any of these. A game that needs B held for 3 seconds ends: where B is for running, let it go
+now and then. Games that need L or R in the middle of the action are awkward, since the menu stops
+them each time. Those that wait for the player, and those that need only the directions, A and B,
+suit the camera best.
 
 What a game saves is written to `ROMS/GBA/NAME.sav`, half a second after the game has written it, and
 when the menu opens. So wait for a second after saving before you hold Power or switch the camera
@@ -175,7 +175,7 @@ which came after ARMv4T, `BLX` and `CLZ`.
 
 - Changed in the engine: no `BLX` and `CLZ`; smaller tables and buffers, to fit into 8 MiB; one
   block of memory for the cartridge, as large as what is left; `plat_poll` called four times a
-  picture, because the camera's keys must be looked at every few milliseconds; a timer that only
+  picture, because the camera's buttons must be looked at every few milliseconds; a timer that only
   paces the sound does not stop the processor for each sample. Block transfers with the base
   register in the list or with an empty list, and stores of the base register with write-back, do
   as on an ARM7TDMI.
@@ -196,16 +196,16 @@ which came after ARMv4T, `BLX` and `CLZ`.
 - [port/state.c](port/state.c): save states. There is no memory left for one, so it lies where the
   translated code is, which is translated again afterwards. If what the engine writes into a state
   changes its meaning, raise `GBA_STATE_VERSION`.
-- [port/keys.c](port/keys.c): keys and menus. [port/sound_h92.c](port/sound_h92.c): sound, one
-  channel, 16384 samples a second. A slow game's sound is played slower, with a lower
-  pitch, rather than with gaps.
+- [port/buttons.c](port/buttons.c): buttons and menus. [port/sound_h92.c](port/sound_h92.c): sound,
+  one channel, 16384 samples a second. A slow game's sound is played slower, with a lower pitch,
+  rather than with gaps.
 - `cargo test --release --test gba`, in [sdk/tests](../sdk/tests), builds the program and the
   cartridge in [test](test), and tries it all in the emulator from the launcher and back.
 - With `GBA_TESTS=/path/to/gba-tests`, a copy of
   [jsmolka's tests](https://github.com/jsmolka/gba-tests), it also runs those for the processor and
   the memories. They are not in this repository because their header holds Nintendo's logo.
 
-- [play](play) tries a game in the emulator without a hand on the keys:
+- [play](play) tries a game in the emulator without a hand on the buttons:
 
   ```sh
   python3 gba/build.py
@@ -218,7 +218,7 @@ which came after ARMv4T, `BLX` and `CLZ`.
   pace, the sound's peak and the functions that take the most time. `--sav` gives the game a saved
   one to begin with, `--date` sets the clock. The step `save` writes the state to `/tmp/game.state`,
   and `--state /tmp/game.state` lets a later run begin there: the way to measure one scene without
-  playing up to it each time. The keys are pressed whatever the screen shows, so
+  playing up to it each time. The buttons are pressed whatever the screen shows, so
   look at the pictures: a run without an error does not mean that the game works. With `--live
   FOLDER`, `python3 gba/play/watch.py FOLDER` shows the screens of running games in the browser.
 

@@ -1,4 +1,5 @@
-//! Plays a game in the emulator from a script of keys, takes pictures and measures the speed: ../../README.md.
+//! Plays a game in the emulator from a script of button presses, takes pictures and measures the speed:
+//! ../../README.md.
 mod live;
 mod symbols;
 
@@ -16,10 +17,10 @@ The pictures go to PREFIX-01.ppm and so on, the saved game to PREFIX.sav, the st
 PREFIX.state. With --state, the game goes on from there before the first step. Steps:
   w5         wait for 5 s of the camera's time
   p          take a picture, and say how fast the game was since the last one
-  A          press a key for 0.12 s, then wait for 0.3 s: U D L R (directions), A, B,
+  A          press a button for 0.12 s, then wait for 0.3 s: U D L R (directions), A, B,
              or by the menu S (Start), E (Select), l, r
   A:0.5      hold it for 0.5 s
-  UA:1       two keys at once, and B with them
+  UA:1       two buttons at once, and B with them
   A*20/0.6   press it 20 times, and wait for 0.6 s after each
   save, load the state, by the second menu";
 /// Pictures a second of the console
@@ -146,9 +147,9 @@ impl Player {
         }
     }
 
-    fn press(&mut self, keys: &str, seconds: f64) -> Result<(), String> {
-        if let Some(line) = "SElr".find(keys) {
-            // Projector and Left open the menu, whose keys these are: gba/port/keys.c
+    fn press(&mut self, buttons: &str, seconds: f64) -> Result<(), String> {
+        if let Some(line) = "SElr".find(buttons) {
+            // Projector and Left open the menu, whose buttons these are: gba/port/buttons.c
             self.machine.hold_two([2, 7]);
             self.run(0.15)?;
             self.machine.hold(None);
@@ -157,37 +158,37 @@ impl Player {
             self.run(seconds.max(0.15))?;
         } else {
             let mut codes = vec![];
-            for key in keys.chars() {
-                match key {
+            for button in buttons.chars() {
+                match button {
                     'U' => codes.push(2),
                     'D' => codes.push(7),
                     'L' => codes.push(12),
                     'R' => codes.push(8),
                     'A' => codes.push(1),
-                    'B' => self.machine.power_key(true),
-                    _ => return Err(format!("no key {key}\n{USAGE}")),
+                    'B' => self.machine.power_button(true),
+                    _ => return Err(format!("no button {button}\n{USAGE}")),
                 }
             }
             match codes[..] {
                 [] => {}
                 [one] => self.machine.hold(Some(one)),
                 [one, two] => self.machine.hold_two([one, two]),
-                _ => return Err(format!("{keys}: the camera sees two keys at a time, and B")),
+                _ => return Err(format!("{buttons}: the camera sees two buttons at a time, and B")),
             }
             self.run(seconds)?;
         }
         self.machine.hold(None);
-        self.machine.power_key(false);
+        self.machine.power_button(false);
         self.run(0.05)
     }
 
     /// By the second menu, where OK saves the state and Right loads it, until the program says how it went
     fn state(&mut self, load: bool) -> Result<(), String> {
         let before = self.machine.serial().len();
-        for keys in [&[2, 7][..], &[2, 7], if load { &[8] } else { &[1] }] {
-            match *keys {
+        for buttons in [&[2, 7][..], &[2, 7], if load { &[8] } else { &[1] }] {
+            match *buttons {
                 [one, two] => self.machine.hold_two([one, two]),
-                _ => self.machine.hold(Some(keys[0])),
+                _ => self.machine.hold(Some(buttons[0])),
             }
             self.run(0.15)?;
             self.machine.hold(None);
@@ -223,9 +224,9 @@ impl Player {
         }
         let (rest, pause) = step.split_once('/').unwrap_or((step, "0.3"));
         let (rest, times) = rest.split_once('*').unwrap_or((rest, "1"));
-        let (keys, held) = rest.split_once(':').unwrap_or((rest, "0.12"));
+        let (buttons, held) = rest.split_once(':').unwrap_or((rest, "0.12"));
         for _ in 0..number(times)? as u32 {
-            self.press(keys, number(held)?)?;
+            self.press(buttons, number(held)?)?;
             self.run(number(pause)?)?;
         }
         Ok(())
@@ -276,7 +277,7 @@ fn play() -> Result<(), String> {
         files.push(("ROMS/GBA/game.state".into(), read(&file)?));
     }
     let mut machine = Machine::app(vec![0; ROM_SIZE], vec![0xFF; FLASH_SIZE], &elf)?;
-    machine.power_key(false);
+    machine.power_button(false);
     machine.insert_card(&files)?;
     let date = parse_date(date.as_deref().unwrap_or("2026-01-01T00:00"))?;
     machine.bus.per.pmu.set_seconds(date as u64);

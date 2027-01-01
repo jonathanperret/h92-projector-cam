@@ -22,10 +22,10 @@ fn stock(mut m: Machine) -> Camera {
     // As on the camera since its USB commands were unlocked: otherwise the H92 SDK's own loader comes in its place
     patch_usb_unlock(&mut m.bus.per.flash.data).unwrap();
     m.bus.per.sdc.card = Some(Card::new(cardimage::with_files(&[]).unwrap()));
-    m.power_key(true);
+    m.power_button(true);
     let mut c = Camera { m };
     c.run(SECOND * 3 / 2);
-    c.m.power_key(false);
+    c.m.power_button(false);
     c.run(SECOND * 4);
     c
 }
@@ -224,8 +224,9 @@ enum CardIs {
 }
 
 /// Whatever the card does, the disk comes and never the webcam, its memory commands work, and the next app starts. From the
-/// interrupt (the touch) and from `main` (a key). The start-up sound is left out here, as in one start of four of some
-/// cameras, so that the USB screen opens before any card is ready; and what the stock firmware does not clear itself is not 0.
+/// interrupt (the touch) and from `main` (a button). The start-up sound is left out here, as in one start of four of
+/// some cameras, so that the USB screen opens before any card is ready; and what the stock firmware does not clear
+/// itself is not 0.
 #[test]
 fn the_disk_whatever_the_card() {
     use CardIs::*;

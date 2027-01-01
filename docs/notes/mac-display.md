@@ -156,7 +156,7 @@ sound is from the picture: the delay that the device reports, 40 ms, is an estim
 **What brought it back**: the limit of 60 s without a picture (*inferred* from the times and the
 code). It was due at about 20:04:24, and the disk takes 4 to 7 s more. The others do not fit:
 
-- The watchdog restarts the chip. With a cable in and the power key up, the stock firmware then
+- The watchdog restarts the chip. With a cable in and the power button up, the stock firmware then
   switches the camera off ([usb](../hardware/soc/usb.md#restart-with-a-computer-on-the-cable)).
 - After a panic in the middle of the USB device's work, nothing would have ended the app. That was a
   gap: now it ends after 20 s (*run*). After any other panic, endpoint 0 goes on being served.
@@ -197,7 +197,7 @@ program got.
 The app is started from the firmware's home menu, over the link. **All ways out lead back to the
 firmware**, by `exec::leave()`, which starts the copy of the firmware at the end of the SDRAM.
 Without a home, or if the sum of the copy is wrong, that would restart the chip, and the camera
-would stay off until its power key is pressed. The app then goes to a loader instead, so that the
+would stay off until its power button is pressed. The app then goes to a loader instead, so that the
 computer finds it.
 
 | Way out | Taken in | In the emulator (*run*) |
@@ -209,8 +209,8 @@ computer finds it.
 | Any of them, with one byte of the copy changed | | The SDK's loader, `H92 loader` |
 
 - The firmware comes back with its page Apps, as after any app (*run*). The link answers there. The
-  power key leads to the home menu, at the second tap: the firmware takes the first after each start
-  for the one that switched the camera on (*read*, `input.rs`; *run*).
+  power button leads to the home menu, at the second tap: the firmware takes the first after each
+  start for the one that switched the camera on (*read*, `input.rs`; *run*).
 - The tests that stay run the limit with 0.5 s in the place of 60: they write it into the app's
   memory, and the code is the same. The other rows were run once, and have no test now.
 - The limit needs neither the main program nor the heap, but the interrupts. With those dead, the

@@ -40,7 +40,7 @@ python3 doom/build.py --run --card-file doom/shareware/doom1.wad
 python3 doom/build.py --run --card-file doom/shareware/doom1.wad --screen a.ppm --limit 700M
 ```
 
-| Key | In the game | In a menu |
+| Button | In the game | In a menu |
 |---|---|---|
 | Projector | Forward, while turning or firing too. A tap goes on by itself | Up |
 | Left | Back; stops going forward | Down |
@@ -56,10 +56,10 @@ With `--wide`, `build.py` makes a version with finer walls and creatures, in 320
 instead of 11.1, and 25.6 instead of 20.3 at most: still 35 pictures a second nearly all the time.
 The detail setting in the options then changes nothing.
 
-The camera sees two keys at a time. The tap that keeps the player going leaves both for turning and
-firing. He always runs, unless the options say otherwise. The map is in
-the menu. A saved game, in `APPS/doom.sav`, holds the map, the weapons and the ammunition, not the
-place on the map: it starts at the map's beginning.
+The camera sees two buttons at a time. The tap that keeps the player going leaves both for turning
+and firing. He always runs, unless the options say otherwise. The map is in the menu. A saved game,
+in `APPS/doom.sav`, holds the map, the weapons and the ammunition, not the place on the map: it
+starts at the map's beginning.
 
 ## Licence and origin
 
@@ -85,9 +85,9 @@ SDK, under the GPL's terms, and keep the licence notices of both.
   the old one's data goes.
 - [port/i_sound_h92.c](port/i_sound_h92.c) mixes eight effects and the music, played by an imitation
   of the FM sound chip with the instruments of `doom1.wad`, in the H92 SDK's sound interrupt.
-- Drawing calls `plat_poll` on its way: the keys must be looked at every few milliseconds.
-- `python3 doom/test.py doom/shareware/doom1.wad` tries every key in the emulator, and opens a door;
-  with `--tour` the game plays all nine maps by itself; `--wide` tests that version.
+- Drawing calls `plat_poll` on its way: the buttons must be looked at every few milliseconds.
+- `python3 doom/test.py doom/shareware/doom1.wad` tries every button in the emulator, and opens a
+  door; with `--tour` the game plays all nine maps by itself; `--wide` tests that version.
 - `DOOM_WAD=$PWD/../../doom/shareware/doom1.wad cargo test --release --test doom`, in
   [sdk/tests](../sdk/tests), starts it from the launcher and makes sure that it sends sound to the
   output.

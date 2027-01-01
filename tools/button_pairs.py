@@ -1,11 +1,11 @@
 """What does the ADC read when two of the five buttons are held together? Shows each pair on the queue's page, waits for it to be held twice,
 and prints the values. Disk mode, patched firmware, broker running, and the camera's turn taken. Only from RAM; no flash write.
-    python3 tools/key_pairs.py            the ten pairs; 12 minutes at most
-    python3 tools/key_pairs.py --test     without the camera: a made-up one
-Every sample goes to run/key-pairs.json."""
+    python3 tools/button_pairs.py            the ten pairs; 12 minutes at most
+    python3 tools/button_pairs.py --test     without the camera: a made-up one
+Every sample goes to run/button-pairs.json."""
 import itertools,json,os,signal,sys,time
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-KEYS={'screen':(1781,'⏏','top left'),'left':(2473,'◀','middle left'),'shutter':(3701,'▣','top right'),'right':(2126,'▶','middle right'),'check':(2938,'✓','bottom right')}
+BUTTONS={'screen':(1781,'⏏','top left'),'left':(2473,'◀','middle left'),'shutter':(3701,'▣','top right'),'right':(2126,'▶','middle right'),'check':(2938,'✓','bottom right')}
 GRID=(('screen','shutter'),('left','right'),('power','check'))
 PRESSED=600; LIMIT=720; STEADY=.7; GAP=16; N=9     # each value is the median of N readings, as one varies by 20; no button gives 435 to 530
 def plateau(s,gap=GAP):
@@ -17,7 +17,7 @@ def plateau(s,gap=GAP):
         if d>best[0]: v=sorted(v for _,v in s[i:j+1]); best=(d,v[len(v)//2])
     return best
 def draw(pair,n,done,say,live=''):
-    cell=lambda k:'<td style="width:9em;padding:.5em;text-align:center;border:2px solid currentColor;border-radius:8px;'+('background:#1a7f37;color:#fff;font-weight:700' if k in pair else 'opacity:.4')+'">'+({'power':'⏻'}.get(k) or KEYS[k][1])+'<br>'+{'power':'power: leave it'}.get(k,k if k not in KEYS else KEYS[k][2])+'</td>'
+    cell=lambda k:'<td style="width:9em;padding:.5em;text-align:center;border:2px solid currentColor;border-radius:8px;'+('background:#1a7f37;color:#fff;font-weight:700' if k in pair else 'opacity:.4')+'">'+({'power':'⏻'}.get(k) or BUTTONS[k][1])+'<br>'+{'power':'power: leave it'}.get(k,k if k not in BUTTONS else BUTTONS[k][2])+'</td>'
     rows=''.join(f'<tr>{cell(a)}<td style="width:5em;text-align:center;opacity:.4">screen</td>{cell(b)}</tr>' for a,b in GRID)
     return f'<p style="font-size:1.6em;font-weight:700">{say}</p><p>Pair {n} of 10, {done} of 2 presses done. The camera is seen from behind.</p><p>{live}</p><table style="border-spacing:6px">{rows}</table>'
 def show(html):
@@ -32,7 +32,7 @@ def record(read,now=time.monotonic):
     def say(v,*a):
         nonlocal last,at
         if a!=last or now()-at>.5: show(draw(*a,f'Reading now: {v}. {note}')); last=a; at=now()
-    for n,pair in enumerate(itertools.combinations(KEYS,2),1):
+    for n,pair in enumerate(itertools.combinations(BUTTONS,2),1):
         got=[]; done=0
         while len(got)<2 or abs(got[-1][1]-got[-2][1])>GAP:
             s=[]; idle=None; told=False; done=min(len(got),1)
@@ -45,27 +45,27 @@ def record(read,now=time.monotonic):
                     if t-idle>.15: break
                 if not told and s and s[-1][0]-s[0][0]>STEADY:
                     w=[v for t,v in s if t>s[-1][0]-STEADY]; told=max(w)-min(w)<=GAP
-                say(v,pair,n,done,'Release' if told else 'Hold both green keys')
+                say(v,pair,n,done,'Release' if told else 'Hold both green buttons')
             d,v=plateau(s); log=f'{pair[0]} + {pair[1]}: {v}, steady for {d:.2f} s of {s[-1][0]-s[0][0]:.2f}, {min(v for _,v in s)} to {max(v for _,v in s)}'
             if d>=.4: got.append((d,v,s)); note=f'Last press: {v}, good.'
             else: note='Last press: too short or not steady, please do it again.'; log+=' REJECTED'
             print(log,flush=True)
         out.append(dict(pair=pair,value=got[-1][1],presses=[dict(value=v,steady=d,samples=s) for d,v,s in got]))
-        json.dump(out,open(ROOT+'/run/key-pairs.json','w'))
+        json.dump(out,open(ROOT+'/run/button-pairs.json','w'))
     return out
 def table(out):
-    print(); used=[(v,k) for k,(v,_,_) in KEYS.items()]+[(o['value'],' + '.join(o['pair'])) for o in out]
+    print(); used=[(v,k) for k,(v,_,_) in BUTTONS.items()]+[(o['value'],' + '.join(o['pair'])) for o in out]
     for v,k in sorted(used): print(v,k)
     for (a,x),(b,y) in itertools.pairwise(sorted(used)):
         if b-a<=15: print(f'NOT TOLD APART: {x} ({a}) and {y} ({b})')
 if __name__=='__main__':
     if sys.argv[1:]==['--test']:
-        t=[0.]; pairs=list(itertools.combinations(KEYS,2))
+        t=[0.]; pairs=list(itertools.combinations(BUTTONS,2))
         def read():
             t[0]+=.002; n,x=divmod(t[0],3); a,b=pairs[min(int(n)//2,9)]
-            return 512 if x<1 else KEYS[a][0] if x<1.1 else (KEYS[a][0]+KEYS[b][0])//2+int(t[0]*500)%17-8
-        show_=show; show=lambda h:None; out=record(read,lambda:t[0]); os.remove(ROOT+'/run/key-pairs.json')
-        assert [abs(o['value']-(KEYS[o['pair'][0]][0]+KEYS[o['pair'][1]][0])//2)<8 for o in out]==[True]*10; table(out); sys.exit('test passed')
+            return 512 if x<1 else BUTTONS[a][0] if x<1.1 else (BUTTONS[a][0]+BUTTONS[b][0])//2+int(t[0]*500)%17-8
+        show_=show; show=lambda h:None; out=record(read,lambda:t[0]); os.remove(ROOT+'/run/button-pairs.json')
+        assert [abs(o['value']-(BUTTONS[o['pair'][0]][0]+BUTTONS[o['pair'][1]][0])//2)<8 for o in out]==[True]*10; table(out); sys.exit('test passed')
     if sys.argv[1:]: sys.exit(__doc__)
     sys.path.insert(0,ROOT+'/tools'); import run_ram; from examples import ask; from gpmem import Cam
     c=Cam()

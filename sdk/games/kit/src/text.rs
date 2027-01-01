@@ -1,15 +1,15 @@
-//! Lines of text with the keys' icons among the letters, for a picture of palette indices.
+//! Lines of text with the buttons' icons among the letters, for a picture of palette indices.
 use crate::icons::{self, Icon, IconSize, Piece};
 use crate::letters::{Letters, Size};
 use crate::{HEIGHT, Pixels, WIDTH};
 use alloc::boxed::Box;
 
-/// The letters with their edges, and the keys' icons among them.
+/// The letters with their edges, and the buttons' icons among them.
 pub struct Fonts {
     pub letters: Box<Letters>,
-    /// Edges, and the symbols of the keys
+    /// Edges, and the symbols of the buttons
     black: u8,
-    /// The keys' discs
+    /// The buttons' discs
     white: u8,
 }
 impl Fonts {
@@ -25,13 +25,13 @@ impl Fonts {
     pub fn put(&self, buf: &mut Pixels, s: &str, x: i32, y: i32, l: Size, colour: u8) {
         icons::layout(s, x, l.advance(), IconSize::Small, |piece| match piece {
             Piece::Text(run, x) => self.letters.draw(buf, run, x, y, l, colour),
-            Piece::Key(icon, x) => self.key(buf, icon, x, icons::top(y, l.height(), IconSize::Small), colour),
+            Piece::Button(icon, x) => self.button(buf, icon, x, icons::top(y, l.height(), IconSize::Small), colour),
         });
     }
     pub fn centred(&self, buf: &mut Pixels, s: &str, x: i32, y: i32, l: Size, colour: u8) {
         self.put(buf, s, x - self.width(s, l) / 2, y, l, colour);
     }
-    /// The dark edge of a text: every letter moved by each step of `edge`, all in one go. Keys have their own.
+    /// The dark edge of a text: every letter moved by each step of `edge`, all in one go. Buttons have their own.
     fn around(&self, buf: &mut Pixels, s: &str, x: i32, y: i32, l: Size, edge: &[(i32, i32)]) {
         icons::layout(s, x, l.advance(), IconSize::Small, |piece| {
             let Piece::Text(run, mut x) = piece else { return };
@@ -76,8 +76,8 @@ impl Fonts {
         self.put(buf, s, x + 1, y + 1, l, self.black);
         self.put(buf, s, x, y, l, colour);
     }
-    /// A key's icon: a disc with a black symbol; all black for a text in black.
-    fn key(&self, buf: &mut Pixels, icon: Icon, x: i32, y: i32, colour: u8) {
+    /// A button's icon: a disc with a black symbol; all black for a text in black.
+    fn button(&self, buf: &mut Pixels, icon: Icon, x: i32, y: i32, colour: u8) {
         let light_is = if colour == self.black { self.black } else { self.white };
         icon.pixels(IconSize::Small, x, y, |x, y, cover, light| {
             if cover >= 2 {

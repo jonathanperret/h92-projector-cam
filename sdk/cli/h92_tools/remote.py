@@ -1,18 +1,18 @@
-"""Drives an app of the H92 SDK (sdk/), or our firmware, from the computer, over the camera's USB link: reads the screen, presses keys, shows
+"""Drives an app of the H92 SDK (sdk/), or our firmware, from the computer, over the camera's USB link: reads the screen, presses buttons, shows
 pictures, sets the clock. For tests with nobody at the camera too: `import remote`, or `from h92_tools import remote`. Needs pyusb, and
 Pillow for `show` and `rate`; no root.
     h92 remote COMMAND [COMMAND ...]           one after the other, for example:
     h92 remote tap right tap ok still shot album.png
         shot FILE.png          the app's screen, as a picture
-        tap KEYS               a short press: projector, left, power, shutter, right, ok. `left+ok`: both together
-        hold KEYS SECONDS      a longer one. Held for 3 s, the power key ends any app
+        tap BUTTONS            a short press: projector, left, power, shutter, right, ok. `left+ok`: both together
+        hold BUTTONS SECONDS   a longer one. Held for 3 s, the power button ends any app
         still SECONDS          waits until the screen has not changed for so long; an error after 30 s
         sleep SECONDS
         text                   what println! has said since the last time
-        status                 battery, cable, lamp, keys, pictures
+        status                 battery, cable, lamp, buttons, pictures
         show WHAT SECONDS      a picture, or a folder of them, on the screen and in the projection, each for so long. `-`: until Ctrl-C, a
                                folder over and over, 3 s each. Then the app's screen comes back
-        lamp on, lamp off      THE PROJECTOR'S LAMP: nobody may be looking into the lens. So do the keys
+        lamp on, lamp off      THE PROJECTOR'S LAMP: nobody may be looking into the lens. So do the buttons
                                `power+projector`, which switch it. It goes off when
                                this program ends, so give it with a `show` or a `sleep`: lamp on show slides -
         time                   the camera's clock, and how far it is from this computer's
@@ -20,10 +20,10 @@ Pillow for `show` and `rate`; no root.
         rate FILE              how fast questions, screens and pictures like this one go
         leave                  ends the app, for the loader or the stock firmware's disk
 In the repository also: .venv/bin/python tools/remote.py COMMAND ...
-The camera lets go of the keys, the picture and the lamp 3 s after the last word from here."""
+The camera lets go of the buttons, the picture and the lamp 3 s after the last word from here."""
 import contextlib,datetime,io,os,struct,sys,threading,time,zlib
 from . import usb_link
-STATUS,PICTURE,TAKE,KEYS,FILE,DATA,SHOW,LAMP,ASK_TIME,TIME,SET_TIME=0x20,0x21,0x22,0x23,0x30,0x31,0x32,0x33,0x40,0x41,0x42      # sdk/h92/src/remote/mod.rs
+STATUS,PICTURE,TAKE,BUTTONS,FILE,DATA,SHOW,LAMP,ASK_TIME,TIME,SET_TIME=0x20,0x21,0x22,0x23,0x30,0x31,0x32,0x33,0x40,0x41,0x42      # sdk/h92/src/remote/mod.rs
 NAMES='projector','left','power','shutter','right','ok'
 W,H=320,240
 MOST_FILE=0x10000
@@ -31,12 +31,12 @@ TROUBLE={1:'not a picture that the camera can read',2:'the app has left no memor
     4:"the flash has no settings of the stock firmware, which name the clock's year",5:'the clock cannot hold this date'}
 TAP=.08
 from .usb_link import Refused
-def mask(keys):
+def mask(buttons):
     r=0
-    for k in keys.split('+'):
-        if k not in NAMES: raise SystemExit(f'{k}: no such key; there are '+', '.join(NAMES))
+    for k in buttons.split('+'):
+        if k not in NAMES: raise SystemExit(f'{k}: no such button; there are '+', '.join(NAMES))
         r|=1<<NAMES.index(k)
-    if r&~4==24 or bin(r&~4).count('1')>2: raise SystemExit(f'{keys}: the camera tells two keys at a time, but not the shutter with right, and the power key with any of these')
+    if r&~4==24 or bin(r&~4).count('1')>2: raise SystemExit(f'{buttons}: the camera tells two buttons at a time, but not the shutter with right, and the power button with any of these')
     return r
 class Picture:
     """320 x 240 pixels, RGB565, in rows"""
@@ -72,14 +72,14 @@ def jpeg(picture):
     raise SystemExit('the picture does not get small enough')
 class Status:
     def __init__(s,d):
-        s.pictures,s.changes,s.since_change,s.uptime,s.battery,s.events,board,flags,s.trouble,keys,seen=struct.unpack('<4I2H5B3x',d)
+        s.pictures,s.changes,s.since_change,s.uptime,s.battery,s.events,board,flags,s.trouble,buttons,seen=struct.unpack('<4I2H5B3x',d)
         s.cable,s.lamp,s.light=(bool(board>>i&1) for i in range(3)); s.covered,s.taken,s.busy=(bool(flags>>i&1) for i in range(3))
-        s.held,s.keys=([n for i,n in enumerate(NAMES) if k>>i&1] for k in (keys,seen))
+        s.held,s.buttons=([n for i,n in enumerate(NAMES) if k>>i&1] for k in (buttons,seen))
     def __str__(s):
         steps=sum(s.battery>=v for v in (435,455,465,485,495)); yes=lambda b:'on' if b else 'off'
         return (f"battery {s.battery} ({f'{steps} of 5' if s.battery>=415 else 'empty'}), cable {'in' if s.cable else 'out'}, screen's light {yes(s.light)}, lamp {yes(s.lamp)}\n"
             f"shows {'the picture of the computer' if s.covered else 'the screen of the app'}; {s.pictures} pictures of the app, {s.changes} changes, the last {s.since_change/1000:.1f} s ago\n"
-            f"keys: {'+'.join(s.keys) or 'none'}, {s.events} events; running for {s.uptime/1000:.0f} s")
+            f"buttons: {'+'.join(s.buttons) or 'none'}, {s.events} events; running for {s.uptime/1000:.0f} s")
 class Camera:
     """An app of the H92 SDK, over the link that it starts with"""
     def __init__(s,link=None): s.link=link or usb_link.Link(); s.lock=threading.RLock(); s.most=s.link.largest; s.asked=False
@@ -92,27 +92,27 @@ class Camera:
     def get(s,request,value=0,length=4096): return s.transfer(request,value,lambda:s.link.get(request,length,value),True)
     def put(s,request,value=0,data=b''): s.transfer(request,value,lambda:s.link.put(request,data,value),False)
     def status(s): return Status(s.get(STATUS))
-    # Keys and screen
-    def press(s,keys,seconds):
-        """Returns at once. The time counts from when the app has seen the key; no keys: lets go"""
-        s.put(KEYS,0,struct.pack('<2BH',mask(keys) if keys else 0,0,round(seconds*1000)))
-    def tap(s,keys,seconds=TAP):
-        """Returns when the app has seen the key go down and up"""
-        before=s.status(); s.press(keys,min(seconds,10)); end=time.monotonic()+max(0,seconds-10); limit=end+16
-        while time.monotonic()<end: time.sleep(.5); s.press(keys,min(10,max(.001,end-time.monotonic())))
-        if (s.up(limit).events-before.events&0xffff)<2*len(set(keys.split('+'))): raise TimeoutError(f'the app has not looked at its keys: {keys} is lost')
+    # Buttons and screen
+    def press(s,buttons,seconds):
+        """Returns at once. The time counts from when the app has seen the button; no buttons: lets go"""
+        s.put(BUTTONS,0,struct.pack('<2BH',mask(buttons) if buttons else 0,0,round(seconds*1000)))
+    def tap(s,buttons,seconds=TAP):
+        """Returns when the app has seen the button go down and up"""
+        before=s.status(); s.press(buttons,min(seconds,10)); end=time.monotonic()+max(0,seconds-10); limit=end+16
+        while time.monotonic()<end: time.sleep(.5); s.press(buttons,min(10,max(.001,end-time.monotonic())))
+        if (s.up(limit).events-before.events&0xffff)<2*len(set(buttons.split('+'))): raise TimeoutError(f'the app has not looked at its buttons: {buttons} is lost')
     def up(s,limit):
-        while (now:=s.status()).held or now.keys:
-            if time.monotonic()>limit: raise TimeoutError('a key does not come up: is it held at the camera, or does the app not look at its keys?')
+        while (now:=s.status()).held or now.buttons:
+            if time.monotonic()>limit: raise TimeoutError('a button does not come up: is it held at the camera, or does the app not look at its buttons?')
             time.sleep(.01)
         return now
     @contextlib.contextmanager
-    def holding(s,keys):
+    def holding(s,buttons):
         """with camera.holding('power'): ..."""
         stop=threading.Event()
         def renew():
-            while not stop.wait(.5): s.press(keys,2)
-        s.press(keys,2); t=threading.Thread(target=renew,daemon=True); t.start()
+            while not stop.wait(.5): s.press(buttons,2)
+        s.press(buttons,2); t=threading.Thread(target=renew,daemon=True); t.start()
         try: yield
         finally: stop.set(); t.join(); s.press('',0); s.up(time.monotonic()+5)
     def still(s,seconds=.5,within=30):
@@ -144,7 +144,7 @@ class Camera:
         """Waits for what the camera does in the app's time"""
         end=time.monotonic()+within
         while (now:=s.status()).busy:
-            if time.monotonic()>end: raise TimeoutError('the app does not look at its keys, so it leaves no time for this')
+            if time.monotonic()>end: raise TimeoutError('the app does not look at its buttons, so it leaves no time for this')
             time.sleep(.002)
         asked,s.asked=s.asked,False
         if asked and now.trouble: raise RuntimeError(TROUBLE.get(now.trouble,f'trouble {now.trouble}'))

@@ -92,9 +92,9 @@ fn main() -> std::io::Result<()> {
         .flash
         .set_identity(&load("flash-identity.bin"))
         .unwrap();
-    m.power_key(true);
+    m.power_button(true);
     run(&mut m, 100_000_000);
-    m.power_key(false);
+    m.power_button(false);
     if first == VIDEO[0] {
         run(&mut m, 260_000_000);
         for (code, then) in [(NEXT, 30_000_000), (OK, 0)] {

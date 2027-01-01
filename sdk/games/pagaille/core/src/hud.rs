@@ -70,16 +70,16 @@ fn title(g: &Game, buf: &mut Pixels) {
     }
     g.fonts
         .edged_centred(buf, "courses idiotes en tous genres", 160, 106, Bold, WHITE);
-    // the keys of the race
+    // the buttons of the race
     rect(buf, 0, 184, 320, 56, PANEL);
-    let keys = [
+    let buttons = [
         ("▣▷ tourner", 8, 188),
         ("⏏ turbo", 124, 188),
         ("◁ freiner, reculer", 192, 188),
         ("✓ klaxon", 24, 206),
         ("⏻ pause", 124, 206),
     ];
-    for (s, x, y) in keys {
+    for (s, x, y) in buttons {
         g.fonts.put(buf, s, x, y, Small, WHITE);
     }
     g.fonts.put(buf, "l'engin avance seul", 192, 206, Small, LIGHT);

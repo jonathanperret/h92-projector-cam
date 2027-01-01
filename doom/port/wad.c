@@ -26,7 +26,7 @@
 #include "wad_convert.h"
 
 #define WAD_ROOM    (2700u * 1024u)     /* E1M3 needs the most, 2436 KiB */
-#define WINDOW      (16u * 1024u)       /* read at once; between two reads the keys are looked at */
+#define WINDOW      (16u * 1024u)       /* read at once; between two reads the buttons are looked at */
 #define GAP         4096u               /* bytes that are not needed are read too rather than begin another read */
 
 /* The file: its length, its directory's place and lumps, and the CRC-32 of the directory. With the right directory, all sizes and places are right. */

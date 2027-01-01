@@ -1,7 +1,7 @@
 //! Stop watch: minutes, seconds and tenths.
 use super::*;
 use crate::draw::W;
-use h92::keys::Key;
+use h92::buttons::Button;
 
 #[derive(Default)]
 pub struct StopWatch {
@@ -51,12 +51,12 @@ impl Screen for StopWatch {
     }
     fn input(&mut self, input: Input, cx: &mut Context) -> Action {
         match (input, self.running_since) {
-            (Input::Press(Key::Ok), Some(_)) => {
+            (Input::Press(Button::Ok), Some(_)) => {
                 self.counted = self.time(cx.now);
                 self.running_since = None;
             }
-            (Input::Press(Key::Ok), None) => self.running_since = Some(cx.now),
-            (Input::Press(Key::Left), None) => self.counted = Micros(0),
+            (Input::Press(Button::Ok), None) => self.running_since = Some(cx.now),
+            (Input::Press(Button::Left), None) => self.counted = Micros(0),
             _ => return Action::None,
         }
         Action::Draw

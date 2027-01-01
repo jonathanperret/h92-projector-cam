@@ -229,11 +229,11 @@ This is a view from the front, with the lens towards you.
 
 ![The rear part, almost on, seen from above](../photos/reassembly/9-rear-part.jpg)
 
-9. Fit the rear part, with the window over the screen and the power key at the bottom left, seen
+9. Fit the rear part, with the window over the screen and the power button at the bottom left, seen
    from the rear. Line its clips up with the slots of the shells: along the top edge there is one
    in the middle and one at each end. Press along the top edge, then the bottom edge, until no gap
    is left. Do not press on the window.
-10. Press each of the six keys: it must click and come back up.
+10. Press each of the six buttons: it must click and come back up.
 
 ![The inside of the blue ring, beside the outer lens](../photos/reassembly/9-ring.jpg)
 

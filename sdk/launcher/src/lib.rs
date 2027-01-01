@@ -5,7 +5,7 @@
 //!
 //! let mut apps = Launcher::new("APPS");
 //! if returned("APPS").is_some() { /* an app has just ended: show the list again at once */ }
-//! apps.run(&mut h);                              // until the power key is pressed
+//! apps.run(&mut h);                              // until the power button is pressed
 //! ```
 //!
 //! A program with a menu of its own can use the parts instead: [`list`], [`draw_row`], [`start`].
@@ -101,11 +101,11 @@ enum View {
 
 /// How often the slot is looked at
 const LOOK: Micros = Micros::from_millis(500);
-/// A held key goes on through the list
+/// A held button goes on through the list
 const FIRST_REPEAT: Micros = Micros::from_millis(450);
 const REPEAT: Micros = Micros::from_millis(130);
 
-/// The whole launcher: list, keys, messages.
+/// The whole launcher: list, buttons, messages.
 pub struct Launcher {
     folder: String,
     view: View,
@@ -125,42 +125,42 @@ impl Launcher {
         }
     }
 
-    /// Shows the list and starts apps, until the power key is pressed for a moment. Drawing is whole pictures; no
+    /// Shows the list and starts apps, until the power button is pressed for a moment. Drawing is whole pictures; no
     /// sound.
     pub fn run(&mut self, h: &mut H92) {
         self.view = View::Reading;
         self.show(h);
-        // The key that has brought us here must not start anything
-        h.keys.wait_released();
+        // The button that has brought us here must not start anything
+        h.buttons.wait_released();
         self.look(h);
         self.show(h);
         let mut looked = Instant::now();
         let mut repeat = FIRST_REPEAT;
-        let mut battery = h.keys.battery_level();
+        let mut battery = h.buttons.battery_level();
         loop {
             let mut change = false;
-            match h.keys.poll() {
-                Some(Event::Released(Key::Power, _)) => return,
-                Some(Event::Pressed(Key::Ok)) => {
+            match h.buttons.poll() {
+                Some(Event::Released(Button::Power, _)) => return,
+                Some(Event::Pressed(Button::Ok)) => {
                     self.start_selected(h);
                     change = true;
                 }
-                Some(Event::Pressed(key)) => {
+                Some(Event::Pressed(button)) => {
                     repeat = FIRST_REPEAT;
-                    change = self.step(key);
+                    change = self.step(button);
                 }
                 _ => {}
             }
-            if let Some(key) = h.keys.held().filter(|_| h.keys.held_for() > repeat) {
+            if let Some(button) = h.buttons.held().filter(|_| h.buttons.held_for() > repeat) {
                 repeat = Micros(repeat.0 + REPEAT.0);
-                change |= self.step(key);
+                change |= self.step(button);
             }
             if looked.elapsed() > LOOK {
                 looked = Instant::now();
                 if !matches!(self.view, View::Apps(..) | View::NoFolder) || !h.card.is_present() {
                     change |= self.look(h);
                 }
-                let now = h.keys.battery_level();
+                let now = h.buttons.battery_level();
                 change |= now != battery;
                 battery = now;
             }
@@ -213,15 +213,15 @@ impl Launcher {
         }
     }
 
-    fn step(&mut self, key: Key) -> bool {
+    fn step(&mut self, button: Button) -> bool {
         let View::Apps(_, apps) = &self.view else {
             return false;
         };
         let last = apps.len().saturating_sub(1);
-        let to = match key {
-            Key::Projector | Key::Left => self.selected.saturating_sub(1),
-            Key::Shutter | Key::Right => (self.selected + 1).min(last),
-            Key::Power | Key::Ok => self.selected,
+        let to = match button {
+            Button::Projector | Button::Left => self.selected.saturating_sub(1),
+            Button::Shutter | Button::Right => (self.selected + 1).min(last),
+            Button::Power | Button::Ok => self.selected,
         };
         core::mem::replace(&mut self.selected, to) != to
     }
@@ -233,8 +233,8 @@ impl Launcher {
         let why = app.problem.unwrap_or_else(|| {
             message(&mut h.screen, &app.title, "Starting...", "");
             h.screen.show().ok();
-            // The app must not find the key held
-            h.keys.wait_released();
+            // The app must not find the button held
+            h.buttons.wait_released();
             start(fs, &app.path, state(&self.folder, self.selected))
         });
         println!("launcher: {} does not start: {why}", app.path);
@@ -242,12 +242,12 @@ impl Launcher {
             &mut h.screen,
             &app.title,
             &format!("Cannot start: {why}."),
-            "Any key: back to the list",
+            "Any button: back to the list",
         );
         h.screen.show().ok();
-        h.keys.wait_released();
-        h.keys.wait();
-        h.keys.wait_released();
+        h.buttons.wait_released();
+        h.buttons.wait();
+        h.buttons.wait_released();
     }
 
     fn show(&mut self, h: &mut H92) {
@@ -279,7 +279,7 @@ impl Launcher {
             ),
             View::Fails(e) => message(to, "The card cannot be read", &format!("The reason: {e}."), hint),
         }
-        battery(to, h.keys.battery_level());
+        battery(to, h.buttons.battery_level());
         h.screen.show().ok();
     }
 }

@@ -17,7 +17,7 @@ fn the_c_library_works() {
 }
 
 #[test]
-fn hello_shows_keys_and_ends() {
+fn hello_shows_buttons_and_ends() {
     let mut app = App::in_c("examples/hello.c");
     app.run(0.5);
     assert_eq!(app.m.bus.screen.pixel(50, 190), [255, 0, 0]);

@@ -59,8 +59,8 @@ fn card() -> Vec<u8> {
     }
     card
 }
-fn press(c: &mut Camera, key: u32) {
-    c.m.hold(Some(key));
+fn press(c: &mut Camera, button: u32) {
+    c.m.hold(Some(button));
     c.run(SECOND / 10);
     c.m.hold(None);
 }
@@ -79,8 +79,8 @@ fn from_the_launcher(launcher: &[u8]) -> Camera {
 fn back_to_the_launcher() {
     let launcher = read(built("launcher", "--bin", "launcher"));
     let mut c = from_the_launcher(&launcher);
-    let power_key = |c: &mut Camera| c.m.power_key(true);
-    check(&mut c, power_key, &App::new(&launcher).unwrap().segments);
+    let power_button = |c: &mut Camera| c.m.power_button(true);
+    check(&mut c, power_button, &App::new(&launcher).unwrap().segments);
 }
 
 #[test]
@@ -100,10 +100,10 @@ fn to_the_stock_firmware_over_usb() {
     patch_usb_unlock(&mut m.bus.per.flash.data).unwrap();
     let flash = m.bus.per.flash.data.clone();
     m.bus.per.sdc.card = Some(Card::new(card()));
-    m.power_key(true);
+    m.power_button(true);
     let mut c = Camera { m };
     c.run(SECOND * 3 / 2);
-    c.m.power_key(false);
+    c.m.power_button(false);
     c.run(SECOND * 4);
     c.m.plug_in_computer();
     c.m.enumerated(4.0).unwrap();

@@ -10,23 +10,23 @@
 //! fn main(mut h: H92) {
 //!     h.screen.clear(Rgb565::BLACK).ok();
 //!     h.screen.show().unwrap();
-//!     while h.keys.wait() != Key::Ok {}
+//!     while h.buttons.wait() != Button::Ok {}
 //! }
 //! ```
 //!
 //! The app has the whole camera: the stock firmware does not run beside it. When `main` returns, whoever started
 //! the app comes back: the launcher, or the camera restarts with the program in its flash ([`exec`]). **Holding the power
-//! key for 3 seconds does the same at any time**, as long as interrupts are served.
+//! button for 3 seconds does the same at any time**, as long as interrupts are served.
 #![cfg_attr(target_os = "none", no_std)]
 extern crate alloc;
 
+pub mod buttons;
 pub mod card;
 pub mod clock;
 #[cfg(target_os = "none")]
 pub mod exec;
 pub mod flash;
 pub mod image;
-pub mod keys;
 pub mod lamp;
 pub mod microphone;
 mod panel;
@@ -107,8 +107,8 @@ macro_rules! about {
 
 /// The usual names.
 pub mod prelude {
+    pub use crate::buttons::{Button, ButtonSet, Buttons, Event};
     pub use crate::clock::DateTime;
-    pub use crate::keys::{Event, Key, KeySet, Keys};
     pub use crate::screen::Screen;
     pub use crate::sound::{Play, Voice};
     pub use crate::{println, sleep, Instant, Micros, H92};
@@ -122,7 +122,7 @@ pub mod prelude {
 pub struct H92 {
     /// 320 x 240 pixels; the projector shows the same picture
     pub screen: screen::Screen,
-    pub keys: keys::Keys,
+    pub buttons: buttons::Buttons,
     pub projector: lamp::Projector,
     /// JPEG files, and pictures in other sizes
     pub images: image::Images,
@@ -168,7 +168,7 @@ impl H92 {
         let card = card::Card::new(p.sdc0, dma::Channel::new(p.dma0), &p.pins);
         H92 {
             screen: screen::Screen::new(p.display, p.image_conv, &p.pins, light, set_up),
-            keys: keys::Keys::new(p.adc),
+            buttons: buttons::Buttons::new(p.adc),
             projector: lamp::Projector::new(lamp),
             images: image::Images::new(p.codec1, p.scaler0),
             sensor: sensor::Sensor::new(p.scaler1, p.codec0, (p.cdsp, p.mipi), sensor),

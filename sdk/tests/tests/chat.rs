@@ -162,7 +162,7 @@ fn to_the_phone() {
     assert_eq!(phone(&noisy.collect::<Vec<_>>()), right);
 }
 
-/// In the emulator: silent before the key, then a line that the phone hears. A second line is stopped.
+/// In the emulator: silent before the button, then a line that the phone hears. A second line is stopped.
 #[test]
 fn the_app_sends() {
     let elf = std::fs::read(built("h92", "--example", "chat")).unwrap();
@@ -178,10 +178,10 @@ fn the_app_sends() {
         .zip(tones)
         .for_each(|(s, t)| *s += 1000.0 * t);
     c.m.bus.per.mic.first = comes.iter().map(|s| *s as i16).collect();
-    c.m.power_key(false);
+    c.m.power_button(false);
     c.until_said(2 * SECOND, "listens\n");
-    let press = |c: &mut Camera, key: u32| {
-        c.m.hold(Some(key));
+    let press = |c: &mut Camera, button: u32| {
+        c.m.hold(Some(button));
         c.run(SECOND / 20);
         c.m.hold(None);
         c.run(SECOND / 20);

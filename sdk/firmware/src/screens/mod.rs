@@ -93,8 +93,8 @@ pub trait Screen {
     }
     /// The whole picture; it is black when this is called, but for a [`Screen::backdrop`].
     fn draw(&self, c: &mut Canvas, v: &View);
-    /// A key. The app itself takes the long presses of the projector's and the power key, and the short one of the power
-    /// key, which goes back.
+    /// A button. The app itself takes the long presses of the projector's and the power button, and the short one of the
+    /// power button, which goes back.
     fn input(&mut self, input: Input, cx: &mut Context) -> Action;
     /// Called about 60 times a second, for what moves by itself.
     fn tick(&mut self, _: &mut Context) -> Action {

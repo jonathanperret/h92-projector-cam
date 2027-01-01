@@ -1,5 +1,5 @@
 //! The Game Boy Advance (../../../gba), with a cartridge of our own (../../../gba/test/rom.c): what it finds in its
-//! console, picture, keys, sound, saved data, and the way back to the launcher.
+//! console, picture, buttons, sound, saved data, and the way back to the launcher.
 use fatfs::FatType;
 use h92_app_tests::{Camera, SECOND, amplitude, built, close, dump, empty_card, files, fill, read, section};
 use h92emu::machine::Machine;
@@ -45,20 +45,20 @@ fn square(c: &Camera) -> (usize, usize) {
     panic!("no white square");
 }
 
-fn press(c: &mut Camera, key: u32, seconds: f64) {
-    c.m.hold(Some(key));
+fn press(c: &mut Camera, button: u32, seconds: f64) {
+    c.m.hold(Some(button));
     c.run((seconds * SECOND as f64) as u64);
     c.m.hold(None);
     c.run(SECOND / 5);
 }
 
-/// The menu that Projector and Left open, and a key in it.
-fn menu(c: &mut Camera, key: u32) {
+/// The menu that Projector and Left open, and a button in it.
+fn menu(c: &mut Camera, button: u32) {
     c.m.hold_two([PROJECTOR, LEFT]);
     c.run(SECOND / 5);
     c.m.hold(None);
     c.run(SECOND / 5);
-    c.m.hold(Some(key));
+    c.m.hold(Some(button));
     c.run(SECOND / 5);
 }
 
@@ -125,9 +125,9 @@ fn a_cartridge_from_the_launcher() {
         assert!(colour == [0; 3] && a < 20.0 && b < 20.0, "{colour:?} {a} {b}");
 
         if time == 1 {
-            for (key, dx, dy) in [(RIGHT, 1, 0), (SHUTTER, -1, 0), (PROJECTOR, 0, -1), (LEFT, 0, 1)] {
+            for (button, dx, dy) in [(RIGHT, 1, 0), (SHUTTER, -1, 0), (PROJECTOR, 0, -1), (LEFT, 0, 1)] {
                 let from = square(&c);
-                press(&mut c, key, 0.5);
+                press(&mut c, button, 0.5);
                 let to = square(&c);
                 let moved = |from: usize, to: usize, by: i32| {
                     let d = (to as i32 - from as i32) * by;
@@ -135,7 +135,7 @@ fn a_cartridge_from_the_launcher() {
                 };
                 assert!(
                     moved(from.0, to.0, dx) && moved(from.1, to.1, dy),
-                    "{key}: {from:?} {to:?}"
+                    "{button}: {from:?} {to:?}"
                 );
             }
             // A: white, and the console's own tone; B: yellow, and a sound by DMA
@@ -146,25 +146,25 @@ fn a_cartridge_from_the_launcher() {
                 "{colour:?} {a} {b}"
             );
             c.m.hold(None);
-            c.m.power_key(true);
+            c.m.power_button(true);
             let (colour, a, b) = state(&mut c);
             assert!(
                 close(colour, [255, 255, 0], 8) && b > 500.0 && a < b / 10.0,
                 "{colour:?} {a} {b}"
             );
-            c.m.power_key(false);
-            for (key, expected) in [
+            c.m.power_button(false);
+            for (button, expected) in [
                 (OK, [255, 0, 255]),
                 (PROJECTOR, [0, 255, 255]),
                 (LEFT, [132, 132, 255]),
                 (RIGHT, [255, 123, 0]),
             ] {
-                menu(&mut c, key);
+                menu(&mut c, button);
                 let (colour, ..) = state(&mut c);
-                assert!(close(colour, expected, 8), "{key} in the menu: {colour:?}");
+                assert!(close(colour, expected, 8), "{button} in the menu: {colour:?}");
                 c.m.hold(None);
                 let (colour, ..) = state(&mut c);
-                assert_eq!(colour, [0; 3], "{key} let go");
+                assert_eq!(colour, [0; 3], "{button} let go");
             }
             menu(&mut c, SHUTTER);
             c.m.hold(None);
@@ -179,11 +179,11 @@ fn a_cartridge_from_the_launcher() {
             assert!(to.0 + 20 < from.0 && to.1 + 20 < from.1, "{from:?} {to:?}");
             // Up and B do not switch the projector while a game plays, but do in the menu, whichever comes first
             c.m.hold(Some(PROJECTOR));
-            c.m.power_key(true);
+            c.m.power_button(true);
             c.run(SECOND / 5);
             assert!(c.m.bus.projection().is_none(), "on in the game");
             c.m.hold(None);
-            c.m.power_key(false);
+            c.m.power_button(false);
             c.run(SECOND / 5);
             for (projector_first, on) in [(true, true), (false, false)] {
                 c.m.hold_two([PROJECTOR, LEFT]);
@@ -191,13 +191,13 @@ fn a_cartridge_from_the_launcher() {
                 c.m.hold(None);
                 c.run(SECOND / 5);
                 c.m.hold(projector_first.then_some(PROJECTOR));
-                c.m.power_key(!projector_first);
+                c.m.power_button(!projector_first);
                 c.run(SECOND / 20);
                 c.m.hold(Some(PROJECTOR));
-                c.m.power_key(true);
+                c.m.power_button(true);
                 c.run(SECOND / 5);
                 c.m.hold(None);
-                c.m.power_key(false);
+                c.m.power_button(false);
                 c.run(SECOND / 5);
                 assert_eq!(c.m.bus.projection().is_some(), on);
                 // The menu is still there
@@ -219,21 +219,21 @@ fn a_cartridge_from_the_launcher() {
             c.m.hold(None);
             c.run(SECOND / 5);
         }
-        c.m.power_key(true);
+        c.m.power_button(true);
         c.run(if time == 1 { SECOND / 5 } else { 32 * SECOND / 10 });
-        c.m.power_key(false);
+        c.m.power_button(false);
     }
     c.until_said(8 * SECOND, "launcher: 1 apps in APPS, 0 is selected\n");
 }
 
 /// The second menu: Projector and Left twice, then a button.
-fn states_menu(c: &mut Camera, key: u32, said: &str) {
+fn states_menu(c: &mut Camera, button: u32, said: &str) {
     c.m.bus.per.uart.out.clear();
     c.m.hold_two([PROJECTOR, LEFT]);
     c.run(SECOND / 5);
     c.m.hold(None);
     c.run(SECOND / 5);
-    menu(c, key);
+    menu(c, button);
     c.m.hold(None);
     c.until_said(4 * SECOND, said);
     c.run(SECOND / 5);
@@ -311,7 +311,8 @@ fn states() {
 }
 
 /// From the menu of our firmware in the flash, a game of 4 MiB gets the memory of the menu's copy, so it is held whole. Its end
-/// brings the menu back as it was, without the power key: written anew from the flash. A small game leaves the copy alone.
+/// brings the menu back as it was, without the power button: written anew from the flash. A small game leaves the copy
+/// alone.
 #[test]
 fn a_large_cartridge_from_the_firmware() {
     let app = made("build.py", "build/gba.elf");
@@ -330,10 +331,10 @@ fn a_large_cartridge_from_the_firmware() {
     let mut m = Machine::from_reset(dump("bootrom.bin"), flash::image());
     m.bus.per.sdc.card = Some(Card::new(card));
     let mut c = Camera { m };
-    c.m.power_key(true);
+    c.m.power_button(true);
     c.until_said(4 * SECOND, "firmware ");
     c.run(SECOND);
-    c.m.power_key(false);
+    c.m.power_button(false);
     c.run(SECOND / 5);
     for _ in 0..4 {
         press(&mut c, LEFT, 0.1);
@@ -361,9 +362,9 @@ fn a_large_cartridge_from_the_firmware() {
         c.m.hold(None);
         c.run(SECOND / 5);
         c.m.bus.per.uart.out.clear();
-        c.m.power_key(true);
+        c.m.power_button(true);
         c.run(SECOND / 10);
-        c.m.power_key(false);
+        c.m.power_button(false);
         let from = c.m.cpu.steps;
         c.until_said(4 * SECOND, "firmware ");
         println!("{name}: back after {} ms", (c.m.cpu.steps - from) * 1000 / SECOND);

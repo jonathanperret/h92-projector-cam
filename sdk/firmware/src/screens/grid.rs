@@ -3,7 +3,7 @@ use super::*;
 use crate::art;
 use crate::draw::{mix, Area, PictureSize, W};
 use crate::input::step_of;
-use h92::keys::Key;
+use h92::buttons::Button;
 
 pub type Name = fn(&Texts) -> &'static str;
 
@@ -68,7 +68,7 @@ impl Screen for Grid {
         c.centred(&art::BIG, W / 2, 212, (chosen.name)(v.texts()), chosen.look.colour);
     }
     fn input(&mut self, input: Input, _: &mut Context) -> Action {
-        if input == Input::Press(Key::Ok) {
+        if input == Input::Press(Button::Ok) {
             return self.entries[self.chosen].action();
         }
         match step_of(input) {

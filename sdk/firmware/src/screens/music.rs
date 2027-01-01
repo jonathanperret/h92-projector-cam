@@ -8,7 +8,7 @@ use crate::song::{Song, Step, FRAME};
 use alloc::rc::Rc;
 use alloc::vec::Vec;
 use core::cell::Cell;
-use h92::keys::Key;
+use h92::buttons::Button;
 
 /// The stock firmware makes both folders
 const FOLDERS: [(&str, Picture); 2] = [("MP3", Picture::Music), ("STORY", Picture::Language)];
@@ -16,13 +16,13 @@ const FOLDERS: [(&str, Picture); 2] = [("MP3", Picture::Music), ("STORY", Pictur
 const JUMP: u64 = 5000;
 /// Later than this, Left goes to the start of the song first
 const START: u64 = 3000;
-/// After a jump there is no sound until the key has done with jumping
+/// After a jump there is no sound until the button has done with jumping
 const SETTLE: Micros = Micros::from_millis(200);
 /// How long it says that a song cannot be played, before it goes on
 const PASS_OVER: Micros = Micros::from_secs(2);
 /// How long it lets be what plays, once enough waits to be heard: less than any frame lasts
 const REST: Micros = Micros::from_millis(5);
-/// Frames decoded in a turn: more than are heard in it, and the keys do not wait
+/// Frames decoded in a turn: more than are heard in it, and the buttons do not wait
 const AT_ONCE: usize = 2;
 
 struct Track {
@@ -108,7 +108,7 @@ impl Screen for Music {
             return Action::Draw;
         }
         match input {
-            Input::Press(Key::Ok) => Action::Open(Box::new(Player {
+            Input::Press(Button::Ok) => Action::Open(Box::new(Player {
                 look: self.look,
                 tracks: tracks.clone(),
                 at: self.chosen.clone(),
@@ -170,7 +170,7 @@ struct Player {
     again: Vec<i16>,
     /// Not before
     from: Micros,
-    /// The key that is down has jumped: when it is let go, the song stays
+    /// The button that is down has jumped: when it is let go, the song stays
     moved: bool,
     /// Shown
     second: u64,
@@ -318,7 +318,7 @@ impl Screen for Player {
         }
         let (at, count) = (self.at.get(), self.tracks.len());
         match input {
-            Input::Press(Key::Ok) => match self.now {
+            Input::Press(Button::Ok) => match self.now {
                 Now::Paused => self.now = Now::Plays,
                 Now::Plays => {
                     self.silence(cx.board);
@@ -327,19 +327,19 @@ impl Screen for Player {
                 _ => return Action::None,
             },
             // Not when it goes down: held, it moves in the song
-            Input::Click(Key::Left) if !self.moved => {
+            Input::Click(Button::Left) if !self.moved => {
                 let begun = self.song.is_some() && self.position(cx.board) > START;
                 self.go(if begun { at } else { round_trip(at, -1, count) }, cx)
             }
-            Input::Click(Key::Right) if !self.moved => self.go(round_trip(at, 1, count), cx),
-            Input::Repeat(key @ (Key::Left | Key::Right)) if self.song.is_some() => {
+            Input::Click(Button::Right) if !self.moved => self.go(round_trip(at, 1, count), cx),
+            Input::Repeat(button @ (Button::Left | Button::Right)) if self.song.is_some() => {
                 self.moved = true;
-                self.jump(key == Key::Right, cx);
+                self.jump(button == Button::Right, cx);
                 self.second = self.position(cx.board) / 1000;
             }
-            Input::Press(Key::Shutter) | Input::Repeat(Key::Shutter) => louder(cx, -1),
+            Input::Press(Button::Shutter) | Input::Repeat(Button::Shutter) => louder(cx, -1),
             // Its long press is the projector's
-            Input::Click(Key::Projector) => louder(cx, 1),
+            Input::Click(Button::Projector) => louder(cx, 1),
             _ => return Action::None,
         }
         Action::Draw

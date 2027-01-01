@@ -47,7 +47,7 @@ int plat_find_games(void) {
             said = text;
         }
         for (int i = 0; i < 50; i++) {
-            if (plat_key() == H92_KEY_POWER) h92_leave_to_disk();
+            if (plat_button() == H92_BUTTON_POWER) h92_leave_to_disk();
             h92_sleep_ms(10);
         }
     }

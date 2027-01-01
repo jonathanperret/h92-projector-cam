@@ -31,10 +31,10 @@ fn probe_with(full_speed: bool, limits: &[(&str, u32)]) -> (Camera, Device) {
     patch_usb_unlock(&mut m.bus.per.flash.data).unwrap();
     m.bus.per.sdc.card = Some(Card::new(cardimage::with_files(&[]).unwrap()));
     m.bus.per.usb.host.full_speed = full_speed;
-    m.power_key(true);
+    m.power_button(true);
     let mut c = Camera { m };
     c.run(SECOND * 3 / 2);
-    c.m.power_key(false);
+    c.m.power_button(false);
     c.run(SECOND * 4);
     c.m.plug_in_computer();
     assert_eq!(c.m.enumerated(4.0).unwrap().id(), DISK);

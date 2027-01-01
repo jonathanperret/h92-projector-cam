@@ -72,13 +72,13 @@ fn full_card(name: &str) -> Vec<u8> {
 }
 
 trait Hands {
-    fn press(&mut self, key: u32);
+    fn press(&mut self, button: u32);
     fn next(&mut self, text: &str) -> String;
     fn picture(&mut self, name: &str);
 }
 impl Hands for Camera {
-    fn press(&mut self, key: u32) {
-        self.m.hold(Some(key));
+    fn press(&mut self, button: u32) {
+        self.m.hold(Some(button));
         self.run(SECOND / 10);
         self.m.hold(None);
         self.run(SECOND / 10);
@@ -115,20 +115,20 @@ fn there_and_back(start: fn(Option<Vec<u8>>, &[u8]) -> Camera, name: &str) {
         c.press(SHUTTER);
     }
     c.picture("end-of-list");
-    for (way, key) in [("returns", Some(OK)), ("panics", Some(LEFT)), ("power key", None)] {
+    for (way, button) in [("returns", Some(OK)), ("panics", Some(LEFT)), ("power button", None)] {
         c.press(OK);
         c.next("app: true, home true\n");
         c.next("app: filled");
         c.run(SECOND / 5);
-        match key {
-            Some(key) => c.press(key),
+        match button {
+            Some(button) => c.press(button),
             None => {
-                c.m.power_key(true);
+                c.m.power_button(true);
                 c.run(SECOND * 31 / 10);
-                c.m.power_key(false);
+                c.m.power_button(false);
             }
         }
-        if key == Some(LEFT) {
+        if button == Some(LEFT) {
             assert!(c.said().contains("as you wish"));
             c.picture("panic");
             c.press(OK);
@@ -142,9 +142,9 @@ fn there_and_back(start: fn(Option<Vec<u8>>, &[u8]) -> Camera, name: &str) {
     }
     c.press(OK);
     c.next("hello from Rust");
-    c.m.power_key(true);
+    c.m.power_button(true);
     c.run(SECOND * 31 / 10);
-    c.m.power_key(false);
+    c.m.power_button(false);
     c.next("6 apps in APPS, 2 is selected\n");
 
     // The files that are no apps say so
@@ -205,10 +205,10 @@ fn cards_without_apps() {
     c.m.bus.per.sdc.card = Some(Card::new(vec![0; 8 << 20]));
     c.next("launcher: the card is not formatted as FAT32\n");
     c.picture("not-formatted");
-    // The power key leaves; there is nobody to go back to
-    c.m.power_key(true);
+    // The power button leaves; there is nobody to go back to
+    c.m.power_button(true);
     c.run(SECOND / 5);
-    c.m.power_key(false);
+    c.m.power_button(false);
     let restart = (0..100).find_map(|_| Some(c.m.run(SECOND / 100, &[], |_| {})).filter(|s| *s != Stop::Limit));
     assert_eq!(restart, Some(Stop::Reset));
 }

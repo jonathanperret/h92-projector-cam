@@ -22,7 +22,7 @@ these has as little left to go wrong as possible:
 | What must work after a reset, with no stock firmware before it | Known | Tried first in |
 |---|---|---|
 | The BootROM loads our first stage to `0x20300000` and starts it at `0x300000` | *run* | The trial |
-| The first stage reads the flash, the keys and the cable | *run* | The trial |
+| The first stage reads the flash, the buttons and the cable | *run* | The trial |
 | The rescue program sets up screen and USB | *run*; after the stock firmware *seen* | The trial |
 | A program calls the BootROM's USB mode | *run*; an earlier way failed twice (*seen*) | RAM, then the trial |
 | Our firmware sets up the whole camera | *run* | The installation; in part RAM |
@@ -55,7 +55,7 @@ cp $R/rescue $O/rescue.elf; cp $R/examples/download_mode $O/
   `sudo .venv/bin/python tools/gpbroker.py`
 - If macOS says that a disk cannot be read: Ignore. Never Initialize.
 - *Switch off* below: the button behind the hole `Reset`, which works with the cable in (*seen*).
-  *Switch on*: the power key, held for 1.5 s; plugging in alone does not do it. Shorter than some
+  *Switch on*: the power button, held for 1.5 s; plugging in alone does not do it. Shorter than some
   0.8 s, and our firmware switches off again (*run*): that is no fault, hold it longer.
 - Compare the flash with the copy, before anything else: step 1b does. If it differs, the camera has
   written settings or a photo since: `rescue.py save` a new copy, and make the images again from it.
@@ -70,13 +70,13 @@ USB. After each, switch off and on. `run` is `python3 tools/run_app.py`, `rescue
 |---|---|---|---|
 | **a** | `run $O/download_mode` | The screen says "2. Trial", and within 8 s the computer has `1b3f:8006`; after 20 s "3. Trial: the computer came"; 10 s later the same device again, for good. Then `wf $F` says `flash ID 85 60 17, status 0x00` and `0 sectors of 4 KiB differ` | Photograph the report, which stays for 60 s. **Stop**: without this way each repair costs opening the case |
 | **b** | `run $O/rescue.elf`, `rescue status`, `rescue save build/now.bin`, `cmp build/now.bin $F`, `rescue bootrom`, then `wf $F` | The two are equal; `1b3f:8006` within some 5 s; 0 sectors differ. This is the way that the writes below take | As a |
-| **c** | `run $O/rehearse.elf`, no key held | Our firmware's home menu. Go through the keys, a photo, a video, the album, music, the clock, the projector, switching off; `.venv/bin/python tools/remote.py shot a.png` | **Stop** if the menu, the keys or the link fail; the rest can wait for an update |
-| **d** | The same, with the check mark held from "sent 90 %" until something is on the screen | "Rescue" on the screen; `rescue status` answers | **Stop**: the first stage does not see the key or the cable |
+| **c** | `run $O/rehearse.elf`, no button held | Our firmware's home menu. Go through the buttons, a photo, a video, the album, music, the clock, the projector, switching off; `.venv/bin/python tools/remote.py shot a.png` | **Stop** if the menu, the buttons or the link fail; the rest can wait for an update |
+| **d** | The same, with the check mark held from "sent 90 %" until something is on the screen | "Rescue" on the screen; `rescue status` answers | **Stop**: the first stage does not see the button or the cable |
 | **e** | `run $O/rehearse-damaged-rescue.elf`, check mark held the same way | `1b3f:8006`; the screen may be dark. `wf $F`: 0 sectors differ | Go on only if a passed and the reason is known |
-| **f** | `run $O/rehearse-flash.elf`, power key held from "sent 90 %" for 3 s | The stock firmware starts, with its sound: the first stage reads the flash rightly | **Stop** |
+| **f** | `run $O/rehearse-flash.elf`, power button held from "sent 90 %" for 3 s | The stock firmware starts, with its sound: the first stage reads the flash rightly | **Stop** |
 
-**a, b, c, d and f must pass first.** c and d do not show how the screen, the keys and USB start on
-a chip that has just been reset: the stock firmware has set them up before.
+**a, b, c, d and f must pass first.** c and d do not show how the screen, the buttons and USB start
+on a chip that has just been reset: the stock firmware has set them up before.
 
 ## 2. The trial, beside the stock firmware
 
@@ -93,11 +93,11 @@ sectors, a few seconds of writing, and three reads of the whole flash of some 20
 5. Switch off, and on: the stock firmware starts as before, some tenths of a second later. **Nothing
    on the screen and no USB after 10 s: the needle**, then [the way
    back](#4-the-way-back-to-the-stock-firmware).
-6. Switch off, the cable in. Hold the check mark (right, bottom), then the power key too, for 2 s or
-   until the screen says "Rescue"; then let both go. `rescue status`: `whole in the flash`, and
+6. Switch off, the cable in. Hold the check mark (right, bottom), then the power button too, for 2 s
+   or until the screen says "Rescue"; then let both go. `rescue status`: `whole in the flash`, and
    `not laid out for our firmware, so nothing can be written`. If the stock firmware comes instead,
-   look first whether the key was held; else the key does not read after a reset: **stop**, and go
-   back by 1b.
+   look first whether the button was held; else the button does not read after a reset: **stop**,
+   and go back by 1b.
 7. `rescue bootrom`: `1b3f:8006`, and `wf $O/trial.bin` finds 0 sectors that differ. If this fails
    after 1b has worked, **stop**: after the installation it is the way back.
 8. Steps 5 to 7 five times, once on the battery alone for 5.
@@ -120,7 +120,7 @@ clock.
 4. Switch off. Check mark held and the cable in, switch on: "Rescue". `rescue status` says that slot
    1 and slot 2 are whole, and that slot 1 starts.
 5. Switch off, take the cable out, switch on: our home menu. Then the cable: `1209:0001`.
-6. With the projector's key (top left) held, switched on: the other version, which is the same.
+6. With the projector's button (top left) held, switched on: the other version, which is the same.
 7. The rest of 1c once more, now from the flash; the settings are still there after switching off.
 
 ## 4. The way back to the stock firmware
@@ -162,7 +162,7 @@ On 2026-12-30, each write with the owner's go-ahead (*seen*):
    stopped. Corrected; then `1b3f:8006` came and stayed, and 0 sectors differed.
 2. The first trial image: the stock firmware started through our first stage at once. The check mark
    was not recognised, three times: the compiler had left out the empty loop between two readings of
-   the keys, whose input was still rising. An image with notes in the internal RAM showed it.
+   the buttons, whose input was still rising. An image with notes in the internal RAM showed it.
 3. With real waits the rescue program came, with a blank screen: two bits that the stock firmware sets
    were missing. Corrected; the final image shows "Rescue", and `rescue.py bootrom` led from there to
    `1b3f:8006`.
@@ -170,7 +170,7 @@ On 2026-12-30, each write with the owner's go-ahead (*seen*):
    the stock firmware having run since the reset.
 
 Steps 1c to 1f were left out, by the owner's decision. The check mark needs to be held only when the
-power key is pressed, not during the reset.
+power button is pressed, not during the reset.
 
 ## The installation
 
@@ -178,8 +178,8 @@ On 2026-12-30, with the owner's go-ahead (*seen*): 1493 sectors differed and wer
 the whole flash, read back, was equal to the image. The camera was then restarted from the BootROM
 without its buttons ([how](bootrom.md#out-of-the-usb-mode-without-the-buttons)), and our firmware
 started from the flash. With the cable in it begins with the page "Charging"; any button leads to
-the home menu. Reset and power key on the battery, then with the check mark held and the cable in,
-led to the home menu and to the rescue program, which found both versions whole.
+the home menu. Reset and power button on the battery, then with the check mark held and the cable
+in, led to the home menu and to the rescue program, which found both versions whole.
 
 ## What the emulator showed
 
@@ -193,13 +193,13 @@ start (*run*):
   after its sector was erased, in the first sector behind it, half-way, and once all but the header
   was written. Each time `1b3f:8006` came by itself; the same command then finished the work.
 - With the time that the camera takes to read its flash (*seen*, at the stock firmware's divider):
-  our firmware begins 0.35 s after the reset, and stays on if the power key is held for 0.8 s;
+  our firmware begins 0.35 s after the reset, and stays on if the power button is held for 0.8 s;
   0.74 s and 1.1 s if the newer version is damaged. The rescue program begins after 0.07 s; it came
-  with the check mark held for 0.03 s, and with the power key let go after 5 ms, the cable in. The
-  BootROM's own time for its copy and for the memory's set-up is not in these.
+  with the check mark held for 0.03 s, and with the power button let go after 5 ms, the cable in.
+  The BootROM's own time for its copy and for the memory's set-up is not in these.
 - The cable out for 3 s in the middle, the camera on by its battery: the tool stops, and after
   switching off and on the same command finishes.
 
-**The emulator does not show**: how the chip is after a real reset (keys, screen, USB, clocks),
+**The emulator does not show**: how the chip is after a real reset (buttons, screen, USB, clocks),
 other times that things take, a sector or a page that is half erased or half programmed, a supply
 that sinks slowly.

@@ -42,7 +42,7 @@ lists what is left to test.
 |---|---|
 | [board](camera/board.md) | Parts, connectors, **pin table** |
 | [screen](camera/screen.md) | Panel, framebuffer, how to draw; the projector |
-| [keys](camera/keys.md) | Buttons and battery voltage |
+| [buttons](camera/buttons.md) | Buttons and battery voltage |
 | [flash](camera/flash.md) | The flash chip |
 
 [examples](examples.md): small programs in assembly, with their results.

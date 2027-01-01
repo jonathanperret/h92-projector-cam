@@ -3,7 +3,7 @@ use crate::log::Model;
 
 pub struct SysCtl {
     pll: u32,
-    /// Bits 0-2 of +0x68, the power inputs: 0 the power key, 2 the charger or USB (inferred)
+    /// Bits 0-2 of +0x68, the power inputs: 0 the power button, 2 the charger or USB (inferred)
     pub power: u32,
     /// The stock firmware took its supply away: it cleared bit 0 of +0x64
     off: bool,
@@ -21,7 +21,7 @@ pub struct SysCtl {
 }
 
 /// Inputs of `power` that keep the camera supplied by themselves
-const KEY: u32 = 1;
+const BUTTON: u32 = 1;
 const CHARGER: u32 = 1 << 2;
 /// Bit 15 of +0x5C is a plain bit, and 1 on the camera with the stock firmware (seen). That it is 1 at reset is inferred:
 /// all the code found keeps it as it is. What it does is not known.
@@ -40,11 +40,11 @@ pub enum End {
 
 impl Default for SysCtl {
     fn default() -> Self {
-        // Bit 0, the power key, is held at power-on. When it is not, the stock firmware goes to standby (seen in a
+        // Bit 0, the power button, is held at power-on. When it is not, the stock firmware goes to standby (seen in a
         // run).
         SysCtl {
             pll: PLL_AT_RESET,
-            power: KEY,
+            power: BUTTON,
             off: false,
             watchdog: 0,
             keys: [0; 2],
@@ -81,11 +81,11 @@ impl SysCtl {
     pub fn watchdog_on(&self) -> bool {
         self.watchdog & WATCHDOG_ON != 0
     }
-    /// Whether the chip stops here. GUESS: the supply lasts as long as the power key is held or the charger is in, for
-    /// the stock firmware waits there for the key, and restarts by the watchdog (read, 0x98634).
+    /// Whether the chip stops here. GUESS: the supply lasts as long as the power button is held or the charger is in,
+    /// for the stock firmware waits there for the button, and restarts by the watchdog (read, 0x98634).
     /// GUESS: the watchdog's period doubles at each step from 0.5 s for 2, the only one that the maker's code states.
     pub fn end(&self) -> Option<End> {
-        if self.off && self.power & (KEY | CHARGER) == 0 {
+        if self.off && self.power & (BUTTON | CHARGER) == 0 {
             return Some(End::Off);
         }
         let period = (self.cpu_hz() << (self.watchdog & 7)) / 8;

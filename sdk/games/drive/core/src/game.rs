@@ -1,4 +1,4 @@
-//! The drive itself: keys to pedals and wheel, the helping hand that keeps the lane, errands, the menu.
+//! The drive itself: buttons to pedals and wheel, the helping hand that keeps the lane, errands, the menu.
 use crate::car::{Car, Controls};
 use crate::city::{EDGES, MASK, NAMES, STREET};
 use crate::hud;
@@ -190,7 +190,7 @@ impl Game {
         self.clock = [10 * HOUR, 18 * HOUR + HOUR * 2 / 3, 22 * HOUR, 6 * HOUR][self.settings.light as usize];
     }
 
-    /// 1/64 s with these keys down.
+    /// 1/64 s with these buttons down.
     pub fn step(&mut self, held: Held) {
         self.cues = [None; 4];
         self.time += 1;
@@ -340,7 +340,7 @@ impl Game {
         let left = held.has(Held::LEFT);
         let right = held.has(Held::RIGHT);
 
-        // near a junction the steering keys choose the way, elsewhere they steer
+        // near a junction the steering buttons choose the way, elsewhere they steer
         let choosing =
             help > 0 && !auto && self.lane.is_some() && self.junction.is_some_and(|j| j.0 < 60) && self.manual == 0;
         if choosing {

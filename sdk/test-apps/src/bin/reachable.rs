@@ -21,15 +21,15 @@ fn main(mut h: H92) {
             connected = !connected;
             println!("home: connected {connected}");
         }
-        match h.keys.poll() {
-            Some(Event::Pressed(Key::Ok)) => {
+        match h.buttons.poll() {
+            Some(Event::Pressed(Button::Ok)) => {
                 let end = h
                     .usb
-                    .disk(&mut h.card, || h.keys.poll() == Some(Event::Pressed(Key::Right)));
+                    .disk(&mut h.card, || h.buttons.poll() == Some(Event::Pressed(Button::Right)));
                 println!("home: disk {end:?}");
             }
-            Some(Event::Pressed(Key::Projector)) => h92::usb::restart_to_loader(),
-            Some(Event::Pressed(Key::Left)) => h92::usb::restart_to_download_mode(),
+            Some(Event::Pressed(Button::Projector)) => h92::usb::restart_to_loader(),
+            Some(Event::Pressed(Button::Left)) => h92::usb::restart_to_download_mode(),
             _ => {}
         }
     }

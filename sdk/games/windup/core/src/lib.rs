@@ -14,8 +14,8 @@ pub mod palette;
 mod tiles;
 pub mod town;
 
-/// The keys named on the screen, as the markers of their icons: each help line takes its keys from here.
-pub mod keys {
+/// The buttons named on the screen, as the markers of their icons: each help line takes its buttons from here.
+pub mod buttons {
     pub const GO: char = '⏏';
     pub const STOP: char = '◁';
     pub const LEFT: char = '▣';

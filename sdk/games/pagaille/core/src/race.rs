@@ -535,7 +535,7 @@ impl Racer {
             self.turbo += ((self.air > 6 && !flying) || (r.abs() > q(5.0) && self.on_road)) as i32
                 + (w.road.len() + self.at * 3).is_multiple_of(5) as i32;
         }
-        // steering: a key is all or nothing, the wheel is not
+        // steering: a button is all or nothing, the wheel is not
         let quick = if c.steer.abs() < self.steer.abs() || (c.steer ^ self.steer) < 0 {
             9000
         } else {

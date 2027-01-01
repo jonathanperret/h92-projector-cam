@@ -1,4 +1,4 @@
-//! Rocks is played by a script, two keys at a time, and by random keys.
+//! Rocks is played by a script, two buttons at a time, and by random buttons.
 use games_kit::fixed::Rng;
 use games_kit::{HEIGHT, Held, Pixels, WIDTH};
 use rocks_core::{Cue, Game, Screen, colour};
@@ -16,20 +16,20 @@ fn shot(g: &Game, name: &str) {
         std::fs::write(format!("{folder}/rocks-{name}.ppm"), file).unwrap();
     }
 }
-/// A game that has begun, no key held.
+/// A game that has begun, no button held.
 fn begun(seed: u32) -> Game {
     let mut g = Game::new(seed);
-    for key in [0, Held::OK, 0] {
-        g.step(Held(key));
+    for button in [0, Held::OK, 0] {
+        g.step(Held(button));
     }
     assert_eq!(g.screen, Screen::Play);
     g
 }
-/// Steps until the end, with the keys that `key` presses.
-fn play(g: &mut Game, mut key: impl FnMut(&Game) -> u8) -> u32 {
+/// Steps until the end, with the buttons that `button` presses.
+fn play(g: &mut Game, mut button: impl FnMut(&Game) -> u8) -> u32 {
     let mut time = 0;
     while g.screen == Screen::Play {
-        g.step(Held(key(g)));
+        g.step(Held(button(g)));
         time += 1;
         assert!(time < 64 * 1800, "never ends");
     }
@@ -44,13 +44,13 @@ fn a_player_does_better_than_nobody() {
         play(&mut g, |_| 0);
         idle += g.score;
         let mut g = begun(seed);
-        let (mut t, mut key) = (0, 0);
+        let (mut t, mut button) = (0, 0);
         let time = play(&mut g, |g| {
             t += 1;
             if t % 8 == 0 {
                 // In line with the nearest rock, to shoot it; away from one that is close
                 let first = g.rocks.iter().filter(|r| r.x > 40 * 32).min_by_key(|r| r.x);
-                key = first.map_or(0, |r| {
+                button = first.map_or(0, |r| {
                     let (off, close) = ((r.y - g.y) / 32, r.x < 90 * 32);
                     match off {
                         ..-4 => Held::OK | [Held::UP, Held::DOWN][close as usize],
@@ -59,7 +59,7 @@ fn a_player_does_better_than_nobody() {
                     }
                 });
             }
-            key
+            button
         });
         played += g.score;
         if seed == 1 {
@@ -85,19 +85,19 @@ fn pause_and_leave() {
     g.step(Held(0));
     g.step(Held(Held::OK));
     assert_eq!(g.screen, Screen::Play);
-    for key in [0, Held::POWER, 0, Held::POWER] {
-        g.step(Held(key));
+    for button in [0, Held::POWER, 0, Held::POWER] {
+        g.step(Held(button));
     }
     assert!(g.quit);
 }
 
 #[test]
 fn fires_while_it_flies() {
-    let play = |key| {
+    let play = |button| {
         let mut g = begun(5);
         let (y, mut shots) = (g.y, 0);
         for _ in 0..64 {
-            g.step(Held(key));
+            g.step(Held(button));
             shots += g.cues.contains(&Some(Cue::Shot)) as u32;
         }
         (shots, (g.y - y).signum())
@@ -109,15 +109,15 @@ fn fires_while_it_flies() {
 }
 
 #[test]
-fn random_keys() {
+fn random_buttons() {
     let mut b = picture();
     for seed in 1..8 {
-        let (mut g, mut rng, mut key) = (Game::new(seed), Rng(seed * 99 + 1), 0);
+        let (mut g, mut rng, mut button) = (Game::new(seed), Rng(seed * 99 + 1), 0);
         for t in 0..64 * 600 {
             if rng.below(12) == 0 {
-                key = [0, 1, 2, 4, 17, 20, 16, 32][rng.below(8) as usize];
+                button = [0, 1, 2, 4, 17, 20, 16, 32][rng.below(8) as usize];
             }
-            g.step(Held(key));
+            g.step(Held(button));
             if t % 16 == 0 {
                 g.draw(&mut b);
             }

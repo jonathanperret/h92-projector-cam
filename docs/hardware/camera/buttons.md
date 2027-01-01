@@ -24,7 +24,7 @@ The value is the median of the press. The input rises to it over some millisecon
 values of other buttons (*seen*, [settling time](#settling-time)).
 
 The stock firmware's thresholds, long presses and repeats are in the
-[notes](../../notes/firmware.md#the-keys).
+[notes](../../notes/firmware.md#the-buttons).
 
 ## Two buttons at once
 

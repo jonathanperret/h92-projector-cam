@@ -6,12 +6,12 @@ use crate::settings::Item;
 use crate::update;
 use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
+use h92::buttons::Event;
 use h92::clock::DateTime;
-use h92::keys::Event;
 use h92::screen::{Frame, HEIGHT, WIDTH};
 use versions::chip::{file, seal, some, Chip};
 use versions::{Broken, Flash, Part};
-use Key::{Left, Power, Projector, Right};
+use Button::{Left, Power, Projector, Right};
 
 struct Memory {
     files: BTreeMap<String, Vec<u8>>,
@@ -194,7 +194,7 @@ impl Board for Fake {
     fn now(&self) -> Micros {
         self.now
     }
-    fn key(&mut self) -> Option<Event> {
+    fn button(&mut self) -> Option<Event> {
         self.event.take()
     }
     fn battery(&self) -> u16 {
@@ -347,17 +347,17 @@ impl Test {
         }
         State::Running
     }
-    fn hold(&mut self, key: Key, ms: u64) -> State {
-        self.b.event = Some(Event::Pressed(key));
+    fn hold(&mut self, button: Button, ms: u64) -> State {
+        self.b.event = Some(Event::Pressed(button));
         if self.run(ms) == State::Off {
             return State::Off;
         }
-        self.b.event = Some(Event::Released(key, Micros::from_millis(ms)));
+        self.b.event = Some(Event::Released(button, Micros::from_millis(ms)));
         self.run(50)
     }
-    fn press(&mut self, keys: &[Key]) {
-        for key in keys {
-            assert_eq!(self.hold(*key, 100), State::Running);
+    fn press(&mut self, buttons: &[Button]) {
+        for button in buttons {
+            assert_eq!(self.hold(*button, 100), State::Running);
         }
     }
     fn depth(&self) -> usize {
@@ -367,7 +367,7 @@ impl Test {
         self.app.settings.get(item)
     }
 }
-const TO_SETTINGS: [Key; 3] = [Left, Left, Key::Ok];
+const TO_SETTINGS: [Button; 3] = [Left, Left, Button::Ok];
 
 #[test]
 fn starts_in_the_home_menu_with_the_projector_off() {
@@ -382,14 +382,14 @@ fn starts_in_the_home_menu_with_the_projector_off() {
 fn settings_are_kept_in_the_flash() {
     let mut t = Test::ours(BTreeMap::new());
     t.press(&TO_SETTINGS);
-    t.press(&[Right, Key::Ok, Right, Key::Ok]);
-    t.press(&[Left, Key::Ok, Right, Right, Power]);
+    t.press(&[Right, Button::Ok, Right, Button::Ok]);
+    t.press(&[Left, Button::Ok, Right, Right, Power]);
     // Written once, when the user leaves the settings
     assert_eq!((t.depth(), t.b.chip.operations), (2, 0));
     t.press(&[Power]);
     assert_eq!((t.depth(), t.b.chip.operations, says(&t)), (1, 2, None));
     t.press(&TO_SETTINGS);
-    t.press(&[Key::Ok, Right, Left, Key::Ok, Power]);
+    t.press(&[Button::Ok, Right, Left, Button::Ok, Power]);
     assert_eq!(t.b.chip.operations, 2, "nothing has changed");
     let again = |b: Fake| Test {
         app: App::new(&mut { b }),
@@ -402,7 +402,7 @@ fn settings_are_kept_in_the_flash() {
 fn settings_are_kept_when_the_camera_goes_off() {
     let mut t = Test::ours(BTreeMap::new());
     t.press(&TO_SETTINGS);
-    t.press(&[Key::Ok, Right]);
+    t.press(&[Button::Ok, Right]);
     assert_eq!(t.hold(Power, 1500), State::Off);
     assert_eq!(store::load(&t.b.chip).get(Item::Volume), 6);
 }
@@ -412,15 +412,15 @@ fn a_flash_that_is_not_ours_is_never_written() {
     let mut t = Test::new();
     let before = t.b.chip.data.clone();
     t.press(&TO_SETTINGS);
-    t.press(&[Key::Ok, Right, Power, Power]);
+    t.press(&[Button::Ok, Right, Power, Power]);
     assert_eq!(says(&t), Some(t.app.settings.texts().not_saved));
     assert_eq!(t.get(Item::Volume), 6);
     t.run(2500);
     // It says so once
-    t.press(&[Key::Ok, Power]);
+    t.press(&[Button::Ok, Power]);
     assert_eq!((says(&t), t.get(Item::Volume)), (None, 6));
     t.press(&TO_SETTINGS);
-    t.press(&[Key::Ok, Right]);
+    t.press(&[Button::Ok, Right]);
     assert_eq!(t.hold(Power, 1500), State::Off);
     assert!(t.b.chip.operations == 0 && t.b.chip.data == before);
 }
@@ -430,13 +430,13 @@ fn defaults_ask_first() {
     t.app.settings.set(Item::PhotoSize, 1);
     t.app.settings.set(Item::Language, 1);
     t.press(&TO_SETTINGS);
-    t.press(&[Left, Left, Key::Ok, Key::Ok]);
+    t.press(&[Left, Left, Button::Ok, Button::Ok]);
     assert_eq!(t.get(Item::PhotoSize), 1);
-    t.press(&[Key::Ok, Left, Key::Ok]);
+    t.press(&[Button::Ok, Left, Button::Ok]);
     assert_eq!((t.get(Item::PhotoSize), t.get(Item::Language)), (0, 1));
 }
 /// Settings, then to the question
-const TO_FORMAT: [Key; 7] = [Left, Left, Key::Ok, Left, Left, Left, Key::Ok];
+const TO_FORMAT: [Button; 7] = [Left, Left, Button::Ok, Left, Left, Left, Button::Ok];
 fn with_a_photo() -> Test {
     let mut t = Test::with(Cable::None, true, [("PHOTO/PHO00000.JPG".to_string(), vec![1])].into());
     t.app.settings.set(Item::Volume, 3);
@@ -448,15 +448,15 @@ fn with_a_photo() -> Test {
 fn formatting_asks_and_begins_on_no() {
     let photo = |t: &Test| t.b.files.files.contains_key("PHOTO/PHO00000.JPG");
     let mut t = with_a_photo();
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     assert_eq!((t.depth(), photo(&t)), (2, true));
-    // Not by the keys beside, nor by going back
-    t.press(&[Key::Ok, Left, Key::Shutter, Projector, Power]);
+    // Not by the buttons beside, nor by going back
+    t.press(&[Button::Ok, Left, Button::Shutter, Projector, Power]);
     assert_eq!((t.depth(), photo(&t)), (2, true));
-    t.press(&[Key::Ok, Left, Right, Key::Ok]);
+    t.press(&[Button::Ok, Left, Right, Button::Ok]);
     assert_eq!((t.depth(), photo(&t)), (2, true));
     // Another card: the answer was not for it
-    t.press(&[Key::Ok, Left]);
+    t.press(&[Button::Ok, Left]);
     t.b.files.card = false;
     t.run(1500);
     assert_eq!(t.depth(), 2);
@@ -464,7 +464,7 @@ fn formatting_asks_and_begins_on_no() {
     t.run(1500);
     assert!(photo(&t));
     // Yes: nothing is on it then
-    t.press(&[Key::Ok, Left, Key::Ok]);
+    t.press(&[Button::Ok, Left, Button::Ok]);
     t.run(100);
     let words = t.app.words.map(|w| w.0);
     assert_eq!((t.depth(), words), (2, Some(Settings::default().texts().done)));
@@ -474,17 +474,17 @@ fn formatting_asks_and_begins_on_no() {
 fn formatting_that_fails() {
     let mut t = with_a_photo();
     t.b.files.full = true;
-    t.press(&[Left, Key::Ok]);
+    t.press(&[Left, Button::Ok]);
     t.run(100);
     let texts = Settings::default().texts();
     assert_eq!((t.depth(), t.app.words.map(|w| w.0)), (2, Some(texts.format_fails)));
     t.b.files.card = false;
-    t.press(&[Key::Ok, Left, Key::Ok]);
+    t.press(&[Button::Ok, Left, Button::Ok]);
     t.run(100);
     assert_eq!((t.depth(), t.app.words.map(|w| w.0)), (2, Some(texts.no_card)));
 }
 #[test]
-fn the_projector_key() {
+fn the_projector_button() {
     let mut t = Test::new();
     t.hold(Projector, 300);
     assert!(!t.b.projector);
@@ -503,7 +503,7 @@ fn the_projector_key() {
 }
 #[test]
 fn the_projector_in_camera_and_video() {
-    for way in [&[Key::Ok][..], &[Right, Key::Ok]] {
+    for way in [&[Button::Ok][..], &[Right, Button::Ok]] {
         let mut t = Test::new();
         t.hold(Projector, 1000);
         t.press(way);
@@ -531,10 +531,10 @@ fn time_outs() {
     assert!(t.b.light);
     t.run(2000);
     assert!(!t.b.light && t.b.projector);
-    // The first key only lights the screen
-    t.press(&[Key::Ok]);
+    // The first button only lights the screen
+    t.press(&[Button::Ok]);
     assert!(t.b.light && t.depth() == 1);
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     assert_eq!(t.depth(), 2);
     assert_eq!(t.run(310_000), State::Off);
     assert!(!t.b.projector);
@@ -569,27 +569,27 @@ fn a_cable_at_the_start() {
     assert_eq!(t.depth(), 1);
 }
 #[test]
-fn a_key_clicks_at_the_volume_chosen() {
+fn a_button_clicks_at_the_volume_chosen() {
     let mut t = Test::new();
     assert_eq!(t.b.volume, 5);
     t.press(&TO_SETTINGS);
-    t.press(&[Key::Ok, Left, Left]);
+    t.press(&[Button::Ok, Left, Left]);
     assert_eq!((t.b.volume, t.b.tones.len()), (3, 6));
 }
 #[test]
 fn a_count_down_rings_and_keeps_the_camera_on() {
     let mut t = Test::new();
     // Tools, count down, 3 minutes and a half
-    t.press(&[Left, Left, Left, Key::Ok, Right, Right, Key::Ok, Right]);
+    t.press(&[Left, Left, Left, Button::Ok, Right, Right, Button::Ok, Right]);
     t.press(&[Projector; 6]);
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     t.b.tones.clear();
     assert_eq!(t.run(209_000), State::Running);
     assert!(t.b.tones.is_empty() && t.b.light);
     t.run(3000);
     assert!(t.b.tones.len() > 4, "{:?}", t.b.tones);
-    // A key stops it, and nothing else
-    t.press(&[Key::Ok]);
+    // A button stops it, and nothing else
+    t.press(&[Button::Ok]);
     t.b.tones.clear();
     t.run(3000);
     assert!(t.b.tones.is_empty() && t.depth() == 3);
@@ -600,11 +600,11 @@ fn apps() {
     let files = [("APPS/a", 1), ("APPS/b", 0), ("APPS/c", 1)];
     let files = files.map(|(name, size)| (name.to_string(), vec![0; size]));
     let mut t = Test::with(Cable::None, true, files.into());
-    t.press(&[Left, Left, Left, Left, Key::Ok]);
+    t.press(&[Left, Left, Left, Left, Button::Ok]);
     t.run(100);
-    t.press(&[Right, Key::Ok]);
+    t.press(&[Right, Button::Ok]);
     assert!(t.b.started.is_none() && t.app.words.is_some(), "one that cannot start");
-    t.press(&[Right, Key::Ok]);
+    t.press(&[Right, Button::Ok]);
     t.run(100);
     assert_eq!(t.b.started.take(), Some(("APPS/c".to_string(), 2)));
     // When it ends, the list is there again, with that app chosen
@@ -613,13 +613,13 @@ fn apps() {
     t.app = App::new(&mut t.b);
     t.run(100);
     assert_eq!(t.depth(), 2);
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     t.run(100);
     assert_eq!(t.b.started.take(), Some(("APPS/c".to_string(), 2)));
     // The card goes
     t.b.files.card = false;
     t.run(1500);
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     t.run(100);
     assert!(t.b.started.is_none() && t.app.no_card);
 }
@@ -638,23 +638,31 @@ fn the_date() {
     t.b.date = DateTime::new(2028, 2, 1, 9, 5, 0);
     t.press(&TO_SETTINGS);
     // The 31st of February is refused, the 29th is there in 2028
-    t.press(&[Left, Left, Left, Left, Left, Key::Ok, Key::Shutter, Key::Ok]);
+    t.press(&[Left, Left, Left, Left, Left, Button::Ok, Button::Shutter, Button::Ok]);
     assert!(t.depth() == 3 && t.app.words.is_some());
-    t.press(&[Key::Shutter, Key::Shutter, Right, Right, Right, Projector, Key::Ok]);
+    t.press(&[
+        Button::Shutter,
+        Button::Shutter,
+        Right,
+        Right,
+        Right,
+        Projector,
+        Button::Ok,
+    ]);
     assert_eq!((t.depth(), t.b.date), (2, DateTime::new(2028, 2, 29, 10, 5, 0)));
 }
 #[test]
 fn the_card_is_lent_once() {
     let mut t = Test::new();
-    t.press(&[Left, Key::Ok]);
+    t.press(&[Left, Button::Ok]);
     t.run(100);
     assert_eq!((t.b.lent, t.depth()), (1, 1));
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     t.run(1000);
     assert_eq!((t.b.lent, t.depth()), (2, 2));
 }
 
-const PHOTO: [Key; 1] = [Key::Shutter];
+const PHOTO: [Button; 1] = [Button::Shutter];
 fn camera(files: &[&str]) -> Test {
     let files = files.iter().map(|n| (format!("PHOTO/{n}"), vec![99])).collect();
     let mut t = Test::with(Cable::None, true, files);
@@ -689,19 +697,19 @@ fn photos_go_to_the_card_after_the_last() {
 fn the_sizes_chosen_are_used() {
     let mut t = Test::with(Cable::None, true, BTreeMap::new());
     t.app.settings.set(Item::VideoSize, 1);
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     t.run(100);
     assert_eq!((t.b.eye.on, t.b.eye.size), (true, Size::Middle));
-    t.press(&[Power, Right, Key::Ok]);
+    t.press(&[Power, Right, Button::Ok]);
     t.run(100);
     assert_eq!((t.b.eye.on, t.b.eye.size), (true, Size::Whole));
 }
 #[test]
 fn bursts_and_the_timer() {
     let mut t = camera(&[]);
-    t.press(&[Key::Ok, Key::Shutter]);
+    t.press(&[Button::Ok, Button::Shutter]);
     t.run(2000);
-    // Another key stops it
+    // Another button stops it
     t.press(&[Left]);
     t.run(5000);
     assert_eq!((photos(&t).len(), t.b.eye.last), (0, Some((0, Effect::None))));
@@ -710,7 +718,7 @@ fn bursts_and_the_timer() {
     assert_eq!(photos(&t).len(), 0);
     t.run(700);
     assert_eq!(photos(&t).len(), 1);
-    t.press(&[Key::Ok, Key::Ok, Key::Ok, Key::Ok, Key::Shutter]);
+    t.press(&[Button::Ok, Button::Ok, Button::Ok, Button::Ok, Button::Shutter]);
     t.run(200);
     assert_eq!(photos(&t).len(), 6);
 }
@@ -755,7 +763,7 @@ fn video(loops: u8) -> Test {
     let mut t = Test::new();
     t.app.settings.set(Item::Loop, loops);
     t.app.saved = t.app.settings;
-    t.press(&[Right, Key::Ok]);
+    t.press(&[Right, Button::Ok]);
     t.run(100);
     assert!(t.b.eye.on && t.depth() == 2);
     t
@@ -769,13 +777,13 @@ fn videos(t: &Test) -> Vec<(&str, u32)> {
     all.map(|(n, d)| (n.as_str(), ms(d))).collect()
 }
 #[test]
-fn a_video_starts_and_stops_with_the_same_key() {
+fn a_video_starts_and_stops_with_the_same_button() {
     let mut t = video(0);
     t.press(&PHOTO);
     // Longer than the time-outs
     t.run(6 * 60_000);
     assert!(t.b.light && t.b.film.is_some());
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     let all = videos(&t);
     assert!(all.len() == 1 && all[0].0 == "VIDEO/MOV00000.AVI" && all[0].1.abs_diff(360_100) < 200);
     t.press(&PHOTO);
@@ -783,7 +791,7 @@ fn a_video_starts_and_stops_with_the_same_key() {
     // Going back ends it too, and so does switching off
     t.press(&[Power]);
     assert!(t.b.film.is_none() && !t.b.eye.on && videos(&t)[1].1 > 900);
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     t.run(100);
     t.press(&PHOTO);
     assert_eq!(t.hold(Power, 1100), State::Off);
@@ -846,7 +854,7 @@ fn a_loop_replaces_its_oldest_pieces() {
     assert_eq!(videos(&t)[0], ("VIDEO/MOV00004.AVI", 7));
 }
 
-const TO_ALBUM: [Key; 3] = [Right, Right, Key::Ok];
+const TO_ALBUM: [Button; 3] = [Right, Right, Button::Ok];
 /// Photos 0 to `n` - 1, whose content is their number and one
 fn album(n: u8, more: &[(&str, &[u8])]) -> Test {
     let photo = |i: u8| (format!("PHOTO/PHO{i:05}.JPG"), vec![i + 1]);
@@ -870,7 +878,7 @@ fn photos_one_after_the_other_from_the_newest() {
             ("PHOTO/at sea.jpeg", b"z"),
         ],
     );
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     assert_eq!((seen(&mut t), t.depth()), (vec![b'z'], 3));
     t.press(&[Left, Left, Left, Left, Right]);
     assert_eq!(seen(&mut t), [3, 2, 1, b'z', 1]);
@@ -885,18 +893,18 @@ fn photos_one_after_the_other_from_the_newest() {
 fn nothing_to_show() {
     let mut t = album(0, &[]);
     for _ in 0..3 {
-        t.press(&[Key::Ok, Key::Ok, Left, Key::Shutter]);
-        t.hold(Key::Ok, 1200);
+        t.press(&[Button::Ok, Button::Ok, Left, Button::Shutter]);
+        t.hold(Button::Ok, 1200);
         t.run(30_000);
         assert_eq!((t.depth(), t.app.screens[2].hides_bar()), (3, false));
         t.press(&[Power, Right]);
     }
     let mut t = album(2, &[]);
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     // Without its card, and with it again
     t.b.files.card = false;
     t.run(1500);
-    t.press(&[Left, Key::Ok]);
+    t.press(&[Left, Button::Ok]);
     t.b.files.card = true;
     seen(&mut t);
     t.run(1500);
@@ -911,17 +919,17 @@ fn a_star_is_kept_in_the_stock_firmwares_file() {
             (FAVOURITES, b"S0000001.JPG\0\x80\0\0PHO00077.JPG\0\x80\0\0"),
         ],
     );
-    // Not by the key that opens the photos; and not for a name that the stock firmware does not know
-    t.press(&[Key::Ok]);
-    t.press(&[Key::Ok]);
+    // Not by the button that opens the photos; and not for a name that the stock firmware does not know
+    t.press(&[Button::Ok]);
+    t.press(&[Button::Ok]);
     assert_eq!(t.b.files.files[FAVOURITES].len(), 32);
-    t.press(&[Left, Key::Ok, Left, Left, Key::Ok]);
+    t.press(&[Left, Button::Ok, Left, Left, Button::Ok]);
     let list = t.b.files.files[FAVOURITES].clone();
     assert_eq!((list.len(), &list[32..48]), (64, &b"PHO00002.JPG\0\x80\0\0"[..]));
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     assert_eq!(t.b.files.files[FAVOURITES].len(), 48);
     // The one that is there and has a star
-    t.press(&[Power, Left, Key::Ok]);
+    t.press(&[Power, Left, Button::Ok]);
     seen(&mut t);
     t.press(&[Right]);
     assert_eq!(seen(&mut t), [3]);
@@ -929,44 +937,44 @@ fn a_star_is_kept_in_the_stock_firmwares_file() {
 #[test]
 fn deletion_asks_first() {
     let mut t = album(3, &[(FAVOURITES, b"PHO00002.JPG\0\x80\0\0PHO00001.JPG\0\x80\0\0")]);
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     // No is chosen at first
-    t.hold(Key::Ok, 1200);
-    t.press(&[Key::Ok]);
+    t.hold(Button::Ok, 1200);
+    t.press(&[Button::Ok]);
     assert!(t.b.files.deleted.is_empty());
-    // The power key and a card taken out are no answer
-    t.hold(Key::Ok, 1200);
-    t.press(&[Left, Power, Key::Ok]);
+    // The power button and a card taken out are no answer
+    t.hold(Button::Ok, 1200);
+    t.press(&[Left, Power, Button::Ok]);
     assert!(t.b.files.deleted.is_empty());
-    t.hold(Key::Ok, 1200);
-    t.press(&[Left, Key::Ok]);
+    t.hold(Button::Ok, 1200);
+    t.press(&[Left, Button::Ok]);
     assert_eq!(t.b.files.deleted, ["PHOTO/PHO00002.JPG"]);
-    // From the favourites too, and the next photo gets no star by the same key
+    // From the favourites too, and the next photo gets no star by the same button
     assert_eq!(t.b.files.files[FAVOURITES], b"PHO00001.JPG\0\x80\0\0");
     assert_eq!(seen(&mut t).last(), Some(&2));
     for _ in 0..2 {
-        t.hold(Key::Ok, 1200);
-        t.press(&[Right, Key::Ok]);
+        t.hold(Button::Ok, 1200);
+        t.press(&[Right, Button::Ok]);
     }
     assert!(!t.b.files.files.keys().any(|f| f.starts_with("PHOTO/")) && t.b.files.files[FAVOURITES].is_empty());
-    t.press(&[Key::Ok, Left]);
+    t.press(&[Button::Ok, Left]);
 }
 #[test]
 fn the_slide_show() {
     let mut t = album(3, &[]);
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     t.run(19_000);
     assert_eq!(seen(&mut t), [3]);
     t.run(12_000);
     assert_eq!(seen(&mut t), [1, 2, 3]);
-    // A key ends it, and does nothing else
-    t.press(&[Key::Ok]);
+    // A button ends it, and does nothing else
+    t.press(&[Button::Ok]);
     assert!(seen(&mut t).is_empty() && !t.b.files.files.contains_key(FAVOURITES));
-    // The camera goes off as ever, unless a key has started the show
+    // The camera goes off as ever, unless a button has started the show
     assert_eq!(t.run(5 * 60_000), State::Off);
     let mut t = album(3, &[]);
-    t.press(&[Key::Ok]);
-    t.press(&[Key::Shutter]);
+    t.press(&[Button::Ok]);
+    t.press(&[Button::Shutter]);
     assert_eq!(t.run(10 * 60_000), State::Running);
     assert!(t.b.light && seen(&mut t).len() > 100);
 }
@@ -976,9 +984,9 @@ fn player(film: Vec<u8>) -> Test {
         1,
         &[("VIDEO/MOV00000.AVI", &film), ("Myvideo/MOV00000.AVI", b"no video")],
     );
-    t.press(&[Right, Key::Ok, Left]);
+    t.press(&[Right, Button::Ok, Left]);
     assert_eq!((seen(&mut t), t.depth()), (vec![0], 3));
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     assert_eq!(t.depth(), 4);
     t
 }
@@ -992,18 +1000,18 @@ fn a_video_plays_with_its_sound() {
     assert!((48..=54).contains(&count), "{count}");
     assert_eq!(first, (0..count).collect::<Vec<_>>());
     // Pause: silence, and the same picture
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     seen(&mut t);
     t.run(20_000);
     assert!(seen(&mut t).iter().all(|p| p.abs_diff(count) < 4) && t.b.loud.rate == 0);
-    // The volume, on the camera's two upper keys
+    // The volume, on the camera's two upper buttons
     let volume = t.get(Item::Volume);
     t.press(&[Projector]);
     assert_eq!(t.b.volume, volume + 1);
-    t.press(&[Key::Shutter, Key::Shutter]);
+    t.press(&[Button::Shutter, Button::Shutter]);
     assert_eq!(t.b.volume, volume - 1);
     seen(&mut t);
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     t.run(2000);
     // To the end, then back to the album
     assert_eq!((t.depth(), t.b.loud.rate), (3, 0));
@@ -1035,7 +1043,7 @@ fn jumps_in_a_video() {
 #[test]
 fn a_file_that_is_no_video() {
     let mut t = player(crate::film::tests::a_film(1));
-    t.press(&[Power, Right, Key::Ok]);
+    t.press(&[Power, Right, Button::Ok]);
     assert_eq!(
         (t.depth(), t.app.words.map(|w| w.0)),
         (3, Some(Settings::default().texts().not_played))
@@ -1055,7 +1063,7 @@ fn music() -> Test {
     ];
     let files = files.map(|(n, d)| (n.to_string(), d.to_vec()));
     let mut t = Test::with(Cable::None, true, files.into());
-    t.press(&[Right, Right, Right, Key::Ok]);
+    t.press(&[Right, Right, Right, Button::Ok]);
     t.run(100);
     assert_eq!((t.depth(), t.b.loud.opened), (2, 0));
     t
@@ -1064,14 +1072,14 @@ const TWELVE: usize = 20 * 44_100 * 6 / 10;
 #[test]
 fn a_song_is_heard_whole_across_pauses() {
     let mut t = music();
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     for pause in [700, 1230, 4000] {
         t.run(pause);
-        t.press(&[Key::Ok]);
+        t.press(&[Button::Ok]);
         let heard = t.b.loud.heard.len();
         t.run(2000);
         assert_eq!((t.b.loud.rate, t.b.loud.heard.len()), (0, heard));
-        t.press(&[Key::Ok]);
+        t.press(&[Button::Ok]);
     }
     let mut whole = crate::song::tests::all(&crate::song::tests::a_song(20));
     assert!(whole.len() >= TWELVE);
@@ -1087,7 +1095,7 @@ fn a_song_is_heard_whole_across_pauses() {
 #[test]
 fn from_song_to_song() {
     let mut t = music();
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     t.run(500);
     let opened = t.b.loud.opened;
     // Past the one that is none, to the story, which is the last
@@ -1102,7 +1110,7 @@ fn from_song_to_song() {
     t.run(TWELVE as u64 / 44 + 1000);
     assert_eq!((t.depth(), t.b.loud.rate), (2, 0));
     // The list is at the last one played. Left: to the start of a song, or to the one before
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     t.run(4000);
     t.press(&[Left]);
     t.run(300);
@@ -1116,9 +1124,9 @@ fn from_song_to_song() {
 #[test]
 fn moves_in_a_song() {
     let mut t = music();
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     let heard = |t: &Test| t.b.loud.heard.len();
-    // One jump, and the key let go: the same song, 5 s further on
+    // One jump, and the button let go: the same song, 5 s further on
     t.hold(Right, 560);
     let before = heard(&t);
     t.run(TWELVE as u64 / 44 - 5700);
@@ -1126,7 +1134,7 @@ fn moves_in_a_song() {
     assert_eq!(t.depth(), 3);
     // Held for long: to the end and no further, then back to the start
     let mut t = music();
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     t.hold(Right, 2000);
     t.hold(Left, 2000);
     let before = heard(&t);
@@ -1134,7 +1142,7 @@ fn moves_in_a_song() {
     assert!(heard(&t) - before > 11 * 44_100);
     // The volume
     let volume = t.get(Item::Volume);
-    t.press(&[Projector, Projector, Key::Shutter]);
+    t.press(&[Projector, Projector, Button::Shutter]);
     assert_eq!(t.b.volume, volume + 1);
 }
 #[test]
@@ -1142,30 +1150,30 @@ fn music_in_the_dark() {
     let mut t = music();
     let long: Vec<u8> = crate::song::tests::a_song(700);
     t.b.files.files.insert("MP3/A.MP3".into(), long);
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     assert_eq!(t.run(390_000), State::Running);
     assert!(!t.b.light && t.b.loud.rate > 0);
-    // The key only lights the screen; a pause lets the camera go off
-    t.press(&[Key::Ok]);
+    // The button only lights the screen; a pause lets the camera go off
+    t.press(&[Button::Ok]);
     assert!(t.b.light && t.b.loud.rate > 0);
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     assert_eq!(t.run(301_000), State::Off);
     assert_eq!(t.b.loud.rate, 0);
 }
 #[test]
 fn music_without_a_card() {
     let mut t = music();
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     t.run(500);
     t.b.files.card = false;
     t.run(1500);
     assert_eq!((t.depth(), t.b.loud.rate), (2, 0));
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     assert_eq!(t.depth(), 2);
     t.b.files.card = true;
     t.b.files.files.clear();
     t.run(1500);
-    t.press(&[Key::Ok, Right]);
+    t.press(&[Button::Ok, Right]);
     assert_eq!(t.depth(), 2);
 }
 
@@ -1173,7 +1181,7 @@ fn music_without_a_card() {
 fn with_an_update(file: Option<Vec<u8>>) -> Test {
     let files = file.map(|f| (update::FILE.to_string(), f));
     let mut t = Test::ours(files.into_iter().collect());
-    t.press(&[Left, Left, Key::Ok, Left, Left, Left, Left]);
+    t.press(&[Left, Left, Button::Ok, Left, Left, Left, Left]);
     assert_eq!(t.depth(), 2);
     t
 }
@@ -1186,25 +1194,25 @@ fn an_update() {
     let mut t = with_an_update(Some(file(&some(2))));
     let before = t.b.chip.data[Part::First.range()].to_vec();
     // It begins on No
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     t.run(100);
     assert_eq!(t.depth(), 3);
-    t.press(&[Key::Ok]);
-    t.press(&[Key::Ok, Left, Projector, Power]);
+    t.press(&[Button::Ok]);
+    t.press(&[Button::Ok, Left, Projector, Power]);
     assert_eq!((t.depth(), t.b.chip.operations, says(&t)), (2, 0, None));
     // The battery is too low, unless there is a cable
     t.b.raw = 460;
     t.run(4000);
-    t.press(&[Key::Ok, Left, Key::Ok]);
+    t.press(&[Button::Ok, Left, Button::Ok]);
     assert_eq!(
         (t.depth(), t.b.chip.operations, says(&t)),
         (2, 0, Some(texts.too_empty))
     );
     t.b.cable = Cable::In;
-    t.press(&[Key::Ok, Left, Key::Ok]);
+    t.press(&[Button::Ok, Left, Button::Ok]);
     t.run(100);
     assert_eq!(t.depth(), 3);
-    t.press(&[Key::Ok]);
+    t.press(&[Button::Ok]);
     assert_eq!(t.depth(), 2);
     assert_eq!(t.b.chip.starts(), Some(&some(2)[..]));
     assert!(
@@ -1212,7 +1220,7 @@ fn an_update() {
         "the one that runs stays"
     );
     // Once more: over the same slot, which does not run yet
-    t.press(&[Key::Ok, Left, Key::Ok]);
+    t.press(&[Button::Ok, Left, Button::Ok]);
     t.run(100);
     assert!(t.b.chip.data[Part::First.range()] == before[..]);
     assert_eq!(t.b.chip.starts(), Some(&some(2)[..]));
@@ -1223,9 +1231,9 @@ fn an_update_that_is_interrupted() {
     for cut in 0.. {
         let mut t = with_an_update(Some(file(&some(2))));
         t.b.chip.cut = Some(cut);
-        t.press(&[Key::Ok]);
+        t.press(&[Button::Ok]);
         t.run(100);
-        t.press(&[Left, Key::Ok]);
+        t.press(&[Left, Button::Ok]);
         t.run(100);
         if t.b.chip.operations <= cut {
             operations = cut;
@@ -1235,9 +1243,9 @@ fn an_update_that_is_interrupted() {
         assert_eq!(t.b.chip.starts(), Some(&some(1)[..]), "cut at {cut}");
         // The next attempt works
         t.b.chip.cut = None;
-        t.press(&[Key::Ok]);
+        t.press(&[Button::Ok]);
         t.run(100);
-        t.press(&[Left, Key::Ok]);
+        t.press(&[Left, Button::Ok]);
         t.run(100);
         assert_eq!(t.b.chip.starts(), Some(&some(2)[..]), "after a cut at {cut}");
     }
@@ -1267,7 +1275,7 @@ fn updates_that_are_refused() {
         (Some(foreign), t.update_foreign),
     ] {
         let mut t = with_an_update(file);
-        t.press(&[Key::Ok]);
+        t.press(&[Button::Ok]);
         t.run(200);
         assert_eq!((t.depth(), says(&t), t.b.chip.operations), (2, Some(words), 0));
     }
@@ -1275,18 +1283,18 @@ fn updates_that_are_refused() {
     let mut wrong = changed(36);
     seal(&mut wrong);
     let mut test = with_an_update(Some(wrong));
-    test.press(&[Key::Ok]);
+    test.press(&[Button::Ok]);
     test.run(200);
     assert_eq!((says(&test), test.b.chip.operations), (Some(t.update_damaged), 0));
     // A program from a computer: the flash is not ours
     let mut test = with_an_update(Some(good.clone()));
     test.b.chip.running = None;
-    test.press(&[Key::Ok]);
+    test.press(&[Button::Ok]);
     test.run(200);
     assert_eq!((says(&test), test.b.chip.operations), (Some(t.not_here), 0));
     // Another card: the question was not about it
     let mut test = with_an_update(Some(good));
-    test.press(&[Key::Ok]);
+    test.press(&[Button::Ok]);
     test.run(200);
     test.b.files.card = false;
     test.run(1500);
@@ -1306,21 +1314,21 @@ fn a_file_that_changes_under_way() {
 
 #[test]
 fn a_cable_with_the_check_mark_held() {
-    for (key, cable, expected) in [(Key::Ok, Cable::In, 1), (Left, Cable::In, 0)] {
+    for (button, cable, expected) in [(Button::Ok, Cable::In, 1), (Left, Cable::In, 0)] {
         let mut t = Test::new();
-        // The key opens Settings: the camera does not come back from the USB mode, this one does
+        // The button opens Settings: the camera does not come back from the USB mode, this one does
         t.press(&[Left, Left]);
         t.b.projector = true;
-        t.b.event = Some(Event::Pressed(key));
+        t.b.event = Some(Event::Pressed(button));
         t.run(300);
         assert_eq!(t.b.repaired, 0);
         t.b.cable = cable;
         t.run(10);
         assert_eq!((t.b.repaired, t.b.projector), (expected, expected == 0));
     }
-    // The cable first, then the key: nothing. Nor when the cable goes
+    // The cable first, then the button: nothing. Nor when the cable goes
     let mut t = Test::with(Cable::In, true, BTreeMap::new());
-    t.b.event = Some(Event::Pressed(Key::Ok));
+    t.b.event = Some(Event::Pressed(Button::Ok));
     t.run(300);
     t.b.cable = Cable::None;
     t.run(300);

@@ -31,5 +31,5 @@ fn main(mut h: H92) {
         processor.0, converter.0
     );
     h.screen.show_rows(&rows).unwrap();
-    while h.keys.wait() != Key::Power {}
+    while h.buttons.wait() != Button::Power {}
 }

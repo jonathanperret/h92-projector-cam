@@ -184,7 +184,7 @@ impl Game {
         self.go(Screen::Play);
     }
 
-    /// 1/64 s with these keys down.
+    /// 1/64 s with these buttons down.
     pub fn step(&mut self, held: Held) {
         self.cues = [None; 4];
         let new = Held(held.0 & !self.before.0);

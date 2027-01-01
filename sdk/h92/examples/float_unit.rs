@@ -71,7 +71,7 @@ fn main(mut h: H92) {
             Text::new(&lines, Point::new(20, 40), white).draw(&mut h.screen).ok();
             h.screen.show().unwrap();
         }
-        if let Some(Event::Released(Key::Power, _)) = h.keys.poll() {
+        if let Some(Event::Released(Button::Power, _)) = h.buttons.poll() {
             return;
         }
     }

@@ -74,6 +74,6 @@ fn main(mut h: H92) {
     println!("other card: {:?}", fs.read_to_string("OTHER.TXT"));
     println!("end");
     loop {
-        h.keys.poll();
+        h.buttons.poll();
     }
 }

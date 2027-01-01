@@ -671,7 +671,7 @@ impl Game {
         // nothing moves by itself: only while UP or DOWN is held
         self.go = held.has(Held::UP) && !held.has(Held::DOWN);
         let steer = held.has(Held::RIGHT) as i32 - held.has(Held::LEFT) as i32;
-        // one key for the door, or else the marble or the horn
+        // one button for the door, or else the marble or the horn
         let door = pressed.has(Held::OK) && self.door();
         if let Some(i) = self.riding {
             let v = self.cars[i].speed();

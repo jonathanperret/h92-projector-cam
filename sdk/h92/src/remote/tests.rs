@@ -1,5 +1,5 @@
 use super::*;
-use crate::keys::Key;
+use crate::buttons::Button;
 use alloc::vec;
 
 /// The critical sections of the tests, each of which runs in a thread of its own
@@ -62,8 +62,8 @@ fn refused_orders() {
     let mut order = |o, v, d: &[u8]| s.take(o, v, d, at(0));
     assert!(!order(0, 0, b"") && !order(STATUS, 0, b"") && !order(0xFF, 0, b"1234"));
     assert!(!order(LAMP, 2, b"") && !order(LAMP, 1, b"x") && !order(TAKE, 2, b"") && !order(SHOW, 2, b""));
-    assert!(!order(KEYS, 0, &[1, 0, 0x11, 0x27]) && order(KEYS, 0, &[1, 0, 0x10, 0x27]));
-    assert!(!order(KEYS, 0, &[1, 1, 1, 0]) && !order(KEYS, 0, &[1, 0, 1]));
+    assert!(!order(BUTTONS, 0, &[1, 0, 0x11, 0x27]) && order(BUTTONS, 0, &[1, 0, 0x10, 0x27]));
+    assert!(!order(BUTTONS, 0, &[1, 1, 1, 0]) && !order(BUTTONS, 0, &[1, 0, 1]));
     assert!(!order(SET_TIME, 0, &[0; 7]) && !order(SET_TIME, 0, &[0xFF; 8]));
     // One job at a time
     assert!(order(SET_TIME, 0, &[0; 8]) && !order(SET_TIME, 0, &[0; 8]) && !order(ASK_TIME, 0, b""));
@@ -72,7 +72,7 @@ fn refused_orders() {
 #[test]
 fn answers() {
     let mut s = State::new();
-    assert_eq!(ask(&mut s, KEYS, 0, 64), None);
+    assert_eq!(ask(&mut s, BUTTONS, 0, 64), None);
     assert_eq!(ask(&mut s, PICTURE, 0, 64), None);
     let mut picture = Pixels::new(PIXELS).unwrap();
     picture.as_mut_slice()[PIXELS - 2..].copy_from_slice(&[1, 2]);
@@ -93,7 +93,7 @@ fn answers() {
 fn status() {
     let mut s = State::new();
     (s.pictures, s.changes, s.changed, s.battery, s.events) = (3, 2, Micros::from_millis(4000), 512, 7);
-    s.take(KEYS, 0, &[1 << Key::Ok as u8, 0, 80, 0], at(4990));
+    s.take(BUTTONS, 0, &[1 << Button::Ok as u8, 0, 80, 0], at(4990));
     s.trouble = Trouble::NoYear;
     let d = ask(&mut s, STATUS, 0, 4096).unwrap();
     let numbers = [
@@ -113,7 +113,7 @@ fn status() {
 fn nothing_is_left_when_the_computer_goes() {
     let mut s = State::new();
     s.asked = Some(at(0));
-    s.take(KEYS, 0, &[1, 0, 80, 0], at(4990));
+    s.take(BUTTONS, 0, &[1, 0, 80, 0], at(4990));
     s.take(FILE, 0, &6u32.to_le_bytes(), at(0));
     s.take(LAMP, 1, b"", at(0));
     s.taken = Taken::Live(0);

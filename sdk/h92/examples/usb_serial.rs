@@ -19,9 +19,9 @@ fn main(mut h: H92) {
     let mut shown = None;
     let mut buffer = [0; 256];
     loop {
-        match h.keys.poll() {
+        match h.buttons.poll() {
             // The check mark: ready for the next app, without anything of the flash
-            Some(Event::Pressed(Key::Ok)) => h92::usb::start_own_loader(),
+            Some(Event::Pressed(Button::Ok)) => h92::usb::start_own_loader(),
             Some(_) => return,
             None => {}
         }
@@ -35,8 +35,9 @@ fn main(mut h: H92) {
         if shown != Some(now) {
             shown = Some(now);
             let open = if now.0 { "open" } else { "closed" };
-            let text =
-                format!("USB serial port: {open}\n{received} bytes received\n\nCheck mark: loader\nAny other key: end");
+            let text = format!(
+                "USB serial port: {open}\n{received} bytes received\n\nCheck mark: loader\nAny other button: end"
+            );
             h.screen.clear(Rgb565::BLACK).ok();
             Text::new(&text, Point::new(20, 40), white).draw(&mut h.screen).ok();
             h.screen.show().unwrap();

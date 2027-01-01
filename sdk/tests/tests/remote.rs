@@ -13,10 +13,10 @@ use std::time::{Duration, Instant};
 
 const STATUS: u8 = 0x20;
 const TAKE: u8 = 0x22;
-const KEYS: u8 = 0x23;
+const BUTTONS: u8 = 0x23;
 const SHOW: u8 = 0x32;
 const LAMP: u8 = 0x33;
-/// Bits of the keys, and their places
+/// Bits of the buttons, and their places
 const LEFT: u8 = 1 << 1;
 const POWER: u8 = 1 << 2;
 
@@ -30,14 +30,14 @@ fn give(c: &mut Camera, request: u8, most: u16) -> Outcome {
 fn take(c: &mut Camera, request: u8, value: u8, data: &[u8]) -> Outcome {
     c.m.control_out([0x41, request, value, 0, 0, 0], data)
 }
-fn press(c: &mut Camera, keys: u8, ms: u16) {
+fn press(c: &mut Camera, buttons: u8, ms: u16) {
     let [low, high] = ms.to_le_bytes();
-    take(c, KEYS, 0, &[keys, 0, low, high]).unwrap();
+    take(c, BUTTONS, 0, &[buttons, 0, low, high]).unwrap();
 }
 /// The example `remote` with a computer
 fn link() -> Camera {
     let mut c = Camera::with_app(None, &elf("remote"));
-    c.m.power_key(false);
+    c.m.power_button(false);
     c.m.plug_in_computer();
     c.m.enumerated(3.0).unwrap();
     c
@@ -125,7 +125,7 @@ def pause(ms):
 }
 
 #[test]
-fn screen_and_keys() {
+fn screen_and_buttons() {
     let mut c = link();
     python(
         &mut c,
@@ -134,9 +134,9 @@ camera.still(.2); first=camera.picture(); assert same(seen(first),screen()),'not
 assert first==camera.picture() and first.pixel(0,0)[2]>100 and len(set(first.pixels))==2
 for k in remote.NAMES:
     if k!='ok': camera.tap(k); camera.still(.2); p=camera.picture(); assert p!=first and same(seen(p),screen()),k; first=p
-camera.tap('power+left'); camera.tap('left+ok+power'); camera.tap('power+projector'); pause(50); assert camera.status().lamp and not camera.status().keys; camera.tap('power+projector'); pause(50); assert not camera.status().lamp; camera.tap('ok'); camera.tap('right',1.2)
-with camera.holding('shutter'): pause(3000); assert camera.status().keys==['shutter']
-s=camera.status(); print(s); assert not s.keys and not s.held and s.cable and s.light and not s.lamp and s.battery==512
+camera.tap('power+left'); camera.tap('left+ok+power'); camera.tap('power+projector'); pause(50); assert camera.status().lamp and not camera.status().buttons; camera.tap('power+projector'); pause(50); assert not camera.status().lamp; camera.tap('ok'); camera.tap('right',1.2)
+with camera.holding('shutter'): pause(3000); assert camera.status().buttons==['shutter']
+s=camera.status(); print(s); assert not s.buttons and not s.held and s.cable and s.light and not s.lamp and s.battery==512
 # A screen that never rests: each picture is whole, all of one moment
 camera.tap('ok'); colours=[]
 for _ in range(8): pause(50); p=camera.picture(); assert len(set(p.pixels))==1,'parts of two pictures'; colours.append(p.pixels[0])
@@ -145,7 +145,7 @@ try: camera.still(.3,1); assert 0,'it moves'
 except TimeoutError: pass
 camera.tap('ok'); camera.still(.3)
 # What is not in the table is refused, and the next request is served
-for f in (lambda:camera.put(0x50),lambda:camera.put(remote.KEYS,0,b'\x18\0\1\0'),lambda:camera.get(remote.PICTURE),lambda:camera.get(remote.TAKE),lambda:camera.put(remote.DATA,0,bytes(4096))):
+for f in (lambda:camera.put(0x50),lambda:camera.put(remote.BUTTONS,0,b'\x18\0\1\0'),lambda:camera.get(remote.PICTURE),lambda:camera.get(remote.TAKE),lambda:camera.put(remote.DATA,0,bytes(4096))):
     try: f(); assert 0,'not refused'
     except remote.Refused: camera.status()
 remote.main(['tap','left','still','.2','shot',sys.argv[2]+'.png','status'],camera)
@@ -155,8 +155,8 @@ assert open(sys.argv[2]+'.png','rb').read(4)==b'\x89PNG'; os.remove(sys.argv[2]+
     let said = c.said();
     let held = said.lines().find_map(|l| l.strip_prefix("Right up after 12")).unwrap();
     assert!(held.ends_with("ms"), "{said}");
-    for key in ["Projector", "Left", "Power", "Shutter", "Right"] {
-        assert!(said.contains(&format!("{key} down\n{key} up")), "{said}");
+    for button in ["Projector", "Left", "Power", "Shutter", "Right"] {
+        assert!(said.contains(&format!("{button} down\n{button} up")), "{said}");
     }
 }
 
@@ -222,7 +222,7 @@ camera.set_time(); print(d:=(camera.time()-datetime.datetime.now()).total_second
     );
 }
 
-/// The cable goes with a key held, a picture kept and the lamp on.
+/// The cable goes with a button held, a picture kept and the lamp on.
 #[test]
 fn the_cable_goes() {
     let mut c = link();
@@ -241,9 +241,9 @@ fn the_cable_goes() {
     assert_eq!((status[20] & 2, status[21] & 2), (0, 0));
 }
 
-/// A real key and one of the computer, at once.
+/// A real button and one of the computer, at once.
 #[test]
-fn the_real_keys_go_on() {
+fn the_real_buttons_go_on() {
     let mut c = link();
     press(&mut c, LEFT, 2000);
     c.run(SECOND / 5);
@@ -261,9 +261,9 @@ fn the_real_keys_go_on() {
     assert_eq!(events, ["Left down", "Ok down", "Ok up"], "{said}");
 }
 
-/// Held for 3 s, the power key ends the app, as the real one does.
+/// Held for 3 s, the power button ends the app, as the real one does.
 #[test]
-fn the_power_key_held() {
+fn the_power_button_held() {
     let mut c = link();
     press(&mut c, POWER, 4000);
     let reset = c.m.run(4 * SECOND, &[], |_| {});
@@ -278,7 +278,7 @@ fn back_to_the_disk() {
         patch_usb_unlock(&mut m.bus.per.flash.data).unwrap();
         m.bus.per.sdc.card = Some(Card::new(cardimage::with_files(&[]).unwrap()));
         m.start_app(&elf("remote")).unwrap();
-        m.power_key(false);
+        m.power_button(false);
         m.plug_in_computer();
         let mut c = Camera { m };
         c.m.enumerated(3.0).unwrap();
@@ -292,12 +292,13 @@ fn back_to_the_disk() {
     }
 }
 
-/// An app without room for a copy of its screen, and then in its panic: its message can be read, and a key leaves it.
+/// An app without room for a copy of its screen, and then in its panic: its message can be read, and a button leaves
+/// it.
 #[test]
 fn no_memory_and_a_panic() {
     let app = std::fs::read(built("test-apps", "--bin", "no_memory")).unwrap();
     let mut c = Camera::with_app(None, &app);
-    c.m.power_key(false);
+    c.m.power_button(false);
     c.m.plug_in_computer();
     c.until_said(3 * SECOND, "bytes left");
     python(
@@ -320,7 +321,7 @@ p=camera.picture(); assert same(seen(p),screen()) and p.pixel(0,0)[0]>100 and le
 fn our_firmware() {
     let app = std::fs::read(built("firmware", "--bin", "firmware")).unwrap();
     let mut c = Camera::with_app(None, &app);
-    c.m.power_key(false);
+    c.m.power_button(false);
     c.m.plug_in_computer();
     c.m.enumerated(3.0).unwrap();
     python(

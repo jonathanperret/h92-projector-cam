@@ -1,7 +1,7 @@
-//! Start and end, keys, time, lights, battery, messages.
+//! Start and end, buttons, time, lights, battery, messages.
 use core::cell::{RefCell, RefMut};
 use core::ffi::{c_char, c_int};
-use h92::keys::{Event, Key};
+use h92::buttons::{Button, Event};
 use h92::{Instant, Micros, H92};
 
 struct Camera(RefCell<Option<H92>>);
@@ -31,15 +31,15 @@ mod start {
     }
 }
 
-/// `h92_key` of the header.
-fn number(key: Key) -> c_int {
-    match key {
-        Key::Projector => 1,
-        Key::Left => 2,
-        Key::Power => 3,
-        Key::Shutter => 4,
-        Key::Right => 5,
-        Key::Ok => 6,
+/// `h92_button` of the header.
+fn number(button: Button) -> c_int {
+    match button {
+        Button::Projector => 1,
+        Button::Left => 2,
+        Button::Power => 3,
+        Button::Shutter => 4,
+        Button::Right => 5,
+        Button::Ok => 6,
     }
 }
 
@@ -49,25 +49,25 @@ fn millis(t: Micros) -> u32 {
 
 /// `h92_event` of the header.
 #[repr(C)]
-pub struct KeyEvent {
-    key: c_int,
+pub struct ButtonEvent {
+    button: c_int,
     pressed: bool,
     held_ms: u32,
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn h92_key_event(event: *mut KeyEvent) -> bool {
-    let Some(e) = camera().keys.poll() else {
+pub unsafe extern "C" fn h92_button_event(event: *mut ButtonEvent) -> bool {
+    let Some(e) = camera().buttons.poll() else {
         return false;
     };
     let e = match e {
-        Event::Pressed(k) => KeyEvent {
-            key: number(k),
+        Event::Pressed(k) => ButtonEvent {
+            button: number(k),
             pressed: true,
             held_ms: 0,
         },
-        Event::Released(k, t) => KeyEvent {
-            key: number(k),
+        Event::Released(k, t) => ButtonEvent {
+            button: number(k),
             pressed: false,
             held_ms: millis(t),
         },
@@ -79,24 +79,24 @@ pub unsafe extern "C" fn h92_key_event(event: *mut KeyEvent) -> bool {
     true
 }
 #[no_mangle]
-pub extern "C" fn h92_key_held() -> c_int {
-    camera().keys.held().map_or(0, number)
+pub extern "C" fn h92_button_held() -> c_int {
+    camera().buttons.held().map_or(0, number)
 }
 #[no_mangle]
-pub extern "C" fn h92_key_held_ms() -> u32 {
-    millis(camera().keys.held_for())
+pub extern "C" fn h92_button_held_ms() -> u32 {
+    millis(camera().buttons.held_for())
 }
 #[no_mangle]
-pub extern "C" fn h92_keys_held() -> u32 {
-    camera().keys.all_held().iter().map(|k| 1 << number(k)).sum()
+pub extern "C" fn h92_buttons_held() -> u32 {
+    camera().buttons.all_held().iter().map(|k| 1 << number(k)).sum()
 }
 #[no_mangle]
-pub extern "C" fn h92_key_wait() -> c_int {
-    number(camera().keys.wait())
+pub extern "C" fn h92_button_wait() -> c_int {
+    number(camera().buttons.wait())
 }
 #[no_mangle]
-pub extern "C" fn h92_key_wait_released() {
-    camera().keys.wait_released()
+pub extern "C" fn h92_button_wait_released() {
+    camera().buttons.wait_released()
 }
 
 #[no_mangle]
@@ -130,8 +130,8 @@ pub extern "C" fn h92_projector_is_on() -> bool {
     camera().projector.is_on()
 }
 #[no_mangle]
-pub extern "C" fn h92_projector_keys(on: bool) {
-    camera().keys.set_projector_keys(on)
+pub extern "C" fn h92_projector_buttons(on: bool) {
+    camera().buttons.set_projector_buttons(on)
 }
 #[no_mangle]
 pub extern "C" fn h92_led(on: bool) {
@@ -144,11 +144,11 @@ pub extern "C" fn h92_screen_light(on: bool) {
 
 #[no_mangle]
 pub extern "C" fn h92_battery_raw() -> c_int {
-    camera().keys.battery_raw().into()
+    camera().buttons.battery_raw().into()
 }
 #[no_mangle]
 pub extern "C" fn h92_battery_level() -> c_int {
-    camera().keys.battery_level().map_or(-1, c_int::from)
+    camera().buttons.battery_level().map_or(-1, c_int::from)
 }
 #[no_mangle]
 pub extern "C" fn h92_external_power() -> bool {

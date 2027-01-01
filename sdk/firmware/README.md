@@ -13,9 +13,9 @@ cargo run --release -p firmware                # in the emulator
 cargo run --release -p firmware -- --camera    # on the camera, from RAM
 ```
 
-## Keys
+## Buttons
 
-| Key | In the menus | Held |
+| Button | In the menus | Held |
 |---|---|---|
 | Left, Right | Move | Move on and on |
 | Check mark | Open, choose | |
@@ -23,20 +23,20 @@ cargo run --release -p firmware -- --camera    # on the camera, from RAM
 | Projector (top left) | The next higher value where a value is set | 0.9 s: projector on or off |
 | Power | Back; nothing in the home menu | 1 s: switches off |
 
-When the screen is dark, the first key only lights it.
+When the screen is dark, the first button only lights it.
 
 The check mark held while the USB cable is plugged in leads to the
 [repair over USB](#repair-over-usb).
 
 In Camera:
 
-| Key | |
+| Button | |
 |---|---|
 | Camera | Takes a photo, or starts the self-timer or the burst |
 | Check mark | One photo; after 3, 5 or 10 s; 3 or 5 photos in a row |
 | Left, Right | The colours: as they are, grey, sepia, negative, vivid, warm, cold |
 | Left, Right held | Zoom: 1, 1.5, 2 and 3 times |
-| Any key | Stops the self-timer |
+| Any button | Stops the self-timer |
 
 A photo is what the image sensor gives, never enlarged: 960 x 720 pixels, which fill the screen, or
 all of the sensor's 1280 x 720, with black bars above and below on the screen. Settings has the
@@ -46,7 +46,7 @@ and no file is written over.
 
 In Video:
 
-| Key | |
+| Button | |
 |---|---|
 | Camera, Check mark | Starts a recording, and ends it |
 | Power | Ends a recording and keeps it, then goes back |
@@ -58,16 +58,16 @@ deletes the oldest files of this same recording and goes on; any other recording
 
 In Album, which has Photos, Videos and Favourites:
 
-| Key | |
+| Button | |
 |---|---|
 | Left, Right | The one before, the one after; the newest comes first |
 | Check mark | Photos: gives a star, or takes it back. Videos: plays |
 | Check mark held | Deletes the photo or video, after a question |
-| Camera | Starts the slide show; it also starts after 20 s without a key. Any key ends it |
+| Camera | Starts the slide show; it also starts after 20 s without a button. Any button ends it |
 
 While a video plays:
 
-| Key | |
+| Button | |
 |---|---|
 | Check mark | Pause, and on |
 | Left, Right | 5 s back, 5 s forward |
@@ -76,7 +76,7 @@ While a video plays:
 
 In Music, a list of the MP3 files; while one plays:
 
-| Key | |
+| Button | |
 |---|---|
 | Check mark | Pause, and on |
 | Left | To the start of the song; in its first 3 s, to the one before |
@@ -95,8 +95,8 @@ is only near the time shown, and the length of one without a header that tells i
 Favourites are the photos with a star. A photo that is deleted leaves them too. JPEG and AVI files
 (Motion JPEG with PCM sound) from elsewhere are shown under any name, in the folders `PHOTO` and
 `VIDEO`; a star is only for names like `PHO00012.JPG`, those that the stock firmware can show. A
-slide show that began by itself lets the camera switch off as usual; one started with the key does
-not.
+slide show that began by itself lets the camera switch off as usual; one started with the button
+does not.
 
 In Settings, "Format the card" erases the whole card, after a question that begins on No. It also
 makes a card usable that has another file system, or none. The card gets FAT32, or FAT16 up to 2 GB,
@@ -120,9 +120,9 @@ Our firmware, once it is [in the flash](#in-the-flash), takes a new version from
 
 Nothing is erased before the whole file is checked: its format, the camera it is for, its size, its
 CRC-32. The new version takes the place of the one that is not running, so the one that runs stays,
-and the projector's key at the start brings it back. If the power fails on the way, that one starts
-by itself. If the running program was not started from the flash, or is not found there, nothing is
-written.
+and the projector's button at the start brings it back. If the power fails on the way, that one
+starts by itself. If the running program was not started from the flash, or is not found there,
+nothing is written.
 
 The checksum finds damage. It is no signature: anybody can make a file that the camera takes.
 
@@ -136,11 +136,11 @@ code ([notes](../../docs/notes/firmware.md)). *Waits for*: the driver that must 
 
 | Feature | In our firmware | State | Waits for |
 |---|---|---|---|
-| Start | Goes on only if the power key is still held after 0.3 s | Done | |
-| Home menu | Eight pictures in place of six: Camera, Video, Album, Music, Apps, Tools, Settings, Computer. The key with the camera opens Camera | Done | |
-| Projector key | Held for 0.9 s; on a charger, in Camera and in Video too, unlike the stock firmware; not on the Computer and Update pages | Done | |
+| Start | Goes on only if the power button is still held after 0.3 s | Done | |
+| Home menu | Eight pictures in place of six: Camera, Video, Album, Music, Apps, Tools, Settings, Computer. The button with the camera opens Camera | Done | |
+| Projector button | Held for 0.9 s; on a charger, in Camera and in Video too, unlike the stock firmware; not on the Computer and Update pages | Done | |
 | Screen time-out | Off, 1, 2 or 3 minutes. With the projector on, the screen goes dark after 2 minutes and the projection stays | Done | |
-| Switching off | Power key, time-out (off, 1, 3 or 5 minutes), empty battery. The projector always goes out first | Done | |
+| Switching off | Power button, time-out (off, 1, 3 or 5 minutes), empty battery. The projector always goes out first | Done | |
 | Battery | Battery steps of the stock firmware; a bolt while a cable is in. A charger changes nothing else: no page "Charging", unlike the stock firmware | Done | |
 | Settings | Date and time, volume, photo size, video size, loop recording, time-outs, language, defaults, version, format | Done | |
 | Update | [From the card](#updates), after a question; the version before stays | Done | A trial on the camera |
@@ -148,7 +148,7 @@ code ([notes](../../docs/notes/firmware.md)). *Waits for*: the driver that must 
 | Video | `VIDEO/MOVnnnnn.AVI`, Motion JPEG with sound, loop recording. The stock firmware's Album plays them | Done | A trial on the camera, for the pictures in a second and for 1280 x 720 |
 | Album | Photos, videos with sound, the stock firmware's creations among them, favourites (`SYSTEM/forva.bat`, same format), deletion, slide show after 20 s | Done | A trial on the camera, for the pictures in a second of a video |
 | Music | MP3 files of `MP3`, and those of `STORY`, which the stock firmware's My music does not list | Done. The [decoder](../mp3/README.md) and all else take [about half of the processor](#the-processor-while-music-plays) | A trial on the camera, for this share |
-| Alarm | A time, and days of the week | | Nothing. An alarm can switch the camera on ([how](../../docs/hardware/soc/clocks-power.md#switching-off-and-on-again)); the start must then not ask for the power key |
+| Alarm | A time, and days of the week | | Nothing. An alarm can switch the camera on ([how](../../docs/hardware/soc/clocks-power.md#switching-off-and-on-again)); the start must then not ask for the power button |
 | Count down, stop watch, calculator | The count down keeps the camera on and rings | Done | |
 | Calendar | A month at a time, today marked | Done | |
 | Apps | The files `APPS/*.elf` of the card, in place of the built-in games. The list is ours, reading and starting them is the H92 SDK's [launcher](../README.md#the-launcher). An app that ends brings the list back | Done | |
@@ -199,7 +199,7 @@ Both firmwares can use the same card, each with the other's photos and videos.
 | File | What |
 |---|---|
 | [main.rs](src/main.rs) | The camera's side: drivers, start, switching off |
-| [app.rs](src/app.rs) | What holds on every screen: bar, projector's and power key, battery, time-outs |
+| [app.rs](src/app.rs) | What holds on every screen: bar, projector's and power button, battery, time-outs |
 | [screens](src/screens) | A module for each screen; `Screen` is what the app asks of one |
 | [flash.rs](src/flash.rs), [store.rs](src/store.rs) | What is ours in the flash, and the check before anything is written; the settings there |
 | [update.rs](src/update.rs) | The update from the card. Format of the file, choice of the slot and order of the writing are in [versions](../versions/src/lib.rs), shared with the rescue program |
@@ -244,7 +244,7 @@ variable `FROM_FLASH` tells the two starts apart.
 
 **Prepared, and tried in the emulator only.** [image.py](../image.py) makes a file for the whole
 flash, and writes nothing else. Our firmware replaces the stock firmware completely: nothing of it
-stays, and no key starts it.
+stays, and no button starts it.
 
 | Offset | Size | What |
 |---|---|---|
@@ -258,7 +258,7 @@ stays, and no key starts it.
 
 The first stage never changes, and writes nothing. With the check mark held and a cable in, it goes
 to the [repair](#repair-over-usb) before it looks at any version. Else it takes the version with the
-highest number, or the other one while the projector's key (top left) is held, checks its CRC-32,
+highest number, or the other one while the projector's button (top left) is held, checks its CRC-32,
 copies it to address 0 and starts it. It passes over a version that is not whole. With none left, it
 goes to the repair by itself. The chip's security registers are not touched.
 
@@ -286,18 +286,18 @@ behind it:
 Three ways lead to the first, or to the second in its place:
 
 - **The camera is off:** plug in the cable, hold the check mark (bottom right) and press the power
-  key. Plugging in alone does not switch the camera on.
+  button. Plugging in alone does not switch the camera on.
 - **Our firmware runs:** hold the check mark and plug in the cable.
 - By itself, if the flash holds no whole version.
 
 To leave either, or after any hang, press the button behind the small hole marked `Reset`, then the
-power key. The cable can stay in.
+power button. The cable can stay in.
 
 | What is wrong | What happens | The repair |
 |---|---|---|
 | One version is damaged, or was written in part | The other one starts by itself | None at once; an [update](#updates) writes the damaged one again |
-| The newest version is whole, but does not work | It starts each time | Switch on with the projector's key held: the other version starts |
-| Both versions are whole, but neither works | One starts each time | Check mark and power key, with the cable in: the rescue program |
+| The newest version is whole, but does not work | It starts each time | Switch on with the projector's button held: the other version starts |
+| Both versions are whole, but neither works | One starts each time | Check mark and power button, with the cable in: the rescue program |
 | No version is whole | The rescue program starts by itself | A version over USB |
 | The rescue program is damaged | Nothing, until it is wanted; then the BootROM's USB mode | `write_flash.py` |
 | The header is blank or damaged, as when the power fails while an image is written | The BootROM goes to its USB mode by itself | `write_flash.py` |
@@ -358,6 +358,6 @@ All the steps, with their commands: [first-installation.md](../../docs/notes/fir
 ### Apps
 
 An app that ends does not go through the first stage: a copy of our firmware waits at the end of the
-memory, and starts again at the list of apps, whether the power key is held or not. An app that
+memory, and starts again at the list of apps, whether the power button is held or not. An app that
 needs the copy's memory can have it: the copy is then written anew from the flash. If the app has
-damaged the copy, the camera restarts, and goes off unless the key is held.
+damaged the copy, the camera restarts, and goes off unless the button is held.

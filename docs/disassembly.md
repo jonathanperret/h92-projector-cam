@@ -14,7 +14,7 @@ part you need. To put the camera back together, follow the
 | Step | Part | Held by |
 |---|---|---|
 | [1](#step-1-blue-ring) | Blue ring and outer lens | Clips, thread |
-| [2](#step-2-rear-part) | Rear part, with the keys | Clips |
+| [2](#step-2-rear-part) | Rear part, with the buttons | Clips |
 | [3](#step-3-button-boards) | Button boards, left on their wires | 2 screws |
 | [4](#step-4-blue-caps) | Blue caps | 4 screws |
 | [5](#step-5-upper-shell) | Upper shell | Clips |
@@ -64,7 +64,7 @@ The camera module, the projector panel and the main screen have flat cables in Z
 
 - Push the spudger into the seam along the top edge, near the middle clip, and pry gently.
 - Free the clip at each end of that edge, then the bottom edge.
-- Lift the rear part off. It carries the window and the six keys, and has no cable.
+- Lift the rear part off. It carries the window and the six buttons, and has no cable.
 
 ⚠️ Do not push the spudger in deeply: the main screen and its flat cable are just behind.
 

@@ -1,4 +1,4 @@
-//! An app that ends in the way that a key asks for.
+//! An app that ends in the way that a button asks for.
 #![no_std]
 #![no_main]
 use h92::prelude::*;
@@ -42,10 +42,10 @@ fn main(mut h: H92) {
     h.screen.clear(Rgb565::BLUE).ok();
     h.screen.show().unwrap();
     loop {
-        match h.keys.wait() {
-            Key::Ok => return,
-            Key::Left => panic!("as you wish"),
-            Key::Right => {
+        match h.buttons.wait() {
+            Button::Ok => return,
+            Button::Left => panic!("as you wish"),
+            Button::Right => {
                 // Damages the home's copy
                 // SAFETY: none; that is the point
                 unsafe { (0x7F_FF00 as *mut [u32; 16]).write_volatile([0; 16]) };

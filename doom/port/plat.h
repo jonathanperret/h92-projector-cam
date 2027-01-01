@@ -9,7 +9,7 @@
 /* A set of the engine's virtual keys, KEYD_A to KEYD_SELECT. */
 #define KBIT(k) (1u << ((k) - KEYD_A))
 
-/* Looks at the camera's keys. To be called every few milliseconds: a key counts when it was seen three times. */
+/* Looks at the camera's buttons. To be called every few milliseconds: a button counts when it was seen three times. */
 void plat_poll(void);
 /* Milliseconds since the start. */
 uint32_t plat_ms(void);

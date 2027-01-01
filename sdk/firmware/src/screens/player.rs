@@ -4,9 +4,9 @@ use crate::board::FileError;
 use crate::draw::H;
 use crate::film::Film;
 use alloc::vec::Vec;
-use h92::keys::Key;
+use h92::buttons::Button;
 
-/// How long the bars stay after a key
+/// How long the bars stay after a button
 pub const INFO: Micros = Micros::from_millis(3000);
 /// How far Left and Right go
 const JUMP: u64 = 5_000_000;
@@ -149,7 +149,7 @@ impl Screen for Player {
         self.info = true;
         self.info_until = cx.now + INFO;
         match input {
-            Input::Press(Key::Ok) => match self.now {
+            Input::Press(Button::Ok) => match self.now {
                 Now::Paused => {
                     self.since = cx.board.now();
                     self.now = Now::Plays;
@@ -159,12 +159,11 @@ impl Screen for Player {
                     self.now = Now::Paused;
                 }
             },
-            Input::Press(key @ (Key::Left | Key::Right)) | Input::Repeat(key @ (Key::Left | Key::Right)) => {
-                self.jump(key == Key::Right, cx)
-            }
-            Input::Press(Key::Shutter) | Input::Repeat(Key::Shutter) => louder(cx, -1),
+            Input::Press(button @ (Button::Left | Button::Right))
+            | Input::Repeat(button @ (Button::Left | Button::Right)) => self.jump(button == Button::Right, cx),
+            Input::Press(Button::Shutter) | Input::Repeat(Button::Shutter) => louder(cx, -1),
             // Its long press is the projector's
-            Input::Click(Key::Projector) => louder(cx, 1),
+            Input::Click(Button::Projector) => louder(cx, 1),
             _ => {}
         }
         Action::Draw

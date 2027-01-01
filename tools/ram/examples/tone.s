@@ -2,8 +2,8 @@
 @ 16000 samples a second, triangle wave: 400 samples are 11 periods, so three buffers of 400 are enough: one with the
 @ fade in, one played 18 times, one with the fade out, which ends with 48 zeros.
 @ R_DAC_PGA's volume is set to 6 meanwhile, the lowest of the ten steps of the stock firmware's Setting menu (6 to 63),
-@ and the samples go to 12000 where the stock firmware's key sound goes to 16198: so this is never louder than a key
-@ at the lowest step.
+@ and the samples go to 12000 where the stock firmware's button sound goes to 16198: so this is never louder
+@ than a button at the lowest step.
 @ The registers are written as the stock firmware does for each of its sounds (0x63D74), and as it leaves them after
 @ one (0x63DAC). It moves no pin for a sound, so the amplifier needs none from us.
 @ The DMA channel comes from the stock firmware's own driver, since its tasks share the channels through its table:

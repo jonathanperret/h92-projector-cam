@@ -19,7 +19,7 @@ In the order of [coverage](coverage.md#what-a-program-needs).
 
 | Question | What is known | Test |
 |---|---|---|
-| Do the values of the buttons change with the battery voltage? | [keys](camera/keys.md#two-buttons-at-once): the values were measured on USB power only | RAM: read the ADC with the battery low, with each button held once, and each pair |
+| Do the values of the buttons change with the battery voltage? | [buttons](camera/buttons.md#two-buttons-at-once): the values were measured on USB power only | RAM: read the ADC with the battery low, with each button held once, and each pair |
 | Which pin feeds external line 2? | It had no edge while `IOC12` and `IOC13` changed ([interrupts](soc/interrupts.md#external-lines)) | No safe test known: drive no pin whose use is unknown |
 | Why did the screen go dim, and both refresh rates fall by some 4 Hz for several minutes, after `0xB1` with small values? | [screen](camera/screen.md#the-panel). It was not the backlight: `IOC5` was at 1, and with the backlight off the image cannot be seen at all. A log of 5 minutes without any command did not reproduce it. Slower settings alone did not either, for the rates (*seen*), so small values remain the suspected cause | Bench, with somebody at the camera: record the supply voltage of the panels on an oscilloscope during the same commands |
 
@@ -102,8 +102,8 @@ In the order of [coverage](coverage.md#what-a-program-needs).
 | Is the pad `TX` the chip's serial output, at 115200 bauds? | [uart](soc/uart.md) has what is known | Bench: connect an oscilloscope to the pad at power-up |
 | Does the Frequency setting change anything? | The stock firmware's code says no ([notes](../notes/firmware.md#the-frequency-setting)) | By hand: in Video, film a lamp that flickers with the mains, once with each choice, and compare the bands |
 | Which bits wake up the image sensor? | [board](camera/board.md#image-sensor): the values `0x2900`, `0x4800` and `0x19` in three registers do so together (*seen*) | RAM, after a restart without opening Camera: write the same values with one bit less at a time; and restart after each success |
-| Do the values of the buttons change with the battery voltage, and by the formula? | [keys](camera/keys.md#the-resistors): they should, *inferred* | RAM: a program that shows the value without a button and with each one, on USB power and again on a nearly empty battery: compare with the formula |
+| Do the values of the buttons change with the battery voltage, and by the formula? | [buttons](camera/buttons.md#the-resistors): they should, *inferred* | RAM: a program that shows the value without a button and with each one, on USB power and again on a nearly empty battery: compare with the formula |
 | How long does one conversion take, and is the noise of back-to-back conversions the same as that of readings 0.3 ms apart? | [adc](soc/adc.md): neither is known | RAM: time 1000 consecutive conversions with the shutter held, and compute their standard deviation and that of medians of 15 |
-| Which voltage does each battery threshold stand for? | [keys](camera/keys.md#battery) has the ADC values | Bench: measure the battery with a meter while the ADC is read, at several charges |
+| Which voltage does each battery threshold stand for? | [buttons](camera/buttons.md#battery) has the ADC values | Bench: measure the battery with a meter while the ADC is read, at several charges |
 | What is the button behind the `Reset` hole wired to? | [board](camera/board.md#connectors): it switches the camera off with USB plugged in, and the clock keeps running (*seen*) | Bench: follow its traces |
 | What does each converter on the board supply? | Only their markings are known | Bench: follow the traces and measure the outputs |

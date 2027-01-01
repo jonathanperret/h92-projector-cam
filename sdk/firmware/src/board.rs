@@ -2,8 +2,8 @@
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
+use h92::buttons::Event;
 use h92::clock::DateTime;
-use h92::keys::Event;
 use h92::program::Icon;
 use h92::screen::Frame;
 use h92::Micros;
@@ -14,9 +14,9 @@ use versions::Flash;
 pub trait Board {
     /// Time since the start
     fn now(&self) -> Micros;
-    /// What the keys did since the last call
-    fn key(&mut self) -> Option<Event>;
-    /// The battery as the converter gives it (`docs/hardware/camera/keys.md`)
+    /// What the buttons did since the last call
+    fn button(&mut self) -> Option<Event>;
+    /// The battery as the converter gives it (`docs/hardware/camera/buttons.md`)
     fn battery(&self) -> u16;
     fn cable(&self) -> Cable;
     /// The picture to draw on. It keeps what was drawn before.
@@ -46,8 +46,8 @@ pub trait Board {
     /// Starts the rescue program that the flash holds, or if it is damaged the USB mode of the chip's BootROM: with either a computer can
     /// repair the flash. Does not return.
     fn repair(&mut self);
-    /// Shows the card to a computer as a disk, until the computer ejects it or a key is pressed: returns only then. False
-    /// if USB cannot do it now.
+    /// Shows the card to a computer as a disk, until the computer ejects it or a button is pressed: returns only then.
+    /// False if USB cannot do it now.
     fn lend_card(&mut self) -> bool;
 }
 

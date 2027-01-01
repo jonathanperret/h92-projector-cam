@@ -6,7 +6,7 @@ use h92emu::cpu::Memory;
 mod flash;
 
 const RATE: f64 = 16_000.0;
-/// Codes of the keys
+/// Codes of the buttons
 const RIGHT: u32 = 8;
 const OK: u32 = 1;
 

@@ -1,7 +1,7 @@
 //! Count down: a time is chosen, runs to 0, and rings.
 use super::*;
 use crate::draw::{Area, W};
-use h92::keys::Key;
+use h92::buttons::Button;
 
 const MINUTES_MAX: u64 = 99;
 const SECONDS_STEP: u64 = 5;
@@ -12,7 +12,7 @@ const NOTES: [(u64, u32); 3] = [(0, 1047), (180, 1319), (360, 1568)];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum State {
-    /// With the field that the keys change: the minutes, or the seconds
+    /// With the field that the buttons change: the minutes, or the seconds
     Setting {
         seconds: bool,
     },
@@ -126,21 +126,21 @@ impl Screen for CountDown {
         use Input::{Click, Press, Repeat};
         let now = cx.now;
         self.state = match (self.state, input) {
-            (State::Setting { .. }, Press(Key::Ok)) if self.length > 0 => State::Running {
+            (State::Setting { .. }, Press(Button::Ok)) if self.length > 0 => State::Running {
                 end: now + Micros::from_secs(self.length),
             },
-            (State::Setting { seconds }, Press(Key::Left | Key::Right)) => State::Setting { seconds: !seconds },
-            (State::Setting { seconds }, Click(Key::Projector)) => {
+            (State::Setting { seconds }, Press(Button::Left | Button::Right)) => State::Setting { seconds: !seconds },
+            (State::Setting { seconds }, Click(Button::Projector)) => {
                 self.length = changed(self.length, seconds, true);
                 self.state
             }
-            (State::Setting { seconds }, Press(Key::Shutter) | Repeat(Key::Shutter)) => {
+            (State::Setting { seconds }, Press(Button::Shutter) | Repeat(Button::Shutter)) => {
                 self.length = changed(self.length, seconds, false);
                 self.state
             }
-            (State::Running { end }, Press(Key::Ok)) => State::Paused { left: end - now },
-            (State::Paused { left }, Press(Key::Ok)) => State::Running { end: now + left },
-            (State::Paused { .. }, Press(Key::Left)) | (State::Ringing { .. }, Press(_)) => {
+            (State::Running { end }, Press(Button::Ok)) => State::Paused { left: end - now },
+            (State::Paused { left }, Press(Button::Ok)) => State::Running { end: now + left },
+            (State::Paused { .. }, Press(Button::Left)) | (State::Ringing { .. }, Press(_)) => {
                 State::Setting { seconds: false }
             }
             _ => return Action::None,

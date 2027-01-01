@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Writes ../src/icons_data.rs: the symbols on the camera's keys, cut out of a disc, 2 bits a pixel, the leftmost lowest.
+"""Writes ../src/icons_data.rs: the symbols on the camera's buttons, cut out of a disc, 2 bits a pixel, the leftmost
+lowest.
     python3 icons.py          writes the file
     python3 icons.py --show   prints them as text"""
 import math,os,sys

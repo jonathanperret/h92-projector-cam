@@ -1,5 +1,5 @@
-//! Sounds from the keys: a tone, a chord, samples, an engine whose pitch goes up while the key is held, and music
-//! made on the way. The power key ends it.
+//! Sounds from the buttons: a tone, a chord, samples, an engine whose pitch goes up while the button is held, and music
+//! made on the way. The power button ends it.
 #![no_std]
 #![no_main]
 use embedded_graphics::mono_font::{ascii::FONT_10X20, MonoTextStyle};
@@ -45,34 +45,34 @@ fn main(mut h: H92) {
     // One of each, so that something is heard at once
     h.sound.tone(440, 500);
     loop {
-        while let Some(event) = h.keys.poll() {
+        while let Some(event) = h.buttons.poll() {
             match event {
-                Event::Pressed(Key::Left) => _ = h.sound.tone(440, 200),
-                Event::Pressed(Key::Right) => {
+                Event::Pressed(Button::Left) => _ = h.sound.tone(440, 200),
+                Event::Pressed(Button::Right) => {
                     for hz in [523, 659, 784] {
                         h.sound.tone(hz, 600);
                     }
                 }
-                Event::Pressed(Key::Shutter) => _ = h.sound.play(&blow, RATE),
-                Event::Pressed(Key::Ok) => _ = h.sound.stream(tune()),
-                Event::Pressed(Key::Projector) => {
+                Event::Pressed(Button::Shutter) => _ = h.sound.play(&blow, RATE),
+                Event::Pressed(Button::Ok) => _ = h.sound.stream(tune()),
+                Event::Pressed(Button::Projector) => {
                     let how = Play {
                         looping: true,
                         ..Play::at(400)
                     };
                     engine = Some(h.sound.play_with(&MOTOR, how));
                 }
-                Event::Released(Key::Projector, _) => {
+                Event::Released(Button::Projector, _) => {
                     if let Some(engine) = engine.take() {
                         engine.stop()
                     }
                 }
-                Event::Released(Key::Power, _) => return,
+                Event::Released(Button::Power, _) => return,
                 _ => {}
             }
         }
         if let Some(engine) = engine {
-            engine.set_rate(400 + h.keys.held_for().as_millis() as u32 / 2);
+            engine.set_rate(400 + h.buttons.held_for().as_millis() as u32 / 2);
         }
         h.screen.clear(Rgb565::BLACK).ok();
         let text = format!(

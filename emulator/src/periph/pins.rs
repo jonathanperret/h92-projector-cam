@@ -5,7 +5,7 @@
 //! IOC6, the device "power" (0x20670, 0x206A0): 1 while the projector is on. The stock firmware turns it over (0x2106C)
 //! when
 //! button 2 has been held for 90 ticks of 10 ms (0x71660); it refuses during its first 500 ticks (0x20FE8), and in
-//! Camera and Video, where it also switches the projector off (0x20F50). (Read and run. Holding that key starts
+//! Camera and Video, where it also switches the projector off (0x20F50). (Read and run. Holding that button starts
 //! the projector on the camera: seen.) Set by our own code, this pin alone lights the lamp and turns the fan, and the
 //! projection shows the screen's picture (seen).
 //!
@@ -15,9 +15,9 @@
 //!
 //! IOC7, the device "led" (0x20130, 0x20160): 1 from 0.3 s after the start, 0 for 0.4 s when a photo is taken, one
 //! second 0 and one second 1 while a video is recorded (run); it blinks during an update too (read). The blue LED at
-//! the power key (inferred). The stock firmware leaves the pin at 1 when it switches off (run), and with a charger in,
-//! the
-//! chip still runs then; on the camera only the red LED is lit (seen). So the blue one needs the 3.3 V too (inferred).
+//! the power button (inferred). The stock firmware leaves the pin at 1 when it switches off (run), and with a charger
+//! in, the chip still runs then; on the camera only the red LED is lit (seen). So the blue one needs the 3.3 V too
+//! (inferred).
 //!
 //! The red LED: no pin changes when a charger comes or goes (run), and it is lit with the camera off (seen). So the
 //! charger chip drives it (inferred): the TP4056's datasheet has a red LED on its output CHRG, lit while it charges.

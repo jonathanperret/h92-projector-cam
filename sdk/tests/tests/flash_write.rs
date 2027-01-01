@@ -10,10 +10,10 @@ const LEFT: u32 = 7;
 fn app() -> Vec<u8> {
     std::fs::read(built("flash-write-test", "--bin", "flash-write-test")).unwrap()
 }
-fn press(c: &mut Camera, key: u32) {
-    c.until_said(3 * SECOND, "any other key: leave");
+fn press(c: &mut Camera, button: u32) {
+    c.until_said(3 * SECOND, "any other button: leave");
     c.run(SECOND / 5);
-    c.m.hold(Some(key));
+    c.m.hold(Some(button));
     c.run(SECOND / 10);
     c.m.hold(None);
 }
@@ -26,7 +26,7 @@ fn tried(start: fn(Option<Vec<u8>>, &[u8]) -> Camera, change: impl FnOnce(&mut F
     c.m.bus.per.flash.set_identity(&identity).unwrap();
     change(&mut c.m.bus.per.flash);
     press(&mut c, OK);
-    let said = c.until_said(12 * SECOND, "Press a key.");
+    let said = c.until_said(12 * SECOND, "Press a button.");
     println!("{said}");
     (said, c)
 }
@@ -63,7 +63,7 @@ fn edges_refusals_and_the_window_afterwards() {
 }
 
 #[test]
-fn nothing_without_the_key() {
+fn nothing_without_the_button() {
     let mut c = Camera::with_app(None, &app());
     press(&mut c, LEFT);
     c.until_said(SECOND, "Nothing was written.");
@@ -100,7 +100,7 @@ fn a_chip_that_never_finishes() {
     c.m.bus.per.flash.timed = true;
     c.m.bus.per.flash.stuck = true;
     press(&mut c, OK);
-    let said = c.until_said(12 * SECOND, "Press a key.");
+    let said = c.until_said(12 * SECOND, "Press a button.");
     assert!(
         said.contains("does not answer in time") && said.contains("THE SECTOR IS NOT BLANK"),
         "{said}"

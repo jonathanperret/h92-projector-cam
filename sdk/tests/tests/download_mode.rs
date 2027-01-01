@@ -7,7 +7,7 @@ use h92emu::periph::sdc::Card;
 
 const DISK: (u16, u16) = (0x1b3f, 0x8301);
 const DOWNLOAD: (u16, u16) = (0x1b3f, 0x8006);
-/// The key that `test-apps/src/bin/reachable.rs` leaves by
+/// The button that `test-apps/src/bin/reachable.rs` leaves by
 const LEFT: u32 = 7;
 /// The BootROM's variables in the internal RAM
 const VARIABLES: u32 = 0xF800_0000;
@@ -18,10 +18,10 @@ fn disk() -> Camera {
     m.bus.per.uart.echo = false;
     patch_usb_unlock(&mut m.bus.per.flash.data).unwrap();
     m.bus.per.sdc.card = Some(Card::new(cardimage::with_files(&[]).unwrap()));
-    m.power_key(true);
+    m.power_button(true);
     let mut c = Camera { m };
     c.run(SECOND * 3 / 2);
-    c.m.power_key(false);
+    c.m.power_button(false);
     c.run(SECOND * 4);
     c.m.plug_in_computer();
     assert_eq!(c.m.enumerated(4.0).unwrap().id(), DISK);
@@ -57,7 +57,8 @@ fn as_on_the_camera() -> Vec<u8> {
     d.resize(0xA04, 0);
     d
 }
-/// Leaves by the key of the stand-in program. `milliseconds`: how long the controller has no clock once its transceiver is on
+/// Leaves by the button of the stand-in program. `milliseconds`: how long the controller has no clock once its
+/// transceiver is on
 fn jump(ram: Vec<u8>, milliseconds: u64) {
     let app = std::fs::read(built("test-apps", "--bin", "reachable")).unwrap();
     let mut c = disk();
@@ -134,7 +135,7 @@ fn a_failed_trial() {
     let text = c.until_said(SECOND * 40, "real mode now");
     assert!(text.contains("FAILED"), "{text}");
     c.m.bus.per.usb.computer = true;
-    // Any key but the check mark: the disk at once
+    // Any button but the check mark: the disk at once
     c.m.hold(Some(LEFT));
     c.run(SECOND / 2);
     c.m.hold(None);
@@ -147,7 +148,7 @@ fn a_trial_that_stops() {
     let mut c = disk();
     c.m.take_over(&elf("download_mode")).unwrap();
     c.m.bus.per.usb.transceiver_start = 144_000 * 1_000_000;
-    let text = c.until_said(SECOND * 40, "or by a key");
+    let text = c.until_said(SECOND * 40, "or by a button");
     println!("{text}");
     assert!(text.contains("STOPPED") && text.contains("step 9 "), "{text}");
     c.m.bus.per.usb.transceiver_start = 0;

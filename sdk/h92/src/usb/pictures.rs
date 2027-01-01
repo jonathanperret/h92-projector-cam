@@ -302,7 +302,7 @@ impl Inlet {
             return false;
         }
         self.last_shown = Instant::now();
-        // Not each time: Power with the projector's key may have switched it off
+        // Not each time: Power with the projector's button may have switched it off
         if !core::mem::replace(&mut self.flow.lit, true) {
             lamp::set(true);
         }

@@ -1,4 +1,4 @@
-//! La Grande Pagaille on the camera: keys, screen and sound around the game in `core/`.
+//! La Grande Pagaille on the camera: buttons, screen and sound around the game in `core/`.
 #![no_std]
 #![no_main]
 
@@ -205,7 +205,7 @@ fn main(h: H92) {
     let mut circuit = game.colours();
     let mut colours = Palette::new(game.palette());
     while !game.quit {
-        let held = shell.keys();
+        let held = shell.buttons();
         for _ in 0..shell.steps() {
             game.step(held);
             game.cues.into_iter().flatten().for_each(|c| cue(&mut shell, c));

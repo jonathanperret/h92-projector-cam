@@ -33,8 +33,8 @@ colours! {
 /// After the named colours: 5 reds x 6 greens x 5 blues, for the player's pictures.
 pub const CUBE: u8 = COLOURS.len() as u8;
 const _: () = assert!(COLOURS.len() + 150 <= 256);
-/// After the cube: the shades that smooth the keys' icons, for each of these colours of letters on a card (`RUG3`): two towards
-/// the card's colour, two towards the black of the symbol.
+/// After the cube: the shades that smooth the buttons' icons, for each of these colours of letters on a card (`RUG3`):
+/// two towards the card's colour, two towards the black of the symbol.
 pub const ICON_INKS: [u8; 4] = [CREAM, HEART, MINT, CREAM2];
 pub const ICON_SHADES: u8 = CUBE + 150;
 const _: () = assert!(ICON_SHADES as usize + 4 * ICON_INKS.len() <= 256);

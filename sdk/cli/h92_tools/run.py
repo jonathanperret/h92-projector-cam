@@ -13,9 +13,9 @@ def emulator():
     return shutil.which('h92emu') or shutil.which('h92emu',path=os.path.join(cargo,'bin')) or sys.exit(MISSING)
 def emulate(h92emu,app,rest):
     """Its exit code. `rest`: options of h92emu"""
-    # The stock firmware starts only with the power key held; an app would take the key for its own
-    key=['--release-power','100M'] if '--takeover' in rest else ['--power','0']
-    return subprocess.call([h92emu,'--app',app]+key+['--log','off','--summary','off']+rest)
+    # The stock firmware starts only with the power button held; an app would take the button for its own
+    button=['--release-power','100M'] if '--takeover' in rest else ['--power','0']
+    return subprocess.call([h92emu,'--app',app]+button+['--log','off','--summary','off']+rest)
 def main(a):
     if not a or a[0].startswith('-'): sys.exit(__doc__)
     if '--camera' in a: return run_app.main([x for x in a if x!='--camera'])

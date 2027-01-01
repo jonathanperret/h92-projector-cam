@@ -75,8 +75,8 @@ fn check_scene(app: &App, (left, top): (i32, i32), (width, height): (i32, i32)) 
     .map(|(x, y, c)| (left + x * width / 320, top + y * height / 240, c));
     check(app, &scene, 24);
 }
-fn press(app: &mut App, key: u32) {
-    app.press(key, 0.5);
+fn press(app: &mut App, button: u32) {
+    app.press(button, 0.5);
 }
 
 /// On a chip just switched on, and after the stock firmware, which has the sensor on.

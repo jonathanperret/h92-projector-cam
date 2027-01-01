@@ -64,7 +64,7 @@ fn the_slot_that_does_not_run() {
     assert_eq!(with(Some(2), Some((5, &a)), Some(&a)), Some((First, 6)));
     assert_eq!(with(Some(2), None, Some(&a)), Some((Second, 3)));
     assert_eq!(with(Some(2), Some((3, &b)), Some(&b)), Some((First, 4)));
-    // The older one runs, by the key: the newer one does not work, and goes
+    // The older one runs, by the button: the newer one does not work, and goes
     assert_eq!(with(Some(2), Some((3, &b)), Some(&a)), Some((Second, 4)));
     // Not from the flash, or from another one
     assert_eq!(with(Some(2), Some((3, &b)), None), None);

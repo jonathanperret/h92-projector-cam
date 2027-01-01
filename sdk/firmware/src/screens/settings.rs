@@ -9,7 +9,7 @@ use crate::draw::{Area, PictureSize, H, W};
 use crate::input::step_of;
 use crate::settings::{Item, VOLUME_MAX};
 use crate::update;
-use h92::keys::Key;
+use h92::buttons::Button;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Row {
@@ -100,7 +100,7 @@ impl Screen for List {
             self.chosen = round_trip(self.chosen, step, ROWS.len());
             return Action::Draw;
         }
-        if input != Input::Press(Key::Ok) {
+        if input != Input::Press(Button::Ok) {
             return Action::None;
         }
         let row = ROWS[self.chosen];
@@ -173,7 +173,7 @@ impl Screen for Values {
             self.chosen = round_trip(self.chosen as usize, step, self.item.count() as usize) as u8;
             return Action::Draw;
         }
-        if input != Input::Press(Key::Ok) {
+        if input != Input::Press(Button::Ok) {
             return Action::None;
         }
         cx.settings.set(self.item, self.chosen);
@@ -202,11 +202,11 @@ impl Screen for Volume {
     fn input(&mut self, input: Input, cx: &mut Context) -> Action {
         let volume = cx.settings.get(Item::Volume);
         let new = match input {
-            Input::Press(Key::Ok) => return Action::Back,
-            Input::Press(Key::Left | Key::Shutter) | Input::Repeat(Key::Left | Key::Shutter) => {
+            Input::Press(Button::Ok) => return Action::Back,
+            Input::Press(Button::Left | Button::Shutter) | Input::Repeat(Button::Left | Button::Shutter) => {
                 volume.saturating_sub(1)
             }
-            Input::Press(Key::Right) | Input::Repeat(Key::Right) | Input::Click(Key::Projector) => volume + 1,
+            Input::Press(Button::Right) | Input::Repeat(Button::Right) | Input::Click(Button::Projector) => volume + 1,
             _ => return Action::None,
         };
         cx.settings.set(Item::Volume, new);
@@ -225,7 +225,7 @@ impl Screen for AskDefaults {
         draw_question(c, t, t.ask_defaults, self.yes);
     }
     fn input(&mut self, input: Input, cx: &mut Context) -> Action {
-        if input == Input::Press(Key::Ok) {
+        if input == Input::Press(Button::Ok) {
             if !self.yes {
                 return Action::Back;
             }
@@ -236,7 +236,7 @@ impl Screen for AskDefaults {
             return Action::BackSaying(|t| t.done);
         }
         match input {
-            Input::Press(Key::Left | Key::Right) => {
+            Input::Press(Button::Left | Button::Right) => {
                 self.yes = !self.yes;
                 Action::Draw
             }
@@ -268,9 +268,9 @@ impl Screen for Format {
     fn input(&mut self, input: Input, _: &mut Context) -> Action {
         match input {
             _ if self.starts.is_some() => return Action::None,
-            Input::Press(Key::Ok) if !self.yes => return Action::Back,
-            Input::Press(Key::Ok) => self.starts = Some(false),
-            Input::Press(Key::Left | Key::Right) => self.yes = !self.yes,
+            Input::Press(Button::Ok) if !self.yes => return Action::Back,
+            Input::Press(Button::Ok) => self.starts = Some(false),
+            Input::Press(Button::Left | Button::Right) => self.yes = !self.yes,
             _ => return Action::None,
         }
         Action::Draw
@@ -308,7 +308,7 @@ impl Screen for About {
     }
     fn input(&mut self, input: Input, _: &mut Context) -> Action {
         match input {
-            Input::Press(Key::Ok | Key::Left) => Action::Back,
+            Input::Press(Button::Ok | Button::Left) => Action::Back,
             _ => Action::None,
         }
     }

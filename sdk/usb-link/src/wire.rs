@@ -18,7 +18,7 @@
 //! | `0x14` | out | 0 | An address, 4 bytes, for `0x15` |
 //! | `0x15` | in | Distance from there / 256 | What the memory or the registers hold, read as words |
 //! | `0x16` | out | 0 | An address, then words to write there. Not to the flash, nor to its controller |
-//! | `0x20` to `0x2F` | | | An app: the picture of the screen, presses of keys (`../../h92/src/remote/mod.rs`) |
+//! | `0x20` to `0x2F` | | | An app: the picture of the screen, presses of buttons (`../../h92/src/remote/mod.rs`) |
 //! | `0x30` to `0x3F` | | | An app: pictures to show, and the lamp: the same |
 //! | `0x40` to `0x4F` | | | An app: the clock: the same |
 //! | `0x50` to `0x54` | | | The rescue program only: what changes the flash, and the stock firmware's disk (`../../rescue/src/lib.rs`) |

@@ -95,7 +95,8 @@ impl Letters {
             Size::Big => &self.big[i],
         }
     }
-    /// Calls `dot` for each dot of the text. Keys' markers are letters like others here: see [`crate::icons::layout`].
+    /// Calls `dot` for each dot of the text. Buttons' markers are letters like others here: see
+    /// [`crate::icons::layout`].
     #[inline]
     pub fn dots(&self, s: &str, x: i32, y: i32, size: Size, dot: &mut impl FnMut(i32, i32)) {
         let mut x = x;

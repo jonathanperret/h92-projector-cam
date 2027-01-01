@@ -6,7 +6,7 @@
 
 - [The board](camera/board.md)
 - [Screen and projector](camera/screen.md)
-- [Buttons and battery](camera/keys.md)
+- [Buttons and battery](camera/buttons.md)
 - [The flash chip](camera/flash.md)
 
 # The chip

@@ -1,5 +1,5 @@
-//! The games' way to the camera: the picture of palette indices goes to the screen, the keys become [`Held`], the time
-//! becomes steps of the simulation.
+//! The games' way to the camera: the picture of palette indices goes to the screen, the buttons become [`Held`], the
+//! time becomes steps of the simulation.
 #![cfg_attr(target_os = "none", no_std)]
 extern crate alloc;
 
@@ -8,7 +8,7 @@ mod sound;
 use alloc::boxed::Box;
 use games_kit::synth::Change;
 use games_kit::{HEIGHT, Held, Picture, STEPS, WIDTH};
-use h92::keys::{Event, Key, KeySet};
+use h92::buttons::{Button, ButtonSet, Event};
 use h92::screen::Frame;
 use h92::{H92, Instant, Micros, println};
 
@@ -100,23 +100,23 @@ impl Shell {
             },
         }
     }
-    /// The keys that are down now, or were for a moment since the last call.
-    pub fn keys(&mut self) -> Held {
-        let mut tapped = KeySet::default();
-        while let Some(event) = self.h.keys.poll_settled() {
-            if let Event::Pressed(key) = event {
-                tapped = tapped | key.into();
+    /// The buttons that are down now, or were for a moment since the last call.
+    pub fn buttons(&mut self) -> Held {
+        let mut tapped = ButtonSet::default();
+        while let Some(event) = self.h.buttons.poll_settled() {
+            if let Event::Pressed(button) = event {
+                tapped = tapped | button.into();
             }
         }
-        let bit = |key| match key {
-            Key::Projector => Held::UP,
-            Key::Left => Held::DOWN,
-            Key::Shutter => Held::LEFT,
-            Key::Right => Held::RIGHT,
-            Key::Ok => Held::OK,
-            Key::Power => Held::POWER,
+        let bit = |button| match button {
+            Button::Projector => Held::UP,
+            Button::Left => Held::DOWN,
+            Button::Shutter => Held::LEFT,
+            Button::Right => Held::RIGHT,
+            Button::Ok => Held::OK,
+            Button::Power => Held::POWER,
         };
-        self.held = Held((self.h.keys.all_held() | tapped).iter().map(bit).sum());
+        self.held = Held((self.h.buttons.all_held() | tapped).iter().map(bit).sum());
         self.held
     }
     /// The steps to do before the next picture.

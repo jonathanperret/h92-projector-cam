@@ -7,12 +7,12 @@ int main(void) {
     h92_clear(H92_RGB(0, 0, 255));
     h92_text(20, 20, "Hello!", 0xFFFF, true);
     h92_show();
-    while (h92_key_wait() != H92_KEY_OK) {}
+    while (h92_button_wait() != H92_BUTTON_OK) {}
 }
 ```
 
 When `main` returns, whoever started the program comes back: the [launcher](../README.md#the-launcher),
-or the camera restarts. Holding the power key for 3 seconds does the same.
+or the camera restarts. Holding the power button for 3 seconds does the same.
 
 [include/h92.h](include/h92.h) has it all, with what each function does. To build and run:
 [build.py](build.py), whose first lines list its options. The first program to try is

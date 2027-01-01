@@ -32,7 +32,7 @@ transfer is lost. The other commands (voltages, gamma curves, `0xB1`) and the de
 and `0x29` have no effect in the emulator, so an initialisation without them works there and may
 fail on the camera.
 
-## [Buttons and battery](../docs/hardware/camera/keys.md)
+## [Buttons and battery](../docs/hardware/camera/buttons.md)
 
 Both are modelled. A button gives the value of that page, with no settling time, and two together
 the value of the formula; the battery reads 512 unless told otherwise.

@@ -7,11 +7,11 @@ use h92emu::scene::{Picture, Scene};
 use h92emu::{cardimage, debug};
 use std::cell::RefCell;
 
-/// The power key's code in the stock firmware; it has its own input
-const POWER_KEY: u32 = 9;
+/// The power button's code in the stock firmware; it has its own input
+const POWER_BUTTON: u32 = 9;
 /// The power input for the cable
 const CABLE: u32 = 1 << 2;
-/// How long the power key stays down when the camera is switched on, in seconds of the camera
+/// How long the power button stays down when the camera is switched on, in seconds of the camera
 const POWER_ON_PRESS: f64 = 1.0;
 /// Log text kept if the page does not collect it
 const LOG_KEPT: usize = 1 << 18;
@@ -34,10 +34,10 @@ struct Web {
     machine: Option<Machine>,
     /// Seconds since power-on, at the camera's speed
     seconds: f64,
-    power_key: bool,
-    /// The power key is held down until then, whatever the page says
+    power_button: bool,
+    /// The power button is held down until then, whatever the page says
     pressed_until: f64,
-    /// Bits of the power inputs besides the key
+    /// Bits of the power inputs besides the button
     cable: u32,
     /// Local date and time at the first power-on, in seconds since 1970
     clock: Option<f64>,
@@ -54,14 +54,14 @@ fn with<T>(f: impl FnOnce(&mut Web) -> T) -> T {
 }
 
 impl Web {
-    /// `key`: switched on by the power key; if not, by an alarm or by the cable.
-    fn power_on(&mut self, key: bool) -> Result<(), String> {
+    /// `button`: switched on by the power button; if not, by an alarm or by the cable.
+    fn power_on(&mut self, button: bool) -> Result<(), String> {
         match &mut self.machine {
             Some(m) => m.restart(),
             None => self.machine = Some(self.first_start()?),
         }
         self.seconds = 0.0;
-        self.pressed_until = if key { POWER_ON_PRESS } else { 0.0 };
+        self.pressed_until = if button { POWER_ON_PRESS } else { 0.0 };
         self.in_app = self.app.is_some();
         self.trouble = [None; 2];
         if let Some(m) = &mut self.machine {
@@ -71,7 +71,7 @@ impl Web {
             m.start_app(elf)?;
             // The press that switches the camera on is not for the app
             self.pressed_until = 0.0;
-            self.power_key = false;
+            self.power_button = false;
         }
         Ok(())
     }
@@ -113,8 +113,8 @@ impl Web {
         let end = self.seconds + time;
         let m = self.machine.as_mut()?;
         while self.seconds < end {
-            let key = self.power_key || self.seconds < self.pressed_until;
-            m.bus.per.sys.power = key as u32 | self.cable;
+            let button = self.power_button || self.seconds < self.pressed_until;
+            m.bus.per.sys.power = button as u32 | self.cable;
             let hz = m.bus.per.sys.cpu_hz() as f64;
             let before = m.cpu.steps;
             let log = &mut self.log;
@@ -274,11 +274,11 @@ pub extern "C" fn h92_clock(local: f64) {
     with(|w| w.clock = Some(local))
 }
 
-/// `key` 1: as by the power key, held for a second; 0: as by the cable. 0 when done; the log says why not.
+/// `button` 1: as by the power button, held for a second; 0: as by the cable. 0 when done; the log says why not.
 #[no_mangle]
-pub extern "C" fn h92_power_on(key: u32) -> u32 {
+pub extern "C" fn h92_power_on(button: u32) -> u32 {
     with(|w| {
-        let r = w.power_on(key != 0);
+        let r = w.power_on(button != 0);
         report(w, r)
     })
 }
@@ -324,8 +324,8 @@ pub extern "C" fn h92_seconds() -> f64 {
 #[no_mangle]
 pub extern "C" fn h92_button(code: u32, down: u32) {
     with(|w| {
-        if code == POWER_KEY {
-            w.power_key = down != 0;
+        if code == POWER_BUTTON {
+            w.power_button = down != 0;
             return;
         }
         let i = BUTTONS.iter().position(|b| *b == code);

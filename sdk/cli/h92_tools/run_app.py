@@ -112,7 +112,7 @@ def main(args):
     if len(files)!=1 or files[0].startswith('-'): sys.exit(__doc__)
     try: b=open(files[0],'rb').read(); segments,entry=parse(b)
     except (OSError,NotAnApp) as x: sys.exit(f'{files[0]}: {x}')
-    if section(b,b'.h92.link')!=b'link': sys.exit(f'{files[0]}: built before every app had the USB link: only its keys or the Reset button could end it. Build it again')
+    if section(b,b'.h92.link')!=b'link': sys.exit(f'{files[0]}: built before every app had the USB link: only its buttons or the Reset button could end it. Build it again')
     link=usb_link.present()
     if link:
         l=usb_link.Link()

@@ -1,4 +1,4 @@
-//! What happens when nobody presses a key: the screen's light goes out, then the camera switches off.
+//! What happens when nobody presses a button: the screen's light goes out, then the camera switches off.
 use crate::settings::{Item, Settings};
 use h92::Micros;
 
@@ -14,7 +14,7 @@ pub enum Idle {
 }
 
 pub struct Now {
-    /// Since the last key, or the last moment at which a screen asked to stay awake
+    /// Since the last button, or the last moment at which a screen asked to stay awake
     pub quiet: Micros,
     pub projector: bool,
     /// Since then or the end of what played without needing the screen

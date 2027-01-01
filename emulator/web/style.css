@@ -38,7 +38,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 28vw, 5
 .hint strong { color: CanvasText; font-size: 16px; font-weight: 600; }
 .hint small { margin-top: 6px; font-size: 12px; }
 .projecting .hint { visibility: hidden; opacity: 0; }
-/* What the keys do is up to an app */
+/* What the buttons do is up to an app */
 .stage:is(.off, .app) .when-on, .stage:not(.off) .when-off { display: none; }
 .table { position: absolute; inset: 86% -100vw -100vh; border-top: 1px solid #00001f1f;
   background: linear-gradient(#0000201f, #00002008 200px); }
@@ -110,7 +110,8 @@ pre { flex: 1 1 0; min-height: 0; margin: 0; padding: 10px; overflow: auto; whit
   .side > details, .messages { grid-column: 1 / -1; }
   .messages { height: 360px; flex: none; }
 }
-/* A phone: the scene from edge to edge, with the camera's end caps outside it, so that its keys are larger */
+/* A phone: the scene from edge to edge, with the camera's end caps outside it, so that its
+   buttons are larger */
 @media (max-width: 600px) {
   main { padding: 0 0 var(--gap); }
   .stage { padding: 18px 0 14px; border-radius: 0; }

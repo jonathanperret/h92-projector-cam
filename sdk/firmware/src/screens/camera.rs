@@ -9,9 +9,9 @@ use crate::photo::{label, Effect, Size};
 use crate::settings::Item;
 use alloc::format;
 use alloc::vec::Vec;
-use h92::keys::Key;
+use h92::buttons::Button;
 
-/// What the camera's key does.
+/// What the camera's button does.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
     One,
@@ -56,7 +56,7 @@ const SHOT: (u32, u32) = (2400, 40);
 const TICK: (u32, u32) = (880, 60);
 /// Of the live picture in a row, until the screen gives up
 const MOST_FAILURES: u8 = 3;
-/// The zoom moves once for so many repeats of a held key
+/// The zoom moves once for so many repeats of a held button
 const SLOWLY: u8 = 4;
 
 pub struct Camera {
@@ -66,7 +66,7 @@ pub struct Camera {
     zoom: usize,
     /// As it was chosen when the sensor was switched on
     size: Size,
-    /// Repeats of the key that is down: then it is for the zoom, and not for the effect
+    /// Repeats of the button that is down: then it is for the zoom, and not for the effect
     repeats: u8,
     failures: u8,
     names: Counter,
@@ -89,7 +89,7 @@ impl Camera {
         Effect::ALL[self.effect]
     }
 
-    /// The camera's key.
+    /// The camera's button.
     fn go(&mut self, cx: &mut Context) -> Action {
         if !cx.board.files().present() {
             return Action::Say(|t| t.no_card);
@@ -205,17 +205,17 @@ impl Screen for Camera {
             _ => {}
         }
         match input {
-            Input::Press(Key::Shutter) => return self.go(cx),
-            Input::Press(Key::Ok) => self.mode = (self.mode + 1) % MODES.len(),
-            Input::Click(key @ (Key::Left | Key::Right)) if self.repeats == 0 => {
+            Input::Press(Button::Shutter) => return self.go(cx),
+            Input::Press(Button::Ok) => self.mode = (self.mode + 1) % MODES.len(),
+            Input::Click(button @ (Button::Left | Button::Right)) if self.repeats == 0 => {
                 let n = Effect::ALL.len();
-                let step = if key == Key::Left { n - 1 } else { 1 };
+                let step = if button == Button::Left { n - 1 } else { 1 };
                 self.effect = (self.effect + step) % n;
             }
-            Input::Repeat(key @ (Key::Left | Key::Right)) => {
+            Input::Repeat(button @ (Button::Left | Button::Right)) => {
                 if self.repeats.is_multiple_of(SLOWLY) {
-                    self.zoom = match key {
-                        Key::Left => self.zoom.saturating_sub(1),
+                    self.zoom = match button {
+                        Button::Left => self.zoom.saturating_sub(1),
                         _ => (self.zoom + 1).min(self.size.zooms().len() - 1),
                     };
                 }

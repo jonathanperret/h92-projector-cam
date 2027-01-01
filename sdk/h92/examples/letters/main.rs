@@ -85,7 +85,7 @@ fn write(rows: &mut Vec<Vec<u8>>, letters: &[u8]) {
 
 fn main(mut h: H92) {
     h.projector.off();
-    h.keys.set_projector_keys(false);
+    h.buttons.set_projector_buttons(false);
     h.sound.set_volume(VOLUME);
     h.sound.set_output_rate(code::RATE);
     usb::leave_for_home_when_asked();
@@ -107,7 +107,7 @@ fn main(mut h: H92) {
     let mut block = [0; 480];
     let (mut busy, mut second) = (Micros(0), Instant::now());
     println!("listens");
-    while h.keys.poll() != Some(Event::Pressed(Key::Power)) {
+    while h.buttons.poll() != Some(Event::Pressed(Button::Power)) {
         let n = listening.read(&mut block);
         let start = Instant::now();
         let mut heard = None;

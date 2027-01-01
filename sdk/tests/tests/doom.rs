@@ -52,8 +52,8 @@ fn doom_from_the_launcher() {
                 heard += sound.iter().filter(|s| **s != 0).count();
             }
         };
-        let press = |c: &mut Camera, wait: &mut dyn FnMut(&mut Camera, u32), key, tenths| {
-            c.m.hold(Some(key));
+        let press = |c: &mut Camera, wait: &mut dyn FnMut(&mut Camera, u32), button, tenths| {
+            c.m.hold(Some(button));
             wait(c, 1);
             c.m.hold(None);
             wait(c, tenths);
@@ -69,13 +69,13 @@ fn doom_from_the_launcher() {
         assert!(c.said().contains("E1M1: loaded"), "{}", c.said());
         picture(&c, "doom-level");
         // Shots, steps, turns
-        for key in [OK, 2, 8, OK, 7, 12, OK] {
-            press(&mut c, &mut wait, key, 5);
+        for button in [OK, 2, 8, OK, 7, 12, OK] {
+            press(&mut c, &mut wait, button, 5);
         }
         // The menu's sounds, then home
-        c.m.power_key(true);
+        c.m.power_button(true);
         wait(&mut c, 32);
-        c.m.power_key(false);
+        c.m.power_button(false);
         wait(&mut c, 10);
         assert!(
             c.said().contains("launcher: 1 apps in APPS, 0 is selected"),

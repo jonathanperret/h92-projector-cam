@@ -2,7 +2,7 @@
 use super::*;
 use crate::art;
 use crate::draw::{Area, PictureSize, W};
-use h92::keys::Key;
+use h92::buttons::Button;
 
 /// A part of the firmware that does not exist yet.
 pub struct Notice {
@@ -25,7 +25,7 @@ impl Screen for Notice {
     }
     fn input(&mut self, input: Input, _: &mut Context) -> Action {
         match input {
-            Input::Press(Key::Ok | Key::Left) => Action::Back,
+            Input::Press(Button::Ok | Button::Left) => Action::Back,
             _ => Action::None,
         }
     }

@@ -1,4 +1,4 @@
-/* Text, colours, keys, battery, projector: the first program to try. The same as ../../h92/examples/hello.rs. */
+/* Text, colours, buttons, battery, projector: the first program to try. The same as ../../h92/examples/hello.rs. */
 #include <h92.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,19 +21,19 @@ int main(void) {
             picture[y * SIZE + x] = far < SIZE * SIZE / 4 ? 1 + far / 8 : 0;
         }
 
-    char last[40] = "press a key";
+    char last[40] = "press a button";
     uint32_t start = h92_millis(), pictures = 0;
     for (;;) {
         h92_event e;
-        while (h92_key_event(&e)) {
+        while (h92_button_event(&e)) {
             if (e.pressed)
-                snprintf(last, sizeof last, "%s pressed", names[e.key]);
+                snprintf(last, sizeof last, "%s pressed", names[e.button]);
             else
-                snprintf(last, sizeof last, "%s held for %u ms", names[e.key], (unsigned)e.held_ms);
+                snprintf(last, sizeof last, "%s held for %u ms", names[e.button], (unsigned)e.held_ms);
             puts(last);
             /* On the press: Power with it switches the projector too, and the two agree */
-            if (e.pressed && e.key == H92_KEY_PROJECTOR) h92_projector(!h92_projector_is_on());
-            if (!e.pressed && e.key == H92_KEY_POWER) {
+            if (e.pressed && e.button == H92_BUTTON_PROJECTOR) h92_projector(!h92_projector_is_on());
+            if (!e.pressed && e.button == H92_BUTTON_POWER) {
                 free(picture);
                 return 0;
             }

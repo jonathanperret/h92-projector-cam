@@ -42,7 +42,7 @@ mod pin {
     }
     pub fn set(_: bool) {}
 }
-/// For what works beside the app, which has the [`Projector`]: the keys, the computer, the end of an app.
+/// For what works beside the app, which has the [`Projector`]: the buttons, the computer, the end of an app.
 pub(crate) use pin::{is_on, set};
 
 /// The blue LED. The red one belongs to the charger.

@@ -164,7 +164,7 @@ texts! {
     one_moment: "One moment", "Un instant";
     // Computer
     plug_in: "Plug me into a computer", "Branche-moi à un ordinateur";
-    eject: "Eject the disk, then press a key", "Éjecte, puis une touche";
+    eject: "Eject the disk, press a button", "Éjecte, puis un bouton";
     off_and_on: "Switch me off and on first", "Éteins-moi et rallume-moi";
     // Anywhere
     repair: "Repair over USB", "Réparation par USB";

@@ -21,7 +21,7 @@ fn main(mut h: H92) {
             buffer[..n].make_ascii_uppercase();
             println!("{n}: {}", String::from_utf8_lossy(&buffer[..n]));
         }
-        if h.keys.poll().is_some() {
+        if h.buttons.poll().is_some() {
             break;
         }
     }

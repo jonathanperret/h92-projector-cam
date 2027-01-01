@@ -13,7 +13,7 @@ something that a program needs is not known.
 |---|---|---|---|
 | Draw on the screen | Ready | [display](soc/display.md), [screen](camera/screen.md) | |
 | Constant frame rate, without tearing | Ready, on the screen or in the projection, at about 49 frames per second | [display](soc/display.md#timing) | |
-| Read the buttons | Ready, also for two buttons at once, except the shutter with right | [keys](camera/keys.md#two-buttons-at-once) | Whether the values change with the battery voltage is not known |
+| Read the buttons | Ready, also for two buttons at once, except the shutter with right | [buttons](camera/buttons.md#two-buttons-at-once) | Whether the values change with the battery voltage is not known |
 | Play a sound | Ready | [audio](soc/audio.md) | The meaning of bits 6:0 of `R_DAC_CHA_CTRL` (+0x0) is not known |
 | Measure time, pace a game | Ready | [timers](soc/timers.md), [an interrupt handler](examples.md#handler-an-interrupt-at-each-projector-refresh) | |
 | Random numbers | Ready: each read of a register gives one | [display](soc/display.md#tft-controller) | |
@@ -25,7 +25,7 @@ something that a program needs is not known.
 | Read and write the memory card | Ready, tested with one card | [sd](soc/sd.md) | Other cards have not been tested |
 | Project, switch the backlight off | Ready | [screen](camera/screen.md#the-projector) | |
 | Show a JPEG image, play a video | Described | [jpeg](soc/jpeg.md) | Decoding has not been tested on the camera |
-| Battery level | Ready, as an ADC value | [keys](camera/keys.md#battery) | The voltage that each threshold stands for is not known |
+| Battery level | Ready, as an ADC value | [buttons](camera/buttons.md#battery) | The voltage that each threshold stands for is not known |
 | Date and time | Ready | [clocks-power](soc/clocks-power.md#real-time-clock) | |
 | Feed the watchdog, switch off | Described | [clocks-power](soc/clocks-power.md#watchdog) | The watchdog's exact timeout is not known, and switching off has not been tested |
 | Run without the stock firmware | Described | [boot](soc/boot.md) | The initialisation of the panel, the sound and the clocks from reset has not been tested |

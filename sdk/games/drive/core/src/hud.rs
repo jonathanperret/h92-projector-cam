@@ -340,7 +340,7 @@ fn menu(g: &Game, buf: &mut Pixels) {
     g.fonts.centred(buf, "⏻ quitter", 160, end, Small, LIGHT);
 }
 
-/// The keys while driving, in two lines from `y` down. Returns where the next would be.
+/// The buttons while driving, in two lines from `y` down. Returns where the next would be.
 fn help(g: &Game, buf: &mut Pixels, y: i32, second: &str) -> i32 {
     g.fonts
         .centred(buf, "⏏ avancer   ◁ freiner, reculer", 160, y, Small, LIGHT);

@@ -1,5 +1,5 @@
 //! The firmware itself: which screen is open, and what holds on all of them: the bar at the top, the projector's and the
-//! power key, the battery, the charger, the time-outs.
+//! power button, the battery, the charger, the time-outs.
 use crate::art::{self, Picture};
 use crate::battery::{Battery, Level};
 use crate::board::{Board, Cable};
@@ -13,14 +13,14 @@ use crate::screens::{Action, Context, Screen, View, BAR, BLACK, GREEN, GREY, NIG
 use crate::settings::{Item, Settings};
 use crate::store;
 use alloc::{boxed::Box, format, vec, vec::Vec};
+use h92::buttons::Button;
 use h92::clock::DateTime;
-use h92::keys::Key;
 use h92::Micros;
 
 /// How often the slot of the card is looked at
 const LOOK: Micros = Micros::from_secs(1);
 const SAY_FOR: Micros = Micros::from_secs(2);
-/// The sound of a key: hertz, milliseconds
+/// The sound of a button: hertz, milliseconds
 const CLICK: (u32, u32) = (1200, 15);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,12 +44,12 @@ pub struct App {
     battery: Battery,
     level: Level,
     cable: Cable,
-    /// Of the last key
+    /// Of the last button
     active: Micros,
     /// Of the last moment at which something played: [`Screen::keeps_on`]
     played: Micros,
     dark: bool,
-    /// The key that is down has only lit the screen
+    /// The button that is down has only lit the screen
     woke: bool,
     words: Option<(&'static str, Micros)>,
     minute: Option<u8>,
@@ -87,12 +87,12 @@ impl App {
         }
     }
 
-    /// One turn: at most one key, and a picture if something has changed. Call it again and again.
+    /// One turn: at most one button, and a picture if something has changed. Call it again and again.
     pub fn step(&mut self, board: &mut dyn Board) -> State {
         let now = board.now();
-        let event = board.key();
+        let event = board.button();
         if let Some(input) = self.inputs.step(event, now) {
-            if self.key(input, board) == State::Off {
+            if self.button(input, board) == State::Off {
                 return self.switch_off(board, false);
             }
         }
@@ -127,7 +127,7 @@ impl App {
         State::Running
     }
 
-    fn key(&mut self, input: Input, board: &mut dyn Board) -> State {
+    fn button(&mut self, input: Input, board: &mut dyn Board) -> State {
         let now = board.now();
         self.active = now;
         if self.dark {
@@ -137,20 +137,20 @@ impl App {
             return State::Running;
         }
         match input {
-            Input::Hold(Key::Power) => return State::Off,
-            Input::Hold(Key::Projector) => self.switch_projector(board),
+            Input::Hold(Button::Power) => return State::Off,
+            Input::Hold(Button::Projector) => self.switch_projector(board),
             Input::Press(_) => {
                 self.woke = false;
                 board.tone(CLICK.0, CLICK.1);
             }
             _ => {}
         }
-        // The key that lit the screen does nothing else, but for the two long presses above
-        if self.woke || matches!(input, Input::Press(Key::Power) | Input::Hold(Key::Projector)) {
+        // The button that lit the screen does nothing else, but for the two long presses above
+        if self.woke || matches!(input, Input::Press(Button::Power) | Input::Hold(Button::Projector)) {
             return State::Running;
         }
         let action = match input {
-            Input::Click(Key::Power) => Action::Back,
+            Input::Click(Button::Power) => Action::Back,
             _ => self.with_top(board, |screen, cx| screen.input(input, cx)),
         };
         board.set_volume(self.settings.get(Item::Volume));
@@ -241,7 +241,7 @@ impl App {
         let cable = board.cable();
         if cable != self.cable {
             // As the first stage does at the start (`../../boot`)
-            if self.cable == Cable::None && self.inputs.holds(Key::Ok) {
+            if self.cable == Cable::None && self.inputs.holds(Button::Ok) {
                 self.repair(board);
             }
             self.cable = cable;

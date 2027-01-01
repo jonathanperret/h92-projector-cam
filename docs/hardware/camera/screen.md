@@ -90,7 +90,7 @@ lamp, on a heat sink, through a panel and a lens
 ([photo](../../../photos/teardown-05-tray-off-optics.jpg)): so the projector shows a panel of its
 own (*inferred*).
 
-**On and off.** Pin `IOC6`, 1 = on (*seen*). With the stock firmware, holding the top left key
+**On and off.** Pin `IOC6`, 1 = on (*seen*). With the stock firmware, holding the top left button
 switches it, by [rules of its own](../../notes/firmware.md#the-projector).
 
 - **The projection without the screen**: `IOC5` at 0 darkens the screen at once and leaves the

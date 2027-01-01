@@ -302,18 +302,18 @@ fn what_the_tests_of_apps_use() {
     assert!(m.bus.per.adc.button.is_some());
     m.hold(None);
     assert!(m.bus.per.adc.button.is_none());
-    m.power_key(false);
+    m.power_button(false);
     assert_eq!(m.bus.per.sys.power, 0);
     assert!(m.take_sound().is_empty());
 }
 
-/// An app that changes another bit of the register of the supply, and the power key is let go
+/// An app that changes another bit of the register of the supply, and the power button is let go
 #[test]
-fn stays_on_without_the_power_key() {
+fn stays_on_without_the_power_button() {
     let mut m = started(SET_UP);
     let v = m.bus.read32(0xd000_0064);
     m.bus.write32(0xd000_0064, v | 0x100);
-    m.power_key(false);
+    m.power_button(false);
     assert_eq!(m.run_for(0.1), Stop::Limit);
 }
 

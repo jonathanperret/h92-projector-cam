@@ -1,17 +1,17 @@
-/* The camera's six keys. Two are seen at once, and Power; Shutter with Right counts as Shutter.
+/* The camera's six buttons. Two are seen at once, and Power; Shutter with Right counts as Shutter.
  *
  *                 in the game                                   in a menu
  *   Projector     forward; a tap goes on by itself, so that     up
- *                 turning and firing are two keys
+ *                 turning and firing are two buttons
  *   Left          back, and stops going forward                 down
  *   Shutter       turn left, while going forward too            less or back
  *   Right         turn right, the same                          more or choose
  *   OK            fire; at a door or a switch, use              choose
  *   Power         tap: next weapon; 0.6 s: menu                 back; 0.6 s: close
- *   Power and Projector together: the projector, by the H92 SDK (h92_projector_keys)
+ *   Power and Projector together: the projector, by the H92 SDK (h92_projector_buttons)
  *
- * What a key means is decided when it goes down, and stays so until it is let go: a key that closes the menu does not
- * turn the player. */
+ * What a button means is decided when it goes down, and stays so until it is let go: a button that
+ * closes the menu does not turn the player. */
 #include <h92.h>
 #include <string.h>
 
@@ -23,19 +23,19 @@
 
 #include "plat.h"
 
-/* The menu 0.6 s after the key went down: the H92 SDK gives a press of Power 0.1 s late */
+/* The menu 0.6 s after the button went down: the H92 SDK gives a press of Power 0.1 s late */
 enum { TAP_MS = 250, MENU_MS = 500 };
 
 /* Changes that the engine has not seen yet. */
-static struct { uint8_t key; bool pressed, lamp; uint16_t held_ms; } queue[16];
+static struct { uint8_t button; bool pressed, lamp; uint16_t held_ms; } queue[16];
 static unsigned first, count;
 
 void plat_poll(void) {
     h92_event e;
-    while (h92_key_event(&e)) {
+    while (h92_button_event(&e)) {
         if (count == 16) continue;
         const unsigned at = (first + count++) % 16;
-        queue[at].key = (uint8_t)e.key;
+        queue[at].button = (uint8_t)e.button;
         queue[at].pressed = e.pressed;
         queue[at].lamp = h92_projector_is_on();
         queue[at].held_ms = (uint16_t)(e.held_ms > UINT16_MAX ? UINT16_MAX : e.held_ms);
@@ -48,7 +48,7 @@ bool plat_wait_ok(uint32_t ms) {
     while (plat_ms() - start < ms) {
         plat_poll();
         for (; count; count--, first = (first + 1) % 16)
-            if (queue[first].pressed && queue[first].key == H92_KEY_OK) return true;
+            if (queue[first].pressed && queue[first].button == H92_BUTTON_OK) return true;
     }
     return false;
 }
@@ -87,11 +87,11 @@ static int in_front(void) {
     return usable;
 }
 
-static uint16_t held[7];    /* virtual keys of each key that is down */
+static uint16_t held[7];    /* virtual keys of each button that is down */
 static uint16_t tapped;     /* some that a tap keeps down, until the engine has worked with them */
 static int until;           /* the gametic */
 static bool walking;        /* by itself */
-static bool power_to_come;  /* the power key is down and has done nothing yet */
+static bool power_to_come;  /* the power button is down and has done nothing yet */
 static uint32_t power_since;
 
 static void tap(uint16_t keys) {
@@ -99,26 +99,26 @@ static void tap(uint16_t keys) {
     until = _g->gametic + 2;
 }
 
-static uint16_t menu_key(int key) {
+static uint16_t menu_key(int button) {
     const menu_t *const menu = _g->currentMenu;
     const bool value = !_g->messageToPrint && menu && menu->menuitems[_g->itemOn].status == 2;
-    switch (key) {
-    case H92_KEY_PROJECTOR: return KBIT(KEYD_UP);
-    case H92_KEY_LEFT: return KBIT(KEYD_DOWN);
-    case H92_KEY_SHUTTER: return value ? KBIT(KEYD_LEFT) : KBIT(KEYD_B);
-    case H92_KEY_RIGHT: return value ? KBIT(KEYD_RIGHT) : KBIT(KEYD_A);
-    case H92_KEY_OK: return KBIT(KEYD_A);
+    switch (button) {
+    case H92_BUTTON_PROJECTOR: return KBIT(KEYD_UP);
+    case H92_BUTTON_LEFT: return KBIT(KEYD_DOWN);
+    case H92_BUTTON_SHUTTER: return value ? KBIT(KEYD_LEFT) : KBIT(KEYD_B);
+    case H92_BUTTON_RIGHT: return value ? KBIT(KEYD_RIGHT) : KBIT(KEYD_A);
+    case H92_BUTTON_OK: return KBIT(KEYD_A);
     default: return 0;
     }
 }
 
-static uint16_t game_key(int key) {
-    switch (key) {
-    case H92_KEY_PROJECTOR: walking = false; return KBIT(KEYD_UP);
-    case H92_KEY_LEFT: walking = false; return KBIT(KEYD_DOWN);
-    case H92_KEY_SHUTTER: return KBIT(KEYD_LEFT);
-    case H92_KEY_RIGHT: return KBIT(KEYD_RIGHT);
-    case H92_KEY_OK: {
+static uint16_t game_key(int button) {
+    switch (button) {
+    case H92_BUTTON_PROJECTOR: walking = false; return KBIT(KEYD_UP);
+    case H92_BUTTON_LEFT: walking = false; return KBIT(KEYD_DOWN);
+    case H92_BUTTON_SHUTTER: return KBIT(KEYD_LEFT);
+    case H92_BUTTON_RIGHT: return KBIT(KEYD_RIGHT);
+    case H92_BUTTON_OK: {
         const int use = in_front();
         /* The dead begin again with "use"; the other screens go on with either */
         if (use || (_g->gamestate == GS_LEVEL && _g->player.health <= 0)) tap(KBIT(KEYD_A));
@@ -133,33 +133,35 @@ void I_ProcessKeyEvents(void) {
     plat_poll();
     /* One change for each of the engine's tics, so that it misses none */
     if (count && (!tapped || _g->gametic >= until)) {
-        const int key = queue[first].key;
+        const int button = queue[first].button;
         const bool pressed = queue[first].pressed, short_ = queue[first].held_ms < TAP_MS, lit = queue[first].lamp;
         count--;
         first = (first + 1) % 16;
         if (pressed) {
-            if (key == H92_KEY_PROJECTOR) {
+            if (button == H92_BUTTON_PROJECTOR) {
                 was_walking = walking;
                 lamp = lit;
             }
-            if (key == H92_KEY_POWER) {
+            if (button == H92_BUTTON_POWER) {
                 power_to_come = true;
                 power_since = plat_ms();
             }
-            held[key] = _g->menuactive ? menu_key(key) : game_key(key);
-            if (held[key]) tap(held[key]);
+            held[button] = _g->menuactive ? menu_key(button) : game_key(button);
+            if (held[button]) tap(held[button]);
         } else {
-            held[key] = 0;
+            held[button] = 0;
             /* No tap if Power came with it and switched the projector: all goes on as before */
-            if (key == H92_KEY_PROJECTOR && lit != lamp) walking = was_walking;
-            else if (key == H92_KEY_PROJECTOR && short_ && !was_walking && !_g->menuactive && _g->gamestate == GS_LEVEL)
+            if (button == H92_BUTTON_PROJECTOR && lit != lamp) walking = was_walking;
+            else if (button == H92_BUTTON_PROJECTOR && short_ && !was_walking && !_g->menuactive &&
+                     _g->gamestate == GS_LEVEL)
                 walking = true;
             /* The next weapon; in a menu, back */
-            if (key == H92_KEY_POWER && power_to_come) tap(_g->menuactive ? KBIT(KEYD_B) : KBIT(KEYD_A) | KBIT(KEYD_R));
-            if (key == H92_KEY_POWER) power_to_come = false;
+            if (button == H92_BUTTON_POWER && power_to_come)
+                tap(_g->menuactive ? KBIT(KEYD_B) : KBIT(KEYD_A) | KBIT(KEYD_R));
+            if (button == H92_BUTTON_POWER) power_to_come = false;
         }
     }
-    if (power_to_come && (h92_keys_held() & 1 << H92_KEY_POWER) && plat_ms() - power_since >= MENU_MS) {
+    if (power_to_come && (h92_buttons_held() & 1 << H92_BUTTON_POWER) && plat_ms() - power_since >= MENU_MS) {
         power_to_come = false;
         tap(KBIT(KEYD_START));
     }

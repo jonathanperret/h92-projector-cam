@@ -7,7 +7,7 @@ use games_kit::{HEIGHT, Held, Pixels, WIDTH};
 
 fn game(seed: u32, help: u8) -> Box<Game> {
     let mut g = Box::new(Game::new(seed));
-    // At a speed that is set, without a key held
+    // At a speed that is set, without a button held
     (g.settings.help, g.settings.pedals) = (help, false);
     g.screen = Screen::Drive;
     g
@@ -207,15 +207,16 @@ fn sits_back_and_enjoys() {
     assert!(total.1 <= 15);
 }
 
-/// One key at a time and no helping hand: a player who taps the wheel towards the lane and brakes for bends gets round town.
+/// One button at a time and no helping hand: a player who taps the wheel towards the lane and brakes for bends gets
+/// round town.
 #[test]
-fn one_key_at_a_time() {
+fn one_button_at_a_time() {
     let mut g = game(3, 0);
     g.cruise = 30;
     let mut lane = map::nearest_lane(g.car.x >> 8, g.car.z >> 8, 0, 2000).unwrap();
     let mut rng = Rng(5);
     let mut next = map::follow(lane.edge, 0);
-    let (mut off, mut lost, mut key) = (0, 0, 0);
+    let (mut off, mut lost, mut button) = (0, 0, 0);
     for t in 0..64 * 300u32 {
         let (x, z, h) = (g.car.x >> 8, g.car.z >> 8, g.car.angle());
         if let Some(l) = map::on_lane(lane.edge, x, z, h, 1500) {
@@ -232,11 +233,11 @@ fn one_key_at_a_time() {
             lost += 1;
         }
         if t % 10 == 0 {
-            // a decision six times a second, one key
+            // a decision six times a second, one button
             let (tx, tz) = map::ahead(lane.edge, next, lane.along + 7 * 256 + g.car.vx.max(0) / 256 / 2);
             let d = wrap(heading(tx - x, tz - z) - h);
             let slow = g.traffic.behind(None, None, lane.edge, next, lane.along) < (g.car.vx >> 8) - 256;
-            key = if slow {
+            button = if slow {
                 Held::DOWN
             } else if d > 900 {
                 Held::RIGHT
@@ -248,7 +249,7 @@ fn one_key_at_a_time() {
                 0
             };
         }
-        g.step(Held(key));
+        g.step(Held(button));
         off += (g.car.surface == Surface::Grass) as i32;
     }
     println!("{} m by hand, {off} steps on the grass, {lost} lost", g.car.driven);
@@ -288,7 +289,7 @@ fn traffic_flows() {
 
 /// Anything pressed at any time for an hour and a half of driving: no panic (overflow is checked), and the same again.
 #[test]
-fn random_keys() {
+fn random_buttons() {
     let run = |seed: u32| {
         let mut g = game(seed, 1);
         let mut r = Rng(seed * 77 + 1);
@@ -412,17 +413,17 @@ fn towed() {
     assert!(g.car.surface == Surface::Road && g.car.driven > 200);
 }
 
-/// Two keys at once: faster while turning, and round a corner under power; both let go, the car rolls out.
+/// Two buttons at once: faster while turning, and round a corner under power; both let go, the car rolls out.
 #[test]
 fn steers_and_accelerates() {
     let mut g = Box::new(Game::new(1));
-    for key in [Held::OK, 0, Held::OK, 0] {
-        g.step(Held(key));
+    for button in [Held::OK, 0, Held::OK, 0] {
+        g.step(Held(button));
     }
     assert!(g.screen == Screen::Drive && g.settings.pedals);
     g.settings.help = 0;
-    let hold = |g: &mut Game, keys: u8, steps: u32| {
-        (0..steps).for_each(|_| g.step(Held(keys)));
+    let hold = |g: &mut Game, buttons: u8, steps: u32| {
+        (0..steps).for_each(|_| g.step(Held(buttons)));
         (g.car.kmh(), g.car.angle())
     };
     let (slow, before) = hold(&mut g, Held::UP, 64);
@@ -437,9 +438,9 @@ fn steers_and_accelerates() {
     assert!(faster > fast && rolling < faster, "{faster} {rolling}");
 }
 
-/// The menu, one key at a time: title, a setting, driving, braking to a stand, backing up only on a second press.
+/// The menu, one button at a time: title, a setting, driving, braking to a stand, backing up only on a second press.
 #[test]
-fn keys_do_what_they_say() {
+fn buttons_do_what_they_say() {
     let mut g = Box::new(Game::new(1));
     g.settings.pedals = false;
     let press = |g: &mut Game, k: u8, steps: u32| {

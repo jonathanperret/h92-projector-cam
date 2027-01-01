@@ -183,7 +183,7 @@ mod camera {
     use usb_device::bus::UsbBusAllocator;
     use usbd_serial::SerialPort;
 
-    const TEXT: &str = "Ready for an app\nfrom the computer.\n\nPower key: leave";
+    const TEXT: &str = "Ready for an app\nfrom the computer.\n\nPower button: leave";
     /// Without a cable the loader ends after this
     const ALONE: Micros = Micros::from_secs(10);
 
@@ -202,7 +202,7 @@ mod camera {
         let mut device = identity(&bus, "H92 loader").composite_with_iads().build();
         let mut talk = Talk::default();
         let (mut heard, mut with_cable) = (Instant::now(), Instant::now());
-        // The key may still be held from what brought us here
+        // The button may still be held from what brought us here
         let mut armed = false;
         loop {
             device.poll(&mut [&mut port]);
@@ -240,11 +240,11 @@ mod camera {
             if system::external_power() {
                 with_cable = Instant::now();
             }
-            let key = system::power_key();
-            armed |= !key;
-            if key && armed || with_cable.elapsed() > ALONE {
+            let button = system::power_button();
+            armed |= !button;
+            if button && armed || with_cable.elapsed() > ALONE {
                 disconnect();
-                while system::power_key() {
+                while system::power_button() {
                     sleep(Micros::from_millis(10));
                 }
                 exec::leave()

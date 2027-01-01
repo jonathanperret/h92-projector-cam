@@ -4,7 +4,7 @@ use crate::art;
 use crate::draw::{Area, PictureSize, W};
 use crate::text;
 use alloc::format;
-use h92::keys::Key;
+use h92::buttons::Button;
 
 /// The clock counts for eleven years from the one of the stock firmware's settings, 2026.
 const YEARS: core::ops::RangeInclusive<u16> = 2026..=2036;
@@ -113,14 +113,14 @@ impl Screen for SetDate {
     fn input(&mut self, input: Input, cx: &mut Context) -> Action {
         use Input::{Click, Press, Repeat};
         match input {
-            Press(Key::Left) | Repeat(Key::Left) => self.at = (self.at + FIELDS.len() - 1) % FIELDS.len(),
-            Press(Key::Right) | Repeat(Key::Right) => self.at = (self.at + 1) % FIELDS.len(),
-            Click(Key::Projector) | Press(Key::Shutter) | Repeat(Key::Shutter) => {
-                self.date = turned(self.date, FIELDS[self.at], input == Click(Key::Projector));
+            Press(Button::Left) | Repeat(Button::Left) => self.at = (self.at + FIELDS.len() - 1) % FIELDS.len(),
+            Press(Button::Right) | Repeat(Button::Right) => self.at = (self.at + 1) % FIELDS.len(),
+            Click(Button::Projector) | Press(Button::Shutter) | Repeat(Button::Shutter) => {
+                self.date = turned(self.date, FIELDS[self.at], input == Click(Button::Projector));
                 self.changed = true;
             }
-            Press(Key::Ok) if !self.changed => return Action::Back,
-            Press(Key::Ok) => {
+            Press(Button::Ok) if !self.changed => return Action::Back,
+            Press(Button::Ok) => {
                 let d = self.date;
                 return match DateTime::new(d.year, d.month, d.day, d.hour, d.minute, 0) {
                     None => Action::Say(|t| t.no_such_date),

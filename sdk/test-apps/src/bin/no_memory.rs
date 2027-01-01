@@ -21,7 +21,7 @@ fn main(mut h: H92) {
     }
     println!("{} bytes left", h92::heap_free());
     let mut colour = 0u16;
-    while h.keys.poll() != Some(Event::Pressed(Key::Left)) {
+    while h.buttons.poll() != Some(Event::Pressed(Button::Left)) {
         colour = colour.wrapping_add(0x0841);
         h.screen.frame().fill(colour);
         h.screen.swap().unwrap();

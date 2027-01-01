@@ -15,7 +15,7 @@ fn main(mut h: H92) {
     if let Err(e) = show(&mut h) {
         println!("error: {e:?}");
     }
-    while h.keys.wait() != Key::Power {}
+    while h.buttons.wait() != Button::Power {}
 }
 
 fn show(h: &mut H92) -> Result<(), Error> {

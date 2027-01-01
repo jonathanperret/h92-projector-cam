@@ -2,7 +2,7 @@
 //! a class of the crate [`usb_device`] makes. One of them at a time.
 //!
 //! **Every app starts with the link**, which the start-up connects before `main`. The computer can
-//! then read what the app prints, send it text, look at its screen, press its keys and end it:
+//! then read what the app prints, send it text, look at its screen, press its buttons and end it:
 //! `tools/usb_link.py`, `tools/remote.py`, `tools/run_app.py`. The app needs to do nothing for it.
 //!
 //! ```ignore
@@ -423,10 +423,10 @@ fn from_the_tick(go: WayOut) -> ! {
 /// Leaves the app for a loader, where the computer can send the next app with `tools/run_app.py`, with nobody at the camera.
 /// Which one depends on what the flash holds, all of which is checked first; it is only read.
 ///
-/// - **The stock firmware**, whole and with its USB commands unlocked: a copy of it starts from RAM, as if the power key
+/// - **The stock firmware**, whole and with its USB commands unlocked: a copy of it starts from RAM, as if the power button
 ///   were held, and shows its disk, never its webcam, which takes no app. Without a card that takes 7 seconds more.
 /// - **Anything else**: the H92 SDK's own loader. It is part of every app, and needs neither the flash nor a card. The screen
-///   says that it waits. The power key, or ten seconds without a cable, end it as an app ends.
+///   says that it waits. The power button, or ten seconds without a cable, end it as an app ends.
 ///
 /// An app that the H92 SDK's loader starts comes back to the same home as this one ([`crate::exec`]), with 0 as its state.
 pub fn restart_to_loader() -> ! {

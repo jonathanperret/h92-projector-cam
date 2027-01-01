@@ -1,6 +1,6 @@
-//! The window of the command line: picture, sound and keys at the camera's speed, or as fast as this computer can if
+//! The window of the command line: picture, sound and buttons at the camera's speed, or as fast as this computer can if
 //! that is slower. The emulator runs in a thread of its own, since the system stops the window's while it is moved.
-use crate::{print_stale, POWER_KEY};
+use crate::{print_stale, POWER_BUTTON};
 use h92emu::bus::{Screen, SCREEN_HEIGHT, SCREEN_WIDTH};
 use h92emu::debug;
 use h92emu::machine::{Machine, Stop};
@@ -19,7 +19,7 @@ const KEYS: [(Key, u32); 8] = [
     (Key::F, 2),
     (Key::Key2, 2),
     (Key::Left, 7),
-    (Key::P, POWER_KEY),
+    (Key::P, POWER_BUTTON),
     (Key::C, 12),
     (Key::Right, 8),
     (Key::Enter, 1),
@@ -31,9 +31,9 @@ Keys, as they are on the camera:  F Projector      C Shutter
                                   P Power          Enter OK
 Closing the window ends the program.";
 
-/// Instructions between two looks at the keys and the clock
+/// Instructions between two looks at the buttons and the clock
 const SLICE: u64 = 100_000;
-/// How long the power key stays down when the stock firmware is switched on, in seconds of the camera
+/// How long the power button stays down when the stock firmware is switched on, in seconds of the camera
 const POWER_ON_PRESS: f64 = 1.0;
 /// How far the camera's clock may be behind this computer's, in seconds, before the time lost is given up
 const BEHIND: f64 = 0.2;
@@ -73,7 +73,7 @@ pub struct Start<'a> {
     pub name: &'a str,
     /// An app was started, not the stock firmware
     pub app: bool,
-    /// The power inputs but for the key
+    /// The power inputs but for the button
     pub power: u32,
     pub debug_print: bool,
 }
@@ -250,9 +250,9 @@ fn run(
         let mut held = now.held.clone();
         drop(now);
         if !start.app && seconds < POWER_ON_PRESS {
-            held.push(POWER_KEY);
+            held.push(POWER_BUTTON);
         }
-        m.bus.per.sys.power = start.power | held.contains(&POWER_KEY) as u32;
+        m.bus.per.sys.power = start.power | held.contains(&POWER_BUTTON) as u32;
         let mut buttons = held
             .iter()
             .filter_map(|c| BUTTONS.iter().position(|b| b == c));

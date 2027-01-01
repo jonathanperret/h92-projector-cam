@@ -1,4 +1,5 @@
-//! Two keys at once, as an app in Rust and one in C see them; and Power with the projector's key, which switch the projector.
+//! Two buttons at once, as an app in Rust and one in C see them; and Power with the projector's button, which switch
+//! the projector.
 use h92_app_tests::{App, Camera, SECOND, built, empty_card, fill, game};
 
 const PROJECTOR: u32 = 2;
@@ -7,7 +8,7 @@ const LEFT: u32 = 7;
 const OK: u32 = 1;
 const SHUTTER: u32 = 12;
 
-/// Pairs held one after the other, either key first down and first up, and the power key with a pair.
+/// Pairs held one after the other, either button first down and first up, and the power button with a pair.
 fn play(app: &mut App) -> Vec<String> {
     app.run(0.5);
     let before = app.m.serial().len();
@@ -32,12 +33,12 @@ fn play(app: &mut App) -> Vec<String> {
     }
     app.m.hold_two([LEFT, OK]);
     app.run(0.1);
-    app.m.power_key(true);
+    app.m.power_button(true);
     app.run(0.2);
     let said = app.m.serial()[before..].to_string();
     said.lines().map(|l| l.trim().to_string()).collect()
 }
-/// The same with other words: `+` for a key that goes down, `-` for one that goes up.
+/// The same with other words: `+` for a button that goes down, `-` for one that goes up.
 const WANTED: &str = "+Right +Ok -Ok -Right +Right +Ok -Right -Ok \
     +Left +Right -Right -Left +Left +Right -Left -Right \
     +Left +Projector -Projector -Left +Left +Projector -Left -Projector \
@@ -50,9 +51,9 @@ const WANTED: &str = "+Right +Ok -Ok -Right +Right +Ok -Right -Ok \
 fn in_rust() {
     let said = play(&mut App::cold("hello"));
     let short = |l: &String| {
-        let (what, key) = l.split_once('(').unwrap();
-        let key = key.split([',', ')']).next().unwrap();
-        format!("{}{key}", if what == "Pressed" { '+' } else { '-' })
+        let (what, button) = l.split_once('(').unwrap();
+        let button = button.split([',', ')']).next().unwrap();
+        format!("{}{button}", if what == "Pressed" { '+' } else { '-' })
     };
     assert_eq!(said.iter().map(short).collect::<Vec<_>>().join(" "), WANTED);
 }
@@ -61,24 +62,25 @@ fn in_rust() {
 fn in_c() {
     let said = play(&mut App::in_c("examples/hello.c"));
     let short = |l: &String| {
-        let (key, what) = l.split_once(' ').unwrap();
-        format!("{}{key}", if what == "pressed" { '+' } else { '-' })
+        let (button, what) = l.split_once(' ').unwrap();
+        format!("{}{button}", if what == "pressed" { '+' } else { '-' })
     };
     let said = said.iter().map(short).collect::<Vec<_>>().join(" ");
     assert_eq!(said.to_lowercase(), WANTED.to_lowercase());
 }
 
-/// Holds the projector's key, or not, and the power key, or not, for a time.
+/// Holds the projector's button, or not, and the power button, or not, for a time.
 fn hold(app: &mut App, projector: bool, power: bool, seconds: f64) {
     app.m.hold(projector.then_some(PROJECTOR));
-    app.m.power_key(power);
+    app.m.power_button(power);
     app.run(seconds);
 }
 fn lit(app: &App) -> bool {
     app.m.bus.projection().is_some()
 }
 
-/// `hello` in Rust and in C, which switch the projector by its key alone too, and end when the power key is let go.
+/// `hello` in Rust and in C, which switch the projector by its button alone too, and end when the power button is let
+/// go.
 #[test]
 fn power_and_projector() {
     for mut app in [App::cold("hello"), App::in_c("examples/hello.c")] {
@@ -88,7 +90,7 @@ fn power_and_projector() {
             hold(&mut app, first, !first, 0.05);
             hold(&mut app, true, true, 0.3);
             on = !on;
-            assert_eq!(lit(&app), on, "projector's key first {first}, last {last}");
+            assert_eq!(lit(&app), on, "projector's button first {first}, last {last}");
             hold(&mut app, last, !last, 0.2);
             hold(&mut app, false, false, 0.2);
             assert_eq!(lit(&app), on);
@@ -100,7 +102,7 @@ fn power_and_projector() {
         assert_eq!(app.m.bus.projection().unwrap().rgb(), app.m.bus.screen.rgb());
         // Too far apart: each for itself
         hold(&mut app, true, false, 0.3);
-        assert!(!lit(&app), "the example's own key");
+        assert!(!lit(&app), "the example's own button");
         hold(&mut app, true, true, 0.1);
         assert!(!lit(&app) && app.m.serial().contains("Power"));
     }
@@ -116,7 +118,7 @@ fn a_game_does_not_pause() {
     hold(&mut app, false, false, 0.2);
     let shown = app.m.bus.projection().expect("the projector is off").rgb();
     assert_eq!(shown, app.m.bus.screen.rgb());
-    // It goes on by itself; the pause, by a short press of the power key alone, does not
+    // It goes on by itself; the pause, by a short press of the power button alone, does not
     app.run(0.2);
     assert_ne!(shown, app.m.bus.screen.rgb());
     hold(&mut app, false, true, 0.06);
@@ -137,10 +139,10 @@ fn the_projector_from_app_to_app() {
     let lit = |c: &Camera| c.m.bus.projection().is_some();
     let both = |c: &mut Camera, seconds: u64| {
         c.m.hold(Some(PROJECTOR));
-        c.m.power_key(true);
+        c.m.power_button(true);
         c.run(SECOND / 10 * seconds);
         c.m.hold(None);
-        c.m.power_key(false);
+        c.m.power_button(false);
         c.run(SECOND / 5);
     };
     let back = "launcher: 1 apps in APPS, 0 is selected\n";
@@ -155,16 +157,16 @@ fn the_projector_from_app_to_app() {
     c.until_said(8 * SECOND, "hello from Rust");
     c.run(SECOND / 2);
     assert!(lit(&c), "off in the app");
-    // Off, and on again; the app ends after 3 s with both keys held
+    // Off, and on again; the app ends after 3 s with both buttons held
     both(&mut c, 2);
     assert!(!lit(&c));
     both(&mut c, 32);
     c.until_said(8 * SECOND, back);
     assert!(lit(&c), "off in the launcher");
     // The launcher ends, and with it the program
-    c.m.power_key(true);
+    c.m.power_button(true);
     c.run(SECOND / 5);
-    c.m.power_key(false);
+    c.m.power_button(false);
     assert_eq!(c.m.run(5 * SECOND, &[], |_| {}), h92emu::machine::Stop::Reset);
     assert!(!lit(&c), "on after the end");
 }

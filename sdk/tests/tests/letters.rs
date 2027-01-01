@@ -299,7 +299,7 @@ fn the_app_answers() {
     let heard = room(&sound, MAC, CAMERA as f64 / 1000.0, 2.0, 9.0, 30.0, &mut random);
     c.m.bus.per.mic.first = whole(&heard).into();
     c.m.bus.per.dac.kept = usize::MAX;
-    c.m.power_key(false);
+    c.m.power_button(false);
     c.until_said(6 * SECOND, "frame 5: \"HI\\n\"\n");
     assert!(c.m.take_sound().iter().all(|s| *s == 0));
     c.run(7 * SECOND / 2);

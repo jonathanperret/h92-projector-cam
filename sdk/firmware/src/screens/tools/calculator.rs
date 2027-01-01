@@ -1,7 +1,7 @@
-//! Calculator: a pointer moves over the keys on the screen.
+//! Calculator: a pointer moves over the pads on the screen.
 use super::*;
 use crate::draw::{Area, W};
-use h92::keys::Key;
+use h92::buttons::Button;
 
 /// Numbers are counted in millionths: 3 x 0.1 is 0.3 here.
 const ONE: i128 = 1_000_000;
@@ -51,7 +51,7 @@ fn written(v: i128) -> String {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Button {
+enum Pad {
     Figure(char),
     Operator(Operator),
     Equals,
@@ -63,11 +63,11 @@ enum Button {
 const ACROSS: usize = 5;
 const DOWN: usize = 4;
 #[rustfmt::skip] // as on the screen
-const BUTTONS: [Button; ACROSS * DOWN] = {
-    use self::Button::{Clear, Equals, Figure, Rub, Sign};
+const PADS: [Pad; ACROSS * DOWN] = {
+    use self::Pad::{Clear, Equals, Figure, Rub, Sign};
     use self::Operator::{By, Minus, Plus, Times};
-    const fn sign(o: Operator) -> Button {
-        Button::Operator(o)
+    const fn sign(o: Operator) -> Pad {
+        Pad::Operator(o)
     }
     [
         Figure('7'), Figure('8'), Figure('9'), sign(By),    Clear,
@@ -76,7 +76,7 @@ const BUTTONS: [Button; ACROSS * DOWN] = {
         Figure('0'), Figure('.'), Sign,        sign(Plus),  Equals,
     ]
 };
-/// `=` is as high as two keys, and this place is its lower half
+/// `=` is as high as two pads, and this place is its lower half
 const EQUALS: usize = 14;
 const SPARE: usize = EQUALS + ACROSS;
 
@@ -111,20 +111,20 @@ impl Sum {
             self.typed.clone()
         }
     }
-    fn press(&mut self, button: Button) {
+    fn press(&mut self, pad: Pad) {
         if self.error {
             *self = Sum::default();
         }
-        match button {
-            Button::Clear => *self = Sum::default(),
-            Button::Figure(c) => self.figure(c),
-            Button::Rub => {
+        match pad {
+            Pad::Clear => *self = Sum::default(),
+            Pad::Figure(c) => self.figure(c),
+            Pad::Rub => {
                 self.typed.pop();
                 if self.typed.is_empty() || self.typed == "-" {
                     (self.typed, self.shown) = (String::new(), 0);
                 }
             }
-            Button::Sign => {
+            Pad::Sign => {
                 if self.typed.is_empty() {
                     self.shown = -self.shown;
                 } else if self.typed.starts_with('-') {
@@ -133,7 +133,7 @@ impl Sum {
                     self.typed.insert(0, '-');
                 }
             }
-            Button::Operator(operator) => {
+            Pad::Operator(operator) => {
                 // Two in a row: the second one counts
                 if self.waiting.is_none() || !self.typed.is_empty() {
                     self.finish();
@@ -142,7 +142,7 @@ impl Sum {
                     self.waiting = Some((self.shown, operator));
                 }
             }
-            Button::Equals => self.finish(),
+            Pad::Equals => self.finish(),
         }
     }
     fn figure(&mut self, c: char) {
@@ -218,30 +218,30 @@ impl Screen for Calculator {
             let fits = art::BIG.width(&text) <= ROOM;
             c.ending(if fits { &art::BIG } else { &art::TEXT }, W - 20, 52, &text, WHITE);
         }
-        for (i, button) in BUTTONS.iter().enumerate().filter(|(i, _)| *i != SPARE) {
+        for (i, pad) in PADS.iter().enumerate().filter(|(i, _)| *i != SPARE) {
             let mut area = place(i);
             if i == EQUALS {
                 area.h += STEP.1;
             }
             let (x, y) = area.middle();
             let chosen = i == self.at;
-            let colour = match button {
-                Button::Figure(_) => WHITE,
-                Button::Operator(_) => ORANGE,
-                Button::Equals => GREEN,
-                Button::Clear | Button::Rub => RED,
-                Button::Sign => ORANGE,
+            let colour = match pad {
+                Pad::Figure(_) => WHITE,
+                Pad::Operator(_) => ORANGE,
+                Pad::Equals => GREEN,
+                Pad::Clear | Pad::Rub => RED,
+                Pad::Sign => ORANGE,
             };
             c.round(area, 11, if chosen { colour } else { NIGHT });
             let ink = if chosen { BLACK } else { colour };
             let mut letters = [0; 4];
-            let text = match button {
-                Button::Figure(f) => f.encode_utf8(&mut letters),
-                Button::Operator(o) => o.sign().encode_utf8(&mut letters),
-                Button::Equals => "=",
-                Button::Clear => "C",
-                Button::Sign => "+/-",
-                Button::Rub => {
+            let text = match pad {
+                Pad::Figure(f) => f.encode_utf8(&mut letters),
+                Pad::Operator(o) => o.sign().encode_utf8(&mut letters),
+                Pad::Equals => "=",
+                Pad::Clear => "C",
+                Pad::Sign => "+/-",
+                Pad::Rub => {
                     c.picture(Picture::Rub, PictureSize::Middle, x, y, ink);
                     continue;
                 }
@@ -254,13 +254,13 @@ impl Screen for Calculator {
         let (column, row) = (self.at % ACROSS, self.at / ACROSS);
         let to = |column: usize, row: usize| (row % DOWN) * ACROSS + column % ACROSS;
         let at = match input {
-            Press(Key::Right) | Repeat(Key::Right) => to(column + 1, row),
-            Press(Key::Left) | Repeat(Key::Left) => to(column + ACROSS - 1, row),
-            Click(Key::Projector) => to(column, row + DOWN - 1),
-            Press(Key::Shutter) | Repeat(Key::Shutter) if self.at == EQUALS => to(column, 0),
-            Press(Key::Shutter) | Repeat(Key::Shutter) => to(column, row + 1),
-            Press(Key::Ok) => {
-                self.sum.press(BUTTONS[self.at]);
+            Press(Button::Right) | Repeat(Button::Right) => to(column + 1, row),
+            Press(Button::Left) | Repeat(Button::Left) => to(column + ACROSS - 1, row),
+            Click(Button::Projector) => to(column, row + DOWN - 1),
+            Press(Button::Shutter) | Repeat(Button::Shutter) if self.at == EQUALS => to(column, 0),
+            Press(Button::Shutter) | Repeat(Button::Shutter) => to(column, row + 1),
+            Press(Button::Ok) => {
+                self.sum.press(PADS[self.at]);
                 return Action::Draw;
             }
             _ => return Action::None,
@@ -273,19 +273,19 @@ impl Screen for Calculator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn sum(keys: &str) -> String {
+    fn sum(pads: &str) -> String {
         let mut s = Sum::default();
-        for k in keys.chars() {
+        for k in pads.chars() {
             s.press(match k {
-                '+' => Button::Operator(Operator::Plus),
-                '-' => Button::Operator(Operator::Minus),
-                '*' => Button::Operator(Operator::Times),
-                '/' => Button::Operator(Operator::By),
-                '=' => Button::Equals,
-                'C' => Button::Clear,
-                '<' => Button::Rub,
-                '~' => Button::Sign,
-                c => Button::Figure(c),
+                '+' => Pad::Operator(Operator::Plus),
+                '-' => Pad::Operator(Operator::Minus),
+                '*' => Pad::Operator(Operator::Times),
+                '/' => Pad::Operator(Operator::By),
+                '=' => Pad::Equals,
+                'C' => Pad::Clear,
+                '<' => Pad::Rub,
+                '~' => Pad::Sign,
+                c => Pad::Figure(c),
             });
         }
         if s.error {

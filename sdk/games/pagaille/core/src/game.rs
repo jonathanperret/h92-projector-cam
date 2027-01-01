@@ -38,7 +38,7 @@ pub enum Item {
 }
 pub const ITEMS: [Item; 5] = [Item::Go, Item::Mode, Item::Track, Item::Vehicle, Item::Level];
 pub const PAUSE_ITEMS: [&str; 4] = ["REPRENDRE", "VUE", "RECOMMENCER", "ABANDONNER"];
-/// Steps the turbo goes on after its key.
+/// Steps the turbo goes on after its button.
 const PUSH: u32 = 48;
 static POINTS: [i32; 6] = [10, 7, 5, 3, 2, 1];
 
@@ -93,7 +93,7 @@ pub struct Game {
     pub vehicle: u8,
     /// 0..3.
     pub level: u8,
-    /// Steps the turbo still runs after its key: turns, the horn and the turbo at once are more keys than the
+    /// Steps the turbo still runs after its button: turns, the horn and the turbo at once are more buttons than the
     /// camera sees.
     push: u32,
     pub inside: bool,
@@ -281,7 +281,7 @@ impl Game {
         };
     }
 
-    /// One 64th of a second, with the keys down.
+    /// One 64th of a second, with the buttons down.
     pub fn step(&mut self, held: Held) {
         self.cues = [None; 6];
         if self.stale {

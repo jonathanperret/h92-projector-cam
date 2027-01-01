@@ -14,8 +14,9 @@ pub const HUNG: usize = 4;
 /// The slot of the portrait, after those.
 pub const PORTRAIT: usize = HUNG;
 
-/// A key's icon: a disc in the letters' colour with a black symbol. Smoothed on a card, for the colours that have their shades.
-fn key(b: &mut Pixels, icon: Icon, x: i32, y: i32, ink: u8) {
+/// A button's icon: a disc in the letters' colour with a black symbol. Smoothed on a card, for the colours that have
+/// their shades.
+fn button(b: &mut Pixels, icon: Icon, x: i32, y: i32, ink: u8) {
     let shades = ICON_INKS
         .iter()
         .position(|&c| c == ink)
@@ -64,14 +65,14 @@ impl Album {
         paint_all(&mut self.tiles);
     }
     /// Latin 1 text, 7 x 13 or 10 x 20.
-    /// A key's marker (`icons`) is drawn as the key's icon.
+    /// A button's marker (`icons`) is drawn as the button's icon.
     pub fn text(&self, b: &mut Pixels, s: &str, x: i32, y: i32, big: bool, colour: u8) {
         let size = if big { Size::Big } else { Size::Bold };
         icons::layout(s, x, size.advance(), IconSize::Small, |piece| match piece {
             Piece::Text(run, x) => self.letters.draw(b, run, x, y, size, colour),
             // no shadow under an icon: it would muddy its edge
-            Piece::Key(_, _) if colour == BLACK => {}
-            Piece::Key(icon, x) => key(b, icon, x, icons::top(y, size.height(), IconSize::Small), colour),
+            Piece::Button(_, _) if colour == BLACK => {}
+            Piece::Button(icon, x) => button(b, icon, x, icons::top(y, size.height(), IconSize::Small), colour),
         });
     }
     /// How many pictures are to be seen in the town.

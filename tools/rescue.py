@@ -10,7 +10,7 @@ mark (right, bottom) held; the screen says "Rescue". Neither the broker nor root
     .venv/bin/python tools/rescue.py disk               the stock firmware's disk, started from the flash without a reset
     .venv/bin/python tools/rescue.py disk --after 60    the same, once no request has come for 60 seconds
     .venv/bin/python tools/rescue.py bootrom            to the BootROM's USB mode, for tools/write_flash.py. The way out: switch the camera off
-    .venv/bin/python tools/rescue.py restart            the program in the flash starts. The stock firmware then switches the camera off, unless the power key is held
+    .venv/bin/python tools/rescue.py restart            the program in the flash starts. The stock firmware then switches the camera off, unless the power button is held
     .venv/bin/python tools/rescue.py off
 The camera writes only the two slots and the settings, and only if its flash is laid out for our firmware. What each request does is in
 sdk/rescue/src/lib.rs. Writing to the flash needs the owner's go-ahead, each time (AGENTS.md)."""

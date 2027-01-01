@@ -12,7 +12,7 @@ pub fn song() -> (String, Vec<u8>) {
 pub fn open_music(m: &mut Machine) {
     const OK: u32 = 1;
     const RIGHT: u32 = 8;
-    for (key, seconds) in [
+    for (button, seconds) in [
         (RIGHT, 0.6),
         (RIGHT, 0.6),
         (RIGHT, 0.6),
@@ -20,7 +20,7 @@ pub fn open_music(m: &mut Machine) {
         (OK, 2.0),
         (OK, 1.0),
     ] {
-        m.hold(Some(key));
+        m.hold(Some(button));
         assert_eq!(m.run_for(0.2), Stop::Limit);
         m.hold(None);
         assert_eq!(m.run_for(seconds), Stop::Limit);

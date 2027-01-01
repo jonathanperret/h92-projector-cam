@@ -1,18 +1,18 @@
-//! The keys' symbols as the camera has them, each cut out of a round disc. Four levels a pixel, two sizes.
+//! The buttons' symbols as the camera has them, each cut out of a round disc. Four levels a pixel, two sizes.
 //!
-//! In a line of text a key is one character, its marker: `"✓ start   ▣ ▷ turn"`. [`layout`] splits such a line into
-//! runs of text and keys, and [`width`] measures it.
+//! In a line of text a button is one character, its marker: `"✓ start   ▣ ▷ turn"`. [`layout`] splits such a line into
+//! runs of text and buttons, and [`width`] measures it.
 use crate::icons_data::{LARGE, SMALL};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
-    /// The key for up, left, top: it has a projection screen on it
+    /// The button for up, left, top: it has a projection screen on it
     Projector,
-    /// The key for left, right, top: it has a camera on it
+    /// The button for left, right, top: it has a camera on it
     Shutter,
-    /// The key for down, left, middle: a triangle to the left
+    /// The button for down, left, middle: a triangle to the left
     Left,
-    /// The key for right, right, middle: a triangle to the right
+    /// The button for right, right, middle: a triangle to the right
     Right,
     Ok,
     Power,
@@ -52,7 +52,7 @@ impl Icon {
         Icon::Power,
     ];
 
-    /// The character that stands for this key in a line of text.
+    /// The character that stands for this button in a line of text.
     pub const fn marker(self) -> char {
         match self {
             Icon::Projector => '⏏',
@@ -96,11 +96,11 @@ pub const fn top(text_top: i32, height: i32, size: IconSize) -> i32 {
     text_top + (height - size.side()).div_euclid(2)
 }
 
-/// A part of a line: letters starting at x, or a key's icon whose left edge is x.
+/// A part of a line: letters starting at x, or a button's icon whose left edge is x.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Piece<'a> {
     Text(&'a str, i32),
-    Key(Icon, i32),
+    Button(Icon, i32),
 }
 
 /// Splits `s`, set from `x` in letters `advance` pixels apart, into its pieces, left to right. Returns where the line
@@ -114,7 +114,7 @@ pub fn layout<'a>(s: &'a str, mut x: i32, advance: i32, size: IconSize, mut piec
                     piece(Piece::Text(&s[start..at], x));
                     x += letters * advance;
                 }
-                piece(Piece::Key(icon, x));
+                piece(Piece::Button(icon, x));
                 x += size.advance();
                 (start, letters) = (at + c.len_utf8(), 0);
             }
@@ -137,14 +137,14 @@ pub fn width(s: &str, advance: i32, size: IconSize) -> i32 {
 mod tests {
     use super::*;
     #[test]
-    fn a_line_with_keys() {
+    fn a_line_with_buttons() {
         let mut pieces = Vec::new();
         let end = layout("✓ go ◁▷", 10, 7, IconSize::Small, |p| pieces.push(p));
         let expected = [
-            Piece::Key(Icon::Ok, 10),
+            Piece::Button(Icon::Ok, 10),
             Piece::Text(" go ", 26),
-            Piece::Key(Icon::Left, 54),
-            Piece::Key(Icon::Right, 70),
+            Piece::Button(Icon::Left, 54),
+            Piece::Button(Icon::Right, 70),
         ];
         assert_eq!((pieces.as_slice(), end), (&expected[..], 86));
         assert_eq!(width("✓ go ◁▷", 7, IconSize::Small), 76);

@@ -2,7 +2,7 @@
 //! the whole of it, puts it at address 0 and starts it. It is written once and never changes, writes nothing to the
 //! flash, and depends on as little as it can: no interrupts, no variables, every wait ends.
 //!
-//! The program with the highest number starts. With the projector's key (left, top) held, the next one does. A program that is
+//! The program with the highest number starts. With the projector's button (left, top) held, the next one does. A program that is
 //! not whole is passed over.
 //!
 //! **To repair the flash** there is the rescue program (`../../rescue`), in a place of its own that no update writes. It starts when the
@@ -148,13 +148,14 @@ _start:
         crc.of(RAM, r.length) == r.crc
     }
 
-    /// What the converter gives for the keys, one input for all (`docs/hardware/camera/keys.md`)
+    /// What the converter gives for the buttons, one input for all (`docs/hardware/camera/buttons.md`)
     const PROJECTOR: core::ops::RangeInclusive<u32> = 1401..=1900;
     const CHECK_MARK: core::ops::RangeInclusive<u32> = 2901..=3400;
 
-    /// What the input of the keys and the battery reads, once it is at rest: it rises to a key's value through those of others, and
-    /// from 0 after a reset, for some 10 to 30 ms. So 16 answers in a row, 1 ms apart, must be near the first of them. 0 if it does not settle, or if the converter does not answer: then no key counts.
-    fn key() -> u32 {
+    /// What the input of the buttons and the battery reads, once it is at rest: it rises to a button's value through those of
+    /// others, and from 0 after a reset, for some 10 to 30 ms. So 16 answers in a row, 1 ms apart, must be near the first of
+    /// them. 0 if it does not settle, or if the converter does not answer: then no button counts.
+    fn button() -> u32 {
         const DONE: u32 = 1 << 15;
         const ERRORS: u32 = 3 << 4;
         const START: u32 = 1 << 6;
@@ -221,16 +222,16 @@ _start:
     extern "C" fn main() -> ! {
         system::feed_watchdog();
         cache::enable();
-        let key = key();
+        let button = button();
         let crc = Crc::new();
         // Before anything of the versions is looked at: this must work whatever they are
-        if CHECK_MARK.contains(&key) && system::external_power() {
+        if CHECK_MARK.contains(&button) && system::external_power() {
             repair(&crc)
         }
         let mut all = [0, 1].map(|n| record(&crc, n, VERSION));
         // Highest number first
         all.sort_unstable_by_key(|r| core::cmp::Reverse(r.map_or(0, |r| r.number.saturating_add(1))));
-        if PROJECTOR.contains(&key) && all[1].is_some() {
+        if PROJECTOR.contains(&button) && all[1].is_some() {
             all.swap(0, 1);
         }
         for r in all.iter().flatten() {

@@ -9,7 +9,7 @@ use super::settings::List;
 use super::tools;
 use super::video::Video;
 use super::*;
-use h92::keys::Key;
+use h92::buttons::Button;
 
 /// The place of the camera
 const CAMERA: usize = 0;
@@ -52,8 +52,8 @@ impl Screen for Home {
     }
     fn input(&mut self, input: Input, cx: &mut Context) -> Action {
         match input {
-            Input::Press(Key::Shutter) => ENTRIES[CAMERA].action(),
-            Input::Repeat(Key::Shutter) | Input::Click(Key::Projector) => Action::None,
+            Input::Press(Button::Shutter) => ENTRIES[CAMERA].action(),
+            Input::Repeat(Button::Shutter) | Input::Click(Button::Projector) => Action::None,
             _ => self.0.input(input, cx),
         }
     }

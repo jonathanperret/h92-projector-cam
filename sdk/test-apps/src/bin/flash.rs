@@ -18,6 +18,6 @@ fn main(mut h: H92) {
     println!("same: {}", before == sum(&h.flash.contents()[..0x1_0000]));
     println!("done");
     loop {
-        h.keys.poll();
+        h.buttons.poll();
     }
 }

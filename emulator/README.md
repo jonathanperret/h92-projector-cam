@@ -42,8 +42,8 @@ with the dumps ([whose they are](../README.md#third-party-material)) and the
 
 The list under "Program" starts the stock firmware or an app of the [H92 SDK](../sdk/README.md): the
 launcher, our own firmware, the games with [DOOM](../doom/README.md), and the examples. A line below
-it says what the app does and which keys it takes. An app is fetched when it is chosen. The page's
-address then names it, `?app=rocks`, and starts it when it is opened again.
+it says what the app does and which buttons it takes. An app is fetched when it is chosen. The
+page's address then names it, `?app=rocks`, and starts it when it is opened again.
 
 **DOOM and the launcher put in a new card**, since they need files on it: `doom1.wad`, or all the
 apps and `doom1.wad`. What was on the card before is lost. If a card with these files is there
@@ -75,23 +75,23 @@ The screen and buttons sit in an original drawing of the camera's back ([skin.sv
 |---|---|
 | Outline, end caps, strap lugs | Measured on [our camera without its rear part](../photos/button-boards-screwed-in.jpg), the photo straightened by the six switches (*seen*; a few units of error) |
 | Screen | The lit area's place in its white frame, from [a photo of it lit](../photos/hello-h92-onscreen.jpg): 344 by 258 units, 4:3, in the middle of the shell within 2 units. The module as a whole reaches further right, by its connector |
-| Glass and keys: size, place, symbols; the line where the rear part meets the shell | Measured on [the finished camera](../photos/charging-screen-power-led.jpg), the photo straightened by the lit screen (*seen*): glass 506 by 327, keys 72 wide, 75 from one to the next. It was taken from above, so heights are a few units less sure than widths. The top right symbol: a camera and a video camera with a slash between them |
+| Glass and buttons: size, place, symbols; the line where the rear part meets the shell | Measured on [the finished camera](../photos/charging-screen-power-led.jpg), the photo straightened by the lit screen (*seen*): glass 506 by 327, buttons 72 wide, 75 from one to the next. It was taken from above, so heights are a few units less sure than widths. The top right symbol: a camera and a video camera with a slash between them |
 | Colours, slots of the dome | The same photos; the colours are matched by eye |
-| Hole under the left group of keys | A shop's picture of the same case ([Amazon listing B0DRJ72MLR](https://www.amazon.com/dp/B0DRJ72MLR)). Behind the left one our camera has two LEDs, blue (`IOC7`) and red (the charger), which shine through this pinhole ([photo](../photos/charging-screen-power-led.jpg)). None shows under the right one, so none is drawn there |
+| Hole under the left group of buttons | A shop's picture of the same case ([Amazon listing B0DRJ72MLR](https://www.amazon.com/dp/B0DRJ72MLR)). Behind the left one our camera has two LEDs, blue (`IOC7`) and red (the charger), which shine through this pinhole ([photo](../photos/charging-screen-power-led.jpg)). None shows under the right one, so none is drawn there |
 
 On a phone the drawing goes past both sides of the window, without its end caps, and the buttons are
 drawn larger than in proportion. The wall, the table and the light are of the page
 ([style.css](web/style.css)), not of the drawing; they are still layers, not redrawn with each
 picture, since the emulator needs the processor.
 
-The symbols on the keys and the code of each are *seen*
-([keys](../docs/hardware/camera/keys.md)). The shop's names are in brackets:
+The symbols on the buttons and the code of each are *seen*
+([buttons](../docs/hardware/camera/buttons.md)). The shop's names are in brackets:
 
-| Key | Code | What it does |
+| Button | Code | What it does |
 |---|---|---|
 | Top left, projection screen (Projector) | 2 | Held for 0.9 s, it switches the projector; moves up in a game whose screen shows this button's sign for up (*run*) |
 | Middle left, triangle (Left) | 7 | Moves back in the home menu, and left in the games (*run*) |
-| Bottom left, power (Power / Back) | 9 | The power key's own input (*read*); leaves Setting for the home menu (*run*) |
+| Bottom left, power (Power / Back) | 9 | The power button's own input (*read*); leaves Setting for the home menu (*run*) |
 | Top right, probably photo and video ("Shuttle") | 12 | Opens the camera from the home menu; moves down in the same game, with the camera's sign (*run*) |
 | Middle right, triangle (Right) | 8 | Moves forward in the home menu, and right in the games (*run*) |
 | Bottom right, check mark (Ok) | 1 | Opens the selected icon (*run*) |
@@ -120,8 +120,8 @@ cargo test --release -- --ignored                # the whole card update, about 
 ```
 
 **`h92emu` opens the window unless it is asked for something that ends by itself**: a limit, a
-breakpoint, a trace, `--takeover`, keys at given instructions, or a result at the end (a picture, a
-dump of the memory, the tasks, the flash or the card). These options have a `*` in `--help`. With
+breakpoint, a trace, `--takeover`, buttons at given instructions, or a result at the end (a picture,
+a dump of the memory, the tasks, the flash or the card). These options have a `*` in `--help`. With
 one of them, and where there is no display, the program runs without a window, as fast as it can,
 and stops after `--limit` instructions: 200 million if none is given, 360 million with `--app`,
 which are 5 seconds of an app that runs at 144 MHz.
@@ -136,7 +136,7 @@ flash or card is kept only with `--save-flash` or `--save-card`, but for
 
 ### The window
 
-It shows the camera's picture, plays its sound and takes its keys, at the camera's speed:
+It shows the camera's picture, plays its sound and takes its buttons, at the camera's speed:
 
 | Camera, left side | Key | Camera, right side | Key |
 |---|---|---|---|
@@ -145,16 +145,16 @@ It shows the camera's picture, plays its sound and takes its keys, at the camera
 | Power | P | OK | Enter |
 
 These are the keys of the web page. On macOS and Windows the letters are taken by their place on a
-US keyboard; on a French one these three are in the same place. The camera takes two of its keys at
-a time, power aside. The picture is always enlarged by a whole factor; make the window larger for a
-larger one. The small square below it is the power light, and the title says when the projector is
+US keyboard; on a French one these three are in the same place. The camera takes two of its buttons
+at a time, power aside. The picture is always enlarged by a whole factor; make the window larger for
+a larger one. The small square below it is the power light, and the title says when the projector is
 on: it shows the same picture. When the computer is too slow for the camera's speed, all goes on
 evenly at the speed that the title gives, the sound at a lower pitch.
 
-The stock firmware is started with a press on the power key, an app without. As on the camera, the
-stock firmware starts when an app ends, and switches the camera off unless the power key is held.
-The window closes when the camera goes off; closing it ends the program. The table of registers and
-`--log` are off here unless asked for.
+The stock firmware is started with a press on the power button, an app without. As on the camera,
+the stock firmware starts when an app ends, and switches the camera off unless the power button is
+held. The window closes when the camera goes off; closing it ends the program. The table of
+registers and `--log` are off here unless asked for.
 
 The code is in [src/window.rs](src/window.rs), [src/window/sound.rs](src/window/sound.rs) and
 [src/kept.rs](src/kept.rs), behind the cargo feature `window`, which is on by default. It takes two
@@ -209,7 +209,7 @@ endian, ARM, linked at address 0, whose vectors come first. Its segments are cop
 - **`--app` alone is a shortcut**: RAM full of `0xA5`, the SDRAM at 0, supervisor mode, interrupts
   masked, and all else as at power-on, without the BootROM: the clock at its lowest, the watchdog
   off, the panel not set up. Only bit 0 of `R_SYSTEM_POWER_CTRL0` is set, as the BootROM leaves it:
-  without it the camera goes off when the power key is let go.
+  without it the camera goes off when the power button is let go.
 - **With `--takeover N`** the stock firmware runs N instructions first. Then its last picture is
   sent to its end, the interrupts are masked, the sound is stopped with its volume at 0, the DMA
   channels are reset, and the app starts with all else as the stock firmware left it: clock at
@@ -217,15 +217,15 @@ endian, ARM, linked at address 0, whose vectors come first. Its segments are cop
   leaves the same state.
 
 The page runs apps the first way: those of [its list](#the-pages-apps), and with "App…" an ELF file
-of one's own. The key that switches the camera on is not passed to the app. When the app restarts
-the chip, as one of the H92 SDK does at its end, the stock firmware starts; with the power key not
-held, it switches the camera off. The page goes on with the app at the next start, until "Stock
+of one's own. The button that switches the camera on is not passed to the app. When the app restarts
+the chip, as one of the H92 SDK does at its end, the stock firmware starts; with the power button
+not held, it switches the camera off. The page goes on with the app at the next start, until "Stock
 firmware" is chosen. An app that never waits for an interrupt may run slower than on the camera:
 only the time spent waiting is skipped.
 
-The power key counts as held until `--release-power`. When a picture that was sent is not shown, or
-is not the one in the memory, a line at the end says why. Two mistakes that show nothing, or wrong
-colours, on the camera do the same here:
+The power button counts as held until `--release-power`. When a picture that was sent is not shown,
+or is not the one in the memory, a line at the end says why. Two mistakes that show nothing, or
+wrong colours, on the camera do the same here:
 
 - the [serial port](../docs/hardware/soc/uart.md) switched on: it holds a data line of the screen;
 - [`R_PPU_ENABLE`](../docs/hardware/soc/display.md#tft-controller) left at 0: zeros are sent.
@@ -235,7 +235,7 @@ A third does not: a set-up of the panel without `0x20` after it, which has left 
 
 For tests in Rust, `Machine` ([src/machine.rs](src/machine.rs)) has `app`, `start_app` and
 `take_over` for the two ways, `run_for`, and what an app's test looks at: `serial`, `hold` and
-`power_key`, `take_sound`, `insert_card` and `card_files`; `bus.screen` has `pixel` and `rgb`.
+`power_button`, `take_sound`, `insert_card` and `card_files`; `bus.screen` has `pixel` and `rgb`.
 [tests/app.rs](tests/app.rs) shows their use.
 
 ## Parts
@@ -265,7 +265,7 @@ For tests in Rust, `Machine` ([src/machine.rs](src/machine.rs)) has `app`, `star
 | | State |
 |---|---|
 | Start-up to the home menu | *run*, with and without a card, 4 s of the camera's time |
-| Buttons | *run*: five on one analogue input, codes 2, 8, 7, 1 and 12, and the power key, code 9. In the home menu 7 goes back, 8 goes forward, 1 opens, 12 opens the camera. Each gives the value measured on the camera ([keys](#the-cameras-back)) |
+| Buttons | *run*: five on one analogue input, codes 2, 8, 7, 1 and 12, and the power button, code 9. In the home menu 7 goes back, 8 goes forward, 1 opens, 12 opens the camera. Each gives the value measured on the camera ([buttons](#the-cameras-back)) |
 | Memory card | *run*: FAT16 recognised, folders created |
 | Card update | *run* with the stock firmware's own updater: see [the tests](#tests) |
 | Sound | *run*: button, game, alarm and music sounds, at their pace and with the volume of Setting; the page plays them |
@@ -274,7 +274,7 @@ For tests in Rust, `Machine` ([src/machine.rs](src/machine.rs)) has `app`, `star
 | Tool menu | *run*: Alarm clock rings and shows its window; Count down, Calculator, Calendar, Stop watch and the three themes work. Count down and Stop watch do not use the clocks |
 | Entertainment | *run*: My music plays the MP3 files of the card's folder `MP3`; My card, the alphabet with its voice; My game, five games, played to the end but for the box-pushing one. The second game makes no sound |
 | Setting | *run*: all twelve pages. What is chosen takes effect and is there after a power-off; Format makes a FAT32 card that the camera uses. Frequency has [no effect](#oddities-of-the-stock-firmware). With Cyclic Record at 3 minutes the recording goes on in a new file after 180 s |
-| Power-off | *run*: by the power key, by the time-outs of Setting (screen dark, then off), and by an empty battery. [More below](#power-off) |
+| Power-off | *run*: by the power button, by the time-outs of Setting (screen dark, then off), and by an empty battery. [More below](#power-off) |
 | Charger, computer | *run*: the charging screen and icon; the USB screen; an emulated computer enumerates the disk or the webcam, with the strings *seen* on the camera, and reads the card ([usb.md](../docs/hardware/soc/usb.md)). The webcam sends its JPEG frames; the sizes of its packets are *guesses* |
 | Power light | *run*: blue follows `IOC7`: lit from 0.3 s after the start, out for 0.4 s at a photo, a second out and a second lit while a video is recorded, lit on the charging screen. Red is lit while the USB socket gives power, with the camera on or off; both together make purple, as *seen*. The page shows it, and `h92emu` prints it at the end |
 | Home menu | *run*: six icons, the selection moves and blinks. Album, Entertainment, Tool and Setting open and draw their screens |
@@ -430,19 +430,19 @@ in RAM at `0xCCB50`.
 What outlives a power-off here: the flash, the card, the counter and the registers of `EXT_RTC`. The
 page lets the time pass for them; an alarm starts the camera, and the stock firmware switches it off
 again at once. With a charger in, the chip goes on running with a dark screen, as the stock
-firmware's code expects. The power key then starts it again if the camera was off when the charger
-came, as on the camera (*seen*). If it was on, it does not here; that depends on the watchdog's
-period, a guess. Take the charger out first.
+firmware's code expects. The power button then starts it again if the camera was off when the
+charger came, as on the camera (*seen*). If it was on, it does not here; that depends on the
+watchdog's period, a guess. Take the charger out first.
 
 ## Tests
 
 - [tests/boot.rs](tests/boot.rs): from the reset vector to the home menu, with and without a card; a
-  button opens the camera; a run divided into slices of any length gives the same state; a flash chip
-  that fails its check loses sounds; the flash is not changed; the home menu shows its six icons; the
-  projector goes on and off with button 2, and off in Camera. The stock updater takes a 64 KiB
-  `xno_upgrade.bin`: it erases the whole chip and leaves the rest blank. Ignored by default because
-  it is slow: it writes the whole file of [mkupdate.py](../tools/mkupdate.py), and the flash then
-  equals that file.
+  button opens the camera; a run divided into slices of any length gives the same state; a flash
+  chip that fails its check loses sounds; the flash is not changed; the home menu shows its six
+  icons; the projector goes on and off with button 2, and off in Camera. The stock updater takes a
+  64 KiB `xno_upgrade.bin`: it erases the whole chip and leaves the rest blank. Ignored by default
+  because it is slow: it writes the whole file of [mkupdate.py](../tools/mkupdate.py), and the flash
+  then equals that file.
 - [tests/boot.rs](tests/boot.rs) also opens the calculator and checks the colours of its background.
   The JPEG code, the codec's registers and the scaler have their own tests, beside the code.
 - [tests/camera.rs](tests/camera.rs): Camera shows the test picture, takes a photo, and Album shows
@@ -493,7 +493,7 @@ described so.
 |---|---|
 | A write of `0xD0200304` with bit 0 set puts the SDRAM at address 0 | Only the moment of the switch |
 | `EXT_RTC`: registers all 0 without a battery, but for the counter; they outlive a power-off | Start-up path |
-| The supply goes when `0xD0000064` bit 0 is cleared with neither key nor charger; an alarm with bits 1 and 2 of `R_EXTRTC_INT_ENABLE` brings it back | Power-off, alarm |
+| The supply goes when `0xD0000064` bit 0 is cleared with neither button nor charger; an alarm with bits 1 and 2 of `R_EXTRTC_INT_ENABLE` brings it back | Power-off, alarm |
 | The watchdog's period doubles at each step from 0.5 s for 2 | Restart of a camera on its charger; programs that forget to feed it |
 | A computer resets the bus 0.1 s after the device connects, takes 20 ms for it, then does one packet for each pipe every 50 µs | Speed of transfers; programs that depend on the time between two packets |
 | The reset of the USB controller (bit 18 of `0xD1100080`) stops all but the transceiver, and disconnects the device | An app that starts after the stock firmware |

@@ -97,7 +97,7 @@ def backlight(c,at):
         r=ask(c,1+on); assert r[0]==1,'nothing done: '+{0x10:'unknown argument',0x11:'IOC5 is not a plain output'}.get(r[0],hex(r[0]))
         print(f'IOC5 = {on}: output {r[1]:#x} before, {r[4]:#x} after; the pin reads {r[5]>>5&1}'); assert r[4]>>5&1==on,'IOC5 did not follow'
         return r
-    assert run_ram.word(c,PORT_C[0])>>5&1,'the screen is dark already: press a key first'
+    assert run_ram.word(c,PORT_C[0])>>5&1,'the screen is dark already: press a button first'
     print('watch the screen: dark for 2 s, three times')
     try:
         for i in range(3):
@@ -344,7 +344,7 @@ def extrtc(c,at):
     if DUMP['compare']: compare(DUMP['compare'],now)
     assert not unlike,'read twice with two results: '+' '.join(map(hex,unlike))
 def alarmflags(c,at):    # with the owner beside the camera: nothing read shows that an alarm leaves it on
-    print('do not touch the keys meanwhile')
+    print('do not touch the buttons meanwhile')
     def put_back():
         for _ in range(5):
             r=ask(c,0x40002)

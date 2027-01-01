@@ -3,8 +3,8 @@ use super::*;
 use crate::draw::{Area, W};
 use crate::settings::Item;
 use crate::text;
+use h92::buttons::Button;
 use h92::clock::DateTime;
-use h92::keys::Key;
 
 const COLOUR: Colour = TEAL;
 const LEFT: i32 = 20;
@@ -58,12 +58,12 @@ impl Screen for Calendar {
     fn input(&mut self, input: Input, cx: &mut Context) -> Action {
         let Some(month) = self.0 else { return Action::None };
         let to = match input {
-            Input::Press(Key::Left) | Input::Repeat(Key::Left) => month - 1,
-            Input::Press(Key::Right) | Input::Repeat(Key::Right) => month + 1,
-            Input::Click(Key::Projector) => month - 12,
-            Input::Press(Key::Shutter) | Input::Repeat(Key::Shutter) => month + 12,
+            Input::Press(Button::Left) | Input::Repeat(Button::Left) => month - 1,
+            Input::Press(Button::Right) | Input::Repeat(Button::Right) => month + 1,
+            Input::Click(Button::Projector) => month - 12,
+            Input::Press(Button::Shutter) | Input::Repeat(Button::Shutter) => month + 12,
             // Back to today
-            Input::Press(Key::Ok) => cx.date.map_or(month, month_of),
+            Input::Press(Button::Ok) => cx.date.map_or(month, month_of),
             _ => return Action::None,
         };
         // The dates that the clock's calendar knows, with some room

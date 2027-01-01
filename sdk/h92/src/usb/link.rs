@@ -124,7 +124,7 @@ pub(crate) enum Then {
     Leave(Leave),
     Start(Program),
 }
-/// Requests `0x20` to `0x4F`. Its state is not here, since the drivers of the screen and of the keys need it too
+/// Requests `0x20` to `0x4F`. Its state is not here, since the drivers of the screen and of the buttons need it too
 struct Remote;
 impl Part for Remote {
     fn give(&mut self, request: u8, value: u16, most: usize) -> Option<Vec<u8>> {

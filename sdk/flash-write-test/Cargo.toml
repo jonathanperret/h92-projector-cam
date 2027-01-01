@@ -1,6 +1,6 @@
 [package]
 name = "flash-write-test"
-description = "Tries to erase and program the flash, in one blank sector, when a key is pressed"
+description = "Tries to erase and program the flash, in one blank sector, when a button is pressed"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

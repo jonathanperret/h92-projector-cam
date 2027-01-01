@@ -3,7 +3,7 @@
 //! **A home** is a program that others come back to: the launcher, or whatever shows a menu of apps. It is declared with
 //! `h92::entry!(main, home)`. At its start a copy of it goes to the end of the memory, before it has changed anything of
 //! itself; the heaps of the home and of the apps that it starts end below that copy. When such an app ends, by
-//! returning from `main`, by a key after a panic, or because the power key was held for 3 seconds, the copy starts,
+//! returning from `main`, by a button after a panic, or because the power button was held for 3 seconds, the copy starts,
 //! as at the first time, and [`returned`] tells it so. The card is not needed for that.
 //!
 //! The projector stays as it is from the home to the app and back, but for one that a computer has switched on.

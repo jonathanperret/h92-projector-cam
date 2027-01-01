@@ -49,9 +49,9 @@ the order that costs least:
    (photos: done). `SYSTEM/forva.bat` is the list of favourite photos
    ([firmware.md](firmware.md#systemforvabat-the-list-of-favourite-photos)); to confirm it, mark one
    photo with the star and read the file.
-4. **Try the key combinations at power-on** (shutter or another key held while plugging in USB)
-   and see whether another USB device appears: a BootROM's download mode
-   (`1b3f:8006`). Low expectation — see the IOTRAP note under step 5 — but free to try.
+4. **Try the button combinations at power-on** (shutter or another button held while plugging in
+   USB) and see whether another USB device appears: a BootROM's download mode (`1b3f:8006`). Low
+   expectation — see the IOTRAP note under step 5 — but free to try.
 5. **Enter the BootROM's download mode and back up the flash.** The memory-read commands are
    locked in the stock firmware over USB, and no command opens the lock
    ([usb-and-card.md](usb-and-card.md)); the BootROM (`1b3f:8006`) reads flash with those
@@ -101,9 +101,9 @@ only. Nothing of it has been written to a camera. In this order:
    Still to do there: `rescue.py bootrom`.
    [stand_in](../../sdk/test-apps/src/bin/stand_in.rs), which tests put in its place, **must never
    go into the flash**.
-3. The rehearsals from RAM, and our firmware from RAM: keys, settings (which stay in RAM on a flash
-   that is not ours), card, the computer's disk over endpoints 1 and 2, photo, video, album, music,
-   clock, switching off.
+3. The rehearsals from RAM, and our firmware from RAM: buttons, settings (which stay in RAM on a
+   flash that is not ours), card, the computer's disk over endpoints 1 and 2, photo, video, album,
+   music, clock, switching off.
 4. Only then [the trial beside the stock firmware and the installation](first-installation.md), step
    by step, each with the owner's go-ahead. The first start from the flash is the one part that no
    rehearsal from RAM reaches: the BootROM loads our stage to `0x20300000` and starts it at
@@ -111,10 +111,11 @@ only. Nothing of it has been written to a camera. In this order:
 
 Known weak points:
 
-- A rescue program that is whole but hangs hides the BootROM's USB mode behind it. A second key for
-  that mode in the first stage would help; it has 1.3 KiB of its sector left.
-- The first stage reads the keys by itself, right after the BootROM. Only the emulator has run that:
-  the rehearsal from RAM shows whether it tells the keys apart, but not how they read after a reset.
+- A rescue program that is whole but hangs hides the BootROM's USB mode behind it. A second button
+  for that mode in the first stage would help; it has 1.3 KiB of its sector left.
+- The first stage reads the buttons by itself, right after the BootROM. Only the emulator has run
+  that: the rehearsal from RAM shows whether it tells the buttons apart, but not how they read after
+  a reset.
 - `WHOLE[1]` in [rt.rs](../../sdk/h92/src/rt.rs) is the CRC of a stock firmware beside ours, an older
   layout that `image.py` no longer makes: it can go.
 - The test `one_app_after_the_other` of [loader.rs](../../sdk/tests/tests/loader.rs) fails at the echo
@@ -123,7 +124,7 @@ Known weak points:
 ## Game Boy Advance
 
 State on 2026-12-30: 21 cartridges of 4 to 32 MiB, with each kind of save, were played from
-scripts of keys with [gba/play](../../gba/README.md#for-those-who-change-it), in the emulator
+scripts of buttons with [gba/play](../../gba/README.md#for-those-who-change-it), in the emulator
 only. 19 start and show correct pictures, 12 of them also in a longer run; the other 7 were seen
 for 40 s. None crashed (*run*). Open, the most important first:
 
@@ -150,4 +151,5 @@ for 40 s. None crashed (*run*). Open, the most important first:
    another the peak is at the limit of 16 bits, so it may be clipped.
 5. **Nothing has run on the camera**, which is probably slower than the emulator.
 6. Holding B for 3 s ends the program. While a game plays, the menu's own way to end it may be
-   enough, but the power key is also the way out of a game that hangs. To be decided by the owner.
+   enough, but the power button is also the way out of a game that hangs. To be decided by the
+   owner.

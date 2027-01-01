@@ -5,7 +5,7 @@ use crate::battery::{level, Level};
 use crate::board::{Cable, FileError, Reading};
 use crate::update::{install, place, Header, Refusal, FILE, HEADER};
 use alloc::vec;
-use h92::keys::Key;
+use h92::buttons::Button;
 use versions::Crc;
 
 /// Of the battery's five
@@ -124,17 +124,17 @@ impl Screen for Update {
         }
     }
     fn input(&mut self, input: Input, cx: &mut Context) -> Action {
-        if matches!(self.step, Step::Done) && input == Input::Press(Key::Ok) {
+        if matches!(self.step, Step::Done) && input == Input::Press(Button::Ok) {
             return Action::Back;
         }
         let Step::Ask { yes, .. } = &mut self.step else {
             return Action::None;
         };
         match input {
-            Input::Press(Key::Left | Key::Right) => *yes = !*yes,
-            Input::Press(Key::Ok) if !*yes => return Action::Back,
-            Input::Press(Key::Ok) if !enough_power(cx.board) => return Action::BackSaying(|t| t.too_empty),
-            Input::Press(Key::Ok) => {
+            Input::Press(Button::Left | Button::Right) => *yes = !*yes,
+            Input::Press(Button::Ok) if !*yes => return Action::Back,
+            Input::Press(Button::Ok) if !enough_power(cx.board) => return Action::BackSaying(|t| t.too_empty),
+            Input::Press(Button::Ok) => {
                 if let Step::Ask { file, header, .. } = core::mem::replace(&mut self.step, Step::Look) {
                     self.step = Step::Write {
                         file,
@@ -190,7 +190,7 @@ impl Screen for Update {
             }
             Step::Ask { .. } | Step::Done => return Action::None,
             Step::Write { said, .. } if !*said => *said = true,
-            // In one go: no key and no time-out can come between
+            // In one go: no button and no time-out can come between
             Step::Write { file, header, .. } => {
                 let (t, look, all) = (cx.settings.texts(), self.look, header.length());
                 let mut shown = 0;

@@ -17,6 +17,6 @@ fn main(mut h: H92) {
     h.screen.clear(Rgb565::BLUE).ok();
     h.screen.show().unwrap();
     loop {
-        h.keys.poll();
+        h.buttons.poll();
     }
 }

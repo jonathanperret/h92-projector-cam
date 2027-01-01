@@ -1,4 +1,4 @@
-//! I2C: wakes the image sensor and asks its number. Any key ends it.
+//! I2C: wakes the image sensor and asks its number. Any button ends it.
 #![no_std]
 #![no_main]
 use embedded_graphics::mono_font::{ascii::FONT_10X20, MonoTextStyle};
@@ -30,5 +30,5 @@ fn main(mut h: H92) {
     h.screen.clear(Rgb565::BLACK).ok();
     Text::new(&text, Point::new(10, 120), style).draw(&mut h.screen).ok();
     h.screen.swap().unwrap();
-    h.keys.wait();
+    h.buttons.wait();
 }

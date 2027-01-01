@@ -83,7 +83,7 @@ impl Machine {
 
     /// SHORTCUT: an app of ours, an ELF file, in the SDRAM at address 0 of a camera otherwise as at power-on. No
     /// BootROM ran: the clock is at its lowest and the watchdog off, where a real start sets both. Of what the BootROM
-    /// does, only the bit that keeps the camera on without the power key is set.
+    /// does, only the bit that keeps the camera on without the power button is set.
     pub fn app(rom: Vec<u8>, flash: Vec<u8>, elf: &[u8]) -> Result<Self, String> {
         let mut m = Self::from_reset(rom, flash);
         m.start_app(elf)?;
@@ -97,7 +97,7 @@ impl Machine {
         // Not zeros, so that an app that forgets to clear its .bss fails here too
         self.bus.sdram.fill(0xa5);
         self.bus.sdram_at_0 = true;
-        // R_SYSTEM_POWER_CTRL0, as the BootROM leaves it: or the camera goes off when the power key is let go
+        // R_SYSTEM_POWER_CTRL0, as the BootROM leaves it: or the camera goes off when the power button is let go
         self.bus.write32(0xd000_0064, 1);
         self.enter(&app);
         Ok(())
@@ -149,7 +149,7 @@ impl Machine {
         Stop::Limit
     }
 
-    /// Holds one of the five buttons, by its code (2, 7, 8, 12 or 1), or lets go. The power key is `power_key`.
+    /// Holds one of the five buttons, by its code (2, 7, 8, 12 or 1), or lets go. The power button is `power_button`.
     pub fn hold(&mut self, code: Option<u32>) {
         self.bus.per.adc.button = code.map(|c| {
             let i = BUTTONS.iter().position(|b| *b == c);
@@ -164,7 +164,7 @@ impl Machine {
         self.hold(Some(codes[0]));
         self.bus.per.adc.second = second;
     }
-    pub fn power_key(&mut self, down: bool) {
+    pub fn power_button(&mut self, down: bool) {
         self.bus.per.sys.power = self.bus.per.sys.power & !1 | down as u32;
     }
 

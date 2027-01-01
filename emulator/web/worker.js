@@ -49,20 +49,20 @@ function sleep() {
   if (alarm) now(true);
   return alarm;
 }
-function power(state, key = 1) {
+function power(state, button = 1) {
   if (!state) return now(false);
   if (on) now(false);
   if (sleep()) return;
-  now(h.h92_power_on(key) === 0);
+  now(h.h92_power_on(button) === 0);
 }
 
-const POWER_KEY = 9;
+const POWER_BUTTON = 9;
 const actions = {
   power: (m) => power(m.power),
   button(m) {
     if (!h) return;
     h.h92_button(m.button, m.down ? 1 : 0);
-    if (!on && m.down && m.button === POWER_KEY) power(true);
+    if (!on && m.down && m.button === POWER_BUTTON) power(true);
   },
   // 0 nothing, 1 a charger, 2 a computer. The cable supplies a camera that is off
   cable({ cable }) {

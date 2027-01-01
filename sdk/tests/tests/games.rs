@@ -1,12 +1,12 @@
-//! The games: each starts, is played with the keys, and its picture changes.
+//! The games: each starts, is played with the buttons, and its picture changes.
 //!
 //! With the environment variable `SHOTS`, a folder, the pictures are kept there as PPM files.
 use h92_app_tests::{alone, game, run};
 use h92emu::machine::{Machine, Stop};
 
-/// The codes of the keys, by what they do in games.
+/// The codes of the buttons, by what they do in games.
 #[derive(Clone, Copy)]
-enum Key {
+enum Button {
     Up = 2,
     Down = 7,
     Left = 12,
@@ -43,23 +43,23 @@ impl Play {
         assert!(!text.contains("panicked"), "{}: {text}", self.name);
         assert_eq!(self.m.bus.refused, None);
     }
-    /// Holds a key for a time, then lets go for a moment.
-    fn hold(&mut self, key: Key, seconds: f64) {
-        self.m.hold(Some(key as u32));
+    /// Holds a button for a time, then lets go for a moment.
+    fn hold(&mut self, button: Button, seconds: f64) {
+        self.m.hold(Some(button as u32));
         self.wait(seconds);
         self.m.hold(None);
         self.wait(0.1);
     }
-    fn hold_two(&mut self, keys: [Key; 2], seconds: f64) {
-        self.m.hold_two(keys.map(|k| k as u32));
+    fn hold_two(&mut self, buttons: [Button; 2], seconds: f64) {
+        self.m.hold_two(buttons.map(|k| k as u32));
         self.wait(seconds);
         self.m.hold(None);
         self.wait(0.1);
     }
     fn power(&mut self) {
-        self.m.power_key(true);
+        self.m.power_button(true);
         self.wait(0.1);
-        self.m.power_key(false);
+        self.m.power_button(false);
         self.wait(0.1);
     }
     /// Keeps the picture; it must have changed since the last one kept.
@@ -84,7 +84,7 @@ impl Play {
     fn ends(mut self) {
         println!("{}: loudest sample {}", self.name, self.loudest);
         assert!(self.loudest > 2000);
-        self.m.power_key(true);
+        self.m.power_button(true);
         assert_eq!(self.m.run_for(1.5), Stop::Reset, "{}", self.m.serial());
     }
 }
@@ -93,21 +93,21 @@ impl Play {
 fn windup() {
     let mut p = Play::start("windup");
     p.shot("title");
-    p.hold(Key::Up, 0.1);
+    p.hold(Button::Up, 0.1);
     p.shot("title-english");
-    p.hold(Key::Ok, 0.1);
+    p.hold(Button::Ok, 0.1);
     p.shot("start");
-    p.hold(Key::Up, 1.0);
+    p.hold(Button::Up, 1.0);
     p.shot("walk");
-    p.m.hold_two([Key::Up, Key::Right].map(|k| k as u32));
+    p.m.hold_two([Button::Up, Button::Right].map(|k| k as u32));
     assert!(p.rate(3.0) > 30.0);
     p.shot("street");
-    p.hold(Key::Ok, 0.1);
-    p.hold(Key::Down, 1.5);
+    p.hold(Button::Ok, 0.1);
+    p.hold(Button::Down, 1.5);
     p.shot("back");
     p.power();
     p.shot("pause");
-    p.hold(Key::Ok, 0.1);
+    p.hold(Button::Ok, 0.1);
     p.wait(0.5);
     p.shot("on");
     p.power();
@@ -126,65 +126,65 @@ fn told(p: &Play) -> Option<(bool, [i32; 3])> {
     Some((what.starts_with("in car"), place))
 }
 
-/// Walks about until a car is near enough to get in, drives it with one key and with two, and gets out.
+/// Walks about until a car is near enough to get in, drives it with one button and with two, and gets out.
 #[test]
 fn windup_driving() {
     let mut p = Play::start("windup");
-    p.hold(Key::Ok, 0.1);
+    p.hold(Button::Ok, 0.1);
     let mut tries = 0;
     while told(&p).is_none() {
         assert!(tries < 60, "no car to be found");
         // A little further each time round, then a quarter turn
-        p.hold(Key::Up, 0.5 + tries as f64 * 0.05);
-        p.hold(Key::Ok, 0.1);
+        p.hold(Button::Up, 0.5 + tries as f64 * 0.05);
+        p.hold(Button::Ok, 0.1);
         if told(&p).is_none() {
-            p.hold(Key::Right, 0.46);
+            p.hold(Button::Right, 0.46);
         }
         tries += 1;
     }
     p.shot("in-car");
-    // Holds the keys, then gets out, as the game tells then where the car is, and in again.
+    // Holds the buttons, then gets out, as the game tells then where the car is, and in again.
     // Gives the pixels driven and the turn, clockwise, 65536 for a whole one
-    let drive = |p: &mut Play, keys: &[Key], seconds: f64| {
+    let drive = |p: &mut Play, buttons: &[Button], seconds: f64| {
         let (_, from) = told(p).unwrap();
-        match *keys {
+        match *buttons {
             [one, two] => p.hold_two([one, two], seconds),
-            _ => p.hold(keys[0], seconds),
+            _ => p.hold(buttons[0], seconds),
         }
         p.shot("driving");
         let mut waits = 0;
         while told(p).unwrap().0 {
             assert!(waits < 10, "cannot get out");
             p.wait(1.0);
-            p.hold(Key::Ok, 0.1);
+            p.hold(Button::Ok, 0.1);
             waits += 1;
         }
         let (_, to) = told(p).unwrap();
-        p.hold(Key::Ok, 0.1);
+        p.hold(Button::Ok, 0.1);
         assert!(told(p).unwrap().0, "not in the car again");
         let driven = (to[0] - from[0]).abs() + (to[1] - from[1]).abs();
         (driven, i32::from((to[2] - from[2]) as i16))
     };
     // Its driver may have been under way: to a halt first
-    drive(&mut p, &[Key::Down], 0.3);
-    // Steering alone does not turn a car that stands: the turns below take both keys at once
-    let (_, turn) = drive(&mut p, &[Key::Right], 0.5);
+    drive(&mut p, &[Button::Down], 0.3);
+    // Steering alone does not turn a car that stands: the turns below take both buttons at once
+    let (_, turn) = drive(&mut p, &[Button::Right], 0.5);
     assert_eq!(turn, 0, "turns on the spot");
-    let (_, left) = drive(&mut p, &[Key::Up, Key::Left], 0.8);
+    let (_, left) = drive(&mut p, &[Button::Up, Button::Left], 0.8);
     assert!(left < -1000, "accelerating, steering left: turned {left}");
     // One way or the other is free
     let mut most = 0;
     for _ in 0..4 {
-        let (_, right) = drive(&mut p, &[Key::Up, Key::Right], 0.8);
+        let (_, right) = drive(&mut p, &[Button::Up, Button::Right], 0.8);
         assert!(right > 1000, "accelerating, steering right: turned {right}");
-        most = most.max(drive(&mut p, &[Key::Up], 1.5).0);
+        most = most.max(drive(&mut p, &[Button::Up], 1.5).0);
         if most > 60 {
             break;
         }
     }
     println!("a car after {tries} tries, driven {most} pixels");
     assert!(most > 60);
-    p.hold(Key::Ok, 0.1);
+    p.hold(Button::Ok, 0.1);
     p.shot("out-of-car");
 }
 
@@ -193,28 +193,28 @@ fn pagaille() {
     let mut p = Play::start("pagaille");
     p.wait(1.0);
     p.shot("title");
-    p.hold(Key::Ok, 0.1);
+    p.hold(Button::Ok, 0.1);
     p.wait(1.0);
     p.shot("menu");
-    p.hold(Key::Down, 0.1);
-    p.hold(Key::Right, 0.1);
+    p.hold(Button::Down, 0.1);
+    p.hold(Button::Right, 0.1);
     p.shot("menu-cup");
-    p.hold(Key::Left, 0.1);
-    p.hold(Key::Ok, 0.1);
+    p.hold(Button::Left, 0.1);
+    p.hold(Button::Ok, 0.1);
     p.wait(2.0);
     p.shot("lights");
     p.wait(2.5);
-    p.m.hold(Some(Key::Up as u32));
+    p.m.hold(Some(Button::Up as u32));
     assert!(p.rate(3.0) > 30.0);
     p.shot("turbo");
-    p.hold(Key::Left, 0.5);
+    p.hold(Button::Left, 0.5);
     p.shot("left");
     p.power();
     p.shot("pause");
-    p.hold(Key::Down, 0.1);
-    p.hold(Key::Ok, 0.1);
-    p.hold(Key::Up, 0.1);
-    p.hold(Key::Ok, 0.1);
+    p.hold(Button::Down, 0.1);
+    p.hold(Button::Ok, 0.1);
+    p.hold(Button::Up, 0.1);
+    p.hold(Button::Ok, 0.1);
     p.wait(1.0);
     p.shot("inside");
     p.power();
@@ -229,17 +229,17 @@ fn drive() {
     let mut p = Play::start("drive");
     p.wait(1.0);
     p.shot("title");
-    p.hold(Key::Ok, 0.1);
+    p.hold(Button::Ok, 0.1);
     p.shot("menu");
-    p.hold(Key::Ok, 0.1);
+    p.hold(Button::Ok, 0.1);
     p.wait(0.5);
     p.shot("start");
-    p.m.hold(Some(Key::Up as u32));
+    p.m.hold(Some(Button::Up as u32));
     assert!(p.rate(6.0) > 30.0);
     p.shot("street");
-    p.hold_two([Key::Up, Key::Left], 0.5);
+    p.hold_two([Button::Up, Button::Left], 0.5);
     p.shot("left");
-    p.hold(Key::Down, 1.0);
+    p.hold(Button::Down, 1.0);
     p.shot("brake");
     p.power();
     p.shot("pause");
@@ -251,12 +251,12 @@ fn rocks() {
     let mut p = Play::start("rocks");
     p.wait(0.5);
     p.shot("title");
-    p.hold(Key::Ok, 0.1);
-    p.hold(Key::Up, 0.5);
+    p.hold(Button::Ok, 0.1);
+    p.hold(Button::Up, 0.5);
     p.shot("up");
-    p.hold_two([Key::Down, Key::Ok], 0.8);
+    p.hold_two([Button::Down, Button::Ok], 0.8);
     p.shot("down-and-fire");
-    p.m.hold(Some(Key::Ok as u32));
+    p.m.hold(Some(Button::Ok as u32));
     assert!(p.rate(6.0) > 45.0);
     p.shot("fire");
     p.m.hold(None);
@@ -266,12 +266,12 @@ fn rocks() {
         if p.loudest > 2000 {
             break;
         }
-        p.hold_two([Key::Down, Key::Ok], 0.3);
-        p.hold(Key::Ok, 0.6);
+        p.hold_two([Button::Down, Button::Ok], 0.3);
+        p.hold(Button::Ok, 0.6);
     }
     p.power();
     p.shot("pause");
-    p.hold(Key::Ok, 0.1);
+    p.hold(Button::Ok, 0.1);
     p.wait(0.5);
     p.shot("on");
     p.power();

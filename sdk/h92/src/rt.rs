@@ -155,7 +155,7 @@ extern "C" fn start() -> ! {
     dma::reset_all();
     time::stop_all();
     system::start_watchdog();
-    // The supply, for when the power key is let go. The BootROM has done it; in the emulator an app starts without it
+    // The supply, for when the power button is let go. The BootROM has done it; in the emulator an app starts without it
     regs::system::R_SYSTEM_POWER_CTRL0.set(1);
     clock::set_144_mhz();
     clock::enable_peripherals();
@@ -177,7 +177,7 @@ extern "C" fn start() -> ! {
     time::start();
     // The computer must see that the stock firmware has gone
     usb::disconnect();
-    time::on_tick(watch_power_key);
+    time::on_tick(watch_power_button);
     // SAFETY: vectors, stacks and controller are ready
     unsafe { interrupt::enable() };
     let mut h = H92::new(Peripherals::take().expect("the peripherals are taken already"));
@@ -199,21 +199,21 @@ pub(crate) unsafe fn extend_heap(by: usize) {
     HEAP.with(|h| h.extend(by))
 }
 
-/// Ticks of 10 ms that the power key has been held.
+/// Ticks of 10 ms that the power button has been held.
 static HELD: Mutex<Cell<u16>> = Mutex::new(Cell::new(0));
-/// False until the key is up: it is still held from the start.
+/// False until the button is up: it is still held from the start.
 static ARMED: Mutex<Cell<bool>> = Mutex::new(Cell::new(false));
 const RESTART_AFTER: u16 = 300;
 
 /// The way out of any app.
-fn watch_power_key() {
+fn watch_power_button() {
     crate::usb::tick();
     crate::remote::tick();
-    let power_key =
-        system::power_key() || crate::remote::pressed(time::Instant::now()) & 1 << crate::keys::Key::Power as u8 != 0;
+    let power_button = system::power_button()
+        || crate::remote::pressed(time::Instant::now()) & 1 << crate::buttons::Button::Power as u8 != 0;
     let restart = critical_section::with(|cs| {
         let (held, armed) = (HELD.borrow(cs), ARMED.borrow(cs));
-        if !power_key {
+        if !power_button {
             held.set(0);
             armed.set(true);
         } else if armed.get() {
@@ -222,7 +222,7 @@ fn watch_power_key() {
         held.get() >= RESTART_AFTER
     });
     if restart {
-        // With nothing but the battery the key's hold keeps the supply: the stock firmware starts
+        // With nothing but the battery the button's hold keeps the supply: the stock firmware starts
         exec::leave()
     }
 }
@@ -231,7 +231,7 @@ fn lamp_off() {
     crate::lamp::set(false)
 }
 
-/// The message goes to the serial port and to the screen; a key then ends the app.
+/// The message goes to the serial port and to the screen; a button then ends the app.
 #[panic_handler]
 fn panic(info: &PanicInfo) -> ! {
     use embedded_graphics::mono_font::{ascii::FONT_6X13, MonoTextStyle};
@@ -249,7 +249,7 @@ fn panic(info: &PanicInfo) -> ! {
     // SAFETY: the app does not run any more
     let mut h = H92::new(unsafe { Peripherals::steal() });
     let mut text = Wrapped::default();
-    let _ = write!(text, "{info}\n\nPress a key to leave.");
+    let _ = write!(text, "{info}\n\nPress a button to leave.");
     let _ = h.screen.clear(Rgb565::CSS_DARK_RED);
     let style = MonoTextStyle::new(&FONT_6X13, Rgb565::WHITE);
     let text = core::str::from_utf8(&text.bytes[..text.len]).unwrap_or("?");
@@ -264,7 +264,7 @@ fn panic(info: &PanicInfo) -> ! {
         if crate::usb::is_stuck() && start.elapsed() > time::Micros::from_secs(20) {
             crate::usb::leave_for_home()
         }
-        if let Some(crate::keys::Event::Pressed(_)) = h.keys.poll() {
+        if let Some(crate::buttons::Event::Pressed(_)) = h.buttons.poll() {
             exec::leave()
         }
         // The computer reads the message, or brings the loader; the interrupts would do it otherwise
@@ -319,7 +319,7 @@ const IMAGE_SIZE: usize = 0xB_5400;
 struct Change(usize, u32, u32);
 /// `notes/firmware.md`, "Restart with a computer on the cable"
 const CHANGES: &[Change] = &[
-    // Stay on as if the power key were held: the branch is always taken
+    // Stay on as if the power button were held: the branch is always taken
     Change(0x2_02B0, 0x1A00_0005, 0xEA00_0005),
     // While USB is in use, the card's task leaves the card alone: it would mount it, and make folders, under the computer
     Change(0x2_45CC, 0x1A00_0002, 0x1A00_00FA),
@@ -371,7 +371,7 @@ _copy_and_start_end:
     "#
 );
 
-/// Starts the stock firmware as if the power key were held. Returns if the flash does not hold it, whole and unlocked.
+/// Starts the stock firmware as if the power button were held. Returns if the flash does not hold it, whole and unlocked.
 pub(crate) fn start_stock_firmware() {
     extern "C" {
         static _copy_and_start: [u32; 0];
@@ -569,7 +569,7 @@ pub(crate) fn rehearse_download_mode(seconds: u32) -> Outcome {
     system::start_watchdog();
     cache::enable();
     interrupt::reset_controller();
-    time::on_tick(watch_power_key);
+    time::on_tick(watch_power_button);
     time::start();
     // SAFETY: as in `start`
     unsafe { interrupt::enable() };

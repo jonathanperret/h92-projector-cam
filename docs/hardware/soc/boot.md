@@ -100,7 +100,7 @@ What the BootROM leaves uninitialised, and the stock firmware initialises (*seen
 that failed without it):
 
 - [bits 6 and 7 of `0xD0000074`](clocks-power.md#register-0x74-the-screen), or the screen is blank;
-- [the buttons' input](../camera/keys.md), which needs time to settle.
+- [the buttons' input](../camera/buttons.md), which needs time to settle.
 
 ## Download mode from a program
 

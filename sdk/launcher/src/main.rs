@@ -1,4 +1,4 @@
-//! The launcher as an app of its own. When it ends, by the power key, the camera restarts.
+//! The launcher as an app of its own. When it ends, by the power button, the camera restarts.
 #![no_std]
 #![no_main]
 use h92::prelude::*;

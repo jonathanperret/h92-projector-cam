@@ -2,7 +2,7 @@
     h92 run APP.elf              in the emulator; other options go to h92emu
     h92 run APP.elf --camera     on the camera
     h92 leave                    ends the app that runs on the camera
-    h92 remote COMMAND ...       looks at the screen of that app, presses its keys, reads its text
+    h92 remote COMMAND ...       looks at the screen of that app, presses its buttons, reads its text
     h92 install CARD FILE ...    puts apps and their data on a memory card
     h92 icon PICTURE.png ICON    makes the icon of an app
     h92 broker                   for `run --camera` while the stock firmware runs: leave it running in another terminal

@@ -75,7 +75,7 @@ def hourglass(d):
     rr(d,(16,2,84,14),5); rr(d,(16,86,84,98),5); poly(d,[(24,14),(76,14),(76,28),(54,50),(76,72),(76,86),(24,86),(24,72),(46,50),(24,28)])
     poly(d,[(33,18),(67,18),(67,27),(33,27)],0); poly(d,[(50,56),(64,71),(36,71)],0)
 def rub(d): poly(d,[(4,50),(32,18),(32,82)]); rr(d,(26,18,96,82),10); line(d,[(50,38),(74,62)],9,0); line(d,[(74,38),(50,62)],9,0)
-def screen_key(d): rr(d,(6,6,94,18),4); rr(d,(14,14,86,66),3); rr(d,(22,24,78,58),2,0); line(d,[(50,66),(50,78)],8); line(d,[(50,76),(28,94)],8); line(d,[(50,76),(72,94)],8)
+def screen_button(d): rr(d,(6,6,94,18),4); rr(d,(14,14,86,66),3); rr(d,(22,24,78,58),2,0); line(d,[(50,66),(50,78)],8); line(d,[(50,76),(28,94)],8); line(d,[(50,76),(72,94)],8)
 def star(d): poly(d,[(50+r*math.sin(k*math.pi/5),53-r*math.cos(k*math.pi/5)) for k in range(10) for r in [50 if k%2==0 else 22]])
 def bin_(d):
     rr(d,(36,4,64,20),5); rr(d,(10,14,90,26),5); poly(d,[(18,32),(82,32),(76,96),(24,96)])
@@ -86,7 +86,7 @@ def update(d): line(d,[(50,8),(50,46)],15); poly(d,[(22,40),(78,40),(50,72)]); l
 PICTURES=[('Camera',camera),('Video',video),('Album',album),('Music',music),('Apps',apps),('Tools',tools),('Settings',gear),('Computer',computer),
     ('Language',speech),('Speaker',speaker),('Photo',picture),('Loop',loop),('Moon',moon),('Power',power),('Calendar',calendar),('Clock',clock),('Card',card),
     ('Reset',reset),('Info',info),('Beam',beam),('Bolt',bolt),('Check',check),('Left',left),('Right',right),('Back',back),('Cone',wrench_hat),('NoCard',nocard),('Bye',bye),('Calculator',calculator),
-    ('StopWatch',stopwatch),('Hourglass',hourglass),('Rub',rub),('Up',screen_key),('Shutter',camera),('Star',star),('Bin',bin_),('Play',play),('Pause',pause),('Update',update)]
+    ('StopWatch',stopwatch),('Hourglass',hourglass),('Rub',rub),('Up',screen_button),('Shutter',camera),('Star',star),('Bin',bin_),('Play',play),('Pause',pause),('Update',update)]
 SIZES=(18,26,48)
 def pack(im):
     w,h=im.size; px=im.load(); out=bytearray()

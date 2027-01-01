@@ -8,7 +8,7 @@ use crate::names::VIDEOS;
 use crate::photo::{label, Effect, Size};
 use crate::settings::Item;
 use alloc::vec::Vec;
-use h92::keys::Key;
+use h92::buttons::Button;
 
 enum Now {
     /// The sensor is off; true once the screen has said so
@@ -197,7 +197,7 @@ impl Screen for Video {
         }
     }
     fn input(&mut self, input: Input, cx: &mut Context) -> Action {
-        if !matches!(input, Input::Press(Key::Shutter | Key::Ok)) {
+        if !matches!(input, Input::Press(Button::Shutter | Button::Ok)) {
             return Action::None;
         }
         let done = match self.now {

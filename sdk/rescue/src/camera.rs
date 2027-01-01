@@ -1,4 +1,4 @@
-//! From the first instruction on; the flash, USB, the keys and the cable.
+//! From the first instruction on; the flash, USB, the buttons and the cable.
 use crate::picture;
 use core::arch::global_asm;
 use core::ptr::addr_of_mut;
@@ -186,7 +186,7 @@ extern "C" fn main() -> ! {
     let chip = spifc.id().unwrap_or_default();
     let mut rescue = Some(Rescue::new(OwnFlash(spifc), chip, Memory { size: 0 }));
     let mut screen = Some((p.display, p.pins));
-    let mut keys = Keys::new();
+    let mut buttons = Buttons::new();
     // Once for each time that the cable goes in
     loop {
         // SAFETY: see above
@@ -235,7 +235,7 @@ extern "C" fn main() -> ! {
             if let Some((display, pins)) = screen.take_if(|_| ready) {
                 picture::show(display, &pins);
             }
-            let pressed = keys.pressed();
+            let pressed = buttons.pressed();
             let alone = cable.out_for() > ALONE;
             if !class.rescue.is_writing() {
                 if pressed == Some(Pressed::Long) {
@@ -279,8 +279,8 @@ impl Cable {
     }
 }
 
-/// The power key
-struct Keys {
+/// The power button
+struct Buttons {
     /// It was up: it may be held from the start
     armed: bool,
     down: Option<Instant>,
@@ -291,15 +291,15 @@ enum Pressed {
     Short,
     Long,
 }
-impl Keys {
-    fn new() -> Keys {
-        Keys {
+impl Buttons {
+    fn new() -> Buttons {
+        Buttons {
             armed: false,
             down: None,
         }
     }
     fn pressed(&mut self) -> Option<Pressed> {
-        if !system::power_key() {
+        if !system::power_button() {
             self.armed = true;
             let down = self.down.take()?.elapsed();
             return (down > Micros::from_millis(50)).then_some(Pressed::Short);

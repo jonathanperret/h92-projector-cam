@@ -88,7 +88,7 @@ follows their size.
   system, so the firmware asks first for the disk to be ejected.
 - **The cable may go at any time**: every wait asks for it.
 
-## Screen, keys, pictures and clock over the link
+## Screen, buttons, pictures and clock over the link
 
 [remote](../../sdk/h92/src/remote/mod.rs) has the requests, [remote.py](../../tools/remote.py) the
 computer's side. *Run* in the emulator, nothing on the camera yet
@@ -98,8 +98,8 @@ computer's side. *Run* in the emulator, nothing on the camera yet
   so it is read where it is, and copied only if the app wants the memory back meanwhile. Runs of
   equal pixels are packed: menus take a few kB in place of 150.
 - **Pictures**: JPEG files of 240 x 320, turned by the computer, so that the codec writes them as the
-  panel wants them. The codec belongs to the app: the camera decodes when the app looks at its keys,
-  since no call of a driver is then under way.
+  panel wants them. The codec belongs to the app: the camera decodes when the app looks at its
+  buttons, since no call of a driver is then under way.
 - **How fast**: at full speed, a control transfer carries 64 bytes a packet; at best 832 kB/s by the
   USB specification's table (not looked up), and less with the pauses of the computer. A raw picture
   has 150 kB, a JPEG of it 10 to 30. To measure: `remote.py rate FILE`. The rescue program gave the

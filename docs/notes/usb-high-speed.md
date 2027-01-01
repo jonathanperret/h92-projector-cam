@@ -99,7 +99,7 @@ only (*run*), and it changes the control requests of the link and the loader too
 Our firmware from RAM, after a take-over from the stock firmware, its Computer page, the card of
 31 GB, macOS, 2026-12-30 (*seen*):
 
-- The files can be read 4 s after the key, at 480 Mbit/s. macOS has then read some 8.4 MB.
+- The files can be read 4 s after the button, at 480 Mbit/s. macOS has then read some 8.4 MB.
 - A file of 4.2 MB read past the computer's cache: 4.0 MB/s, all bytes right.
 - A file of 16 MB of random bytes written: 5.1 s with `sync`, 3.3 MB/s. After ejecting it and
   opening the disk again, all bytes were right. No errors or repeated commands in macOS's count.

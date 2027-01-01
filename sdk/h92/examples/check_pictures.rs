@@ -1,5 +1,5 @@
 //! Checks the image sensor, the scalers and the JPEG codecs on the camera itself: each line says what came out and what
-//! it should be. It makes no sound and writes nothing to the flash. Any key ends it.
+//! it should be. It makes no sound and writes nothing to the flash. Any button ends it.
 //!
 //! **Aim at something lit, with colours, that does not move, and hold the camera still**: half a minute.
 //!
@@ -265,6 +265,6 @@ fn main(mut h: H92) {
         report.result(&mut h, false, format!("sensor: {e:?}"));
     }
     h.sensor.stop(&mut h.i2c);
-    report.line(&mut h, Rgb565::YELLOW, String::from("done: any key"));
-    h.keys.wait();
+    report.line(&mut h, Rgb565::YELLOW, String::from("done: any button"));
+    h.buttons.wait();
 }

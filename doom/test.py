@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Plays DOOM in the emulator and looks at what comes out.
-    python3 doom/test.py doom1.wad [folder]        the keys, one after the other, and a door; four minutes
+    python3 doom/test.py doom1.wad [folder]        the buttons, one after the other, and a door; four minutes
     python3 doom/test.py doom1.wad [folder] --tour  the game plays all nine maps by itself; ten minutes
 With --wide, the build with 320 columns.
 Pictures (PPM) and texts go to the folder, build/test if none is given."""
@@ -16,7 +16,7 @@ def run(build,name,seconds,presses,wad,folder):
     out='%s/%s'%(folder,name); build+='-wide'*bool(WIDE)
     a=[TOP+'/emulator/target/release/h92emu','--app','%s/build/%s/doom.elf'%(HERE,build),'--power','0','--log','off','--summary','off',
        '--card-file',wad,'--limit',str(int(seconds*S)),'--screen',out+'.ppm','--projection',out+'-projected.ppm']
-    for at,key,time in presses: a+=['--press','%d:%d:%d'%(at*S,key,time*S)]
+    for at,button,time in presses: a+=['--press','%d:%d:%d'%(at*S,button,time*S)]
     r=subprocess.run(a,capture_output=True,text=True); said=r.stdout.replace('\r','')
     open(out+'.txt','w').write(said+r.stderr)
     assert 'instruction limit' in r.stderr,'%s stopped: see %s.txt'%(name,out)
@@ -27,7 +27,7 @@ def state(said):
     m=re.findall(r'^map (\d+), at (-?\d+) (-?\d+), facing (\d+), health (-?\d+), weapon (\d+), bullets (\d+)(.*)$',said,re.M)[-1]
     return [int(x) for x in m[:7]],m[7]
 
-def keys(wad,folder):
+def buttons(wad,folder):
     go=lambda name,seconds,*p:state(run('stats',name,7.5+seconds,START+[(7.5+a,k,t) for a,k,t in p],wad,folder))
     (_,x0,y0,a0,_,w0,b0),_=go('level',1.5)
     dist=lambda s:((s[1]-x0)**2+(s[2]-y0)**2)**.5
@@ -36,7 +36,7 @@ def keys(wad,folder):
     tapped,_=go('goes_on',2.5,(0,PROJECTOR,.1),(1,LEFT,.1)); assert dist(tapped)>far/2,'a tap: %d'%dist(tapped)
     turned,_=go('turned',2.5,(0,SHUTTER,.4)); assert 10<(turned[3]-a0)%360<180 and dist(turned)<5,'left: %d'%turned[3]
     both,_=go('turned_going',2.5,(0,PROJECTOR,.1),(.4,RIGHT,.3)); assert 10<(a0-both[3])%360<180 and dist(both)>100,'both'
-    # Two keys at once
+    # Two buttons at once
     held,_=go('held_turning',2.5,(0,PROJECTOR,.8),(.4,RIGHT,.3)); assert 10<(a0-held[3])%360<180 and dist(held)>100,'forward and right held: %s'%held
     left,_=go('held_turning_left',2.5,(0,PROJECTOR,.8),(.4,SHUTTER,.3)); assert 10<(left[3]-a0)%360<180 and dist(left)>100,'forward and left held: %s'%left
     # Together they switch the projector, and nothing else happens
@@ -80,6 +80,6 @@ def main(a):
     subprocess.run(['cargo','build','--release','--quiet'],cwd=TOP+'/emulator',env=env,check=True)
     build=lambda *o:subprocess.run([sys.executable,HERE+'/build.py',*o,*WIDE],check=True)
     if long: build('--tour','8'); tour(a[0],folder)
-    else: build('--stats'); keys(a[0],folder); build('--stats','--at',DOOR); door(a[0],folder)
+    else: build('--stats'); buttons(a[0],folder); build('--stats','--at',DOOR); door(a[0],folder)
     print('all is well')
 if __name__=='__main__': main(sys.argv[1:])

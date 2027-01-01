@@ -1,6 +1,6 @@
 [package]
 name = "games-shell"
-description = "The games' way to the camera: screen, keys, time and sound"
+description = "The games' way to the camera: screen, buttons, time and sound"
 version.workspace = true
 edition = "2024"
 publish.workspace = true

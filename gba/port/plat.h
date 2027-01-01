@@ -26,13 +26,13 @@ void plat_find_state(int game);
 const char *plat_save_state(void);
 const char *plat_load_state(void);
 
-/* keys.c */
-/* Looks at the camera's keys: to be called every few milliseconds. The engine does it while it runs. */
+/* buttons.c */
+/* Looks at the camera's buttons: to be called every few milliseconds. The engine does it while it runs. */
 void plat_poll(void);
-/* A key that has gone down since the last call, or 0. */
-int plat_key(void);
-/* Forgets what has been pressed until now; keys that are held do nothing in the game until they are let go. */
-void plat_forget_keys(void);
+/* A button that has gone down since the last call, or 0. */
+int plat_button(void);
+/* Forgets what has been pressed until now; buttons that are held do nothing in the game until they are let go. */
+void plat_forget_buttons(void);
 /* Gives the game its keys, for the next picture. False: the player has ended the game. */
 bool plat_give_keys(void);
 

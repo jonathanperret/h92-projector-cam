@@ -100,29 +100,30 @@ impl App {
     }
     fn on_chip(elf: &[u8]) -> App {
         let mut m = Machine::app(dump("bootrom.bin"), dump("flash.bin"), elf).unwrap();
-        m.power_key(false);
+        m.power_button(false);
         App { m, sound: vec![] }
     }
     /// The example in the place of the stock firmware, once that has started and played its first sound.
     pub fn after_stock_firmware(example: &str) -> App {
         let elf = elf(example);
         let mut m = stock_firmware();
-        m.power_key(true);
+        m.power_button(true);
         assert_eq!(m.run_for(1.5), Stop::Limit);
-        m.power_key(false);
+        m.power_button(false);
         assert_eq!(m.run_for(4.0), Stop::Limit);
         m.take_over(&elf).unwrap();
         m.take_sound();
         m.bus.log.entries.clear();
         App { m, sound: vec![] }
     }
-    /// The stock firmware alone, from the power key to its home menu, with all its accesses to registers in `log.record`.
+    /// The stock firmware alone, from the power button to its home menu, with all its accesses to registers in
+    /// `log.record`.
     pub fn stock_firmware_from_the_start() -> App {
         let mut m = Machine::from_reset(dump("bootrom.bin"), dump("flash.bin"));
         m.bus.log.record = Some(vec![]);
-        m.power_key(true);
+        m.power_button(true);
         assert_eq!(m.run_for(1.5), Stop::Limit);
-        m.power_key(false);
+        m.power_button(false);
         assert_eq!(m.run_for(4.0), Stop::Limit);
         App { m, sound: vec![] }
     }
@@ -143,10 +144,10 @@ impl App {
             .flat_map(|((a, ..), e)| e.values.iter().map(|v| (*a, *v)))
             .collect()
     }
-    /// Holds a key, by its code in the stock firmware, for 0.1 s, and gives the sound from then on for `seconds`.
-    pub fn press(&mut self, key: u32, seconds: f64) -> Vec<i16> {
+    /// Holds a button, by its code in the stock firmware, for 0.1 s, and gives the sound from then on for `seconds`.
+    pub fn press(&mut self, button: u32, seconds: f64) -> Vec<i16> {
         self.sound.clear();
-        self.m.hold(Some(key));
+        self.m.hold(Some(button));
         self.run(0.1);
         self.m.hold(None);
         self.run(seconds - 0.1);
@@ -164,7 +165,7 @@ pub fn game(name: &str) -> Vec<u8> {
 pub fn alone(app: &[u8]) -> Machine {
     let flash = vec![0xff; image::FLASH_SIZE];
     let mut m = Machine::app(vec![0; image::ROM_SIZE], flash, app).unwrap();
-    m.power_key(false);
+    m.power_button(false);
     m
 }
 

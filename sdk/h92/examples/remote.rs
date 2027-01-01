@@ -1,5 +1,5 @@
-//! An app for the trials of `tools/remote.py`, with which a computer reads the screen, presses keys and shows pictures. It
-//! shows and prints what the keys do; Ok starts and ends a screen that never stops changing. It goes to the loader for the
+//! An app for the trials of `tools/remote.py`, with which a computer reads the screen, presses buttons and shows pictures. It
+//! shows and prints what the buttons do; Ok starts and ends a screen that never stops changing. It goes to the loader for the
 //! next app by itself after `QUIET` without a request, so that nobody needs to be at the camera.
 #![no_std]
 #![no_main]
@@ -17,15 +17,15 @@ const QUIET: Micros = Micros::from_secs(30);
 fn main(mut h: H92) {
     let started = Instant::now();
     let (mut moving, mut n, mut draw) = (false, 0u16, true);
-    let mut lines = [String::from("no key yet"), String::new()];
+    let mut lines = [String::from("no button yet"), String::new()];
     while remote::last_request().unwrap_or(started).elapsed() < QUIET {
-        if let Some(event) = h.keys.poll() {
+        if let Some(event) = h.buttons.poll() {
             let what = match event {
                 Event::Pressed(k) => format!("{k:?} down"),
                 Event::Released(k, time) => format!("{k:?} up after {} ms", time.as_millis()),
             };
             println!("{what}");
-            moving ^= event == Event::Pressed(Key::Ok);
+            moving ^= event == Event::Pressed(Button::Ok);
             lines = [what, core::mem::take(&mut lines[0])];
             draw = true;
         }

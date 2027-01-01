@@ -1,7 +1,7 @@
 # H92 SDK, for apps in Rust
 
-Write apps for the camera in Rust alone. An app has the whole camera: the stock firmware does not run
-beside it. The flash is not changed, and a restart brings the stock firmware back.
+Write apps for the camera in Rust alone. An app has the whole camera: the stock firmware does not
+run beside it. The flash is not changed, and a restart brings the stock firmware back.
 
 ```rust
 #![no_std]
@@ -13,12 +13,12 @@ h92::entry!(main);
 fn main(mut h: H92) {
     h.screen.clear(Rgb565::BLUE).ok();
     h.screen.show().unwrap();
-    while h.keys.wait() != Key::Ok {}
+    while h.buttons.wait() != Button::Ok {}
 }
 ```
 
 When `main` returns, the program that started the app comes back: the [launcher](#the-launcher), or
-the camera restarts. Holding the power key for 3 seconds does the same in any app.
+the camera restarts. Holding the power button for 3 seconds does the same in any app.
 
 ## Building and running
 
@@ -109,10 +109,10 @@ script `link.x` with it: there is nothing to copy.
 ```sh
 cargo run --release                                            # in a window
 cargo run --release -- --screen a.ppm                          # 5 seconds, the last picture in a file
-cargo run --release -- --card-file level.bin --press 100M:1:15M  # a file on the card, a key pressed
+cargo run --release -- --card-file level.bin --press 100M:1:15M  # card file, button pressed
 ```
 
-[The window](../emulator/README.md#the-window) has the camera's picture, sound and keys, and
+[The window](../emulator/README.md#the-window) has the camera's picture, sound and buttons, and
 [a card that is kept](../emulator/README.md#the-windows-card) from run to run; a run without a
 window gets a new card each time. On Linux the window needs ALSA's development package;
 `--no-default-features` installs the emulator without the window.
@@ -136,7 +136,7 @@ While the stock firmware runs, the camera needs the
 from the system: it asks for your password through `sudo`. It passes only commands that read, and
 writes to a few places of the RAM, and only its user can connect to it. The flash is never written.
 
-[The computer looks and presses keys](#the-computer-looks-and-presses-keys) says more of
+[The computer looks and presses buttons](#the-computer-looks-and-presses-buttons) says more of
 `h92 remote`. Its command `show` needs Pillow: add `--with pillow` to `uv tool install`.
 
 **On a card**, for [the launcher](#the-launcher), with the files that the app needs, if any:
@@ -157,8 +157,8 @@ takes the latest. The H92 SDK is not on crates.io, and its functions may still c
 ### Checking the drivers on the camera
 
 The example `check` tries the timers, the clocks, the I2C and the microphone, one after the other,
-in about 10 seconds. It plays nothing, sets no clock and writes nothing to the flash. Each line on the
-screen starts with `ok` or `NO` and ends with what is expected.
+in about 10 seconds. It plays nothing, sets no clock and writes nothing to the flash. Each line on
+the screen starts with `ok` or `NO` and ends with what is expected.
 
 ```sh
 cargo run --release --example check -- --camera
@@ -174,7 +174,7 @@ comes back every millisecond.
 
 | Crate | What it holds | Described in |
 |---|---|---|
-| [h92](h92) | The camera: start-up, screen, keys, projector, and what else is on its board | [hardware/camera](../docs/hardware/camera) |
+| [h92](h92) | The camera: start-up, screen, buttons, projector, and what else is on its board | [hardware/camera](../docs/hardware/camera) |
 | [fat](fat) | The files of a card, for any kind of disk; used through `h92::card` | |
 | [mp3](mp3) | Decodes MP3 with integers only | [its README](mp3/README.md) |
 | [h92-c](h92-c) | The camera for programs in C | [h92.h](h92-c/include/h92.h) |
@@ -186,18 +186,19 @@ comes back every millisecond.
 | [versions](versions) | How our firmware lies in the flash, and the format of its updates | |
 | [firmware](firmware) | A replacement for the stock firmware, in progress | [its README](firmware/README.md) |
 
-`h.keys` sees any two keys at once, and the power key with them. Only the shutter with Right counts
-as the shutter alone, since those values are too close to others. `h.keys.poll()` gives an event for
-each key that goes down or up, `h.keys.all_held().has(Key::Left)` tells whether one is held. An event
-comes 10 to 20 ms after the key moved, and a third key is not seen until one of the two goes up.
+`h.buttons` sees any two buttons at once, and the power button with them. Only the shutter with
+Right counts as the shutter alone, since those values are too close to others. `h.buttons.poll()`
+gives an event for each button that goes down or up, `h.buttons.all_held().has(Button::Left)` tells
+whether one is held. An event comes 10 to 20 ms after the button moved, and a third button is not
+seen until one of the two goes up.
 
-**Power and the projector's key, pressed together, switch the projector on or off**, in every app,
-which needs no code for it. The two may go down 0.1 s apart, whichever is first; a key held for
-longer before the other is a press like any other. The app does not get the press: if it already has
-the projector's key, that key is let go. For this, a press of the power key alone reaches the app
-0.1 s late, or when the key is let go. An app that needs these two keys together calls
-`h.keys.set_projector_keys(false)`. The projector stays as it is from the launcher to an app and
-back, and goes off when the camera restarts.
+**Power and the projector's button, pressed together, switch the projector on or off**, in every
+app, which needs no code for it. The two may go down 0.1 s apart, whichever is first; a button held
+for longer before the other is a press like any other. The app does not get the press: if it already
+has the projector's button, that button is let go. For this, a press of the power button alone
+reaches the app 0.1 s late, or when the button is let go. An app that needs these two buttons
+together calls `h.buttons.set_projector_buttons(false)`. The projector stays as it is from the
+launcher to an app and back, and goes off when the camera restarts.
 
 A picture held in rows (`screen::Rows`) goes to the screen with `h.screen.show_rows`, turned by the
 chip in 2.7 ms ([example](h92/examples/rows.rs)). `h.images` reads and makes JPEG files with the
@@ -205,9 +206,9 @@ chip's codec, and changes the size of pictures ([example](h92/examples/jpeg.rs))
 
 `h.sensor` gives live pictures of 320 x 240 for the screen ([example](h92/examples/viewfinder.rs))
 and photos of 960 x 720 or 1280 x 720 as JPEG files ([example](h92/examples/photo.rs)). Exposure and
-white balance follow the pictures, or are set by hand. The sensor is on the bus of `h.i2c`, which its
-functions borrow for the time of a call. After `start_film`, `film_picture` gives one picture after
-the other as JPEG files, for a video ([in our firmware](firmware/src/main.rs)).
+white balance follow the pictures, or are set by hand. The sensor is on the bus of `h.i2c`, which
+its functions borrow for the time of a call. After `start_film`, `film_picture` gives one picture
+after the other as JPEG files, for a video ([in our firmware](firmware/src/main.rs)).
 
 [check_pictures](h92/examples/check_pictures.rs) tells whether all this works on the camera: aim it
 at something lit that does not move.
@@ -265,14 +266,14 @@ python3 install.py /Volumes/CARD target/armv4t-none-eabi/release/examples/hello
 ```
 
 Files that an app needs go with it, unchanged:
-`python3 install.py /Volumes/CARD doom.elf doom1.wad`. Other files on the card stay as they are; the script stops before it copies anything if one has the
-same name, or if there is not enough room.
+`python3 install.py /Volumes/CARD doom.elf doom1.wad`. Other files on the card stay as they are; the
+script stops before it copies anything if one has the same name, or if there is not enough room.
 
 The apps go to the folder `APPS`, as `NAME.ELF`. Any other ELF file of an app can be copied there by
 hand too. Never put anything in the card's root folder: the stock firmware looks there for an
 update.
 
-| Key | |
+| Button | |
 |---|---|
 | Projector or Left, Shutter or Right | Up, down |
 | OK | Starts the app |
@@ -298,7 +299,7 @@ where the icon is not.
 h92::entry!(main, home);                                     // apps come back to this program
 
 if h92_launcher::returned("GAMES").is_some() { .. }          // an app has just ended
-Launcher::new("GAMES").run(&mut h);                          // the list, until the power key
+Launcher::new("GAMES").run(&mut h);                          // the list, until the power button
 ```
 
 `h92_launcher::list`, `draw_row` and `start` are the parts, for a menu of another look. Below them
@@ -360,11 +361,11 @@ It needs clang beside rustup; on a Mac, the one of Xcode's command line tools wi
 [README](h92-c/README.md) says more. Large programs in C are [DOOM](../doom) and the
 [Game Boy Advance](../gba).
 
-## The computer looks and presses keys
+## The computer looks and presses buttons
 
 Every app connects the camera to the computer when it starts, as a USB device with a link to our
 tools. Through it the app can be driven from the computer, without any code of its own: its screen,
-its keys, its printed text. So an app can be tested with nobody at the camera.
+its buttons, its printed text. So an app can be tested with nobody at the camera.
 [remote.py](../tools/remote.py) needs pyusb, and Pillow to show pictures, but no root. The command
 `h92 remote`, [installed](#from-a-project-of-your-own), is the same program:
 
@@ -385,17 +386,17 @@ picture = camera.picture(); picture.save('a.png'); print(picture.pixel(10, 20), 
 with camera.holding('power+left'): ...
 ```
 
-- **Keys** take the way of the real ones, `h.keys`, which go on working beside them. The time of a
-  press counts from when the app has seen it. The pairs are those that a hand can press: any two but
-  for the shutter with Right, and the power key with all of them. Power with the projector's key
-  switches the projector. The power key held for 3 seconds ends the app.
+- **Buttons** take the way of the real ones, `h.buttons`, which go on working beside them. The time
+  of a press counts from when the app has seen it. The pairs are those that a hand can press: any
+  two but for the shutter with Right, and the power button with all of them. Power with the
+  projector's button switches the projector. The power button held for 3 seconds ends the app.
 - **The screen** is always one whole picture, the last that the app has sent. If the app has left no
   memory for a copy, it waits while the picture is read, a second at most.
 - **Pictures** cover the app's screen, in the projection too; the app goes on behind them.
 - **The lamp** is only lit by the command `lamp on`. **Make sure that nobody looks into the lens.**
-- Pictures and the clock wait until the app looks at its keys.
-- 3 seconds after the last request, or when the cable goes, the keys are let go, the app's screen is
-  back, and the lamp that the computer had lit is off.
+- Pictures and the clock wait until the app looks at its buttons.
+- 3 seconds after the last request, or when the cable goes, the buttons are let go, the app's screen
+  is back, and the lamp that the computer had lit is off.
 
 Any program on the computer can do all this while the camera is connected to it. The requests are
 those of [remote](h92/src/remote/mod.rs); none gives access to files or to the flash.
@@ -435,8 +436,8 @@ can give it (`stty -f /dev/cu.usbmodem... 1200`). What comes then depends on wha
   `run_app.py` needs the [broker](../tools/gpbroker.py). It is never the
   webcam, which takes no app; without a card, the disk comes some 7 seconds later.
 - **Anything else**, our own firmware alone or nothing at all: the H92 SDK's loader. It is in every
-  app, and needs neither broker, nor card, nor flash. The power key ends it, and so do ten seconds
-  without a cable.
+  app, and needs neither broker, nor card, nor flash. The power button ends it, and so do ten
+  seconds without a cable.
 
 An app started by the H92 SDK's loader comes back, when it ends, to the same home as the one before
 it. A transfer that was cut short or damaged starts nothing: run the command again. An app that
@@ -461,15 +462,15 @@ flash without opening the case; from the computer, `run_app.py --download-mode` 
 the loader. Nothing is written by that. The way out is to switch the camera off. Tested in the
 emulator only.
 
-The camera identifies itself as `1209:0001`, which [pid.codes](https://pid.codes/1209/0001/) keeps for
-tests of one's own. A device that is given to others needs an identity of its own.
+The camera identifies itself as `1209:0001`, which [pid.codes](https://pid.codes/1209/0001/) keeps
+for tests of one's own. A device that is given to others needs an identity of its own.
 
 ## The rescue program
 
 [rescue](rescue) is a program of its own, with a place of its own in the flash. The first stage
-starts it by a key, whatever has become of our firmware; it uses no setting, no card and nothing of
-the firmware. On the computer, [rescue.py](../tools/rescue.py), which needs neither the broker nor
-root:
+starts it by a button, whatever has become of our firmware; it uses no setting, no card and nothing
+of the firmware. On the computer, [rescue.py](../tools/rescue.py), which needs neither the broker
+nor root:
 
 ```sh
 ../.venv/bin/python ../tools/rescue.py status        # the versions in the flash, and whether they are whole
@@ -482,31 +483,32 @@ root:
 It writes the two slots and the settings, nothing else, and only if the flash is laid out for our
 firmware. The whole file is checked in the memory first; a version that was cut short does not
 start, the other one does. With no computer it switches off after a minute. A short press of the
-power key leaves it; held for 3 seconds, the key leads to the BootROM's USB mode, as does a fault in
-the program itself. Everything can be done without its screen.
+power button leaves it; held for 3 seconds, the button leads to the BootROM's USB mode, as does a
+fault in the program itself. Everything can be done without its screen.
 
 **To try it without the flash**, start it from RAM like any app (`cargo build --release -p rescue`,
-then `run_app.py`). Beside the stock firmware it refuses to write. The way back to that
-firmware's disk is `rescue.py disk`, or, with `--after 60`, by itself once no request has come for a
-minute. `restart` and the power key do not lead there: with a cable in, the stock firmware switches
-the camera off after a restart, unless the power key is held.
+then `run_app.py`). Beside the stock firmware it refuses to write. The way back to that firmware's
+disk is `rescue.py disk`, or, with `--after 60`, by itself once no request has come for a minute.
+`restart` and the power button do not lead there: with a cable in, the stock firmware switches the
+camera off after a restart, unless the power button is held.
 
-macOS may ask whether the accessory `H92 rescue` may connect; until somebody allows it, no tool finds
-it, though the system lists it.
+macOS may ask whether the accessory `H92 rescue` may connect; until somebody allows it, no tool
+finds it, though the system lists it.
 
-Seen on the camera, from RAM: the screen, `status`, `save`, also after a `save` that was stopped half
-way; `disk`, back after 6 s, and `disk --after 20`; `run`, with an app that came on USB and then went
-back to the disk. Writing to the flash, and the start from the flash, are tested in the emulator only.
+Seen on the camera, from RAM: the screen, `status`, `save`, also after a `save` that was stopped
+half way; `disk`, back after 6 s, and `disk --after 20`; `run`, with an app that came on USB and
+then went back to the disk. Writing to the flash, and the start from the flash, are tested in the
+emulator only.
 
 ## A disk of the computer
 
-`h.usb.disk(&mut h.card, || h.keys.poll().is_some())` shows the card to the computer until it is
-ejected or a key is pressed: [card_reader.rs](h92/examples/card_reader.rs). Anything made of blocks
-of 512 bytes can take the card's place: implement `h92::usb::Blocks`. USB does one thing at a time:
-the link, the serial port or the disk. The link or the serial port, whichever was there, comes back
-after the disk. The disk has high speed, 480 Mbit/s, if the computer and all hubs on the way have
-it, and full speed if not; the others always have full speed. The disk has not been tried at high
-speed on the camera yet ([notes](../docs/notes/usb-high-speed.md)).
+`h.usb.disk(&mut h.card, || h.buttons.poll().is_some())` shows the card to the computer until it is
+ejected or a button is pressed: [card_reader.rs](h92/examples/card_reader.rs). Anything made of
+blocks of 512 bytes can take the card's place: implement `h92::usb::Blocks`. USB does one thing at a
+time: the link, the serial port or the disk. The link or the serial port, whichever was there, comes
+back after the disk. The disk has high speed, 480 Mbit/s, if the computer and all hubs on the way
+have it, and full speed if not; the others always have full speed. The disk has not been tried at
+high speed on the camera yet ([notes](../docs/notes/usb-high-speed.md)).
 
 ## Other USB devices
 
@@ -538,14 +540,15 @@ cargo run --release -p windup -- --camera
 | [rocks](games/rocks) | Rocks: a small ship among drifting rocks. In English |
 
 In all games Projector is up and the triangle below it, Left, is down; Shutter is left and the
-triangle below it, Right, is right. So each thumb has one direction, and any two of them that are not
-opposite go together, as does each with OK. The keys are shown on each game's first screen. A short
-press on the power key is a pause; pressed again, it leaves the race or the game.
+triangle below it, Right, is right. So each thumb has one direction, and any two of them that are
+not opposite go together, as does each with OK. The buttons are shown on each game's first screen. A
+short press on the power button is a pause; pressed again, it leaves the race or the game.
 
-A game is a crate `core` with its rules and pictures, which knows no hardware, and a small app around it. They share
-[games/kit](games/kit) (fixed point, polygons, letters, the keys' icons) and [games/shell](games/shell) (screen, keys and
-time). The games come from vision-print-cam, a similar project for another camera, under the MIT licence
-([its notice](games/LICENSE)). The controls are new, but for those of Windup Post.
+A game is a crate `core` with its rules and pictures, which knows no hardware, and a small app
+around it. They share [games/kit](games/kit) (fixed point, polygons, letters, the buttons' icons)
+and [games/shell](games/shell) (screen, buttons and time). The games come from vision-print-cam, a
+similar project for another camera, under the MIT licence ([its notice](games/LICENSE)). The
+controls are new, but for those of Windup Post.
 
 ## For those who change the H92 SDK
 

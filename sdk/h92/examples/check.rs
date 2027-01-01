@@ -1,6 +1,6 @@
 //! Checks the drivers on the camera itself, without a sound: each line says what came out and what it should be.
 //! It writes nothing to the flash and does not set the clock. An alarm that was set in the power unit is forgotten until
-//! the stock firmware starts. Any key ends it.
+//! the stock firmware starts. Any button ends it.
 //!
 //! **Speak or hum while it says so**, to see whether the microphone hears.
 #![no_std]
@@ -150,6 +150,6 @@ fn main(mut h: H92) {
     clock(&mut h, &mut report);
     i2c(&mut h, &mut report);
     microphone(&mut h, &mut report);
-    report.line(&mut h, Rgb565::YELLOW, String::from("done: any key"));
-    h.keys.wait();
+    report.line(&mut h, Rgb565::YELLOW, String::from("done: any button"));
+    h.buttons.wait();
 }

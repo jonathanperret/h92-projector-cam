@@ -72,7 +72,7 @@ The package's pin numbers are the datasheet's. Their registers: [gpio](../soc/gp
 | `IOC12`, `IOC13` | 18, 19 | Inputs for the TE signals: `IOC12` from the screen, about 49 Hz ([display](../soc/display.md#timing)), and `IOC13` from the projector's panel, at about the same rate | *seen*, each by which panel shows tearing when frames are synchronised with it |
 | `IOD10`, `IOD11`, `IOD13` | 29, 28, 26 | Memory card: `IOD10` is the command line, `IOD11` the clock, `IOD13` the data line ([sd](../soc/sd.md)) | *read*; roles *inferred* |
 | `IOD0` | 55 | Chip select of the flash, when SPI0 drives it | *read* |
-| `ADIN0` | 46 | Analog input for the [buttons and the battery voltage](keys.md) | *read* |
+| `ADIN0` | 46 | Analog input for the [buttons and the battery voltage](buttons.md) | *read* |
 | `PWR_ON0`–`2` | 63, 64, 1 | Power button | *datasheet*; which one is not known |
 
 **`IOC6` controls the lamp and its fan together** (*seen*): set to 1 for a second, with nothing else

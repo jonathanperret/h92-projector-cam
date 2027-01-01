@@ -33,28 +33,28 @@ fn update(version: &str) -> Vec<u8> {
 
 struct Camera(Machine);
 impl Camera {
-    fn on(flash: Vec<u8>, file: Option<Vec<u8>>, key: Option<u32>) -> Camera {
+    fn on(flash: Vec<u8>, file: Option<Vec<u8>>, button: Option<u32>) -> Camera {
         let mut m = Machine::from_reset(dump("bootrom.bin"), flash);
         m.bus.per.uart.echo = false;
         m.bus.per.flash.timed = true;
         let mut files = vec![("SYSTEM/OTHER.TXT".to_string(), b"-".to_vec())];
         files.extend(file.map(|f| ("SYSTEM/H92.UPD".to_string(), f)));
         m.insert_card(&files).unwrap();
-        m.power_key(true);
-        m.hold(key);
+        m.power_button(true);
+        m.hold(button);
         let mut c = Camera(m);
         c.run(1.5);
         c.0.hold(None);
-        c.0.power_key(false);
+        c.0.power_button(false);
         c.run(1.0);
         c
     }
     fn run(&mut self, seconds: f64) {
         assert_eq!(self.0.run_for(seconds), Stop::Limit, "{}", self.0.serial());
     }
-    fn press(&mut self, keys: &[u32]) {
-        for key in keys {
-            self.0.hold(Some(*key));
+    fn press(&mut self, buttons: &[u32]) {
+        for button in buttons {
+            self.0.hold(Some(*button));
             self.run(0.08);
             self.0.hold(None);
             self.run(0.2);
@@ -136,7 +136,7 @@ fn a_new_version() {
     assert_eq!(c.runs(), "0.2.0");
     c.press(&[LEFT, LEFT, OK, LEFT, OK]);
     c.picture("about");
-    // The key brings the one before
+    // The button brings the one before
     let mut c = Camera::on(new.clone(), Some(update("0.3.0")), Some(PROJECTOR));
     assert_eq!(c.runs(), NOW);
     // An update from there takes the place of the one that was not wanted
@@ -195,8 +195,8 @@ fn interrupted() {
     torn[SLOTS[1] + 10..SLOTS[1] + 24].fill(0xFF);
     cuts.push(("half of the record", torn));
     for (what, flash) in &cuts {
-        for key in [None, Some(PROJECTOR)] {
-            assert_eq!(Camera::on(flash.clone(), None, key).runs(), NOW, "{what}");
+        for button in [None, Some(PROJECTOR)] {
+            assert_eq!(Camera::on(flash.clone(), None, button).runs(), NOW, "{what}");
         }
     }
     assert_eq!(Camera::on(done, None, None).runs(), "0.2.0");
@@ -260,7 +260,7 @@ fn nothing_is_written() {
         c.run(1.0);
         assert_eq!(c.changes(), (0, 0), "{name}");
     }
-    // No; the power key; a low battery, without a cable
+    // No; the power button; a low battery, without a cable
     let mut c = Camera::on(image(), Some(good.clone()), None);
     c.ask();
     c.press(&[OK]);
@@ -279,7 +279,7 @@ fn nothing_is_written() {
     let elf = std::fs::read(built("firmware", "--bin", "firmware")).unwrap();
     let mut m = Machine::app(dump("bootrom.bin"), dump("flash.bin"), &elf).unwrap();
     m.insert_card(&[("SYSTEM/H92.UPD".into(), good)]).unwrap();
-    m.power_key(false);
+    m.power_button(false);
     let mut c = Camera(m);
     c.run(0.7);
     c.press(&[LEFT, LEFT, OK, LEFT, LEFT, LEFT, LEFT, OK]);

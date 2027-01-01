@@ -20,7 +20,7 @@ The conditions: the stock firmware running, its USB disk connected to a computer
 | [clock](#clock-how-fast-is-the-cpu) | **The CPU runs at 144 MHz**: with this value, the three slow clocks that it was compared with have 32757, 8191 and 4096 Hz, as expected |
 | [timer](#timer-preload-and-count) | Starting the timer loads the preload; writing the count has no effect; the preload register holds 32 bits |
 | [loop](#loop-with-the-cache-and-without) | **The loop takes 4014 cycles with the cache, 68948 without** |
-| [adc](#adc-buttons-and-battery) | Forty readings with no button held gave 508 to 521; each button's value is in [keys](camera/keys.md) |
+| [adc](#adc-buttons-and-battery) | Forty readings with no button held gave 508 to 521; each button's value is in [buttons](camera/buttons.md) |
 | [dma](#dma-a-copy-and-the-cache) | The copy is correct in memory, but **all 64 words read through the cache are stale**. Channel 4 does not run |
 | [rtc](#rtc-the-time-of-day) | The time read was 01:11:41, then 01:11:46 after 5.0 s |
 | [rtcbits](#rtcbits-what-runs-the-real-time-clock) | **Bit 15 alone enables the clock; a write does not reset the fraction of a second**: written 0.30 s after a new second, the next came 0.70 s later |
@@ -160,7 +160,7 @@ iterations take 4014 cycles with the cache, 4 per iteration, and 68948 without, 
 ## adc: buttons and battery
 
 Reads ADC input 0 once: the voltage of the battery, or of the button that is held. No argument.
-[adc.s](../../tools/ram/examples/adc.s), [adc](soc/adc.md), [keys](camera/keys.md)
+[adc.s](../../tools/ram/examples/adc.s), [adc](soc/adc.md), [buttons](camera/buttons.md)
 
 The stock firmware uses the converter too, so the program waits until none of its conversions is in
 progress, then keeps interrupts disabled until its own is over. `r4` is the address of
@@ -185,7 +185,7 @@ over:   str     r1, [r5, #12]
 
 The value is from 0 to 4095. With no button held it is the battery's, 510 on average, above the
 stock firmware's highest threshold, 495; the camera was then plugged into USB. With a button held,
-it is that of [the button](camera/keys.md).
+it is that of [the button](camera/buttons.md).
 
 ## dma: a copy, and the cache
 

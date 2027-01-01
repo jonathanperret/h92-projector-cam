@@ -17,7 +17,7 @@ const APP: &str = "H92 projector camera";
 const LOADER: &str = "H92 loader";
 const DISK: (u16, u16) = (0x1b3f, 0x8301);
 const DOWNLOAD: (u16, u16) = (0x1b3f, 0x8006);
-/// Key codes of the stock firmware
+/// Button codes of the stock firmware
 const LEFT: u32 = 7;
 const RIGHT: u32 = 8;
 const OK: u32 = 1;
@@ -70,11 +70,11 @@ fn next(c: &mut Camera) -> Device {
 fn switched_on(flash: Vec<u8>) -> Camera {
     let mut m = Machine::from_reset(dump("bootrom.bin"), flash);
     m.bus.per.uart.echo = false;
-    m.power_key(true);
+    m.power_button(true);
     m.plug_in_computer();
     let mut c = Camera { m };
     c.run(SECOND);
-    c.m.power_key(false);
+    c.m.power_button(false);
     assert_eq!(product(&c.m.enumerated(3.0).unwrap()), APP);
     c
 }
@@ -95,8 +95,8 @@ fn in_loader() -> Camera {
     touch_to_loader(&mut c);
     c
 }
-fn press(c: &mut Camera, key: u32) {
-    c.m.hold(Some(key));
+fn press(c: &mut Camera, button: u32) {
+    c.m.hold(Some(button));
     c.run(SECOND / 10);
     c.m.hold(None);
     c.run(SECOND / 10);
@@ -295,14 +295,14 @@ fn only_a_look() {
     assert_eq!(product(c.m.bus.per.usb.host.device.as_ref().unwrap()), LOADER);
 }
 
-/// The power key ends the loader, and so does a cable that stays out.
+/// The power button ends the loader, and so does a cable that stays out.
 #[test]
 fn ways_out_of_the_loader() {
     let mut c = in_loader();
     c.m.bus.per.uart.out.clear();
-    c.m.power_key(true);
+    c.m.power_button(true);
     c.run(SECOND / 5);
-    c.m.power_key(false);
+    c.m.power_button(false);
     assert_eq!(product(&next(&mut c)), APP);
     assert!(c.said().contains("returned Some(0)"), "{}", c.said());
     touch_to_loader(&mut c);
@@ -385,7 +385,7 @@ fn what_the_flash_holds() {
         change(&mut m.bus.per.flash.data);
         m.bus.per.sdc.card = Some(Card::new(cardimage::with_files(&[]).unwrap()));
         m.start_app(&read(example("usb_serial"))).unwrap();
-        m.power_key(false);
+        m.power_button(false);
         m.plug_in_computer();
         let mut c = Camera { m };
         c.m.enumerated(3.0).unwrap();
@@ -411,7 +411,7 @@ fn asked_for_by_name() {
     m.bus.per.uart.echo = false;
     patch_usb_unlock(&mut m.bus.per.flash.data).unwrap();
     m.start_app(&read(example("usb_serial"))).unwrap();
-    m.power_key(false);
+    m.power_button(false);
     m.plug_in_computer();
     let mut c = Camera { m };
     assert_eq!(product(&c.m.enumerated(3.0).unwrap()), APP);
