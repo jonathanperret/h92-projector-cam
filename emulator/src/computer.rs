@@ -78,6 +78,43 @@ impl Machine {
         let stream = self.bus.per.usb.host.close();
         Ok(stream.map_or(vec![], |s| s.packets))
     }
+    /// The whole pictures that a webcam sends in `seconds`, without the one that was on its way at the start. From the USB
+    /// video class 1.0, 2.4.3.3.
+    pub fn usb_pictures(&mut self, address: u8, seconds: f64) -> Result<Vec<Vec<u8>>, String> {
+        let speed = self.bus.per.usb.host.device.as_ref().map(|d| d.speed);
+        let frame = match speed {
+            Some(Speed::Full) => 1_000_000,
+            _ => 125_000,
+        };
+        let packets = self.usb_stream(address, frame, seconds)?;
+        // The first one may have begun before
+        let (mut found, mut picture, mut whole) = (vec![], vec![], false);
+        let mut last = None;
+        for p in packets.into_iter().flatten() {
+            let head = p[0] as usize;
+            if head < 2 || head > p.len() || p[1] & 0x80 == 0 {
+                return Err(format!(
+                    "not a video packet: {:x?}",
+                    &p[..head.min(p.len())]
+                ));
+            }
+            let number = p[1] & 1;
+            if last.replace(number).is_some_and(|n| n != number) {
+                if !picture.is_empty() {
+                    return Err("a picture without an end".into());
+                }
+                whole = true;
+            }
+            picture.extend(&p[head..]);
+            if p[1] & 2 != 0 {
+                let d = std::mem::take(&mut picture);
+                if whole {
+                    found.push(d);
+                }
+            }
+        }
+        Ok(found)
+    }
     pub fn control_in(&mut self, setup: [u8; 8]) -> Outcome {
         self.usb_transfer(0, Transfer::Control(setup, vec![]), 6.0)
     }

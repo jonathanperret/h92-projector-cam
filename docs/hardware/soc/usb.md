@@ -28,7 +28,7 @@ BootROM and the stock firmware do with them. Unless marked otherwise, uses and s
 | 4 in | Interrupt | 32 | *read* in driver code that nothing calls |
 | 5 in | Isochronous, video | 1024 in the webcam's descriptor; FIFO of 4096 (*Generalplus SDK*) | *seen*, the webcam |
 | 6 in | Interrupt | 8 | *seen* to carry packets |
-| 7 in | Isochronous, sound | FIFO of 256 (*Generalplus SDK*) | as 4 |
+| 7 in | Isochronous, sound | FIFO of 256 (*Generalplus SDK*) | *seen* to send [empty packets only](#isochronous-sound) |
 
 **The pairs 8, 9 and 10, 11 of the *Generalplus SDK* are not on this chip**: their registers read 0
 and no data is transferred (*seen*). The stock firmware has code for both, which nothing calls,
@@ -75,7 +75,13 @@ disables the endpoint then is not known.
 | 0x20, 0x24 | `rUDPHYI2CCR`, `rUDPHYI2CDR` | Command (+0x20) and data (+0x24) for access to the [transceiver's registers](#transceiver) |
 | 0x80 | `rUDCCS_UDC` | Control of the controller and of the cable detection. Bits 15:0: polling interval of the cable detection (*Generalplus SDK*), all set at initialisation. Bit 18: write 1 to reset the controller; it reads 0 when the reset is done. Bit 31: 1 disconnects from the bus, 0 connects. From the *Generalplus SDK* only, bits 16 and 17: 1 = cable present; bit 26: 1 forces a connection; bit 27: 1 forces a disconnection; bits 28 and 29: 0 suspends the transceiver, 1 does not; bit 30: 1 enables its clock |
 | 0x84, 0x88 | `rUDC_IRQ_ENABLE`, `rUDC_IRQ_FLAG` | Interrupt enable (+0x84): 1 in a bit enables its interrupt, 0 disables it. Interrupt flags at the same bits (+0x88); 1 = pending; write 1 to clear. Bit 25: a DMA transfer from endpoint 2 to memory is complete. From the *Generalplus SDK* only, bit 24: the cable state has changed; bit 26: a forced connection is done; bit 27: a forced disconnection is done; bit 28: a DMA transfer of sound is complete. Enabled at initialisation: `0x0F000000`, in the BootROM `0x0D000000` |
+| 0x140 | `rEP5CTL` | Control of [endpoint 5](#isochronous-video). Bit 1: set, then clear, to flush the FIFO |
+| 0x144, 0x14C | `rEP5HDLEN`, `rEP5HDCTRL` | Header of each video packet: its length in bytes (+0x144), and its control (+0x14C), set to 3 at initialisation |
+| 0x148 | `rEP5FRAMCTL` | Start and end of a video frame: write 1 when a frame begins, 2 when it ends. Bit 1 reads 1 until the end has been sent (*inferred*) |
+| 0x150 | `rEP5EN` | Bit 0: 1 enables endpoint 5; set at initialisation |
+| 0x160 | | Bit 0: 1 gives the [DMA channel](#dma) to endpoint 5, 0 to endpoint 1 |
 | 0x174 | `rEPIFALTIF` | Alternate setting of each interface. Bits 4n+3:4n: interface n |
+| 0x1C0 to 0x1D0 | | [Endpoint 7](#isochronous-sound) |
 | 0x330 | `rEP12_CTRL` | Control of the [bulk endpoints](#bulk-pipes) 1 and 2 |
 | 0x334 | `rUDC_AS_CTRL` | Double buffering of the bulk FIFO. Bit 0: 1 switches between its two halves automatically. Bit 2: which half is current |
 | 0x340 | `rEP0_VB` | Byte enables of the next word of `rEP0_FIFO`, one bit for each byte: 1 = the byte is valid |
@@ -150,7 +156,7 @@ something is there, probably the data of a FIFO (*inferred*).
 | 15 | Endpoint 1: DMA done |
 | 16, 17 | Suspend, resume |
 | 18 | Configuration set |
-| 24 | Endpoint 5: DMA done |
+| 21, 24 | Endpoint 5: packet sent; DMA done |
 | 23, 25 | Endpoint 7: packet sent; DMA done |
 
 Interrupt line `0x35`, for the four pairs of flag and enable registers.
@@ -276,11 +282,72 @@ ms after the start of its reset (*seen*). How that was measured:
 
 ## Isochronous video
 
-What the webcam does (*read*): +0x28 = `0x80030100`, `rEP5EN` (+0x150) = 1, `rEP5HDLEN` (+0x144) =
-12, `rEP5HDCTRL` (+0x14C) = 3, +0x200 = 4. For each frame: poll bit 1 of `rEP5FRAMCTL` (+0x148)
-until it is 0; set then clear bit 1 of `rEP5CTL` (+0x140); `rEP5FRAMCTL` = 1; bit 0 of +0x160 = 1;
-DMA of the whole JPEG file; then flag 24. The controller splits it into packets and prepends the
-12-byte header of the video class to each (*inferred* from the names).
+Endpoint 5 sends JPEG frames for the USB video class. The program gives the controller a whole JPEG
+file by DMA. The controller splits the file into packets and prepends the 12-byte header of the
+video class to each (*inferred* from the names and from the working webcam).
+
+The sequences are those of the stock firmware's webcam (*read*).
+
+**Once, at initialisation**: +0x28 = `0x80030100`; `rEP5EN` (+0x150) = 1; `rEP5HDLEN` (+0x144) = 12;
+`rEP5HDCTRL` (+0x14C) = 3; +0x200 = 4.
+
+**To send a frame:**
+
+1. If a frame was sent before, poll bit 1 of `rEP5FRAMCTL` (+0x148) until it is 0.
+2. Flush the FIFO: set, then clear, bit 1 of `rEP5CTL` (+0x140).
+3. Write 1 to `rEP5FRAMCTL`: a frame begins.
+4. Set bit 0 of +0x160: endpoint 5 has the DMA channel that it shares with endpoint 1.
+5. Write the address of the JPEG file to `rUDC_EP12DA` (+0x4). OR its length into `rUDC_EP12DMA`
+   (+0x0), then clear bit 28. The length need not be even (*run*: `0x54F5`).
+6. Write 1 to clear flag 24 of `rDLCIF_UDLC` (+0x400), and enable it in `rDLCIE_UDLC` (+0x404).
+7. Set bit 31 of `rUDC_EP12DMA`: the DMA starts.
+8. When flag 24 is set, the DMA is done. Disable the flag and clear it. Clear flag 21, then poll it
+   until it is 1: one more packet has been sent.
+9. Write 2 to `rEP5FRAMCTL`: the frame ends. Bit 1 reads 1 until the end has been sent (*inferred*
+   from step 1).
+
+**To abort a frame**: set, then clear, bit 1 of `rEP5CTL`; clear bit 31 of `rUDC_EP12DMA`, set its
+bit 29, and poll its bit 30 until it is 1.
+
+**No register is given the packet size** (*read*). The controller must derive it from the alternate
+setting of interface 1, bits 7:4 of `rEPIFALTIF` (+0x174) (*inferred*). The stock firmware's
+descriptor has 256, 512 and 1024 bytes for the settings 1, 2 and 3, and 512 for setting 3 at full
+speed.
+
+## Isochronous sound
+
+Endpoint 7 is meant to send sound. **It was only seen to send empty packets**: what makes it send
+its data is [not known](../open-questions.md#chip). The stock firmware has code for it, which
+nothing calls.
+
+| Offset | Name | Meaning |
+|---|---|---|
+| 0x1C0 | `rEP7CTL` | Control of endpoint 7. Bit 0: 1 enables the endpoint, 0 disables it. Bit 3: the data are valid; it stays 1 after a packet (*seen*). Bit 7: write 1, then 0, to flush the FIFO. Bits 15:12: alternate setting of interface 3, as in `rEPIFALTIF` (*seen*) |
+| 0x1C4, 0x1C8 | `rEP7RPTR`, `rEP7WPTR` | Read pointer (+0x1C4) and write pointer (+0x1C8) of the FIFO, in bytes. The write pointer is `0x2C` after 44 bytes; the read pointer was always 0 (*seen*) |
+| 0x1CC, 0x1D0 | `rEP7FIFO`, `rEP7VB` | Data, 4 bytes at a time (+0x1CC), and the byte enables of each word (+0x1D0), one bit for each byte: 1 = the byte is valid |
+
+The sequences of the stock firmware (*read*):
+
+- **To send a packet with the processor**: set bits 0 and 3 of `rEP7CTL`; set, then clear, its bit
+  7; write the data; clear flag 23 of `rDLCIF_UDLC` (+0x400) and enable it.
+- **To send by DMA**: set bits 0 and 3 of `rEP7CTL`; write the address to `rUDC_EP7DA` (+0xC); OR
+  the length into `rUDC_EP7DMA` (+0x8), then set its bit 31; clear flag 25 of `rDLCIF_UDLC` and
+  enable it.
+- **To flush**: set, then clear, bit 7 of `rEP7CTL`; `rUDC_EP7DMA` = 0; set its bit 30 and poll that
+  bit until it is 0.
+- **To stop**: clear bits 0 and 3 of `rEP7CTL`.
+
+What they do at full speed, with the alternate settings 1 and 5 of interface 3 (*seen*):
+
+- The FIFO accepts no data while bit 0 of `rEP7CTL` is 0.
+- While the host reads the endpoint, flag 23 is set once in each USB frame, but the host gets no
+  data, with either sequence. So the controller sends empty packets (*inferred*).
+- A DMA transfer of 1024 bytes stops after 288 bytes, and flag 25 is not set: the FIFO is full
+  (*inferred*).
+
+The stock firmware reads the alternate setting of interface 3 for sound. The descriptors of the
+*Generalplus SDK* have endpoint 7 in setting 5 of interface 3, with 256 bytes and interval 4, 1 ms
+at high speed.
 
 ## Transceiver
 
@@ -319,7 +386,9 @@ to `0x5D4C0` (endpoints 1 and 2), `0x5D4F4` to `0x5DB6C` (8 to 11), `0x5DBC8` to
 `0x5E714` (start and stop), of which `0x5E4B8` and `0x5E700` (disconnect), `0x5E5F0` and `0x5E604`
 (interrupts enabled, cable detection), `0x10824` to `0x10CB4` (requests), of which `0x10B2C` and
 `0x10BB4` (bit 8 cleared), `0x231CC`, `0x10AFC` and `0x64C18` (charger or host), `0x1EB68` and
-`0x5DEFC` (isochronous video), `0x1EA50` (webcam's control data), `0xAD908` and `0xAD93C`
-(descriptors). BootROM: `0x2B58` (bus reset) to `0x31F0`, of which `0x2BFC` (flag 2 ignored) and
-`0x314A` (initialisation), `0x3206` (interrupts enabled), `0x3216` (cable detection), `0x634` to
-`0x8CC`, `0x49C0` (descriptors).
+`0x5DEFC` (isochronous video), of which `0x5C89C` (flags 24 and 21), `0x5DEE0` (end of a frame) and
+`0x5DE9C` (abort), `0x5E060` (sound by the processor), `0x5E008` (by DMA), `0x5DFBC` (flush),
+`0x5E04C` (stop), `0x5DFA8` (interface 3), `0x1EA50` (webcam's control data), `0xAD908` and
+`0xAD93C` (descriptors). BootROM: `0x2B58` (bus reset) to `0x31F0`, of which `0x2BFC` (flag 2
+ignored) and `0x314A` (initialisation), `0x3206` (interrupts enabled), `0x3216` (cable detection),
+`0x634` to `0x8CC`, `0x49C0` (descriptors).

@@ -234,16 +234,17 @@ impl Host {
     fn frames(&mut self, usb: &mut Usb) {
         let Some(s) = &mut self.stream else { return };
         let ends = self.device.iter().flat_map(Device::endpoints);
-        let Some(e) = ends
-            .filter(|e| e.kind == 1)
-            .find(|e| e.address == s.address)
-        else {
+        // The alternate settings of an interface have different sizes for it
+        let sizes = ends
+            .filter(|e| e.kind == 1 && e.address == s.address)
+            .map(|e| e.largest);
+        let Some(largest) = sizes.max() else {
             return;
         };
         while self.now >= s.next {
             s.next += s.frame;
             s.packets
-                .push(usb.give_isochronous(e.address & 15, e.largest));
+                .push(usb.give_isochronous(s.address & 15, largest));
         }
     }
 

@@ -30,7 +30,7 @@ something that a program needs is not known.
 | Feed the watchdog, switch off | Described | [clocks-power](soc/clocks-power.md#watchdog) | The watchdog's exact timeout is not known, and switching off has not been tested |
 | Run without the stock firmware | Described | [boot](soc/boot.md) | The initialisation of the panel, the sound and the clocks from reset has not been tested |
 | Take photos | Gap | [camera-input](soc/camera-input.md) | Most of the image processor is not known. The sensor answers ([board](camera/board.md#image-sensor)) |
-| Talk to a computer | Ready for control, bulk and interrupt transfers, with bulk at both speeds | [usb](soc/usb.md) | Isochronous transfers are not known; some [questions](open-questions.md#chip) about the endpoints are open |
+| Talk to a computer | Ready for control, bulk and interrupt transfers, with bulk at both speeds | [usb](soc/usb.md) | Isochronous video is described; endpoint 7, for sound, sends no data yet; some [questions](open-questions.md#chip) about the endpoints are open |
 
 ## By peripheral
 

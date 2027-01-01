@@ -75,4 +75,17 @@ fn webcam_of_the_stock_firmware() {
         "{:?}",
         d.strings
     );
+
+    // The computer tries what it wants, takes it, and starts the pictures with the largest packets
+    let choice = c.m.control_in([0xa1, 0x81, 0, 1, 1, 0, 26, 0]).unwrap();
+    println!("{choice:x?}");
+    c.m.control_out([0x21, 1, 0, 1, 1, 0], &choice).unwrap();
+    c.m.control_out([0x21, 1, 0, 2, 1, 0], &choice).unwrap();
+    c.m.set_interface(1, 3).unwrap();
+    let pictures = c.m.usb_pictures(0x85, 2.0).unwrap();
+    println!("{:?}", pictures.iter().map(Vec::len).collect::<Vec<_>>());
+    assert!(pictures.len() > 3);
+    for p in &pictures {
+        assert!(p.starts_with(&[0xff, 0xd8]), "{:x?}", &p[..8]);
+    }
 }

@@ -1,17 +1,23 @@
 //! 0xD1100000: the USB device controller. Read in the BootROM and the stock firmware, with the names of the maker's
 //! kit: ../../../docs/hardware/soc/usb.md. The computer at the other end is `usb_host`.
 //!
-//! Not modelled: the isochronous endpoint 5, suspend by an idle bus, the bits of
-//! the video header, and the meaning of the transceiver's registers.
+//! Not modelled: suspend by an idle bus, the times in the video header, and the meaning of the transceiver's registers.
 //!
 //! The pairs 8, 9 and 10, 11, which the maker's kit has, are not on this chip: their registers read 0, and they pass
 //! nothing. The pipe at +0x580, meant to receive sound, can be switched on, and nothing ever comes: as on the camera.
 //!
 //! GUESSES: what stops at the reset of bit 18 of +0x80 is everything but the transceiver, and the device is then
 //! disconnected; `rUDC_STALL_CTRL` reads 0; a set-up packet ends endpoint 0's stall and what it was sending; the
-//! program does not see the requests that the controller answers. Endpoint 7, of which only the program's side is read:
-//! a packet is all that its queue holds, or as much as the computer takes; bit 3 of `rEP7CTL` is then 0; it sends whatever
-//! the alternate setting.
+//! program does not see the requests that the controller answers.
+//!
+//! Endpoint 7 is NOT as on the camera, which sent an empty packet in each frame with the stock firmware's two sequences
+//! (seen); what makes it send the data is not known. Here (guess) they work: a packet is all that its queue holds, or as
+//! much as the computer takes, whatever the alternate setting.
+//!
+//! GUESSES for endpoint 5, of which the stock webcam's side is read: the DMA is done when its last bytes are in the queue
+//! of 4096; the computer gets 256, 512 or 1024 bytes in a packet, by the setting of interface 1, and 512 at most at full
+//! speed; a packet goes when it is full, or ends the frame, and an empty header otherwise. The end is marked by bit 1
+//! of +0x148, which stays until the last packet has gone.
 use super::usb_host::Host;
 use crate::log::Model;
 use std::collections::VecDeque;
@@ -171,7 +177,6 @@ impl Sound {
         let n = self.queue.len().min(largest);
         let d = self.queue.drain(..n).collect();
         if !self.fetched {
-            self.ctl &= !(1 << 3);
             return Some((d, SOUND_SENT));
         }
         if !self.queue.is_empty() {
@@ -179,6 +184,63 @@ impl Sound {
         }
         (self.fetched, self.dma) = (false, 0);
         Some((d, SOUND_SENT | SOUND_DMA_SENT))
+    }
+}
+
+/// Endpoint 5, isochronous, for video. The first DMA channel is its own while bit 0 of +0x160 is 1.
+#[derive(Default)]
+struct Video {
+    on: bool,
+    own_dma: bool,
+    /// What the DMA has still to bring
+    coming: Option<VecDeque<u8>>,
+    queue: VecDeque<u8>,
+    /// The picture has no more than what is in the queue
+    ended: bool,
+    /// Bit 0 of the header, which changes with each picture
+    picture: u8,
+}
+const VIDEO: u8 = 5;
+/// A packet has gone: the stock webcam waits for one before it marks the end of a picture
+const VIDEO_SENT: u32 = 1 << 21;
+const VIDEO_DMA_SENT: u32 = 1 << 24;
+const VIDEO_QUEUE: usize = 4096;
+const VIDEO_HEADER: usize = 12;
+/// The interface whose setting gives the packet size
+const VIDEO_INTERFACE: u32 = 1;
+
+impl Video {
+    /// Fills the queue. Whether the DMA is done with that.
+    fn pump(&mut self) -> bool {
+        let Some(d) = &mut self.coming else {
+            return false;
+        };
+        let n = d.len().min(VIDEO_QUEUE - self.queue.len());
+        self.queue.extend(d.drain(..n));
+        let done = d.is_empty();
+        if done {
+            self.coming = None;
+        }
+        done
+    }
+    fn give(&mut self, largest: usize) -> Option<Vec<u8>> {
+        if !self.on {
+            return None;
+        }
+        // Bit 7 is always 1; 1: the last packet of a picture
+        let mut d = vec![0; VIDEO_HEADER];
+        (d[0], d[1]) = (VIDEO_HEADER as u8, 0x80 | self.picture);
+        let room = largest - VIDEO_HEADER;
+        if self.ended || self.queue.len() >= room {
+            let n = self.queue.len().min(room);
+            d.extend(self.queue.drain(..n));
+        }
+        if self.ended && self.queue.is_empty() {
+            d[1] |= 2;
+            self.ended = false;
+            self.picture ^= 1;
+        }
+        Some(d)
     }
 }
 
@@ -200,6 +262,7 @@ pub struct Usb {
     sound: Sound,
     /// +0x580 and +0x584
     sound_out: [u32; 2],
+    video: Video,
     /// A bit for each endpoint
     stalled: u32,
     // Control pipe
@@ -398,11 +461,30 @@ impl Usb {
     }
     /// The computer asks for a packet of an isochronous endpoint, once in each frame. None may come.
     pub fn give_isochronous(&mut self, endpoint: u8, largest: usize) -> Option<Vec<u8>> {
+        if endpoint == VIDEO {
+            let most = if self.high_speed { 1024 } else { 512 };
+            let size = match self.interfaces >> (4 * VIDEO_INTERFACE) & 15 {
+                n @ 1..=3 => most.min(128 << n),
+                _ => return None,
+            };
+            let d = self.video.give(size);
+            if d.is_some() {
+                self.flags[LINK] |= VIDEO_SENT;
+            }
+            self.pump_video();
+            return d.filter(|d| d.len() <= largest);
+        }
         let (d, flags) = (endpoint == SOUND)
             .then_some(&mut self.sound)?
             .give(largest)?;
         self.flags[LINK] |= flags;
         Some(d)
+    }
+    fn pump_video(&mut self) {
+        if self.video.pump() {
+            self.pair.dma = 0;
+            self.flags[LINK] |= VIDEO_DMA_SENT;
+        }
     }
     /// The computer sends a packet.
     pub fn take(&mut self, endpoint: u8, d: &[u8]) -> Answer {
@@ -471,7 +553,7 @@ impl Usb {
         }
         let left = p.dma & LENGTH;
         if p.dma & TO_MEMORY == 0 {
-            let asked = p.fetched.is_none();
+            let asked = p.fetched.is_none() && self.video.coming.is_none();
             return asked.then_some(Copy::FromMemory(p.dma_addr, left as usize));
         }
         if !p.rx_full {
@@ -491,6 +573,10 @@ impl Usb {
     }
     /// The answer to `Copy::FromMemory`
     pub fn fetched(&mut self, d: Vec<u8>) {
+        if self.video.own_dma {
+            self.video.coming = Some(d.into());
+            return self.pump_video();
+        }
         self.pair.fetched = Some(d.into());
     }
 
@@ -530,7 +616,10 @@ impl Usb {
         let v = match o {
             8 => self.sound.dma,
             0xc => self.sound.dma_addr,
-            0x1c0 => self.sound.ctl,
+            // Interface 3's setting stands in its place of `rEPIFALTIF` here too; the read pointer stays 0 (seen)
+            0x1c0 => self.sound.ctl | self.interfaces & 0xf000,
+            0x1c4 => 0,
+            0x1c8 => self.sound.queue.len() as u32,
             0x1d0 => self.sound.lanes,
             0 => p.dma | EMPTY_DONE,
             4 => p.dma_addr,
@@ -541,8 +630,7 @@ impl Usb {
             0x20 => old & !1,
             0x24 => self.phy_word,
             0x80 => self.control,
-            // Endpoint 5: never busy
-            0x148 => old & !2,
+            0x148 => old & !2 | (self.video.ended as u32) << 1,
             0x174 => self.interfaces,
             0x330 => p.read_ctrl(),
             // Bit 2, which half is current: always 0
@@ -609,18 +697,27 @@ impl Usb {
             }
             0xc => self.sound.dma_addr = v,
             0x1c0 => {
-                self.sound.ctl = v;
+                self.sound.ctl = v & !0xf000;
                 if v & 1 << 7 != 0 {
                     self.sound.queue.clear();
                 }
             }
             0x1cc => {
                 let s = &mut self.sound;
-                s.queue.extend(chosen(v, s.lanes));
+                // While it is off the queue takes nothing (seen)
+                if s.ctl & 1 != 0 {
+                    s.queue.extend(chosen(v, s.lanes));
+                }
                 s.queue.truncate(SOUND_QUEUE);
             }
             0x1d0 => self.sound.lanes = v,
-            0 => p.write_dma(v),
+            0 => {
+                // One that is switched off half-way is lost, and never tells
+                if v & START == 0 {
+                    self.video.coming = None;
+                }
+                p.write_dma(v)
+            }
             4 => p.dma_addr = v,
             0x10 => self.dma_89 = (v & 1 << 29) << 1,
             0x14 | 0x18 | 0x1c | 0x500..0x580 => {}
@@ -676,7 +773,14 @@ impl Usb {
                     }
                 }
             }
-            0x140 | 0x150 | 0x160 | 0x358 | 0x3c0 => {}
+            0x140 if v & 2 != 0 => {
+                self.video.queue.clear();
+                self.video.ended = false;
+            }
+            0x148 => self.video.ended |= v & 2 != 0,
+            0x150 => self.video.on = v & 1 != 0,
+            0x160 => self.video.own_dma = v & 1 != 0,
+            0x28 | 0x140 | 0x144 | 0x14c | 0x200 | 0x358 | 0x3c0 => {}
             _ => return Model::Unmodelled,
         }
         Model::Modelled

@@ -224,8 +224,16 @@ device and does transfers. The disk and the webcam of the stock firmware enumera
 BootROM's disk, with the identifiers, sizes and strings *seen* on the camera, the scrambled serial
 number `eEGENARPLUL-SSMC` included. The host rejects packet sizes that USB does not allow at the bus
 speed. It sends 512 bytes every 12 microseconds at high speed, as *seen*; on endpoint 0 the next
-packet, or a stalled one, comes after 1 (*guess*). Isochronous video, suspend by an idle bus and the
+packet, or a stalled one, comes after 1 (*guess*). Suspend by an idle bus and the
 transceiver's registers are not modelled.
+
+The stock webcam sends its JPEG frames on endpoint 5. The program's side is *read*; the packets are
+*guesses*: their size follows the alternate setting of interface 1, and a header without data goes
+when no full packet is ready. The times in the header are missing.
+
+**Endpoint 7 differs from the camera**, which sends empty packets with the stock firmware's two
+sequences (*seen*). In the emulator both send the data (*guess*), so a sound input that works here
+does not work on the camera.
 
 ## [Display](../docs/hardware/soc/display.md)
 
