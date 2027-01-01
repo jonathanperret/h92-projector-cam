@@ -55,6 +55,7 @@ is no display.
 * --screen FILE      write the last picture sent to the display to FILE (PPM)
 * --projection FILE  the same for what the projector shows at the end; no file if it is off. Button 2 held for 0.9 s
                      of the camera (65M instructions) switches it
+  --times            begin each line of the serial port with the camera's time, in seconds since it started
   --debug-print      show the texts given to the stock firmware's debug print, which this build of it discards
 * --tasks            at the end, list the stock firmware's uC/OS-II tasks and what they wait for
 * --dump ADDR LEN    print LEN bytes (hexadecimal numbers) of memory at the end; may be repeated
@@ -108,7 +109,7 @@ fn main() {
     let mut card = None;
     let mut card_files = vec![];
     let mut scene = Scene::Test;
-    let (mut prints, mut tasks) = (false, false);
+    let (mut prints, mut tasks, mut times) = (false, false, false);
 
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -145,6 +146,7 @@ fn main() {
                     .and_then(rtc::counter_seconds)
                     .unwrap_or_else(|e| fail(&e))
             }
+            "--times" => times = true,
             "--debug-print" => prints = true,
             "--tasks" => tasks = true,
             "--dump" => {
@@ -224,6 +226,7 @@ fn main() {
     m.bus.per.sdc.card = slot;
     m.bus.scene = scene;
     m.bus.per.uart.echo = true;
+    m.bus.per.uart.times = times;
     m.bus.per.sys.power = power;
     m.bus.per.usb.computer = computer;
     if let Some(v) = battery {

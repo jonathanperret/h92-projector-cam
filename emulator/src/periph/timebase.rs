@@ -20,6 +20,8 @@ const HZ: u64 = 32768;
 /// The divider of 32768 Hz: its count, and the fraction of a count in units of 1/32768 clock cycle
 #[derive(Default)]
 struct Divider {
+    /// How many times the count has gone round: for the emulator's own use
+    seconds: u64,
     count: u64,
     frac: u64,
 }
@@ -83,6 +85,7 @@ impl TimeBases {
         let d = &mut self.divider;
         let from = d.count * hz + d.frac;
         let to = from + cycles * HZ;
+        d.seconds += to / hz / HZ;
         (d.count, d.frac) = (to / hz % HZ, to % hz);
         let span = Span { from, to, hz };
         for n in 0..3 {
@@ -91,6 +94,10 @@ impl TimeBases {
             }
         }
         span
+    }
+    /// Seconds since the camera started, whatever clocks the processor has had
+    pub fn seconds(&self) -> f64 {
+        self.divider.seconds as f64 + self.divider.count as f64 / HZ as f64
     }
     /// Whether a square wave of the divider is at 1 now
     pub fn is_high(&self, half: u64) -> bool {
@@ -165,5 +172,13 @@ mod tests {
         // A write of 0 to bit 15 leaves the flag
         b.write(0, 0x2002, !0);
         assert_eq!(b.read(0).unwrap().0, 0xa002);
+    }
+
+    #[test]
+    fn seconds_go_on_when_the_clock_changes() {
+        let mut b = TimeBases::default();
+        b.advance(3 * CPU / 2, CPU);
+        b.advance(CPU, CPU / 2);
+        assert_eq!(b.seconds(), 3.5);
     }
 }

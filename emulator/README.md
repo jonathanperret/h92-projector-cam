@@ -113,6 +113,7 @@ target/release/h92emu --date 2027-02-17T13:58:50 --screen home.ppm    # default:
 target/release/h92emu --limit 500M --release-power 100M --power 5 --computer --debug-print --log off    # USB screen
 target/release/h92emu --app hello.elf --release-power 50M --limit 400M --log off --screen app.ppm      # an app
 target/release/h92emu --app hello.elf --takeover 400M --release-power 100M --limit 700M --log off      # the same
+target/release/h92emu --app hello.elf --times     # when each line was printed
 target/release/h92emu --help
 cargo test --release
 cargo test --release -- --ignored                # the whole card update, about 2 minutes
@@ -125,7 +126,9 @@ one of them, and where there is no display, the program runs without a window, a
 and stops after `--limit` instructions: 200 million if none is given, 360 million with `--app`,
 which are 5 seconds of an app that runs at 144 MHz.
 
-Serial output goes to standard output, the rest to standard error. At the end comes a table of the
+Serial output goes to standard output, the rest to standard error. With `--times` each line of it
+begins with the camera's time, as `[   1.2345] text`: the seconds since the camera started, or
+started again, when the line's first byte was written. At the end comes a table of the
 accesses to registers that are guessed or not modelled. Lines that begin with `stale:` name the
 instructions that read stale data from the [cache](#cache): a mistake of the program. A changed
 flash or card is kept only with `--save-flash` or `--save-card`, but for

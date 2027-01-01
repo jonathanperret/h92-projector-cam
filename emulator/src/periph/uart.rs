@@ -14,7 +14,12 @@ pub struct Uart {
     ctrl: u32,
     /// All that was written to the data register, also with the port off: so programs can say something in a test
     pub out: Vec<u8>,
+    /// Whether it goes to standard output too
     pub echo: bool,
+    /// Whether each line there begins with the time
+    pub times: bool,
+    /// A line has begun there, and not ended
+    in_line: bool,
 }
 
 impl Uart {
@@ -30,7 +35,23 @@ impl Uart {
             _ => None,
         }
     }
-    pub fn write(&mut self, o: u32, v: u32) -> Model {
+    /// After a restart the text goes on where it was.
+    pub fn keep_output(&mut self, old: &Uart) {
+        (self.echo, self.times, self.in_line) = (old.echo, old.times, old.in_line);
+    }
+    /// What standard output gets for a byte. The time is that of a line's first byte; nothing is held back, so a line
+    /// that never ends is seen too.
+    fn shown(&mut self, byte: u8, seconds: f64) -> Vec<u8> {
+        let mut text = vec![];
+        if self.times && !self.in_line {
+            text = format!("[{seconds:9.4}] ").into_bytes();
+        }
+        self.in_line = byte != b'\n';
+        text.push(byte);
+        text
+    }
+    /// `seconds`: the time since the camera started
+    pub fn write(&mut self, o: u32, v: u32, seconds: f64) -> Model {
         match o {
             0 => {}
             8 => {
@@ -43,9 +64,35 @@ impl Uart {
         if self.echo {
             use std::io::Write;
             let mut s = std::io::stdout();
-            let _ = s.write_all(&[v as u8]);
+            let _ = s.write_all(&self.shown(v as u8, seconds));
             let _ = s.flush();
         }
         Model::Modelled
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shown(u: &mut Uart, text: &str, seconds: f64) -> String {
+        let bytes = text.bytes().flat_map(|b| u.shown(b, seconds)).collect();
+        String::from_utf8(bytes).unwrap()
+    }
+    #[test]
+    fn each_line_has_the_time_of_its_start() {
+        let mut u = Uart {
+            times: true,
+            ..Default::default()
+        };
+        assert_eq!(shown(&mut u, "a", 0.5), "[   0.5000] a");
+        assert_eq!(shown(&mut u, "b\r\n\n", 12.0), "b\r\n[  12.0000] \n");
+        // A restart in the middle of a line
+        shown(&mut u, "c", 13.0);
+        let mut new = Uart::default();
+        new.keep_output(&u);
+        assert_eq!(shown(&mut new, "d\ne", 0.0), "d\n[   0.0000] e");
+        new.times = false;
+        assert_eq!(shown(&mut new, "\nf\n", 1.0), "\nf\n");
     }
 }

@@ -247,7 +247,7 @@ impl Peripherals {
             0xc003 => self.timebase.write(o, v, mask),
             0xc004 => self.rtc.write(o, v, mask),
             0xc005 => self.pmu.write(o, v),
-            0xc007 => self.uart.write(o, v),
+            0xc007 => self.uart.write(o, v, self.timebase.seconds()),
             0xc00b => self.i2c.write(o, v),
             0xc00d => self.adc.write(o, v),
             0xc024 => self.conv.write(o, v),
