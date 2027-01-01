@@ -176,6 +176,10 @@ impl Screen {
     pub fn is_busy(&self) -> bool {
         self.display.busy()
     }
+    /// Waits until the last picture has been sent.
+    pub(crate) fn wait(&mut self) -> Result<(), TimedOut> {
+        self.display.wait()
+    }
     /// Puts a whole picture held in rows in place of the one in memory, without sending it: draw over it, then
     /// [`Screen::swap`]. The chip's image converter does it, in 2.7 ms.
     pub fn draw_rows(&mut self, rows: &Rows) -> Result<(), TimedOut> {

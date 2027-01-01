@@ -145,6 +145,15 @@ pub struct H92 {
 }
 
 impl H92 {
+    /// The processor at 157.5 MHz instead of 144, and the memory as much faster, or back; gives what it was. **The
+    /// datasheet allows 144 MHz at most**: on one camera 157.5 MHz worked for minutes, and 171 MHz not at all. Go back
+    /// to 144 MHz before the card is used. The time, the sound and the pictures keep their pace; timers, the
+    /// microphone and the sensor are to be started again. The end of the app goes back to 144 MHz by itself.
+    pub fn set_fast(&mut self, on: bool) -> bool {
+        // Nothing is on its way to the panel meanwhile
+        let _ = self.screen.wait();
+        gpcv2247f::clock::set_fast(on)
+    }
     /// Sets the board up. The runtime calls it once, with the clock, the interrupts and the time running.
     pub fn new(p: Peripherals) -> H92 {
         #[cfg(target_os = "none")]

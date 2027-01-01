@@ -105,6 +105,10 @@ save for what must last.
 
 ## Speed
 
+While a game plays, the processor runs at 157.5 MHz, **more than the 144 MHz that the chip's
+datasheet allows**: not every camera need work so. It is back at 144 MHz in the menu, while the card
+is used, and after the game. A game that is read from the card piece by piece plays at 144 MHz.
+
 The console shows 59.7 pictures a second, the camera's screen takes 49.8. When time is short,
 pictures are left out, but four in a row at most; if that is not enough, the game slows down.
 

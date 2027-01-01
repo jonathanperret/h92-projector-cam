@@ -15,7 +15,7 @@ use crate::program::{Program, TAIL};
 use core::cell::Cell;
 use critical_section::Mutex;
 use gpcv2247f::start::jump;
-use gpcv2247f::{display, dma, interrupt, mem, system, time};
+use gpcv2247f::{clock, display, dma, interrupt, mem, system, time};
 
 /// The last bytes of the memory say where the home's copy is.
 #[derive(Clone, Copy)]
@@ -300,6 +300,8 @@ pub(crate) fn quiet() {
     display::finish();
     dma::reset_all();
     time::stop_all();
+    // An app may have changed it: see `set_fast`
+    clock::set_144_mhz();
     interrupt::mask_all();
     system::feed_watchdog();
 }

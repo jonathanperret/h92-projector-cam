@@ -7,9 +7,15 @@ publish.workspace = true
 
 [dependencies]
 h92 = { path = "../h92" }
+critical-section.workspace = true
 
 [[bin]]
 name = "scaler"
+test = false
+bench = false
+
+[[bin]]
+name = "faster"
 test = false
 bench = false
 

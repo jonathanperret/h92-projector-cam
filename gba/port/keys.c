@@ -122,6 +122,7 @@ static void keep_or_load(bool load) {
 
 static bool show_menu(void) {
     plat_pause_sound(true);
+    const bool fast = h92_cpu_fast(false);
     plat_keep_save(true);
     h92_projector_keys(true);
     const line *chosen = choose(menu, COUNT(menu));
@@ -137,6 +138,7 @@ static bool show_menu(void) {
     menu_button = chosen->button;
     /* Start and the like are down for as long as their key */
     if (menu_button) ignored &= ~BIT(menu_key);
+    h92_cpu_fast(fast);
     plat_pause_sound(false);
     return chosen->key != H92_KEY_POWER;
 }

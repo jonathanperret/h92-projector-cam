@@ -30,6 +30,10 @@ fn made(tool: &str, file: &str) -> Vec<u8> {
     std::fs::read(gba.join(file)).unwrap()
 }
 
+/// The processor's clock while a game plays, and else
+const FAST: u64 = 157_500_000;
+const NORMAL: u64 = 144_000_000;
+
 /// The console's pixel (x, y), in the middle of the camera's picture.
 fn pixel(c: &Camera, x: usize, y: usize) -> [u8; 3] {
     c.m.bus.screen.pixel(40 + x, 40 + y)
@@ -96,6 +100,7 @@ fn a_cartridge_from_the_launcher() {
 
     for time in 1..=2 {
         c.until_said(8 * SECOND, "launcher: 1 apps in APPS, 0 is selected\n");
+        assert_eq!(c.m.bus.per.sys.cpu_hz(), NORMAL);
         c.m.bus.per.uart.out.clear();
         c.run(SECOND / 2);
         press(&mut c, OK, 0.1);
@@ -169,6 +174,15 @@ fn a_cartridge_from_the_launcher() {
             menu(&mut c, SHUTTER);
             c.m.hold(None);
             assert_eq!(state(&mut c).0, [0; 3]);
+            // Faster than the datasheet allows while it plays, and only then: not while the card is used
+            assert_eq!(c.m.bus.per.sys.cpu_hz(), FAST);
+            c.m.hold_two([PROJECTOR, LEFT]);
+            c.run(SECOND / 5);
+            c.m.hold(None);
+            c.run(SECOND / 5);
+            assert_eq!(c.m.bus.per.sys.cpu_hz(), NORMAL);
+            press(&mut c, SHUTTER, 0.1);
+            assert_eq!(c.m.bus.per.sys.cpu_hz(), FAST);
             // Up and left at once
             let from = square(&c);
             c.m.hold_two([PROJECTOR, SHUTTER]);
@@ -220,10 +234,12 @@ fn a_cartridge_from_the_launcher() {
             c.run(SECOND / 5);
         }
         c.m.power_key(true);
-        c.run(if time == 1 { SECOND / 5 } else { 32 * SECOND / 10 });
+        // `SECOND` is one at 144 MHz: 3.5 of them are 3.2 s while the game plays
+        c.run(if time == 1 { SECOND / 5 } else { 35 * SECOND / 10 });
         c.m.power_key(false);
     }
     c.until_said(8 * SECOND, "launcher: 1 apps in APPS, 0 is selected\n");
+    assert_eq!(c.m.bus.per.sys.cpu_hz(), NORMAL);
 }
 
 /// The second menu: Projector and Left twice, then a button.

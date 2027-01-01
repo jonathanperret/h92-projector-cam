@@ -1,7 +1,7 @@
-//! Time since the start, from timer 0: 562500 counts a second, and an interrupt every 10 ms (`soc/timers.md`).
+//! Time since the start, from timer 0: 562500 counts a second at 144 MHz, and an interrupt every 10 ms (`soc/timers.md`).
 use crate::interrupt::{self, Irq};
 use crate::regs::timer::*;
-use crate::{system, TimedOut};
+use crate::{clock, system, TimedOut};
 use core::cell::Cell;
 use core::ops::{Add, Sub};
 use critical_section::{CriticalSection, Mutex};
@@ -72,9 +72,20 @@ impl Add<Micros> for Instant {
 /// CPU clock / 256, always gated on, interrupt, run
 const CTRL: u32 = 0x6061;
 const OVERFLOW: u32 = 1 << 15;
-/// Counts in 10 ms at 144 MHz
-const COUNTS: u32 = 5625;
-const PRELOAD: u32 = 0x1_0000 - COUNTS;
+/// Counts in 10 ms: 5625 at 144 MHz.
+const fn counts(cpu_hz: u32) -> u32 {
+    (cpu_hz / 256 + 50) / 100
+}
+
+/// What the time goes on from
+#[derive(Clone, Copy)]
+struct Base {
+    /// Microseconds at tick 0
+    at: u64,
+    /// Counts in 10 ms
+    counts: u32,
+}
+static BASE: Mutex<Cell<Base>> = Mutex::new(Cell::new(Base { at: 0, counts: 5625 }));
 
 static TICKS: Mutex<Cell<u64>> = Mutex::new(Cell::new(0));
 type Hook = Cell<Option<fn()>>;
@@ -89,19 +100,21 @@ fn count() -> u32 {
 
 /// The time, whether or not interrupts are on. An overflow is left to the interrupt, which does more than count it: a
 /// loop that waits for a time would take most of them away from it. With interrupts off, the time goes on as long as it
-/// is asked for every 10 ms.
+/// is asked for every 10 ms. One copy: in every loop that waits, it made the rescue program 16 KB longer.
+#[inline(never)]
 fn now(cs: CriticalSection) -> u64 {
     let ticks = TICKS.borrow(cs).get();
+    let base = BASE.borrow(cs).get();
     let before = count();
     if !R_TIMERA_CTRL.any(OVERFLOW) {
-        return micros(ticks, before.saturating_sub(PRELOAD));
+        return micros(base, ticks, before);
     }
     // Read again: the first may be of before the overflow
     let count = count();
     let ahead = AHEAD.borrow(cs);
     let missed = missed(ahead.get(), count);
     ahead.set((missed, count));
-    micros(ticks + 1 + missed, count.saturating_sub(PRELOAD))
+    micros(base, ticks + 1 + missed, count)
 }
 
 /// Overflows after the one that waits, now that the count is `count`.
@@ -109,9 +122,10 @@ fn missed((missed, last): (u64, u32), count: u32) -> u64 {
     missed + (count < last) as u64
 }
 
-/// 562500 counts a second are 16 microseconds for 9 counts.
-fn micros(ticks: u64, count: u32) -> u64 {
-    ticks * 10_000 + (count * 16 / 9) as u64
+/// `count`: of the timer, which begins each tick at its preload.
+fn micros(base: Base, ticks: u64, count: u32) -> u64 {
+    let counted = count.saturating_sub(0x1_0000 - base.counts);
+    base.at + ticks * 10_000 + (counted * 10_000 / base.counts) as u64
 }
 
 fn tick() {
@@ -127,12 +141,37 @@ fn tick() {
     }
 }
 
-/// Starts the time, and the feeding of the watchdog. The processor's clock must be 144 MHz.
+/// Starts the time, and the feeding of the watchdog.
 pub fn start() {
-    R_TIMERA_CTRL.write(OVERFLOW);
-    R_TIMERA_PRELOAD.write(PRELOAD);
-    R_TIMERA_CTRL.write(CTRL);
+    critical_section::with(|cs| {
+        let base = BASE.borrow(cs);
+        base.set(Base {
+            counts: counts(clock::cpu_hz()),
+            ..base.get()
+        });
+        start_timer(base.get());
+    });
     interrupt::listen(Irq::Timer0, tick);
+}
+fn start_timer(base: Base) {
+    R_TIMERA_CTRL.write(OVERFLOW);
+    R_TIMERA_PRELOAD.write(0x1_0000 - base.counts);
+    R_TIMERA_CTRL.write(CTRL);
+}
+
+/// Around a change of the processor's clock: the time goes on from where it was.
+pub(crate) fn with_another_clock(cs: CriticalSection, change: impl FnOnce()) {
+    let at = now(cs);
+    change();
+    let base = Base {
+        at,
+        counts: counts(clock::cpu_hz()),
+    };
+    TICKS.borrow(cs).set(0);
+    AHEAD.borrow(cs).set((0, 0));
+    BASE.borrow(cs).set(base);
+    start_timer(base);
+    system::feed_watchdog();
 }
 
 /// Calls `hook` every 10 ms, in the interrupt.
@@ -188,15 +227,27 @@ mod tests {
     use super::*;
     #[test]
     fn overflows_while_one_waits() {
-        assert_eq!(missed((0, 0), PRELOAD), 0);
+        assert_eq!(missed((0, 0), 0xEA07), 0);
         assert_eq!(missed((0, 0xF000), 0xF001), 0);
-        assert_eq!(missed((1, 0xF000), PRELOAD), 2);
+        assert_eq!(missed((1, 0xF000), 0xEA07), 2);
     }
     #[test]
     fn counts_to_microseconds() {
-        assert_eq!(micros(0, 0), 0);
-        assert_eq!(micros(3, 9), 30_016);
-        assert!(micros(0, COUNTS - 1) < micros(1, 0));
-        assert_eq!(PRELOAD, 0xEA07);
+        let normal = Base {
+            at: 0,
+            counts: counts(144_000_000),
+        };
+        assert_eq!(0x1_0000 - normal.counts, 0xEA07);
+        assert_eq!(micros(normal, 0, 0xEA07), 0);
+        assert_eq!(micros(normal, 3, 0xEA07 + 9), 30_016);
+        let fast = Base {
+            at: 500,
+            counts: counts(157_500_000),
+        };
+        assert_eq!(fast.counts, 6152);
+        assert_eq!(micros(fast, 2, 0x1_0000 - 3076), 25_500);
+        for base in [normal, fast] {
+            assert!(micros(base, 0, 0xFFFF) < micros(base, 1, 0x1_0000 - base.counts));
+        }
     }
 }

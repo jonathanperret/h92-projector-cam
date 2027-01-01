@@ -94,6 +94,8 @@ static void run(void) {
     plat_clear();
     plat_forget_keys();
     h92_projector_keys(false);
+    /* Never while the card is used, which a game that is read in pages does all the time */
+    h92_cpu_fast(!gamepak_must_swap());
     plat_pause_sound(false);
     uint64_t due = h92_micros() + PICTURE_US;
     unsigned skipped = 0;
@@ -116,6 +118,7 @@ static void run(void) {
         }
         due += PICTURE_US;
     }
+    h92_cpu_fast(false);
 }
 
 int main(void) {

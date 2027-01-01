@@ -101,7 +101,9 @@ void plat_keep_save(bool now) {
     }
     /* A game writes byte by byte, over several pictures */
     if (++quiet < 30 && !now) return;
+    const bool fast = h92_cpu_fast(false);
     const int e = h92_card_save(save_path, gamepak_backup, save_size());
+    h92_cpu_fast(fast);
     printf("%s: %s\n", save_path, e ? h92_card_text(e) : "written");
     if (!e) changes = gamepak_backup_changes;
     else quiet = -300; /* Tries again later */

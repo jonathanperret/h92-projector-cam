@@ -117,6 +117,11 @@ pub extern "C" fn h92_sleep_us(us: u32) {
 }
 
 #[no_mangle]
+pub extern "C" fn h92_cpu_fast(on: bool) -> bool {
+    camera().set_fast(on)
+}
+
+#[no_mangle]
 pub extern "C" fn h92_projector(on: bool) {
     let mut h = camera();
     if on {

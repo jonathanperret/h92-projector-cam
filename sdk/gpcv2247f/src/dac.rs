@@ -34,6 +34,17 @@ pub const fn preload(cpu_hz: u32, rate: u32) -> u32 {
     (cpu_hz / 2 / (2 * rate)).wrapping_neg() & 0xFFFF
 }
 
+/// The same pace at another clock of the processor, for what plays.
+pub(crate) fn follow_clock(before: u32, now: u32) {
+    let first = timer::R_TIMERA_PRELOAD.step(TIMER, timer::STRIDE);
+    first.write(at_clock(first.read() & 0xFFFF, before, now));
+}
+const fn at_clock(preload: u32, before: u32, now: u32) -> u32 {
+    let counts = (0x1_0000 - preload) as u64;
+    let counts = (counts * now as u64 + before as u64 / 2) / before as u64;
+    0x1_0000_u64.saturating_sub(counts) as u32
+}
+
 pub struct Dac {
     dma: Channel,
     ready: bool,
@@ -162,5 +173,12 @@ mod tests {
     #[test]
     fn preload_of_the_stock_firmware() {
         assert_eq!(super::preload(144_000_000, 16_000), 0xF736);
+        // There and back, for the rates in use
+        for rate in [8_000, 16_000, 16_384, 44_100, 48_000] {
+            let normal = super::preload(144_000_000, rate);
+            let fast = super::at_clock(normal, 144_000_000, 157_500_000);
+            assert!(fast.abs_diff(super::preload(157_500_000, rate)) <= 1);
+            assert_eq!(super::at_clock(fast, 157_500_000, 144_000_000), normal);
+        }
     }
 }

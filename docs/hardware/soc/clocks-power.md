@@ -23,6 +23,22 @@ with 144 MHz (*run*). To change the clock, the stock firmware polls `R_SYSTEM_PO
 (`0xD000003C`) until it is not 0, before and after (*read*). It read 2 on the camera, with the stock
 firmware running (*seen*).
 
+**Above 144 MHz**, the maximum of the datasheet, on one camera, set from a program in RAM with the
+core voltage as it was (*seen*):
+
+| n | Clock | Result |
+|---|---|---|
+| `0x1E`, `0x1F` | 148.5 and 153 MHz | No error in 0.1 s |
+| `0x20` | 157.5 MHz | No error in 19 s, with interrupts, USB and the panel in use |
+| `0x21` | 162 MHz | No error in 16 s of the same; but an undefined instruction exception in another run, within seconds, with the clock changed every 0.1 s. The cause is not known |
+| `0x22` | 166.5 MHz | No error in 0.1 s |
+| `0x23` | 171 MHz | The CPU stopped, and the watchdog restarted the chip |
+
+Calculations in the cache and uncached reads of the SDRAM became faster in proportion, so the
+SDRAM's clock follows the CPU's. The 32768 Hz source of the timers does not. 2000 changes between
+144 MHz and 148.5 or 162 MHz caused no error. The effect on the flash and the memory card was not
+tested.
+
 **Example:** [clock](../examples.md#clock-how-fast-is-the-cpu),
 [loop](../examples.md#loop-with-the-cache-and-without).
 

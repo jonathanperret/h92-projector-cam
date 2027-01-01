@@ -234,6 +234,11 @@ uint64_t h92_micros(void);
 uint32_t h92_millis(void);
 void h92_sleep_ms(uint32_t ms);
 void h92_sleep_us(uint32_t us);
+/* The processor at 157.5 MHz instead of 144, and the memory as much faster, or back; gives what it was. The datasheet
+ * allows 144 MHz at most: on one camera 157.5 MHz worked for minutes, and 171 MHz not at all. Go back to 144 MHz before
+ * the card is used. The time, the sound and the pictures keep their pace; timers and the microphone are to be started
+ * again. */
+bool h92_cpu_fast(bool on);
 
 /* ---- Timers: a function called at a steady pace, beside the program
  *
