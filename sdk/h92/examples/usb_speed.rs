@@ -1,7 +1,7 @@
 //! Tries USB at high speed, for `tools/usb_speed.py`: the computer has the camera connect again with other settings,
 //! reads what happened, and measures endpoints 1 and 2, with every byte checked.
 //!
-//! Nobody needs to be at the camera. Without a computer at high speed for `PATIENCE`, or without a request for `QUIET`, it
+//! Nobody needs to be at the camera. Without a computer at high speed for `H92_PATIENCE`, or without a request for `H92_QUIET`, it
 //! connects at full speed and keeps its log for the computer; at full speed it goes back to the stock firmware's disk.
 #![no_std]
 #![no_main]
@@ -18,8 +18,15 @@ use h92::usb::{disconnect, restart_to_loader, Bus, Speed, TEST_ID};
 h92::entry!(main);
 h92::about!("USB speed probe");
 
-const PATIENCE: Micros = Micros::from_secs(8);
-const QUIET: Micros = Micros::from_secs(25);
+/// In ms. A test writes shorter ones here, by these names in the ELF file's table of symbols.
+#[no_mangle]
+static H92_PATIENCE: u32 = 8_000;
+#[no_mangle]
+static H92_QUIET: u32 = 25_000;
+fn limit(ms: &'static u32) -> Micros {
+    // SAFETY: a static. Volatile, as the compiler does not know that it is changed
+    Micros::from_millis(unsafe { core::ptr::from_ref(ms).read_volatile() }.into())
+}
 const CONTROLLER: u32 = 0xD110_0000;
 /// Words of the pattern that is sent and expected, over and over
 const WORDS: usize = 0x4000;
@@ -452,9 +459,9 @@ fn connect(settings: &Settings, log: &mut Log, found: &[[u8; 32]; 2], memory: &m
             configured |= state == UsbDeviceState::Configured;
         }
         let limit = if configured || speed == Speed::Full {
-            QUIET
+            limit(&H92_QUIET)
         } else {
-            PATIENCE
+            limit(&H92_PATIENCE)
         };
         if probe.asked.elapsed() > limit {
             probe.log.add(What::GivenUp, configured as u8, 0);

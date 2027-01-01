@@ -1,6 +1,6 @@
 //! Looks at endpoint 7, isochronous and meant for sound, from the computer (`tools/usb_sound_probe.py`): does it exist,
 //! and how does it cut packets? It sends numbered bytes and never uses the microphone. It goes back to the stock
-//! firmware's disk by itself when asked, or after `QUIET` without a request.
+//! firmware's disk by itself when asked, or after `H92_QUIET` without a request.
 #![no_std]
 #![no_main]
 use h92::chip::mem::bus_address;
@@ -16,7 +16,13 @@ use h92::usb::{restart_to_loader, Bus, Speed, TEST_ID};
 h92::entry!(main);
 h92::about!("USB sound probe");
 
-const QUIET: Micros = Micros::from_secs(20);
+/// In ms. A test writes a shorter one here, by this name in the ELF file's table of symbols.
+#[no_mangle]
+static H92_QUIET: u32 = 20_000;
+fn quiet() -> Micros {
+    // SAFETY: a static. Volatile, as the compiler does not know that it is changed
+    Micros::from_millis(unsafe { core::ptr::addr_of!(H92_QUIET).read_volatile() }.into())
+}
 /// Those that carry the endpoint, of interface 3: the maker's software kit has it in setting 5
 const SETTINGS: [u8; 2] = [1, 5];
 const SIZE: usize = 256;
@@ -198,7 +204,7 @@ fn main(mut h: H92) {
     let texts = StringDescriptors::default().product("H92 sound probe");
     let builder = UsbDeviceBuilder::new(&bus, TEST_ID).strings(&[texts]).unwrap();
     let mut device = builder.max_packet_size_0(64).unwrap().build();
-    while !probe.leave && probe.asked.elapsed() < QUIET {
+    while !probe.leave && probe.asked.elapsed() < quiet() {
         device.poll(&mut [&mut probe]);
         probe.watch();
     }

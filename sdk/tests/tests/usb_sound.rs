@@ -1,6 +1,6 @@
 //! The endpoint for sound, 7, with the emulator's computer. What the endpoint does here is partly a guess (`usb.rs` of the
 //! emulator): these tests are of the programs, not of the hardware.
-use h92_app_tests::{Camera, SECOND, elf, stock_firmware};
+use h92_app_tests::{Camera, SECOND, elf, stock_firmware, symbol};
 use h92emu::cardimage;
 use h92emu::computer::Endpoint;
 use h92emu::image::patch_usb_unlock;
@@ -79,7 +79,8 @@ fn probe() {
 #[test]
 fn probe_leaves_by_itself() {
     let mut c = after_the_stock_firmware("usb_sound_probe");
-    c.m.enumerated(3.0).unwrap();
-    gone(&mut c, 22.0);
+    c.m.bus.poke32(symbol(&elf("usb_sound_probe"), "H92_QUIET"), 1500);
+    c.m.enumerated(1.0).unwrap();
+    gone(&mut c, 2.0);
     assert_eq!(c.m.enumerated(12.0).unwrap().id(), DISK);
 }

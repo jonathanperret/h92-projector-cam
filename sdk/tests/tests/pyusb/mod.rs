@@ -57,6 +57,8 @@ pub fn tool(c: &mut Camera, name: &str, arguments: &[&str]) {
         .args(arguments)
         .env("PYTHONPATH", here.join("tests/pyusb"))
         .env("H92_PORT", &path)
+        // More than the probe's pattern of 64 KiB, so that it starts over
+        .env("H92_TEST_BYTES", (256 << 10).to_string())
         .stdout(Stdio::inherit())
         .spawn()
         .unwrap();

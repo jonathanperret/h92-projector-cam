@@ -7,7 +7,7 @@
 A variant is a way for the camera to connect: speed, and changes of registers before (0) or just after (1) the computer sees
 it. For each: speed reached, what the camera noted, registers, descriptors at both speeds, endpoint 6, throughput both ways
 with every byte compared. If high speed fails, the camera comes back at full speed by itself and tells what it saw."""
-import argparse,array,struct,sys,time
+import argparse,array,os,struct,sys,time
 import usb.core,usb.util
 BASE=0xD1100000; PHY=0x8000; HIGH,FULL=1,0
 REGS={0x0:'EP12DMA',0x4:'EP12DA',0x80:'UDCCS_UDC',0x84:'IRQ_ENABLE',0x88:'IRQ_FLAG',0x140:'EP5CTL',0x150:'EP5EN',0x160:'EP5DMAEN',0x180:'EP6CS',
@@ -95,7 +95,8 @@ def describe(p):
     g=lambda kind,n:bytes(p.d.ctrl_transfer(0x80,6,kind<<8,0,n,1000))
     for name,kind,n in (('device',1,18),('qualifier',6,10),('configuration',2,255),('other speed',7,255)): attempt(f'{name:13}',lambda:g(kind,n).hex(' '))
 def throughput(p,big):
-    good=True; size=(8<<20) if big else (1<<20); seed=int(time.time())&0xffff
+    # The emulated camera moves far less in a second: its test sets the size
+    good=True; size=int(os.environ.get('H92_TEST_BYTES',0)) or ((8<<20) if big else (1<<20)); seed=int(time.time())&0xffff
     tests=[(dma,check,piece,total) for dma,check,piece,total in
         ((0,1,512,512),(0,1,512,65536),(0,1,512,size//4),(1,1,512,512),(1,1,512,65536),(1,1,4096,4096),(1,1,4096,size//4),(1,1,16384,size),(1,0,65536,size))]
     for out in (0,1):
