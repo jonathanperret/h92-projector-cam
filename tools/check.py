@@ -14,16 +14,22 @@ def git(*a): return subprocess.run(['git',*a],cwd=TOP,check=True,capture_output=
 def text(*a): return git(*a).decode('utf-8','replace')
 def setting(name): return subprocess.run(['git','config',name],cwd=TOP,capture_output=True,text=True).stdout.strip()
 
+def people():
+    """Names and mail domains, from git's settings and the authors of origin/main: they are not written here. In a cloud session
+    the settings are those of a program, whose address noreply@... is nobody's, and only the history has the owner."""
+    who={(setting('user.name'),setting('user.email'))}|{tuple(l.split('\t')) for l in text('log','--format=%an%x09%ae','origin/main').splitlines()}
+    who={(n,m) for n,m in who if not m.startswith('noreply@')}
+    return {n for n,_ in who if n},{d for _,m in who if (d:=m.rpartition('@')[2]) and d!='users.noreply.github.com'}
+
 def private():
-    """The user's name and mail domain come from git's settings, and are not written here."""
-    name,domain=setting('user.name'),setting('user.email').rpartition('@')[2]
+    names,domains=people()
     # The public addresses of the repository and of its page may hold them, and so may a copyright notice
     owner=re.search(r'([^/:]+)/[^/]+$',setting('remote.origin.url')); public=[r'\bnoreply@[\w.-]+',r'\bgit@github\.com',r'Copyright \(c\) \d{4}.*']
     if owner: public.append(r'github\.com/'+re.escape(owner[1])+r'\b')
-    if domain: public.append(r'\bcode\.'+re.escape(domain)+'/')
+    public+=[r'\bcode\.'+re.escape(d)+'/' for d in domains]
     public.append(r'/home/me\b')      # nobody's: a placeholder in a test of the emulator
     public.append(r'\bz@np\.exp\(')      # no address: a matrix product in tools/modem/frame.py
-    look=re.compile('|'.join(PRIVATE+[r'\b'+re.escape(x)+r'\b' for x in (name,domain) if x]),re.I); public=re.compile('|'.join(public),re.I)
+    look=re.compile('|'.join(PRIVATE+[r'\b'+re.escape(x)+r'\b' for x in names|domains]),re.I); public=re.compile('|'.join(public),re.I)
     # --cc: of a merge, what neither side has
     lines=[l for l in text('log','--format=','-p','--cc',NEW).split('\n') if re.match(r' *\+',l)]+text('log','--format=%B',NEW).split('\n')
     return ['private detail: '+l[:200] for l in lines if look.search(public.sub('',l))]
